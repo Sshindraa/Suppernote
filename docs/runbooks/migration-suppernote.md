@@ -43,7 +43,7 @@ La fusion déclenche le déploiement : `install-nginx` échoue si le certificat 
 2. VPS : certificat `/etc/letsencrypt/live/suppernote.com/` couvrant ces noms ; conserver celui de `sokar.tech`, utilisé par les redirections.
 3. Clerk : domaine `suppernote.com` en staging et en production, enregistrements `clerk` et `accounts`, adresses de redirection OAuth.
 4. E-mails : domaines `suppernote.com` et `news.suppernote.com` vérifiés dans Resend (SPF, DKIM, DMARC) ; alias Google Workspace `privacy@`, `hello@`, `support@`, `dpo@`, `ops@`, `hamza@`. _(15/11 : Resend Verified pour les deux domaines ; `hamza@` + alias `hello@`, `privacy@`, `contact@`, `support@` reçoivent ; `dpo@` et `ops@` non créés ; aucune adresse sokar.tech dans les `.env` API ; e-mails reçus en indésirables malgré SPF/DKIM pass.)_
-5. Webhooks : ajouter les adresses `api.suppernote.com` chez Telnyx, Stripe et Meta sans retirer les anciennes. Mettre à jour les secrets Stripe si un nouveau point d'accès en crée. _(Le relais des anciennes adresses est en place ; Telnyx et Stripe sont basculés, Meta reste à vérifier.)_
+5. Webhooks : ajouter les adresses `api.suppernote.com` chez Telnyx, Stripe et Meta sans retirer les anciennes. Mettre à jour les secrets Stripe si un nouveau point d'accès en crée. _(Telnyx et Stripe sont basculés ; relais des anciennes adresses retiré le 10/12, Meta à vérifier avant d'activer WhatsApp.)_
 6. `.env` de staging puis de production : `SITE_URL`, `API_URL`, `PUBLIC_API_URL`, `PUBLIC_URL`, `DASHBOARD_URL`, `CORS_ORIGINS`, `OAUTH_ISSUER_URL`, `EMAIL_FROM`, `MARKETING_EMAIL_FROM`, `MARKETING_UNSUBSCRIBE_BASE_URL`, `ALERT_EMAIL_TO`, `DEMO_REQUEST_NOTIFY_TO`, `CLOUDFLARE_SAAS_FALLBACK_ORIGIN`, `NEXT_PUBLIC_API_URL`. Les variables `NEXT_PUBLIC_*` imposent une reconstruction.
 
 ## Après la bascule
@@ -52,7 +52,7 @@ Fait le 3 novembre 2026 : redirections de `sokar.tech` vers `suppernote.com` (30
 
 ## Reste à faire
 
-- Webhooks fournisseurs : Telnyx et Stripe pointent vers `api.suppernote.com` (état communiqué le 4 novembre). Vérifier la configuration Meta et, si nécessaire, remplacer son adresse unique ; contrôler les POST signés sur les anciennes adresses avant de retirer le relais.
+- Webhooks fournisseurs : Telnyx et Stripe pointent vers `api.suppernote.com` (état communiqué le 4 novembre). Relais de `api.sokar.tech` retiré le 10 décembre 2026 (#747) : aucun appel webhook sur l'ancienne adresse du 26/11 au 10/12. WhatsApp étant coupé, vérifier que l'adresse Meta est `api.suppernote.com` avant de l'activer.
 - Déclarer le changement d'adresse dans Google Search Console.
 - Reconnecter les connecteurs MCP : l'adresse de l'émetteur OAuth change.
 - Faire changer le CNAME des domaines personnalisés (cible `suppernote.com`) et prévenir les restaurants qui ont un widget.

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { McpToolRegistry } from '../registry';
 import { McpRateLimiter } from '../../rate-limit';
@@ -23,7 +23,18 @@ const makePrisma = () =>
 const makeRateLimiter = () =>
   ({ check: vi.fn().mockResolvedValue({ allowed: true }) }) as unknown as McpRateLimiter;
 
+const PINNED_NOW = new Date('2026-11-20T12:00:00.000Z');
+
 describe('McpToolRegistry.searchRestaurants capacity guidance', () => {
+  // Horloge épinglée (Date seule) : le créneau 2026-12-17 est refusé une fois passé.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: PINNED_NOW, toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('renvoie la capacité en ligne au lieu de laisser le client conclure à tort que le restaurant est introuvable', async () => {
     const registry = new McpToolRegistry(makePrisma(), makeRateLimiter());
     const availabilityService = {

@@ -3,7 +3,7 @@
  * mais annulation et consultation des réservations existantes restent possibles.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { McpToolRegistry, type ToolContext } from '../registry';
 import type { McpRateLimiter } from '../../rate-limit';
@@ -22,6 +22,17 @@ const ctx: ToolContext = {
 };
 
 const SLOT = { slotStart: '2026-12-01T19:00:00Z', slotEnd: '2026-12-01T21:00:00Z' };
+const PINNED_NOW = new Date('2026-11-20T12:00:00.000Z');
+
+// Horloge épinglée (Date seule) : le créneau est refusé s'il est déjà passé, donc une date fixe
+// sans horloge fixe échoue dès que la date réelle dépasse la fixture.
+beforeEach(() => {
+  vi.useFakeTimers({ now: PINNED_NOW, toFake: ['Date'] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** Simule la base : le restaurant n'est trouvé que si son statut n'est pas exclu par `where`. */
 function makeRegistry(siteStatus: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED') {

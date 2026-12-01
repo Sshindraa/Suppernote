@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DemoRequestsPage from './page';
 
 const api = vi.hoisted(() => ({
@@ -38,11 +38,20 @@ const unnotifiedRequest = {
   notifiedAt: null,
 };
 
+const PINNED_NOW = new Date('2026-11-20T12:00:00.000Z');
+
 describe('DemoRequestsPage', () => {
+  // Horloge épinglée (Date seule) : la page signale « À examiner » 12 mois après le dernier
+  // échange (14/10/2026 → 14/10/2027) ; sans horloge fixe, le test échoue dès cette date.
   beforeEach(() => {
+    vi.useFakeTimers({ now: PINNED_NOW, toFake: ['Date'] });
     api.get.mockReset();
     api.patch.mockReset();
     api.post.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('affiche ensemble les phases et les tests, et conserve la fiche après marquage', async () => {

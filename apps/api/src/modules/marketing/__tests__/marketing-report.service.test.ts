@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@prisma/client';
 import { db } from '../../../shared/db/client';
 import {
@@ -149,7 +149,13 @@ describe('marketing campaign report', () => {
     expect(report.cost).toEqual({ amount: 0.12, currency: 'EUR', status: 'PARTIAL' });
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('compare les couverts du service visé entre destinataires et témoin, par client', async () => {
+    // Horloge épinglée : netEffect30d devient non nul 30 jours après startedAt (30/10 + 30 j = 29/11 10:01Z).
+    vi.useFakeTimers({ now: new Date('2026-11-05T10:00:00.000Z'), toFake: ['Date'] });
     vi.mocked(db.marketingCampaign.findFirst).mockResolvedValueOnce({
       id: 'campaign-1',
       name: 'Midi calme',

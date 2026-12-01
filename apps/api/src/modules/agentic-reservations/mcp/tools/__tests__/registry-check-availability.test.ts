@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { McpToolRegistry } from '../registry';
 import { McpRateLimiter } from '../../rate-limit';
@@ -30,7 +30,18 @@ const makeRateLimiter = () =>
     check: vi.fn().mockResolvedValue({ allowed: true }),
   }) as unknown as McpRateLimiter;
 
+const PINNED_NOW = new Date('2026-11-20T12:00:00.000Z');
+
 describe('McpToolRegistry.checkAvailability metrics', () => {
+  // Horloge épinglée (Date seule) : les créneaux fixes 2026-12-01 sont refusés une fois passés.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: PINNED_NOW, toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("observe la durée même en cas d'erreur métier", async () => {
     const beforePayload = await renderMetrics();
     const beforeMatch = beforePayload.match(

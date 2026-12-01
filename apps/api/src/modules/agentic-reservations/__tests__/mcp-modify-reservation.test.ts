@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { ReservationService } from '../core/reservation.service';
 import type { AuditLogService } from '../core/audit-log.service';
@@ -88,7 +88,19 @@ function makeService(
   return { service, tx };
 }
 
+const PINNED_NOW = new Date('2026-11-20T12:00:00.000Z');
+
 describe('MCP reservation modification', () => {
+  // Horloge épinglée (Date seule) : une réservation dont le début est passé n'est plus modifiable,
+  // donc les fixtures 2026-12-01/02 échouent dès que la date réelle les dépasse.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: PINNED_NOW, toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('allows staff to edit a name when the reservation has no end time', async () => {
     const { service, tx } = makeService(false, { endsAt: null });
     await service.modifyReservation({

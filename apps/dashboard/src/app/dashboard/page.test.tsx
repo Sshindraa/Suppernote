@@ -1,0 +1,48 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import DashboardPage from './page';
+
+const mocks = vi.hoisted(() => ({ get: vi.fn(), orgId: 'org_test' }));
+
+vi.mock('../../lib/api', () => ({ useApi: () => mocks }));
+vi.mock('./ServiceCopilotWidget', () => ({ default: () => null }));
+vi.mock('./DashboardCharts', () => ({ default: () => null }));
+
+function answer(messages: Promise<unknown> | unknown) {
+  mocks.get.mockImplementation(async (url: string) => {
+    if (url.startsWith('calls/messages')) return messages;
+    if (url.startsWith('dashboard/analytics')) return { data: [] };
+    return {};
+  });
+}
+
+describe('DashboardPage : messages laissés à Léa', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('affiche le nombre de messages à traiter avec un lien vers Appels', async () => {
+    answer({ data: [], pending: 2 });
+    render(<DashboardPage />);
+    expect(await screen.findByText(/2 messages à traiter/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Voir dans Appels' })).toHaveAttribute(
+      'href',
+      '/dashboard/calls',
+    );
+  });
+
+  it("n'affiche rien quand il n'y en a pas", async () => {
+    answer({ data: [], pending: 0 });
+    render(<DashboardPage />);
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('calls/messages?limit=1'));
+    expect(screen.queryByText(/à traiter/)).not.toBeInTheDocument();
+  });
+
+  it("n'affiche rien si la lecture échoue", async () => {
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url.startsWith('calls/messages')) throw new Error('panne');
+      return url.startsWith('dashboard/analytics') ? { data: [] } : {};
+    });
+    render(<DashboardPage />);
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('calls/messages?limit=1'));
+    expect(screen.queryByText(/messages? à traiter/)).not.toBeInTheDocument();
+  });
+});

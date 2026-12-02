@@ -4,6 +4,7 @@ import CallsPage from './page';
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
+  patch: vi.fn(),
   orgId: 'org_test',
   siteId: undefined as string | undefined,
 }));
@@ -38,16 +39,79 @@ function makeCall(index: number, overrides: Record<string, unknown> = {}) {
   };
 }
 
+// File de réponses pour `calls?…` seulement : le bloc messages a son propre appel, hors de la file.
+function queueCalls(...responses: Array<Error | Record<string, unknown>>) {
+  const queue = [...responses];
+  mocks.get.mockImplementation(async (url: string) => {
+    if (url.startsWith('calls/messages')) return { data: [], pending: 0 };
+    const next = queue.shift() ?? { data: [], total: 0 };
+    if (next instanceof Error) throw next;
+    return next;
+  });
+}
+
 describe('CallsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     media.compact = false;
+    // Les messages ont leur propre appel : vide par défaut, les files « Once » restent aux appels.
+    mocks.get.mockImplementation(async (url: string) =>
+      url.startsWith('calls/messages') ? { data: [], pending: 0 } : { data: [], total: 0 },
+    );
+  });
+
+  describe('messages laissés à Léa', () => {
+    const message = {
+      id: 'm1',
+      customerName: 'Camille',
+      customerPhone: '+33611223344',
+      content: 'Pouvez-vous me rappeler pour un groupe de 12 ?',
+      status: 'PENDING',
+      createdAt: '2026-10-16T18:30:00.000Z',
+    };
+
+    it('affiche le message avec un numéro cliquable et le marque traité', async () => {
+      mocks.get.mockImplementation(async (url: string) =>
+        url.startsWith('calls/messages') ? { data: [message], pending: 1 } : { data: [], total: 0 },
+      );
+      mocks.patch.mockResolvedValue({ id: 'm1', status: 'DONE' });
+
+      render(<CallsPage />);
+
+      expect(await screen.findByText(message.content)).toBeInTheDocument();
+      expect(screen.getByText('1 à traiter')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /06 11 22 33 44|\+33 ?6/ })).toHaveAttribute(
+        'href',
+        'tel:+33611223344',
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Marquer traité' }));
+
+      await waitFor(() => expect(screen.getByText('0 à traiter')).toBeInTheDocument());
+      expect(mocks.patch).toHaveBeenCalledWith('calls/messages/m1', { status: 'DONE' });
+      // Un message traité reste consultable.
+      expect(screen.getByText(message.content)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remettre à traiter' })).toBeInTheDocument();
+    });
+
+    it('affiche un état vide', async () => {
+      render(<CallsPage />);
+      expect(await screen.findByText('Aucun message laissé à l’assistante.')).toBeInTheDocument();
+    });
+
+    it('affiche une erreur avec un nouvel essai, sans masquer les appels', async () => {
+      mocks.get.mockImplementation(async (url: string) => {
+        if (url.startsWith('calls/messages')) throw new Error('Panne messages');
+        return { data: [makeCall(1)], total: 1 };
+      });
+      render(<CallsPage />);
+      expect(await screen.findByText('Panne messages')).toBeInTheDocument();
+      expect(await screen.findByText('1 appel')).toBeInTheDocument();
+    });
   });
 
   it('propose un nouvel essai sans afficher une liste vide après une panne API', async () => {
-    mocks.get
-      .mockRejectedValueOnce(new Error('Impossible de joindre le serveur API'))
-      .mockResolvedValueOnce({ data: [], total: 0 });
+    queueCalls(new Error('Impossible de joindre le serveur API'), { data: [], total: 0 });
 
     render(<CallsPage />);
 
@@ -60,7 +124,9 @@ describe('CallsPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Aucun appel.')).toBeInTheDocument();
     });
-    expect(mocks.get).toHaveBeenCalledTimes(2);
+    expect(
+      mocks.get.mock.calls.filter(([url]) => !String(url).startsWith('calls/messages')),
+    ).toHaveLength(2);
   });
 
   it("n'affiche pas « 0 appel » au-dessus du message d'erreur", async () => {
@@ -71,9 +137,10 @@ describe('CallsPage', () => {
   });
 
   it('charge les appels suivants quand le total dépasse la page affichée, sans doublon', async () => {
-    mocks.get
-      .mockResolvedValueOnce({ data: [makeCall(1), makeCall(2)], total: 3 })
-      .mockResolvedValueOnce({ data: [makeCall(2), makeCall(3)], total: 3 });
+    queueCalls(
+      { data: [makeCall(1), makeCall(2)], total: 3 },
+      { data: [makeCall(2), makeCall(3)], total: 3 },
+    );
 
     render(<CallsPage />);
 

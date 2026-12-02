@@ -6,7 +6,8 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), orgId: 'org_test' }));
 
 vi.mock('../../lib/api', () => ({ useApi: () => mocks }));
 vi.mock('./ServiceCopilotWidget', () => ({ default: () => null }));
-vi.mock('./DashboardCharts', () => ({ default: () => null }));
+// Chargement paresseux des graphiques : un import qui finit après la fin du test faisait échouer la suite.
+vi.mock('next/dynamic', () => ({ default: () => () => null }));
 
 function answer(messages: Promise<unknown> | unknown) {
   mocks.get.mockImplementation(async (url: string) => {
@@ -33,6 +34,7 @@ describe('DashboardPage : messages laissés à Léa', () => {
     answer({ data: [], pending: 0 });
     render(<DashboardPage />);
     await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('calls/messages?limit=1'));
+    await screen.findByLabelText('Synthèse de la période');
     expect(screen.queryByText(/à traiter/)).not.toBeInTheDocument();
   });
 

@@ -270,7 +270,7 @@ export class WaitingListService {
           customerName: `${entry.customerFirstName} ${entry.customerLastName ?? ''}`.trim(),
           customerPhone: entry.customerPhone,
           customerEmail: entry.customerEmail,
-          reservedAt: new Date(),
+          reservedAt: entry.slotStart,
           startsAt: entry.slotStart,
           endsAt: entry.slotEnd,
           tableId: table.id,

@@ -377,7 +377,7 @@ export class ServiceCopilotDelayRecoveryService {
           customerName: `${entry.customerFirstName} ${entry.customerLastName ?? ''}`.trim(),
           customerPhone: entry.customerPhone,
           customerEmail: entry.customerEmail,
-          reservedAt: new Date(),
+          reservedAt: promotedStartsAt,
           startsAt: promotedStartsAt,
           endsAt: promotedEndsAt,
           tableId: originalTable.id,

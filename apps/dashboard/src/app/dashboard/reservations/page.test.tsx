@@ -766,10 +766,10 @@ describe('ReservationsPage', () => {
         expect(screen.getByText('Bob Dylan')).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Proposer une table' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmer la réservation' }));
 
       await waitFor(() => {
-        expect(mocks.toastSuccess).toHaveBeenCalledWith('Table proposée');
+        expect(mocks.toastSuccess).toHaveBeenCalledWith('Réservation confirmée');
       });
       expect(mocks.post).toHaveBeenCalledWith('restaurants/org_test/waiting-list/wl1/promote');
     });
@@ -794,7 +794,7 @@ describe('ReservationsPage', () => {
         expect(screen.getByText('Bob Dylan')).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Proposer une table' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmer la réservation' }));
 
       await waitFor(() => {
         expect(mocks.toastError).toHaveBeenCalledWith('Aucune table compatible');
@@ -813,7 +813,7 @@ describe('ReservationsPage', () => {
         button: 0,
       });
       await screen.findByText('Bob Dylan');
-      fireEvent.click(screen.getByRole('button', { name: 'Proposer une table' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmer la réservation' }));
 
       await waitFor(() =>
         expect(mocks.toastError).toHaveBeenCalledWith('Cette demande a déjà reçu une table'),
@@ -839,7 +839,7 @@ describe('ReservationsPage', () => {
       expect(await screen.findByRole('tab', { name: /File d'attente 2/i })).toBeInTheDocument();
       expect(screen.queryByText(/en attentes/)).not.toBeInTheDocument();
       expect(screen.queryByRole('table')).not.toBeInTheDocument();
-      const proposer = screen.getAllByRole('button', { name: 'Proposer une table' });
+      const proposer = screen.getAllByRole('button', { name: 'Confirmer la réservation' });
       expect(proposer).toHaveLength(2);
       mocks.post.mockResolvedValue({});
       fireEvent.click(proposer[0]);

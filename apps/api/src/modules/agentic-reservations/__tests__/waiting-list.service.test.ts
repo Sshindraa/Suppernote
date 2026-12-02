@@ -505,6 +505,18 @@ describe('waiting-list.service', () => {
       expect(updated.promotedAt).not.toBeNull();
     });
 
+    it('uses the dining time as reservedAt, not the promotion time', async () => {
+      const slotStart = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+      const { entry } = await fakes.service.join({ ...baseArgs, slotStart });
+      fakes.tableAllocation.allocate = vi
+        .fn()
+        .mockResolvedValue({ id: 'table-1', name: 'Table 1', capacity: 4 });
+
+      const reservation = await fakes.service.promoteEntry(entry.id);
+
+      expect(reservation!.reservedAt).toEqual(slotStart);
+    });
+
     it('is idempotent and returns the existing reservation', async () => {
       const slotStart = futureSlot();
       const { entry } = await fakes.service.join({

@@ -766,12 +766,18 @@ describe('ReservationsPage', () => {
         expect(screen.getByText('Bob Dylan')).toBeInTheDocument();
       });
 
+      const reservationLoads = () =>
+        mocks.get.mock.calls.filter(([path]) => !String(path).includes('waiting-list')).length;
+      const loadsBefore = reservationLoads();
+
       fireEvent.click(screen.getByRole('button', { name: 'Confirmer la réservation' }));
 
       await waitFor(() => {
         expect(mocks.toastSuccess).toHaveBeenCalledWith('Réservation confirmée');
       });
       expect(mocks.post).toHaveBeenCalledWith('restaurants/org_test/waiting-list/wl1/promote');
+      // La réservation créée tombe sur le jour affiché : l'onglet Réservations doit se recharger.
+      await waitFor(() => expect(reservationLoads()).toBeGreaterThan(loadsBefore));
     });
 
     it('affiche une erreur inline si aucune table compatible', async () => {

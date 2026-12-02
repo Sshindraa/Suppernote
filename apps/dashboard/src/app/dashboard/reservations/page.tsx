@@ -417,7 +417,7 @@ export default function ReservationsPage() {
     try {
       await post(`restaurants/${orgId}/waiting-list/${entry.id}/promote`);
       toast.success('Réservation confirmée');
-      await loadWaitingList();
+      await Promise.all([loadWaitingList(), fetchReservations()]);
     } catch (err: unknown) {
       const msg = getErrorMessage(err, 'Impossible de confirmer la réservation');
       if (msg === 'no_compatible_table' || msg.includes('no_compatible_table')) {

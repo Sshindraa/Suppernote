@@ -158,6 +158,50 @@ function MessagesBlock() {
     }
   };
 
+  const todo = messages.filter((message) => message.status === 'PENDING');
+  const done = messages.filter((message) => message.status === 'DONE');
+
+  const renderMessage = (message: LeaMessage) => (
+    <li
+      key={message.id}
+      className={`flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between ${
+        message.status === 'DONE' ? 'opacity-70' : ''
+      }`}
+    >
+      <div className="min-w-0 space-y-1">
+        <p className="text-sm font-medium">
+          {message.customerName}
+          {message.customerPhone && (
+            <>
+              {' · '}
+              <a
+                href={`tel:${message.customerPhone}`}
+                className="underline underline-offset-4 transition-all duration-200 hover:text-primary"
+              >
+                {formatPhone(message.customerPhone)}
+              </a>
+            </>
+          )}
+        </p>
+        <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+        <p className="text-xs text-muted-foreground">
+          {formatRelativeDateTime(message.createdAt)}
+          {message.status === 'DONE' && ' · Traité'}
+        </p>
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        variant={message.status === 'PENDING' ? 'default' : 'outline'}
+        disabled={busyId === message.id}
+        onClick={() => void toggle(message)}
+        className="shrink-0 transition-all duration-200"
+      >
+        {message.status === 'PENDING' ? 'Marquer traité' : 'Remettre à traiter'}
+      </Button>
+    </li>
+  );
+
   return (
     <section aria-labelledby="calls-messages-title" className="suppernote-card space-y-4 p-6">
       <div className="flex items-center justify-between">
@@ -181,48 +225,19 @@ function MessagesBlock() {
               {actionError}
             </p>
           )}
-          <ul className="divide-y divide-border">
-            {messages.map((message) => (
-              <li
-                key={message.id}
-                className={`flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between ${
-                  message.status === 'DONE' ? 'opacity-70' : ''
-                }`}
-              >
-                <div className="min-w-0 space-y-1">
-                  <p className="text-sm font-medium">
-                    {message.customerName}
-                    {message.customerPhone && (
-                      <>
-                        {' · '}
-                        <a
-                          href={`tel:${message.customerPhone}`}
-                          className="underline underline-offset-4 transition-all duration-200 hover:text-primary"
-                        >
-                          {formatPhone(message.customerPhone)}
-                        </a>
-                      </>
-                    )}
-                  </p>
-                  <p className="whitespace-pre-wrap text-sm">{message.content}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatRelativeDateTime(message.createdAt)}
-                    {message.status === 'DONE' && ' · Traité'}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={message.status === 'PENDING' ? 'default' : 'outline'}
-                  disabled={busyId === message.id}
-                  onClick={() => void toggle(message)}
-                  className="shrink-0 transition-all duration-200"
-                >
-                  {message.status === 'PENDING' ? 'Marquer traité' : 'Remettre à traiter'}
-                </Button>
-              </li>
-            ))}
-          </ul>
+          {todo.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Aucun message à traiter.</p>
+          ) : (
+            <ul className="divide-y divide-border">{todo.map(renderMessage)}</ul>
+          )}
+          {done.length > 0 && (
+            <details className="group">
+              <summary className="cursor-pointer text-sm text-muted-foreground transition-all duration-200 hover:text-foreground">
+                Messages traités ({done.length})
+              </summary>
+              <ul className="mt-3 divide-y divide-border">{done.map(renderMessage)}</ul>
+            </details>
+          )}
         </>
       )}
     </section>

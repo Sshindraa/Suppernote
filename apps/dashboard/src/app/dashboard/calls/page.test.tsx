@@ -89,9 +89,31 @@ describe('CallsPage', () => {
 
       await waitFor(() => expect(screen.getByText('0 à traiter')).toBeInTheDocument());
       expect(mocks.patch).toHaveBeenCalledWith('calls/messages/m1', { status: 'DONE' });
-      // Un message traité reste consultable.
+      // Un message traité quitte la liste à traiter et passe dans le repli fermé par défaut.
+      expect(screen.getByText('Aucun message à traiter.')).toBeInTheDocument();
+      const fold = screen.getByText('Messages traités (1)').closest('details');
+      expect(fold).not.toHaveAttribute('open');
+      expect(fold).toContainElement(screen.getByText(message.content));
       expect(screen.getByText(message.content)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Remettre à traiter' })).toBeInTheDocument();
+    });
+
+    it('range un message déjà traité dans le repli et permet de le remettre à traiter', async () => {
+      mocks.get.mockImplementation(async (url: string) =>
+        url.startsWith('calls/messages')
+          ? { data: [{ ...message, status: 'DONE' }], pending: 0 }
+          : { data: [], total: 0 },
+      );
+      mocks.patch.mockResolvedValue({ id: 'm1', status: 'PENDING' });
+
+      render(<CallsPage />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remettre à traiter' }));
+
+      await waitFor(() => expect(screen.getByText('1 à traiter')).toBeInTheDocument());
+      expect(mocks.patch).toHaveBeenCalledWith('calls/messages/m1', { status: 'PENDING' });
+      expect(screen.queryByText(/Messages traités/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Marquer traité' })).toBeInTheDocument();
     });
 
     it('affiche un état vide', async () => {

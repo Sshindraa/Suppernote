@@ -1207,6 +1207,11 @@ est affecté. La configuration de staging réutilise actuellement le numéro de 
 activer un pilote staging avant d'avoir un numéro dédié, son rattachement à l'application staging, les voies
 nécessaires activées et la configuration vérifiée de bout en bout.
 
+Tant que le numéro de production figure aussi dans la base de staging, renseigner son identifiant
+de ressource Telnyx dans `WATCHTOWER_STAGING_SHARED_TELNYX_NUMBER_ID` dans le `.env` de staging.
+Seul ce numéro est ignoré par Watchtower, uniquement en staging. Ce réglage ne modifie aucun
+routage. Le retirer quand le staging dispose de son propre numéro.
+
 ### Bloc 3 : appel de test sortant (provisioning)
 
 | Réglage                    | Où le renseigner                        | Lu par                              | Utilité                                                                                         |

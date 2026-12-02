@@ -1,7 +1,7 @@
 import { db } from '../db/client';
 import { redisCache } from '../redis/client';
 import { logger } from '../logger/pino';
-import { dispatchAlert } from '../observability/alert-dispatcher';
+import { alertEnvironmentLabel, dispatchAlert } from '../observability/alert-dispatcher';
 
 /**
  * Surveillance de ce que le watchdog VPS ne voit pas, lancée depuis l'API (process distinct des
@@ -48,7 +48,13 @@ export async function readWorkerHeartbeatAgeMs(
   return raw && Number.isFinite(at) ? Math.max(0, now - at) : null;
 }
 
-export type LineCheck = { ok: true } | { ok: false; reason: string };
+export type LineCheck = { ok: true } | { ok: false; reason: string; indeterminate?: true };
+
+function telnyxHttpFailure(status: number, notFound: string): LineCheck {
+  return status === 404
+    ? { ok: false, reason: notFound }
+    : { ok: false, indeterminate: true, reason: `API Telnyx : HTTP ${status}` };
+}
 
 type TelnyxGet = (path: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
 
@@ -69,31 +75,49 @@ export async function checkPhoneLine(
   get: TelnyxGet = telnyxGet,
 ): Promise<LineCheck> {
   const number = await get(`/v2/phone_numbers/${encodeURIComponent(phoneNumberId)}`);
-  if (!number.ok) return { ok: false, reason: `numéro introuvable (HTTP ${number.status})` };
+  if (!number.ok) return telnyxHttpFailure(number.status, 'numéro introuvable (HTTP 404)');
   const { status, connection_id: connectionId } = (number.data ?? {}) as {
     status?: string;
     connection_id?: string | null;
   };
+  if (typeof status !== 'string') {
+    return { ok: false, indeterminate: true, reason: 'réponse Telnyx incomplète pour le numéro' };
+  }
   if (status !== 'active') return { ok: false, reason: `numéro au statut « ${status} »` };
   if (!connectionId) return { ok: false, reason: 'numéro relié à aucune application d’appel' };
 
   const app = await get(`/v2/call_control_applications/${encodeURIComponent(connectionId)}`);
-  if (!app.ok) return { ok: false, reason: `application d’appel introuvable (HTTP ${app.status})` };
+  if (!app.ok) {
+    return telnyxHttpFailure(app.status, 'application d’appel introuvable (HTTP 404)');
+  }
   const { active, webhook_event_url: webhook } = (app.data ?? {}) as {
     active?: boolean;
     webhook_event_url?: string;
   };
-  if (!active) return { ok: false, reason: 'application d’appel désactivée' };
-  let expectedHost: string | null = null;
-  try {
-    expectedHost = new URL(apiUrl).host;
-  } catch {
-    expectedHost = null;
-  }
-  if (!webhook || (expectedHost && !webhook.includes(expectedHost))) {
+  if (typeof active !== 'boolean') {
     return {
       ok: false,
-      reason: `webhook d’appel ailleurs que sur cette API (${webhook ?? 'aucun'})`,
+      indeterminate: true,
+      reason: 'réponse Telnyx incomplète pour l’application',
+    };
+  }
+  if (!active) return { ok: false, reason: 'application d’appel désactivée' };
+  let expectedOrigin: string;
+  try {
+    expectedOrigin = new URL(apiUrl).origin;
+  } catch {
+    return { ok: false, indeterminate: true, reason: 'adresse API de référence invalide' };
+  }
+  let webhookOrigin: string | undefined;
+  try {
+    webhookOrigin = webhook ? new URL(webhook).origin : undefined;
+  } catch {
+    webhookOrigin = undefined;
+  }
+  if (webhookOrigin !== expectedOrigin) {
+    return {
+      ok: false,
+      reason: `webhook d’appel ailleurs que sur cette API (${webhookOrigin ?? 'aucun webhook valide'})`,
     };
   }
   return { ok: true };
@@ -120,7 +144,14 @@ const defaultDependencies: WatchtowerDependencies = {
 
 /** Ouvre ou referme un incident ; une seule alerte à l'ouverture, une au rétablissement. */
 export async function reportIncident(
-  args: { key: string; failing: boolean; summary: string; detail: string; recovered: string },
+  args: {
+    key: string;
+    failing: boolean;
+    summary: string;
+    detail: string;
+    recovered: string;
+    severity?: 'warning' | 'critical';
+  },
   dependencies: WatchtowerDependencies = defaultDependencies,
 ): Promise<'opened' | 'ongoing' | 'recovered' | 'ok'> {
   const latchKey = `sokar:watchtower:${args.key}`;
@@ -131,7 +162,7 @@ export async function reportIncident(
     if (!opened) return 'ongoing';
     await dependencies.dispatch({
       kind: `watchtower_${args.key}`,
-      severity: 'critical',
+      severity: args.severity ?? 'critical',
       summary: args.summary,
       detail: args.detail,
     });
@@ -176,27 +207,56 @@ export async function runWatchtower(
     select: { id: true, name: true, telnyxPhoneNumberId: true },
   });
   const apiUrl = process.env.API_URL ?? '';
+  // Une copie de la base de production peut contenir le numéro réellement routé en production.
+  // Exclusion explicite d'un seul numéro en staging, pas de dérogation pour une future ligne dédiée.
+  const excludedNumberId =
+    alertEnvironmentLabel() === 'STAGING'
+      ? process.env.WATCHTOWER_STAGING_SHARED_TELNYX_NUMBER_ID?.trim()
+      : undefined;
   for (const line of lines) {
-    const result = await checkPhoneLine(line.telnyxPhoneNumberId as string, apiUrl).catch(
-      (error: unknown): LineCheck => ({
+    if (!line.telnyxPhoneNumberId || line.telnyxPhoneNumberId === excludedNumberId) continue;
+    const result = await checkPhoneLine(line.telnyxPhoneNumberId, apiUrl).catch(
+      (): LineCheck => ({
         ok: false,
-        reason: `Telnyx injoignable (${error instanceof Error ? error.message : String(error)})`,
+        indeterminate: true,
+        reason: 'API Telnyx injoignable ou délai dépassé',
       }),
     );
-    await reportIncident(
-      {
-        key: `phone-line:${line.id}`,
-        failing: !result.ok,
-        summary: `Ligne téléphonique hors service : ${line.name}`,
-        detail: [
-          result.ok ? '' : `Cause : ${result.reason}.`,
-          'Les appels de ce restaurant n’arrivent plus à Suppernote. Vérifier le numéro et l’application d’appel dans le portail Telnyx.',
-        ].join('\n'),
-        recovered: `Ligne téléphonique rétablie : ${line.name}.`,
-      },
-      dependencies,
-    );
+    await reportPhoneLine(line, result, dependencies);
   }
+}
+
+export async function reportPhoneLine(
+  line: { id: string; name: string },
+  result: LineCheck,
+  dependencies: WatchtowerDependencies,
+): Promise<void> {
+  const unknown = !result.ok && result.indeterminate === true;
+  await reportIncident(
+    {
+      key: `phone-check:${line.id}`,
+      failing: unknown,
+      severity: 'warning',
+      summary: `Contrôle téléphonique indisponible : ${line.name}`,
+      detail: unknown ? `Cause : ${result.reason}. État des appels non confirmé.` : '',
+      recovered: `Contrôle téléphonique de nouveau disponible : ${line.name}.`,
+    },
+    dependencies,
+  );
+  // Un échec du contrôle ne prouve ni une panne de la ligne ni son rétablissement.
+  if (unknown) return;
+  await reportIncident(
+    {
+      key: `phone-line:${line.id}`,
+      failing: !result.ok,
+      summary: `Ligne téléphonique hors service : ${line.name}`,
+      detail: result.ok
+        ? ''
+        : `Cause : ${result.reason}. Vérifier le numéro et l’application d’appel dans le portail Telnyx.`,
+      recovered: `Ligne téléphonique rétablie : ${line.name}.`,
+    },
+    dependencies,
+  );
 }
 
 /** Démarre la surveillance dans l'API ; premier passage après une période de grâce. */

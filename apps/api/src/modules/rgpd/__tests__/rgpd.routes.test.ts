@@ -436,6 +436,7 @@ describe('RGPD routes (with identity verification)', () => {
       const body = res.json();
       expect(body.summary).toBeDefined();
       expect(body.text).toBeDefined();
+      expect(body.text).toContain('Les cartes cadeaux envoyées et reçues');
       expect(body.summary).toMatchObject({
         version: 'v1.1-2026-10-16',
         effectiveAt: PRIVACY_DOCUMENT.revision,

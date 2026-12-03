@@ -65,6 +65,7 @@ ${PRIVACY_RETENTION_RULES.map((rule) => `- ${rule.category} : ${rule.description
 
 ## Vos droits
 - Accès (Article 15) : POST /api/rgpd/export
+  Les cartes cadeaux envoyées et reçues, vos contributions et vos achats associés à votre identité vérifiée figurent dans l’export. Les coordonnées sont limitées à votre rôle. Les codes utilisables et les références de paiement sont exclus.
 - Effacement (Article 17) : POST /api/rgpd/erase
 - Portabilité (Article 20) : export JSON ci-dessus
 - Rectification et limitation : contactez ${PRIVACY_DOCUMENT.contact}

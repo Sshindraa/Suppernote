@@ -20,18 +20,14 @@
  * de téléphone dans Call (s'il existe en clair).
  */
 
-import { withMergedCustomers } from './merged-customers';
 import type { PrismaClient } from '@prisma/client';
 import { logger } from '../../shared/logger/pino';
 import { LONG_TRANSACTION_OPTIONS } from '../../shared/db/transaction-options';
-import { ConsentService } from './consent.service';
 import { AuditLogService } from '../agentic-reservations/core/audit-log.service';
 import { trackRgpdEvent } from '../analytics/events.service';
 import { observeReservationMutation } from '../../shared/observability/reservation-contract';
-import {
-  customerPhoneLookupValues,
-  normalizeCustomerPhone,
-} from '../customers/customer-crm.service';
+import { resolveRgpdSubject, rgpdSubjectEmails } from './subject';
+import { giftCardCheckoutSubjectFilters, giftCardSubjectFilters } from './gift-card-subject';
 import { IdentityVerificationError } from './identity-verification.service';
 import {
   isMarketingOptedOut,
@@ -107,12 +103,14 @@ export class ErasureService {
     actor: string;
     verificationJti?: string;
   }): Promise<ErasureResult> {
-    const subjectHash = ConsentService.hashSubject(args.subject);
-    // Même périmètre que l'export : le numéro peut être stocké en « +33… » ou en « 06… ».
-    const subjectPhones = { in: customerPhoneLookupValues(args.subject) };
-    const subjectHashes = {
-      in: customerPhoneLookupValues(args.subject).map((phone) => ConsentService.hashSubject(phone)),
-    };
+    const {
+      hash: subjectHash,
+      phones,
+      hashes,
+      customerIds: crmCustomerIds,
+    } = await resolveRgpdSubject(this.prisma, args.subject);
+    const subjectPhones = { in: phones };
+    const subjectHashes = { in: hashes };
     const erasedAt = new Date();
 
     // 1. Vérifier qu'on a au moins une trace du sujet (sinon 404).
@@ -138,34 +136,12 @@ export class ErasureService {
       select: { id: true },
     });
 
-    // CRM projections may not exist on a pre-migration worker. When present,
-    // include both the legacy phone and its normalized identity in the erasure
-    // subject so a profile created through a formatted number is covered.
-    const normalizedPhone = normalizeCustomerPhone(args.subject);
-    const foundCrmCustomers = this.prisma.customer
-      ? ((await this.prisma.customer.findMany({
-          where: normalizedPhone
-            ? {
-                OR: [
-                  { phone: subjectPhones },
-                  { identities: { some: { type: 'PHONE', normalizedValue: normalizedPhone } } },
-                ],
-              }
-            : { phone: subjectPhones },
-          select: { id: true, restaurantId: true, phone: true },
-        })) ?? [])
-      : [];
-    const crmCustomers = this.prisma.customer
-      ? await withMergedCustomers(this.prisma.customer, foundCrmCustomers)
-      : [];
-    const crmCustomerIds = crmCustomers.map((customer) => customer.id);
-
     if (
       !sampleReservation &&
       !sampleCall &&
       !sampleGiftCard &&
       !sampleConsent &&
-      crmCustomers.length === 0
+      crmCustomerIds.length === 0
     ) {
       throw new ErasureSubjectNotFoundError(
         `No data found for subject hash ${subjectHash.slice(0, 8)}…`,
@@ -211,8 +187,8 @@ export class ErasureService {
           throw error;
         }
       }
-      for (const customer of [...crmCustomers].sort((a, b) => a.id.localeCompare(b.id))) {
-        await tx.$queryRaw`SELECT id FROM customers WHERE id = ${customer.id} FOR UPDATE`;
+      for (const customerId of [...crmCustomerIds].sort((a, b) => a.localeCompare(b))) {
+        await tx.$queryRaw`SELECT id FROM customers WHERE id = ${customerId} FOR UPDATE`;
       }
       if (crmCustomerIds.length > 0) {
         const [contacts, complaints, withdrawals] = await Promise.all([
@@ -231,9 +207,7 @@ export class ErasureService {
             select: { customerId: true, channel: true, withdrawnAt: true },
           }),
         ]);
-        subjectEmails = [
-          ...new Set(contacts.map((contact) => contact.emailNormalized).filter(Boolean)),
-        ] as string[];
+        subjectEmails = rgpdSubjectEmails(contacts);
         for (const contact of contacts) {
           const oppositions = [
             ...complaints
@@ -411,11 +385,11 @@ export class ErasureService {
         },
       });
       if (crmCustomerIds.length > 0 && txWithCrm.customer) {
-        for (const customer of crmCustomers) {
+        for (const customerId of crmCustomerIds) {
           await txWithCrm.customer.update({
-            where: { id: customer.id },
+            where: { id: customerId },
             data: {
-              phone: `erased:${subjectHash.slice(0, 12)}:${customer.id.slice(-16)}`,
+              phone: `erased:${subjectHash.slice(0, 12)}:${customerId.slice(-16)}`,
               emailNormalized: null,
               feedbackEmailOptOutAt: null,
               feedbackEmailRequestedAt: null,
@@ -554,21 +528,12 @@ export class ErasureService {
       callsAnonymized = messageResult.count + callResult.count;
       // Cartes cadeaux : noms, contacts et messages du sujet partent ; montant, solde, code,
       // statut et paiements restent pour la comptabilité.
-      const emailIs = (email: string) => ({ equals: email, mode: 'insensitive' as const });
+      const {
+        sender: senderWhere,
+        recipient: recipientWhere,
+        contribution,
+      } = giftCardSubjectFilters(phones, crmCustomerIds, subjectEmails);
       if (txWithCrm.giftCard) {
-        const senderWhere = {
-          OR: [
-            { senderPhone: subjectPhones },
-            ...(crmCustomerIds.length > 0 ? [{ customerId: { in: crmCustomerIds } }] : []),
-            ...subjectEmails.map((email) => ({ senderEmail: emailIs(email) })),
-          ],
-        };
-        const recipientWhere = {
-          OR: [
-            { recipientPhone: subjectPhones },
-            ...subjectEmails.map((email) => ({ recipientEmail: emailIs(email) })),
-          ],
-        };
         giftCardIds = (
           await txWithCrm.giftCard.findMany({
             where: { OR: [senderWhere, recipientWhere] },
@@ -610,34 +575,19 @@ export class ErasureService {
       if (subjectEmails.length > 0 && txWithCrm.giftCardContribution) {
         giftCardContributionsAnonymized = (
           await txWithCrm.giftCardContribution.updateMany({
-            where: { OR: subjectEmails.map((email) => ({ contributorEmail: emailIs(email) })) },
+            where: contribution,
             data: { contributorName: null, contributorEmail: null, message: null },
           })
         ).count;
       }
       if (txWithCrm.giftCardCheckout) {
         // Les checkouts gardent leur montant et leur référence de paiement ; seul le payload perd les contacts.
-        // Prisma applique ILIKE au JSONB pour equals + mode insensitive. Comparer le texte exact évite aussi les jokers SQL.
-        const emailMatches =
-          subjectEmails.length > 0
-            ? await tx.$queryRaw<{ id: string }[]>`
-                SELECT id FROM gift_card_checkouts
-                WHERE ARRAY[
-                  lower(payload ->> 'senderEmail'), lower(payload ->> 'recipientEmail'),
-                  lower(payload ->> 'creatorEmail'), lower(payload ->> 'contributorEmail')
-                ] && ${subjectEmails.map((email) => email.toLowerCase())}::text[]
-              `
-            : [];
+        const checkoutFilters = await giftCardCheckoutSubjectFilters(tx, phones, subjectEmails);
         const checkouts = await txWithCrm.giftCardCheckout.findMany({
           where: {
             OR: [
               ...(giftCardIds.length > 0 ? [{ giftCardId: { in: giftCardIds } }] : []),
-              ...subjectPhones.in.flatMap((phone) =>
-                ['senderPhone', 'recipientPhone'].map((key) => ({
-                  payload: { path: [key], equals: phone },
-                })),
-              ),
-              ...(emailMatches?.length ? [{ id: { in: emailMatches.map(({ id }) => id) } }] : []),
+              ...checkoutFilters,
             ],
           },
           select: { id: true, payload: true },

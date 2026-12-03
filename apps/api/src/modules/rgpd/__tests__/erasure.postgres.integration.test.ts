@@ -194,7 +194,7 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       const emailOnly = await giftCard(venue.id, '+33639984554', '+33639984555');
       await db.giftCard.update({
         where: { id: emailOnly.id },
-        data: { recipientPhone: null, recipientEmail: email.replace('_', 'x').replace('%', 'q') },
+        data: { recipientPhone: null, recipientEmail: 'giftxrecipientqfixture@example.invalid' },
       });
       expect((await exportFor('+33639984154')).giftCardsReceived.map(({ id }) => id)).toEqual([
         card.id,

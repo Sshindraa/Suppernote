@@ -65,6 +65,13 @@ export type RestaurantJsonLd = {
     latitude: number;
     longitude: number;
   };
+  specialOpeningHoursSpecification?: Array<{
+    '@type': 'OpeningHoursSpecification';
+    opens: string;
+    closes: string;
+    validFrom: string;
+    validThrough: string;
+  }>;
   openingHoursSpecification: Array<{
     '@type': 'OpeningHoursSpecification';
     dayOfWeek: string[];
@@ -123,6 +130,18 @@ export function buildPublicRestaurantJsonLd(input: BuildJsonLdInput): Restaurant
       CONFIDENCE_THRESHOLDS.openingHours,
       now,
     ),
+    // schema.org : une fermeture se déclare avec opens = closes = 00:00 sur la période.
+    ...(restaurant.closures?.length
+      ? {
+          specialOpeningHoursSpecification: restaurant.closures.map((closure) => ({
+            '@type': 'OpeningHoursSpecification' as const,
+            opens: '00:00',
+            closes: '00:00',
+            validFrom: closure.startDate,
+            validThrough: closure.endDate,
+          })),
+        }
+      : {}),
   };
 
   // Description : on inclut si présente (pas de confidence gate, c'est de l'éditorial)

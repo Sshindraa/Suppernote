@@ -52,6 +52,8 @@ interface CachedRestaurantContext {
   readonly dietary?: string[];
   readonly ambiance?: string[];
   readonly openingHours: unknown;
+  /** Fermetures exceptionnelles (journées entières) ; absent d'un contexte en cache plus ancien. */
+  readonly closures?: unknown;
   readonly carrier: string;
   readonly smsConfirmEnabled: boolean;
   readonly giftCardMinimumAmount: number | null;
@@ -120,6 +122,7 @@ function toCachedRestaurantContext(restaurant: {
   dietary: string[];
   ambiance: string[];
   openingHours: unknown;
+  closures?: unknown;
   carrier: string;
   smsConfirmEnabled: boolean;
   giftCardMinimumAmount: number | null;
@@ -149,6 +152,7 @@ function toCachedRestaurantContext(restaurant: {
     dietary: restaurant.dietary ?? [],
     ambiance: restaurant.ambiance ?? [],
     openingHours: restaurant.openingHours,
+    closures: restaurant.closures ?? [],
     carrier: restaurant.carrier,
     smsConfirmEnabled: restaurant.smsConfirmEnabled,
     giftCardMinimumAmount: restaurant.giftCardMinimumAmount,
@@ -176,6 +180,7 @@ const RESTAURANT_CONTEXT_SELECT = {
   dietary: true,
   ambiance: true,
   openingHours: true,
+  closures: true,
   carrier: true,
   smsConfirmEnabled: true,
   giftCardMinimumAmount: true,

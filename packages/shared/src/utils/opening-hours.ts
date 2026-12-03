@@ -175,3 +175,88 @@ export function lastBookingOf(
 ): string | null {
   return bookingSlotsOf(period, stepMinutes).at(-1) ?? null;
 }
+
+/**
+ * Fermeture exceptionnelle : journée entière, dates locales du restaurant (YYYY-MM-DD), bornes
+ * incluses. Un service qui passe minuit appartient à sa date de début : fermer le 24 ferme aussi
+ * la partie de ce service qui tombe après minuit, le 25.
+ */
+export type RestaurantClosure = { startDate: string; endDate: string; label?: string | null };
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function isRealIsoDate(value: unknown): value is string {
+  const match = typeof value === 'string' ? ISO_DATE.exec(value) : null;
+  if (!match) return false;
+  return new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value;
+}
+
+/** Lit le JSON stocké sans jamais lever : une entrée invalide est ignorée. */
+export function parseClosures(raw: unknown): RestaurantClosure[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    const c = entry as Partial<RestaurantClosure> | null;
+    if (!c || !isRealIsoDate(c.startDate) || !isRealIsoDate(c.endDate) || c.endDate < c.startDate)
+      return [];
+    return [{ startDate: c.startDate, endDate: c.endDate, label: c.label ?? null }];
+  });
+}
+
+export function closureOn(raw: unknown, date: string): RestaurantClosure | undefined {
+  return parseClosures(raw).find((c) => c.startDate <= date && date <= c.endDate);
+}
+
+function previousDate(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Partie après minuit d'un service de la veille (normalizeOpeningHours la range sous le jour suivant). */
+function isOvernightTail(hours: NormalizedOpeningHours, period: NormalizedOpeningHours[number]) {
+  return (
+    period.open === '00:00' &&
+    hours.some((p) => p.dayIndex === (period.dayIndex + 6) % 7 && p.close === '24:00')
+  );
+}
+
+/**
+ * Périodes d'ouverture applicables à une date locale, fermetures déduites. `date` est la date
+ * locale du restaurant (le moteur et les surfaces l'ont déjà), donc la règle ne dépend pas du
+ * fuseau du serveur.
+ */
+export function effectiveOpeningHours(
+  rawHours: unknown,
+  date: string,
+  rawClosures: unknown,
+): NormalizedOpeningHours {
+  const dayIndex = new Date(`${date}T12:00:00Z`).getUTCDay();
+  const hours = normalizeOpeningHours(rawHours);
+  const closed = closureOn(rawClosures, date) != null;
+  const previousClosed = closureOn(rawClosures, previousDate(date)) != null;
+  return hours.filter((period) => {
+    if (period.dayIndex !== dayIndex) return false;
+    return isOvernightTail(hours, period) ? !previousClosed : !closed;
+  });
+}
+
+/**
+ * Un horaire précis (date et heure locales) tombe-t-il sur une fermeture ? Sert aux écritures
+ * (création, modification, hold), qui ne rejouent pas toute la grille d'horaires.
+ */
+export function isClosedByClosure(
+  rawHours: unknown,
+  rawClosures: unknown,
+  date: string,
+  time: string,
+): boolean {
+  const closed = closureOn(rawClosures, date) != null;
+  const previousClosed = closureOn(rawClosures, previousDate(date)) != null;
+  if (!closed && !previousClosed) return false;
+  const dayIndex = new Date(`${date}T12:00:00Z`).getUTCDay();
+  const hours = normalizeOpeningHours(rawHours);
+  const inTail = hours.some(
+    (p) => p.dayIndex === dayIndex && isOvernightTail(hours, p) && time < p.close,
+  );
+  return inTail ? previousClosed : closed;
+}

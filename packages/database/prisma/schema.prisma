@@ -28,6 +28,8 @@ model Restaurant {
   managerEmail               String                 @map("manager_email")
   phoneNumber                String                 @unique @map("phone_number")
   openingHours               Json                   @map("opening_hours")
+  /// Fermetures exceptionnelles (journée entière) : [{ startDate, endDate, label? }], dates locales.
+  closures                   Json                   @default("[]") @map("closures")
   carrier                    String                 @default("vapi") // "vapi" | "telnyx" — rollback feature flag
   smsConfirmEnabled          Boolean                @default(true) @map("sms_confirm_enabled")
   theforkSavings             Decimal                @default(0) @map("thefork_savings") @db.Decimal(10, 2)

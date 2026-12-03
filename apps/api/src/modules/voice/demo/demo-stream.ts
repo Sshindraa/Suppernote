@@ -64,6 +64,7 @@ async function createDemoSession(
   const systemPrompt = buildSystemPrompt({
     ...ctx,
     openingHours: ctx.openingHours as OpeningHours,
+    closures: ctx.closures,
     customerExtra: '',
     returningCustomerFirstName: '',
     giftCardMinimumAmount: ctx.giftCardMinimumAmount,
@@ -84,6 +85,7 @@ async function createDemoSession(
     smsConfirmEnabled: ctx.smsConfirmEnabled,
     timezone: ctx.timezone,
     openingHours: (ctx.openingHours as OpeningHours | null) ?? null,
+    closures: ctx.closures,
     maxPartySize: ctx.maxPartySize ?? DEFAULT_MAX_PARTY_SIZE,
     giftCardMinimumAmount: ctx.giftCardMinimumAmount ?? undefined,
     systemPrompt,

@@ -10,7 +10,7 @@
  */
 
 import { PrismaClient, type Prisma } from '@prisma/client';
-import { bookingSlotsOf, normalizeOpeningHours } from '@suppernote/shared';
+import { bookingSlotsOf, effectiveOpeningHours } from '@suppernote/shared';
 import type { AvailabilityDto, AvailabilitySlot } from './floor-plan.types';
 import { resolveServiceDurationMinutes } from './floor-plan.types';
 import { TableAllocationService } from './table-allocation.service';
@@ -227,9 +227,8 @@ export class CapacityAwareAvailabilityService {
       restaurant.exposureSettings?.capacitySpecials,
     );
 
-    const dayOfWeek = computeDayOfWeek(args.date);
-    const openingHours = normalizeOpeningHours(restaurant.openingHours);
-    const dayHours = openingHours.filter((period) => period.dayIndex === dayOfWeek);
+    // Horaires du jour, fermetures exceptionnelles déduites (date locale du restaurant).
+    const dayHours = effectiveOpeningHours(restaurant.openingHours, args.date, restaurant.closures);
 
     if (dayHours.length === 0) {
       return emptyAvailability(args);
@@ -326,9 +325,4 @@ function emptyAvailability(args: {
     partySize: args.partySize,
     slots: [],
   };
-}
-
-function computeDayOfWeek(dateStr: string): number {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }

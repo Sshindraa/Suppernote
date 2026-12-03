@@ -9,6 +9,9 @@
 
 // ─── Restaurant ─────────────────────────────────────────────────────────
 
+/** Fermeture exceptionnelle : journée(s) entière(s), dates locales YYYY-MM-DD, bornes incluses. */
+export type RestaurantClosure = { startDate: string; endDate: string; label?: string | null };
+
 export type Plan = 'STARTER' | 'PRO' | 'PREMIUM';
 
 export type BillingPlan = 'essential' | 'pro' | 'multi-site';
@@ -88,6 +91,9 @@ export interface Restaurant {
   giftCardEnabled: boolean;
   slug: string | null;
   openingHours?: Record<string, OpeningHours | null>;
+  /** Fermetures exceptionnelles (journées entières, dates locales). */
+  closures?: RestaurantClosure[];
+  timezone?: string;
   exposureSettings?: RestaurantExposureSettings | null;
 }
 

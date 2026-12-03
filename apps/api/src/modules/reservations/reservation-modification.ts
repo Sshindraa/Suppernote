@@ -155,6 +155,7 @@ async function context(
     settingsHash: digest([
       restaurant.timezone,
       restaurant.openingHours,
+      restaurant.closures,
       settings?.maxPartySize,
       settings?.minLeadTimeMinutes,
       settings?.requireManualValidation,

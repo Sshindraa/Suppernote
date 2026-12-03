@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isRealIsoDate } from '@suppernote/shared';
 
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const MINUTES_PER_DAY = 24 * 60;
@@ -106,3 +107,26 @@ function toMinutes(value: string): number {
   const [hours, minutes] = value.split(':').map(Number);
   return hours * 60 + minutes;
 }
+
+const IsoDateSchema = z.string().refine(isRealIsoDate, 'Date invalide');
+const MAX_CLOSURE_DAYS = 366;
+
+/** Fermetures exceptionnelles : journées entières, dates locales, fin >= début. Le tableau remplace l'existant. */
+export const ClosuresSchema = z
+  .array(
+    z
+      .object({
+        startDate: IsoDateSchema,
+        endDate: IsoDateSchema,
+        label: z.string().trim().max(80).nullish(),
+      })
+      .refine((c) => c.endDate >= c.startDate, 'La fin doit suivre le début.')
+      .refine(
+        (c) =>
+          (Date.parse(`${c.endDate}T12:00:00Z`) - Date.parse(`${c.startDate}T12:00:00Z`)) /
+            86_400_000 <
+          MAX_CLOSURE_DAYS,
+        'Une fermeture ne peut pas dépasser un an.',
+      ),
+  )
+  .max(100);

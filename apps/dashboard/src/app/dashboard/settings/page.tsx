@@ -37,6 +37,7 @@ import { cn } from '@/lib/utils';
 import { CANCELLATION_PRESETS } from '@/features/onboarding/steps/floor-config';
 import { SYSTEM_PROMPT_EXTRA_MAX_LENGTH } from '@/constants/ui';
 import { SiteManagementCard } from '@/features/sites/site-management-card';
+import { OpeningHoursSettingsCard } from '@/features/opening-hours/opening-hours-settings-card';
 import { TeamCard } from '@/features/team/team-card';
 import { CardGuaranteeSettingsCard } from '@/features/card-guarantee/card-guarantee-settings-card';
 import { useSiteSelection } from '@/features/sites/site-context';
@@ -620,6 +621,12 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      <OpeningHoursSettingsCard
+        restaurant={restaurant}
+        onSaved={(changes) =>
+          setRestaurant((current) => (current ? { ...current, ...changes } : current))
+        }
+      />
       <SiteManagementCard />
       <TeamCard />
       <CardGuaranteeSettingsCard restaurantName={restaurant?.name || name || 'Votre restaurant'} />

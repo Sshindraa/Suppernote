@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Les fermetures exceptionnelles ont leurs propres tests (closure-guard.test.ts) : ici, aucune.
+vi.mock('../../reservations/closure-guard', () => ({
+  isClosedByRestaurantClosure: vi.fn().mockResolvedValue(false),
+}));
 import { TableAllocationService } from '../table-allocation.service';
 import { ServiceCopilotDelayImpactService } from '../service-copilot-delay-impact.service';
 import { CapacityAwareAvailabilityService } from '../availability-capacity-aware.service';

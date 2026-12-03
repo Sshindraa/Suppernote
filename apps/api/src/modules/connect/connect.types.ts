@@ -243,6 +243,8 @@ export type PublicRestaurantDto = {
   cuisineTypes: string[];
   priceRange?: string;
   openingHours: OpeningHoursSpec;
+  /** Fermetures exceptionnelles à venir (dates locales, libellé non exposé) ; absent s'il n'y en a pas. */
+  closures?: Array<{ startDate: string; endDate: string }>;
   reservationUrl: string;
   images: {
     cover?: string;

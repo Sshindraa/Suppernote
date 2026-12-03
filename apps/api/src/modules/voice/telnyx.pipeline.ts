@@ -277,6 +277,7 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
         const systemPrompt = buildSystemPrompt({
           ...ctx,
           openingHours: ctx.openingHours as OpeningHours,
+          closures: ctx.closures,
           customerExtra,
           returningCustomerFirstName,
           giftCardMinimumAmount: ctx.giftCardMinimumAmount,
@@ -361,6 +362,7 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
             smsConfirmEnabled: ctx.smsConfirmEnabled,
             timezone: ctx.timezone,
             openingHours: (ctx.openingHours as OpeningHours | null) ?? null,
+            closures: ctx.closures,
             // Contexte en cache d'avant ce champ : `loadContext` le recalcule sous 5 min.
             maxPartySize: ctx.maxPartySize ?? DEFAULT_MAX_PARTY_SIZE,
             giftCardMinimumAmount: ctx.giftCardMinimumAmount ?? undefined,

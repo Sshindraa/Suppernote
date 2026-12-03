@@ -18,6 +18,7 @@ import {
   canonicalDemoSlug,
   getDemoSlugAlias,
   normalizeOpeningHours as normalizeSharedOpeningHours,
+  parseClosures,
 } from '@suppernote/shared';
 import {
   type OpeningHoursDay,
@@ -214,6 +215,14 @@ export class ConnectService {
     // OpeningHours est un JSON libre (cf. seed: { tue: { open, close }, ... })
     const openingHours = normalizeOpeningHours(r.openingHours);
 
+    // Fermetures à venir seulement, dates sans libellé ; fuseau du restaurant.
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: r.timezone ?? 'Europe/Paris',
+    }).format(new Date());
+    const upcomingClosures = parseClosures(r.closures)
+      .filter((closure) => closure.endDate >= today)
+      .map(({ startDate, endDate }) => ({ startDate, endDate }));
+
     // Cover: première image avec isCover=true, sinon première
     const cover = r.images.find((i) => i.isCover)?.url ?? r.images[0]?.url;
     const gallery = r.images.filter((i) => !i.isCover && i.url !== cover).map((i) => i.url);
@@ -233,6 +242,7 @@ export class ConnectService {
       cuisineTypes: r.cuisineType,
       priceRange: priceRangeToSymbol(r.priceRange),
       openingHours,
+      ...(upcomingClosures.length ? { closures: upcomingClosures } : {}),
       reservationUrl: `${env.SITE_URL}/book/${slug}`,
       images: {
         cover,
@@ -274,6 +284,7 @@ export type PublicRestaurantSource = {
   cuisineType: string[];
   priceRange: number | null;
   openingHours: unknown; // JSON
+  closures?: unknown; // JSON
   ambiance: string[];
   dietary: string[];
   noiseLevel: string | null;

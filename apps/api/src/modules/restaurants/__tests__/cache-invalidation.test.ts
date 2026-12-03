@@ -24,12 +24,15 @@ vi.mock('../../../shared/db/client', () => ({
       findUnique: vi.fn(),
       upsert: vi.fn(),
     },
+    reservation: { findMany: vi.fn() },
   },
 }));
 
 vi.mock('../../../shared/redis/client', () => ({
   redisCache: {
     del: vi.fn(),
+    incr: vi.fn().mockResolvedValue(1),
+    expire: vi.fn().mockResolvedValue(1),
   },
 }));
 
@@ -106,6 +109,87 @@ describe('Cache invalidation — PATCH /restaurants/:id', () => {
       data: expect.objectContaining({ plan: expect.anything() }),
     });
     expect(redisCache.del).toHaveBeenCalledWith('phone:pn-test');
+  });
+});
+
+describe('Fermetures exceptionnelles — PATCH /restaurants/:id', () => {
+  async function patch(payload: Record<string, unknown>) {
+    const { db } = await import('../../../shared/db/client');
+    const { getApp } = await import('../../../test/helpers');
+    const row = { id: 'test-rest-1', phoneNumber: 'pn-test', name: 'Chez Test', openingHours: {} };
+    vi.mocked(db.restaurant.update).mockResolvedValue(row as never);
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue(row as never);
+    const app = await getApp();
+    return await app.inject({
+      method: 'PATCH',
+      url: '/restaurants/test-rest-1',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid-token' },
+      payload,
+    });
+  }
+
+  it('enregistre les fermetures triées et invalide les disponibilités', async () => {
+    const { db } = await import('../../../shared/db/client');
+    const { redisCache } = await import('../../../shared/redis/client');
+    vi.mocked(db.restaurant.update).mockClear();
+    vi.mocked(redisCache.incr).mockClear();
+    const res = await patch({
+      closures: [
+        { startDate: '2099-08-10', endDate: '2099-08-20', label: ' Congés ' },
+        { startDate: '2099-01-02', endDate: '2099-01-02' },
+      ],
+    });
+    expect(res.statusCode).toBe(200);
+    expect(db.restaurant.update).toHaveBeenCalledWith({
+      where: { id: 'test-rest-1' },
+      data: {
+        closures: [
+          { startDate: '2099-01-02', endDate: '2099-01-02', label: null },
+          { startDate: '2099-08-10', endDate: '2099-08-20', label: 'Congés' },
+        ],
+      },
+    });
+    expect(redisCache.incr).toHaveBeenCalledWith('availability:v:test-rest-1');
+  });
+
+  it('signale les réservations actives déjà posées sur une date fermée, sans rien annuler', async () => {
+    const { db } = await import('../../../shared/db/client');
+    const closures = [{ startDate: '2099-08-10', endDate: '2099-08-12', label: null }];
+    vi.mocked(db.reservation.findMany).mockResolvedValue([
+      { startsAt: new Date('2099-08-11T17:00:00Z') },
+      { startsAt: new Date('2099-08-11T19:00:00Z') },
+      { startsAt: new Date('2099-08-13T17:00:00Z') }, // hors plage
+    ] as never);
+    const { getApp } = await import('../../../test/helpers');
+    const row = { id: 'test-rest-1', phoneNumber: 'pn-test', name: 'Chez Test', closures };
+    vi.mocked(db.restaurant.update).mockResolvedValue(row as never);
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue(row as never);
+    const app = await getApp();
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/restaurants/test-rest-1',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid-token' },
+      payload: { closures: [{ startDate: '2099-08-10', endDate: '2099-08-12' }] },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().closureConflicts).toEqual([
+      { startDate: '2099-08-10', endDate: '2099-08-12', count: 2 },
+    ]);
+  });
+
+  it.each([
+    ['une date inexistante', [{ startDate: '2099-02-30', endDate: '2099-03-01' }]],
+    ['une fin avant le début', [{ startDate: '2099-03-05', endDate: '2099-03-01' }]],
+    ['une plage de plus d’un an', [{ startDate: '2099-01-01', endDate: '2100-06-01' }]],
+  ])('refuse %s', async (_name, closures) => {
+    const res = await patch({ closures });
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    expect(res.statusCode).toBeLessThan(500);
+  });
+
+  it('refuse une fermeture dans le passé', async () => {
+    const res = await patch({ closures: [{ startDate: '2020-01-01', endDate: '2020-01-02' }] });
+    expect(res.statusCode).toBe(400);
   });
 });
 

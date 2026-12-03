@@ -455,6 +455,7 @@ function passRequest(
     ),
     ...(secondOpinion ? { secondOpinion } : {}),
     openingHours: session.openingHours,
+    closures: session.closures,
     today,
     dayPart: dayPartInTimezone(session.timezone || 'Europe/Paris'),
     understanding: true,
@@ -891,7 +892,7 @@ export async function runStructuredTurn(
             streamedDraft.partySize !== before.partySize);
         const outsideHours =
           streamedDraft && changed
-            ? outsideOpeningHoursFact(session.openingHours, streamedDraft)
+            ? outsideOpeningHoursFact(session.openingHours, streamedDraft, session.closures)
             : null;
         if (
           streamedDraft &&

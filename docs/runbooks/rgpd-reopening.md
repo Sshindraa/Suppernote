@@ -1,6 +1,6 @@
 # Réouverture RGPD : effacement et opposition marketing
 
-Statut au 03/12/2026 : **effacement et opposition fermés en production**. La qualification staging suit la fusion et le déploiement. L’ouverture en production relève d’une décision distincte de Hamza.
+Statut au 03/12/2026 : **effacement et opposition ouverts en production** (décision de Hamza, après recette staging réussie sur `c65888c5`). Les deux blocs `location =` ci-dessous sont dans `infra/nginx/suppernote.conf` ; les catch-all `return 503` restent pour toute autre route. Retour arrière : retirer ces deux blocs, fusionner, le déploiement recharge Nginx. Les sections suivantes gardent l'historique de la fermeture.
 
 ## Pourquoi c'est fermé
 

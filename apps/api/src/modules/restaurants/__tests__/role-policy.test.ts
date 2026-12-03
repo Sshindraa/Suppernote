@@ -71,6 +71,8 @@ describe('équipe de service (STAFF)', () => {
     ['GET', '/crm/customers'],
     ['GET', '/calls'],
     ['GET', '/calls/:id/recording'],
+    ['GET', '/calls/messages'],
+    ['PATCH', '/calls/messages/:id'],
     ['GET', '/dashboard/stats'],
     ['GET', '/analytics/roi'],
     ['POST', '/marketing/campaigns'],

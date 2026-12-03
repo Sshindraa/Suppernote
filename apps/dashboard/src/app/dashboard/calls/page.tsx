@@ -30,6 +30,15 @@ import { DataFetchError } from '@/components/DataFetchError';
 
 interface CallItem extends Call {}
 
+interface LeaMessage {
+  id: string;
+  customerName: string;
+  customerPhone: string | null;
+  content: string;
+  status: 'PENDING' | 'DONE';
+  createdAt: string;
+}
+
 const PAGE_SIZE = 100;
 const TRANSCRIPT_PREVIEW_LENGTH = 60;
 
@@ -100,6 +109,138 @@ function RecordingPlayer({ call, siteId }: { call: CallItem; siteId?: string }) 
     >
       Votre navigateur ne permet pas la lecture audio.
     </audio>
+  );
+}
+
+// Messages laissés à Léa : consultation seulement, le gérant rappelle lui-même.
+function MessagesBlock() {
+  const { get, patch, orgId } = useApi();
+  const [messages, setMessages] = useState<LeaMessage[]>([]);
+  const [pending, setPending] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
+
+  const load = useCallback(async () => {
+    if (!orgId) return;
+    setLoading(true);
+    setError('');
+    try {
+      const data = await get<{ data: LeaMessage[]; pending: number }>('calls/messages?limit=50');
+      setMessages(Array.isArray(data?.data) ? data.data : []);
+      setPending(typeof data?.pending === 'number' ? data.pending : 0);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Impossible de charger les messages'));
+    } finally {
+      setLoading(false);
+    }
+  }, [get, orgId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const toggle = async (message: LeaMessage) => {
+    const status = message.status === 'PENDING' ? 'DONE' : 'PENDING';
+    setBusyId(message.id);
+    setActionError('');
+    try {
+      await patch(`calls/messages/${message.id}`, { status });
+      setMessages((current) =>
+        current.map((item) => (item.id === message.id ? { ...item, status } : item)),
+      );
+      setPending((count) => Math.max(0, count + (status === 'DONE' ? -1 : 1)));
+    } catch (err: unknown) {
+      setActionError(getErrorMessage(err, 'Impossible de modifier le message'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const todo = messages.filter((message) => message.status === 'PENDING');
+  const done = messages.filter((message) => message.status === 'DONE');
+
+  const renderMessage = (message: LeaMessage) => (
+    <li
+      key={message.id}
+      className={`flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between ${
+        message.status === 'DONE' ? 'opacity-70' : ''
+      }`}
+    >
+      <div className="min-w-0 space-y-1">
+        <p className="text-sm font-medium">
+          {message.customerName}
+          {message.customerPhone && (
+            <>
+              {' · '}
+              <a
+                href={`tel:${message.customerPhone}`}
+                className="underline underline-offset-4 transition-all duration-200 hover:text-primary"
+              >
+                {formatPhone(message.customerPhone)}
+              </a>
+            </>
+          )}
+        </p>
+        <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+        <p className="text-xs text-muted-foreground">
+          {formatRelativeDateTime(message.createdAt)}
+          {message.status === 'DONE' && ' · Traité'}
+        </p>
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        variant={message.status === 'PENDING' ? 'default' : 'outline'}
+        disabled={busyId === message.id}
+        onClick={() => void toggle(message)}
+        className="shrink-0 transition-all duration-200"
+      >
+        {message.status === 'PENDING' ? 'Marquer traité' : 'Remettre à traiter'}
+      </Button>
+    </li>
+  );
+
+  return (
+    <section aria-labelledby="calls-messages-title" className="suppernote-card space-y-4 p-6">
+      <div className="flex items-center justify-between">
+        <h2 id="calls-messages-title" className="text-lg font-semibold tracking-tight">
+          Messages à traiter
+        </h2>
+        {!loading && !error && (
+          <span className="text-sm text-muted-foreground">{pending} à traiter</span>
+        )}
+      </div>
+      {loading ? (
+        <Skeleton className="h-16 w-full rounded-xl" />
+      ) : error ? (
+        <DataFetchError message={error} onRetry={load} retrying={loading} />
+      ) : messages.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Aucun message laissé à l’assistante.</p>
+      ) : (
+        <>
+          {actionError && (
+            <p role="alert" className="text-sm text-destructive">
+              {actionError}
+            </p>
+          )}
+          {todo.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Aucun message à traiter.</p>
+          ) : (
+            <ul className="divide-y divide-border">{todo.map(renderMessage)}</ul>
+          )}
+          {done.length > 0 && (
+            <details className="group">
+              <summary className="cursor-pointer text-sm text-muted-foreground transition-all duration-200 hover:text-foreground">
+                Messages traités ({done.length})
+              </summary>
+              <ul className="mt-3 divide-y divide-border">{done.map(renderMessage)}</ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -183,6 +324,8 @@ export default function CallsPage() {
           </span>
         )}
       </div>
+
+      <MessagesBlock />
 
       {error && <DataFetchError message={error} onRetry={fetchCalls} retrying={loading} />}
       {calls.length === 0 ? (

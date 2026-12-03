@@ -293,4 +293,96 @@ describe('call.routes', () => {
       expect(getPrivateRecording).not.toHaveBeenCalled();
     });
   });
+  describe('messages laissés à Léa', () => {
+    const auth = { authorization: 'Bearer test' };
+
+    it('liste les messages du restaurant, à traiter d’abord, bornés par la limite', async () => {
+      const app = await getApp();
+      vi.mocked(db.message.findMany).mockResolvedValue([{ id: 'm1' }] as never);
+      vi.mocked(db.message.count).mockResolvedValue(3);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/calls/messages?limit=20',
+        headers: auth,
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ data: [{ id: 'm1' }], pending: 3 });
+      expect(db.message.findMany).toHaveBeenCalledWith({
+        where: { restaurantId: 'test-rest-1' },
+        orderBy: [{ status: 'desc' }, { createdAt: 'desc' }],
+        take: 20,
+      });
+      expect(db.message.count).toHaveBeenCalledWith({
+        where: { restaurantId: 'test-rest-1', status: 'PENDING' },
+      });
+    });
+
+    it('marque un message traité en filtrant par restaurant', async () => {
+      const app = await getApp();
+      vi.mocked(db.message.updateMany).mockResolvedValue({ count: 1 });
+
+      const res = await app.inject({
+        method: 'PATCH',
+        url: '/calls/messages/m1',
+        headers: auth,
+        payload: { status: 'DONE' },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(db.message.updateMany).toHaveBeenCalledWith({
+        where: { id: 'm1', restaurantId: 'test-rest-1' },
+        data: { status: 'DONE' },
+      });
+    });
+
+    it('ne touche pas le message d’un autre restaurant', async () => {
+      const app = await getApp();
+      vi.mocked(db.message.updateMany).mockResolvedValue({ count: 0 });
+
+      const res = await app.inject({
+        method: 'PATCH',
+        url: '/calls/messages/autre',
+        headers: auth,
+        payload: { status: 'PENDING' },
+      });
+
+      expect(res.statusCode).toBe(404);
+    });
+
+    it('refuse un statut inconnu', async () => {
+      const app = await getApp();
+      const res = await app.inject({
+        method: 'PATCH',
+        url: '/calls/messages/m1',
+        headers: auth,
+        payload: { status: 'X' },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(db.message.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('lecture seule : lit mais ne modifie pas ; équipe de service : refusée', async () => {
+      const app = await getApp();
+      vi.mocked(db.message.findMany).mockResolvedValue([] as never);
+      const enforce = { ...auth, 'x-test-enforce-role-policy': '1' };
+      const readOnly = { ...enforce, 'x-test-site-role': 'READ_ONLY' };
+      const staff = { ...enforce, 'x-test-site-role': 'STAFF' };
+
+      const read = await app.inject({ method: 'GET', url: '/calls/messages', headers: readOnly });
+      const write = await app.inject({
+        method: 'PATCH',
+        url: '/calls/messages/m1',
+        headers: readOnly,
+        payload: { status: 'DONE' },
+      });
+      const denied = await app.inject({ method: 'GET', url: '/calls/messages', headers: staff });
+
+      expect(read.statusCode).toBe(200);
+      expect(write.statusCode).toBe(403);
+      expect(denied.statusCode).toBe(403);
+      expect(db.message.updateMany).not.toHaveBeenCalled();
+    });
+  });
 });

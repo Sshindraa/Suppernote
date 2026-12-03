@@ -18,6 +18,9 @@ const CallQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
+const MessageQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) });
+const MessageStatusSchema = z.object({ status: z.enum(['PENDING', 'DONE']) });
+
 function publicCall<T extends Record<string, unknown>>(call: T) {
   const {
     recordingStorageKey: _storageKey,
@@ -50,6 +53,35 @@ export async function callRoutes(app: FastifyInstance) {
       limit,
       offset,
     });
+  });
+
+  // Messages laissés à Léa. Déclarées avant /calls/:id ; consultation seulement, aucune notification.
+  app.get('/calls/messages', { preHandler: requireOrg() }, async (req, reply) => {
+    const restaurantId = req.restaurantId;
+    const { limit } = MessageQuerySchema.parse(req.query);
+    const [data, pending] = await Promise.all([
+      db.message.findMany({
+        where: { restaurantId },
+        // 'PENDING' > 'DONE' : en ordre décroissant, les messages à traiter passent d'abord.
+        orderBy: [{ status: 'desc' }, { createdAt: 'desc' }],
+        take: limit,
+      }),
+      db.message.count({ where: { restaurantId, status: 'PENDING' } }),
+    ]);
+    return reply.send({ data, pending });
+  });
+
+  app.patch('/calls/messages/:id', { preHandler: requireOrg() }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const restaurantId = req.restaurantId;
+    const parsed = MessageStatusSchema.safeParse(req.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Statut invalide' });
+    const { count } = await db.message.updateMany({
+      where: { id, restaurantId },
+      data: { status: parsed.data.status },
+    });
+    if (count === 0) return reply.status(404).send({ error: 'Message not found' });
+    return reply.send({ id, status: parsed.data.status });
   });
 
   app.get('/calls/:id', { preHandler: requireOrg() }, async (req, reply) => {

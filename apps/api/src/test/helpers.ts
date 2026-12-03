@@ -958,6 +958,11 @@ vi.mock('../shared/db/client', () => {
       delete: vi.fn(),
     },
     voiceDebugTurn: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    message: {
+      findMany: vi.fn(),
+      count: vi.fn(),
+      updateMany: vi.fn(),
+    },
     call: {
       create: vi.fn(),
       findFirst: vi.fn(),

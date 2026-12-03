@@ -173,6 +173,7 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [pendingMessages, setPendingMessages] = useState(0);
   // Mode demo local/staging : sans Clerk, NEXT_PUBLIC_DEMO_RESTAURANT_ID
   // agit comme un orgId forcé. On affiche les données de démo pour que le
   // dashboard reste utilisable sans session réelle ; les widgets qui appellent l'API restent masqués.
@@ -228,6 +229,18 @@ export default function DashboardPage() {
       isMounted = false;
     };
   }, [get, isDemo, orgId, period, refreshNonce]);
+
+  // Messages laissés à Léa : simple repère, une panne ici ne doit rien afficher.
+  useEffect(() => {
+    if (isDemo) return;
+    let isMounted = true;
+    get<{ pending?: number }>('calls/messages?limit=1')
+      .then((res) => isMounted && setPendingMessages(res?.pending ?? 0))
+      .catch(() => isMounted && setPendingMessages(0));
+    return () => {
+      isMounted = false;
+    };
+  }, [get, isDemo, orgId]);
 
   const hasData = useMemo(
     () =>
@@ -308,6 +321,17 @@ export default function DashboardPage() {
           ))}
         </div>
       </header>
+      {pendingMessages > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {pendingMessages} message{pendingMessages > 1 ? 's' : ''} à traiter ·{' '}
+          <Link
+            href="/dashboard/calls"
+            className="font-medium text-foreground underline underline-offset-4 transition-all duration-200 hover:text-primary"
+          >
+            Voir dans Appels
+          </Link>
+        </p>
+      )}
       {!isDemo && <ServiceCopilotWidget key={orgId} density="overview" accessFallback={null} />}
 
       <section aria-label="Synthèse de la période" aria-busy={isLoading} className="space-y-6">

@@ -282,7 +282,7 @@ describe('RGPD routes (with identity verification)', () => {
       expect(res.json().code).toBe('IDENTITY_REQUIRED');
     });
 
-    it('anonymise les résas avec token valide', async () => {
+    it('anonymise les résas sans conserver le motif libre dans l’audit', async () => {
       setupPrismaMocks();
       const app = await getApp();
       const token = await getVerifiedToken(app, '+33****0001', 'erase');
@@ -290,12 +290,17 @@ describe('RGPD routes (with identity verification)', () => {
         method: 'POST',
         url: '/api/rgpd/erase',
         headers: { 'x-identity-token': token },
-        payload: { subject: '+33****0001' },
+        payload: { subject: '+33****0001', reason: 'Contact : fixture@example.invalid' },
       });
       expect(res.statusCode).toBe(200);
       const body = res.json();
       expect(body.ok).toBe(true);
       expect(body.anonymized.reservations).toBe(3);
+      expect(db.reservationAuditLog.create).toHaveBeenLastCalledWith({
+        data: expect.objectContaining({
+          metadata: expect.objectContaining({ reason: 'user_request' }),
+        }),
+      });
     });
 
     it('refuse le rejeu du jeton après un effacement réussi', async () => {

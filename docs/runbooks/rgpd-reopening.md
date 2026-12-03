@@ -1,6 +1,6 @@
 # Réouverture RGPD : effacement et opposition marketing
 
-Statut au 19/11/2026 : **préparé, toujours fermé en production**. La réouverture est une décision de Hamza. Rien n'est activé par cette PR, et `infra/nginx/` n'est pas modifié.
+Statut au 03/12/2026 : **effacement et opposition fermés en production**. La qualification staging suit la fusion et le déploiement. L’ouverture en production relève d’une décision distincte de Hamza.
 
 ## Pourquoi c'est fermé
 
@@ -12,64 +12,116 @@ Le 503 vient de Nginx, pas de l'API. Les routes `/api/rgpd/erase` et `/api/rgpd/
 
 Les journaux API ne montrent pas ces 503 : `access_log off` sur ces locations, et la requête n'atteint jamais l'API. Historique : réouverture partielle du 29/10 (PR #616), export et vérification d'identité seuls ouverts.
 
-## Ce que contient cette PR
+## Comportement de l’API
 
 - **Effacement** (`apps/api/src/modules/rgpd/erasure.service.ts`) :
   - cartes cadeaux : noms, téléphones, e-mails et messages de l'expéditeur et du destinataire sont effacés ; montant, solde, code, statut et paiements restent ;
-  - checkouts cadeaux : les champs personnels du `payload` sont retirés, le reste (montant, `packSnapshot`, `paymentIntent`) est conservé ;
+  - checkouts cadeaux : les champs personnels du `payload` sont retirés, la correspondance d’e-mail est exacte et ignore la casse. Le montant, le `packSnapshot` et la référence de paiement sont conservés ;
   - contributions : nom, e-mail et message du contributeur sont effacés (correspondance par e-mail uniquement) ;
   - livraisons de cartes en `PENDING` des cartes concernées passent en `SKIPPED` (`lastErrorCode: RGPD_ERASURE`) ;
   - fidélité : la note libre de `LoyaltyGrant` est retirée ; la ligne reste rattachée à la fiche archivée, sans identité.
   - Le sujet connu seulement par ses cartes n'est plus traité comme introuvable (pas de 404).
-- **Opposition** (`apps/api/src/modules/rgpd/marketing-withdrawal.service.ts`, nouveau) : `POST /api/rgpd/withdraw-marketing` retire chaque fiche CRM du sujet sur **SMS, e-mail et WhatsApp**, comme un STOP. L'accord historique passe à false pour toutes les variantes du numéro (`+33…` et `06…`). Avant, seul l'accord historique changeait : les permissions par canal et le registre d'opposition n'étaient pas touchés.
+- **Opposition** (`apps/api/src/modules/rgpd/marketing-withdrawal.service.ts`) : `POST /api/rgpd/withdraw-marketing` retire chaque fiche CRM du sujet sur **SMS, e-mail et WhatsApp**, comme un STOP. L'accord historique passe à false pour toutes les variantes du numéro (`+33…` et `06…`). Avant, seul l'accord historique changeait : les permissions par canal et le registre d'opposition n'étaient pas touchés.
 - **503 applicatif** `MARKETING_OPTOUT_REGISTER_UNAVAILABLE` : il est voulu. Il se déclenche quand le registre ne peut pas garder l'opposition :
   - `MARKETING_OPTOUT_HASH_SECRET` absent (`SKIPPED_NO_KEY`) ;
   - erreur SQL pendant l'écriture du registre ;
   - pour l'effacement, une opposition connue qu'on ne peut pas préserver.
-    Le même code sort aussi de `/api/rgpd/erase` et `/api/rgpd/withdraw-marketing`, avec un 503 rejouable. Pour l'effacement, la transaction est annulée, jeton compris : la demande peut être rejouée.
-- **Journaux** : `/api/rgpd/erase` et `/api/rgpd/withdraw-marketing` ne journalisent que le nom de l'erreur, jamais le message (qui peut contenir le numéro).
+    Pour l’effacement, le 503 annule la transaction et la consommation du jeton. Le même jeton peut être rejoué tant qu’il est valide. Pour l’opposition, les retraits locaux déjà enregistrés protègent la fiche même si l’écriture du registre échoue. Après rétablissement du registre, recommencer l’opposition avec un nouveau jeton d’intention `export`.
+- **Journaux** : les routes RGPD journalisent le type des erreurs. L’audit et l’événement d’effacement conservent le motif fixe `user_request` à la place du texte libre reçu.
 
-## Reste à faire avant d'ouvrir
+## Reste à faire avant d’ouvrir
 
-1. **Photo personnalisée** de carte (`customImageUrl`) : le fichier stocké n'est pas supprimé, à traiter à la main.
-2. **Checkout encore ouvert** au moment de l'effacement : son payload est purgé. S'il est payé ensuite, la carte est créée sans nom. À annuler à la main.
-3. **Casse des e-mails** dans les payloads JSON : le filtre est sensible à la casse. Une casse différente échappe au filtre des checkouts (les cartes et contributions sont, elles, insensibles à la casse).
-4. **Sujet sans fiche CRM** : seul l'accord historique est retiré. Le registre est par restaurant, il n'y a donc pas de restaurant à écrire.
-5. **Export RGPD** : il ne lit pas les cartes cadeaux ni les checkouts. Décision à prendre (inclure ou non).
-6. **Qualification staging** (plan ci-dessous).
-7. **Décisions de Hamza** (journal du 03/11) : base légale du registre, rôles responsable ou sous-traitant, accord de traitement, texte public.
+1. **Photo personnalisée** (`customImageUrl`) — traitement manuel ci-dessous. Le champ accepte une URL fournie par le client. Le PDF utilise cette URL en lecture via `GIFT_CARD_IMAGE_ORIGINS`. Le service de suppression des enregistrements vocaux travaille sur les clés de son propre stockage.
+2. **Checkout encore ouvert** — le payload est purgé. Si le paiement arrive ensuite, la carte peut être créée sans nom. Pour les cas en cours, relever les références avant l’effacement et faire traiter l’intent encore ouvert par l’opérateur habilité. Solution proposée : programmer l’annulation du PaymentIntent sur le compte Stripe Connect de l’établissement après validation de l’effacement, avec reprise idempotente et rapprochement si le paiement a gagné la course. Une capture aboutie suit la procédure de paiement existante.
+3. **Casse des e-mails** — corrigée pour expéditeur, destinataire, créateur et contributeur dans les checkouts. PostgreSQL compare le texte extrait du JSON en minuscules, avec égalité exacte.
+4. **Sujet sans fiche CRM** — seul l’accord historique est retiré. Le registre est par restaurant et aucune fiche n’indique l’établissement.
+5. **Export RGPD** — décision de Hamza. Proposition : exporter les données du demandeur sur ses cartes, contributions et checkouts, avec les montants et statuts utiles, en filtrant par rôle. Exclure les coordonnées des tiers, les codes cadeaux et les identifiants de paiement. L’export actuel reste inchangé.
+6. **Qualification staging** — exécuter le plan ci-dessous après fusion et déploiement sur staging.
+7. **Décisions de Hamza** — valider la base légale du registre, les rôles responsable ou sous-traitant, l’accord de traitement et le texte public. Décider ensuite de l’ouverture en production.
+
+## Photo personnalisée — procédure manuelle
+
+1. Avant l’effacement, relever dans le dossier RGPD à accès restreint les identifiants des cartes et checkouts concernés. Relever les URL personnalisées de `gift_cards.custom_image_url` et de `gift_card_checkouts.payload.customImageUrl`, et vérifier les références de paiement historiques concernées si elles portent aussi l’URL. Les identifiants restent nécessaires après l’effacement des liens avec la personne.
+2. Après succès de l’effacement, vérifier le périmètre à partir des identifiants relevés. Retirer les références aux images sur les seules cartes et payloads concernés, en conservant les autres champs. Vérifier la tâche manuelle du checkout ouvert si l’image pourrait encore être recopiée.
+3. Identifier le propriétaire de l’objet et la clé canonique chez l’hébergeur. Vérifier toutes les références au même objet, y compris les variantes d’URL (alias, URL signées, paramètres) dans les cartes et checkouts des autres établissements, ainsi que tout autre usage connu chez l’hébergeur. Une URL seule ne prouve ni la propriété ni l’usage exclusif.
+4. Supprimer l’objet depuis le compte de l’hébergeur uniquement si l’autorisation et l’usage exclusif sont établis. Pour une image partagée, externe ou dont l’usage reste incertain, conserver l’objet et traiter la demande avec son propriétaire. Vérifier la disparition côté hébergeur et purger le cache si l’opérateur contrôle le CDN.
+5. Consigner le résultat par référence interne dans le dossier restreint. Si une étape échoue, laisser la tâche ouverte et reprendre à l’étape en échec. Conserver temporairement les références nécessaires à la reprise dans le dossier, hors journaux techniques et tickets publics.
+
+## Périmètre revu depuis le 19/11/2026
+
+Le diff Prisma depuis le début du 19/11 ajoute uniquement `restaurants.closures`, un réglage d’établissement sans relation à une fiche client. La PR #803 lit et change le statut des `Message` existants. L’effacement anonymise déjà leur nom, téléphone et texte par numéro ou par appel. L’audit des modifications de réservation (#773) ajoute l’ancien horaire et le nombre de couverts, sans nouvelle copie de l’identité. Le contrôle n’a relevé aucune nouvelle table ni aucun nouveau champ personnel structuré à intégrer à l’effacement.
+
+## Qualification PostgreSQL locale
+
+Appliquer les migrations sur une base PostgreSQL jetable locale nommée `sokar_rgpd_erasure_*` et prendre cette même URL pour `DATABASE_URL` et `RGPD_ERASURE_TEST_DATABASE_URL`. Pour inclure le test PostgreSQL de vérification d’identité, appliquer aussi les migrations sur une seconde base locale `sokar_rgpd_audit_*` et renseigner `RGPD_AUDIT_TEST_DATABASE_URL`. Exécuter `pnpm --filter @suppernote/api exec vitest run src/modules/rgpd` avec un secret de vérification éphémère. Le test de panne SQL utilise un trigger sur la base jetable et vérifie le 503 applicatif, le rollback des données et du jeton, puis le succès avec le même jeton.
 
 ## Plan de qualification staging
 
-Données synthétiques uniquement, sur `api-staging.suppernote.com`. Aucune donnée de tiers.
+Après fusion par Hamza, vérifier que le commit de la PR est bien déployé sur staging et que la CI est verte. Utiliser uniquement des fixtures identifiées dans deux établissements de recette sur staging. La clé du registre reste active.
 
-1. Déployer la PR sur staging, CI verte.
-2. Créer un jeu synthétique : un téléphone de test avec deux fiches CRM, une carte offerte (expéditeur = ce téléphone), une carte reçue (destinataire = ce téléphone), un checkout PURCHASE payé, une contribution avec un e-mail de test, un `LoyaltyGrant` avec une `redemptionNote`.
-3. Vérification d'identité (`request-verification` puis `confirm-verification`), puis `erase` : réponse 200, cartes sans nom ni contact, montants et codes inchangés, note de fidélité nulle.
-4. Rejouer le même jeton : refus (EXPIRED).
-5. `withdraw-marketing` : 200, puis une permission `OPTED_OUT` sur SMS, EMAIL et WHATSAPP pour chaque fiche, et une entrée dans le registre pour les canaux ayant une adresse.
-6. Panne du registre : testée en PostgreSQL (`RGPD_ERASURE_TEST_DATABASE_URL`), pas en changeant l'environnement de staging. Attendu : 503 `MARKETING_OPTOUT_REGISTER_UNAVAILABLE`, transaction annulée.
-7. Deux `erase` simultanés sur le même sujet : un seul succès, l'autre refusé.
-8. Journaux de staging : aucun numéro, e-mail ni nom dans les lignes de ces requêtes (grep sur le téléphone de test).
+### Jetons de recette sans SMS — option à faire valider par Hamza
 
-## Lignes Nginx à changer pour ouvrir (décision Hamza)
+Un opérateur habilité prépare dans la base staging une fixture `IdentityVerificationOtp` uniquement pour un sujet synthétique de recette qu’il a vérifié isolé des données réelles. Créer une ligne neuve par couple sujet/intention, avec `channel: 'sms'`, `destination` égale au sujet, `otpHash` égal au SHA‑256 d’un code aléatoire de six chiffres, `attempts: 0`, `consumedAt: null` et une expiration courte. Utiliser ensuite `POST /api/rgpd/confirm-verification` normalement avec le sujet, l’intention et le code fixture. L’API signe le jeton et consomme l’OTP comme d’habitude.
 
-Dans `infra/nginx/suppernote.conf`, pour chacun des deux serveurs (`suppernote.com` et `api.suppernote.com`), ajouter avant le catch-all deux locations de proxy, sur le modèle des routes déjà ouvertes :
+Préparer un jeton `export` pour l’opposition, puis un jeton `erase` séparé. Garder codes et jetons en mémoire ou en entrée standard, hors arguments shell, logs et rapports. Supprimer les seules lignes de fixture identifiées après la recette. Cette méthode passe par le code existant et ne requiert ni appel à `request-verification`, ni envoi Brevo, ni accès au secret de signature.
 
-```nginx
-location = /api/rgpd/erase {
-    access_log off;
-    proxy_pass http://sokar_api;
-    include /etc/nginx/snippets/suppernote-proxy.conf;
-}
+### Parcours à exécuter
 
-location = /api/rgpd/withdraw-marketing {
-    access_log off;
-    proxy_pass http://sokar_api;
-    include /etc/nginx/snippets/suppernote-proxy.conf;
-}
+1. Créer deux fiches CRM synthétiques pour le même téléphone sous ses formes `+33…` et `06…`, avec consentements historiques et adresses de test. Ajouter une carte offerte et une carte reçue, un checkout `PURCHASE` simulé payé avec un e-mail en casse différente, une contribution et une note de fidélité. Écrire ces fixtures directement, sans paiement ni notification.
+2. Avec le jeton `export`, appeler `withdraw-marketing`. Attendre 200, les consentements historiques à false et les permissions `OPTED_OUT` pour SMS, EMAIL et WHATSAPP sur chaque fiche. Vérifier le registre par établissement et canal avec adresse.
+3. Avec le jeton `erase`, envoyer deux requêtes simultanées pour le même sujet et le même jeton. Attendre 200 et 401 `EXPIRED`. Un rejeu ultérieur de ce jeton doit aussi être refusé.
+4. Vérifier les deux fiches archivées, les identités effacées, les cartes sans les coordonnées du sujet, le payload du checkout et la contribution purgés, la note de fidélité nulle, les montants et codes inchangés et les oppositions conservées. Pour le stockage, utiliser un objet synthétique dédié si Hamza souhaite qualifier la procédure manuelle.
+5. La panne du registre se qualifie sur PostgreSQL local. Sur staging, contrôler l’absence du numéro, des e-mails, des noms synthétiques, des codes et des jetons dans les logs des requêtes. Consigner uniquement le verdict et les identifiants techniques nécessaires, puis retirer les fixtures.
+
+## Diff Nginx pour une ouverture ultérieure décidée par Hamza
+
+Ajouter les deux blocs exacts avant le catch-all de chacun des deux serveurs. Conserver tous les `return 503` des catch-all directs et du proxy dashboard.
+
+```diff
+--- a/infra/nginx/suppernote.conf
++++ b/infra/nginx/suppernote.conf
+@@ -146,8 +146,20 @@
+         proxy_pass http://sokar_api;
+         include /etc/nginx/snippets/suppernote-proxy.conf;
+     }
+
++    location = /api/rgpd/erase {
++        access_log off;
++        proxy_pass http://sokar_api;
++        include /etc/nginx/snippets/suppernote-proxy.conf;
++    }
++
++    location = /api/rgpd/withdraw-marketing {
++        access_log off;
++        proxy_pass http://sokar_api;
++        include /etc/nginx/snippets/suppernote-proxy.conf;
++    }
++
+     location ^~ /api/rgpd/ {
+         access_log off;
+         default_type application/json;
+         return 503 '{"error":"Service temporairement indisponible"}';
+@@ -459,8 +471,20 @@
+         include /etc/nginx/snippets/suppernote-proxy.conf;
+     }
+
+     location = /api/rgpd/privacy-policy {
++        access_log off;
++        proxy_pass http://sokar_api;
++        include /etc/nginx/snippets/suppernote-proxy.conf;
++    }
++
++    location = /api/rgpd/erase {
++        access_log off;
++        proxy_pass http://sokar_api;
++        include /etc/nginx/snippets/suppernote-proxy.conf;
++    }
++
++    location = /api/rgpd/withdraw-marketing {
+         access_log off;
+         proxy_pass http://sokar_api;
+         include /etc/nginx/snippets/suppernote-proxy.conf;
+     }
 ```
 
-Le catch-all `location ^~ /api/rgpd/ { return 503 }` reste en place pour toute autre route. Les deux lignes à retirer pour ouvrir sont donc les `return 503` des blocs `^~ /api/rgpd/` ; le proxy `/api/proxy/api/rgpd/` n'a pas besoin de changer, le dashboard n'appelle pas ces routes.
-
-Ces modifications sont faites par l'opérateur, après validation staging. Retour arrière : remettre le `return 503`, puis recharger Nginx.
+Après accord de Hamza, l’opérateur valide la syntaxe avec `nginx -t`, puis recharge Nginx. Le retour arrière consiste à retirer les quatre blocs ajoutés, valider la syntaxe et recharger Nginx.

@@ -1,12 +1,17 @@
-import { afterAll, describe, expect, it, vi } from 'vitest';
-import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { randomBytes, randomUUID } from 'node:crypto';
+import Fastify from 'fastify';
 vi.unmock('@prisma/client');
-import { PrismaClient } from '@prisma/client';
+import { db } from '../../../shared/db/client';
+import { redisCache } from '../../../shared/redis/client';
 import { ErasureService } from '../erasure.service';
 import { ConsentService } from '../consent.service';
+import { IdentityVerificationService } from '../identity-verification.service';
+import { rgpdRoutes } from '../rgpd.routes';
 
-const url = process.env.RGPD_ERASURE_TEST_DATABASE_URL;
-if (url) {
+const url = vi.hoisted(() => {
+  const url = process.env.RGPD_ERASURE_TEST_DATABASE_URL;
+  if (!url) return;
   const target = new URL(url);
   if (
     !['localhost', '127.0.0.1'].includes(target.hostname) ||
@@ -14,12 +19,38 @@ if (url) {
   ) {
     throw new Error('RGPD erasure tests require a dedicated local database');
   }
-}
+  return url;
+});
+
+vi.mock('../../../shared/db/client', async () => {
+  const { PrismaClient } = await vi.importActual<typeof import('@prisma/client')>('@prisma/client');
+  return {
+    db: new PrismaClient({
+      datasources: { db: { url: url ?? 'postgresql://localhost/sokar_rgpd_erasure_unused' } },
+    }),
+  };
+});
+
 describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
-  const db = new PrismaClient({
-    datasources: { db: { url: url ?? 'postgresql://localhost/sokar_rgpd_erasure_unused' } },
+  const app = Fastify().register(rgpdRoutes);
+  const verification = new IdentityVerificationService(db, redisCache);
+  beforeEach(() => {
+    vi.stubEnv('VERIFICATION_TOKEN_SECRET', randomBytes(32).toString('hex'));
+    vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', randomBytes(32).toString('hex'));
   });
-  afterAll(async () => db.$disconnect());
+  afterEach(() => vi.unstubAllEnvs());
+  afterAll(async () => {
+    await app.close();
+    await db.$disconnect();
+  });
+
+  const erase = (subject: string, token: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/rgpd/erase',
+      headers: { 'x-identity-token': token },
+      payload: { subject },
+    });
 
   it('rolls back reservations when anonymizing a message fails, then detaches experience reservation', async () => {
     const tag = randomUUID();
@@ -148,16 +179,13 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
         consentedAt: new Date(),
       },
     });
-    const verificationJti = randomUUID();
-    const service = new ErasureService(db);
-    const args = { subject, reason: 'audit', actor: 'test', verificationJti };
-    const results = await Promise.allSettled(
-      Array.from({ length: 4 }, () => service.eraseSubject(args)),
-    );
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    expect(await db.signedTokenUsage.count({ where: { jti: verificationJti } })).toBe(1);
+    const token = await verification.generateVerificationToken(subject, 'erase');
+    const responses = await Promise.all([erase(subject, token), erase(subject, token)]);
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 401]);
+    expect(responses.find((response) => response.statusCode === 401)?.json().code).toBe('EXPIRED');
+    expect(await db.signedTokenUsage.count({ where: { subject, intent: 'erase' } })).toBe(1);
   });
-  it('rolls back erasure if opposition cannot be preserved, then keeps it after profile recreation', async () => {
+  it('replies 503 and rolls back erasure and token use when the register write fails', async () => {
     const tag = randomUUID();
     const phone = '+33612345678';
     const restaurant = await db.restaurant.create({
@@ -170,7 +198,7 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       },
     });
     const customer = await db.customer.create({
-      data: { restaurantId: restaurant.id, phone, emailNormalized: 'synthetic@example.invalid' },
+      data: { restaurantId: restaurant.id, phone, emailNormalized: 'register@example.invalid' },
     });
     await db.marketingPermission.create({
       data: {
@@ -191,24 +219,34 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
         source: 'TEST',
       },
     });
-    const request = {
-      subject: phone,
-      reason: 'test',
-      actor: 'test',
-      verificationJti: randomUUID(),
-    };
+    const token = await verification.generateVerificationToken(phone, 'erase');
+    const { jti } = await verification.verifyVerificationToken(token, 'erase', true);
     vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', '');
-    await expect(new ErasureService(db).eraseSubject(request)).rejects.toThrow(
-      'MARKETING_OPTOUT_REGISTER_UNAVAILABLE',
+    const missingKey = await erase(phone, token);
+    expect(missingKey.statusCode).toBe(503);
+    vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', randomBytes(32).toString('hex'));
+    await db.$executeRawUnsafe(
+      "CREATE FUNCTION rgpd_fail_register() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic registry write failure'; END $$",
     );
-    expect(
-      (await db.customer.findUniqueOrThrow({ where: { id: customer.id } })).archivedAt,
-    ).toBeNull();
-    expect(
-      await db.signedTokenUsage.findUnique({ where: { jti: request.verificationJti } }),
-    ).toBeNull();
-    vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'k'.repeat(40));
-    await new ErasureService(db).eraseSubject(request);
+    await db.$executeRawUnsafe(
+      "CREATE TRIGGER rgpd_fail_register BEFORE INSERT ON marketing_opt_outs FOR EACH ROW WHEN (NEW.channel = 'SMS') EXECUTE FUNCTION rgpd_fail_register()",
+    );
+    try {
+      const failure = await erase(phone, token);
+      expect(failure.statusCode).toBe(503);
+      expect(failure.json().code).toBe('MARKETING_OPTOUT_REGISTER_UNAVAILABLE');
+      expect(await db.signedTokenUsage.findUnique({ where: { jti } })).toBeNull();
+      expect(await db.customer.findUniqueOrThrow({ where: { id: customer.id } })).toMatchObject({
+        phone,
+        archivedAt: null,
+      });
+      expect(await db.marketingOptOut.count({ where: { restaurantId: restaurant.id } })).toBe(0);
+      expect(await db.marketingPermission.count({ where: { customerId: customer.id } })).toBe(1);
+    } finally {
+      await db.$executeRawUnsafe('DROP TRIGGER rgpd_fail_register ON marketing_opt_outs');
+      await db.$executeRawUnsafe('DROP FUNCTION rgpd_fail_register()');
+    }
+    expect((await erase(phone, token)).statusCode).toBe(200);
     expect(
       await db.marketingOptOut.count({ where: { restaurantId: restaurant.id, channel: 'SMS' } }),
     ).toBe(1);
@@ -217,7 +255,132 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
     ).toBe(1);
     const recreated = await db.customer.create({ data: { restaurantId: restaurant.id, phone } });
     expect(recreated.id).not.toBe(customer.id);
-    vi.unstubAllEnvs();
+  });
+
+  it('matches exact checkout e-mails regardless of case, across all four payload fields', async () => {
+    const tag = randomUUID();
+    const phone = `synthetic-${tag}`;
+    const email = `fixture_${tag}@example.invalid`;
+    const restaurant = await db.restaurant.create({
+      data: {
+        name: 'RGPD checkout',
+        managerPhone: '',
+        managerEmail: '',
+        phoneNumber: tag,
+        openingHours: {},
+      },
+    });
+    await db.customer.create({
+      data: { restaurantId: restaurant.id, phone, emailNormalized: email },
+    });
+    const checkout = (key: string, address: string) => ({
+      restaurantId: restaurant.id,
+      kind: 'PURCHASE',
+      status: 'FULFILLED',
+      stripeAccountId: 'synthetic',
+      amountCents: 5000,
+      commissionRate: 0,
+      payloadHash: 'synthetic',
+      accessTokenHash: 'synthetic',
+      idempotencyKey: randomUUID(),
+      payload: { [key]: address, message: 'synthetic', packSnapshot: { name: 'Pack' } },
+    });
+    await db.giftCardCheckout.createMany({
+      data: [
+        ...['senderEmail', 'recipientEmail', 'creatorEmail', 'contributorEmail'].map((key) =>
+          checkout(key, email.toUpperCase()),
+        ),
+        checkout('senderEmail', email.replace('_', 'x')),
+        checkout('senderEmail', `x${email}`),
+      ],
+    });
+    const token = await verification.generateVerificationToken(phone, 'erase');
+    expect((await erase(phone, token)).statusCode).toBe(200);
+    const rows = await db.giftCardCheckout.findMany({ where: { restaurantId: restaurant.id } });
+    const scrubbed = { packSnapshot: { name: 'Pack' } };
+    expect(
+      rows.filter((row) => JSON.stringify(row.payload) === JSON.stringify(scrubbed)),
+    ).toHaveLength(4);
+    expect(
+      rows.filter((row) => 'senderEmail' in (row.payload as object)).map((row) => row.payload),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ senderEmail: email.replace('_', 'x') }),
+        expect.objectContaining({ senderEmail: `x${email}` }),
+      ]),
+    );
+    expect(rows.every((row) => row.amountCents === 5000 && row.status === 'FULFILLED')).toBe(true);
+  });
+
+  it('withdraws consent on both French phone formats and erases both CRM profiles', async () => {
+    const phones = ['+33639980002', '0639980002'];
+    const customers = [];
+    for (const phone of phones) {
+      const restaurant = await db.restaurant.create({
+        data: {
+          name: 'RGPD multi-fiches',
+          managerPhone: '',
+          managerEmail: '',
+          phoneNumber: randomUUID(),
+          openingHours: {},
+        },
+      });
+      customers.push(
+        await db.customer.create({
+          data: {
+            restaurantId: restaurant.id,
+            phone,
+            emailNormalized: `${restaurant.id}@example.invalid`,
+          },
+        }),
+      );
+      await db.customerConsent.create({
+        data: {
+          restaurantId: restaurant.id,
+          subjectHash: ConsentService.hashSubject(phone),
+          channel: 'WEB',
+          context: 'audit',
+          reservationProcessing: true,
+          transactionalSms: false,
+          transactionalEmail: false,
+          marketingOptIn: true,
+          privacyPolicyVersion: 'audit',
+          consentedAt: new Date(),
+        },
+      });
+    }
+    const subject = phones[0];
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/rgpd/withdraw-marketing',
+      headers: {
+        'x-identity-token': await verification.generateVerificationToken(subject, 'export'),
+      },
+      payload: { subject },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ updated: 2, customersWithdrawn: 2 });
+    for (const { id, restaurantId } of customers) {
+      expect(
+        await db.customerConsent.count({ where: { restaurantId, marketingOptIn: false } }),
+      ).toBe(1);
+      expect(
+        await db.marketingPermission.count({ where: { customerId: id, status: 'OPTED_OUT' } }),
+      ).toBe(3);
+      expect(await db.marketingOptOut.count({ where: { restaurantId } })).toBe(3);
+    }
+    expect(
+      (await erase(subject, await verification.generateVerificationToken(subject, 'erase')))
+        .statusCode,
+    ).toBe(200);
+    for (const { id, restaurantId } of customers) {
+      expect(await db.customer.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        name: 'ANON',
+        emailNormalized: null,
+        archivedAt: expect.any(Date),
+      });
+      expect(await db.marketingOptOut.count({ where: { restaurantId } })).toBe(3);
+    }
   });
   it('refuses recorded calls without consuming the token and clears linked call text after manual cleanup', async () => {
     const tag = randomUUID();

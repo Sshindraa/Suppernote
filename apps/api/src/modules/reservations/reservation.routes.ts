@@ -17,6 +17,7 @@ import {
   ReservationSlotUnavailableError,
 } from '../agentic-reservations/core/reservation.service';
 import { AuditLogService } from '../agentic-reservations/core/audit-log.service';
+import { isClosedByRestaurantClosure, RESTAURANT_CLOSED_REPLY } from './closure-guard';
 import { HoldService, HoldConflictError } from '../agentic-reservations/core/hold.service';
 import {
   IdempotencyService,
@@ -261,11 +262,14 @@ export async function reservationRoutes(app: FastifyInstance) {
       );
       return reply.status(201).send(result);
     } catch (err) {
-      if (err instanceof ReservationSlotUnavailableError || err instanceof HoldConflictError)
+      if (err instanceof ReservationSlotUnavailableError || err instanceof HoldConflictError) {
+        if (await isClosedByRestaurantClosure(db, restaurantId, startsAt))
+          return reply.status(409).send(RESTAURANT_CLOSED_REPLY);
         return reply.status(409).send({
           error: `Ce créneau est complet pour ${body.partySize} couverts.`,
           code: 'SLOT_FULL',
         });
+      }
       if (err instanceof IdempotencyConflictError || err instanceof IdempotencyPendingError)
         return reply
           .status(409)
@@ -386,10 +390,13 @@ export async function reservationRoutes(app: FastifyInstance) {
           return reply.status(404).send({ error: 'Not found' });
         if (err instanceof ReservationModificationNotAllowedError)
           return reply.status(409).send({ error: 'Cette réservation ne peut plus être modifiée.' });
-        if (err instanceof ReservationSlotUnavailableError)
+        if (err instanceof ReservationSlotUnavailableError) {
+          if (await isClosedByRestaurantClosure(db, err.restaurantId, err.startsAt))
+            return reply.status(409).send(RESTAURANT_CLOSED_REPLY);
           return reply
             .status(409)
             .send({ error: `Ce créneau est complet pour ${err.partySize} couverts.` });
+        }
         throw err;
       }
     },

@@ -1,7 +1,7 @@
 import { VOICE_CONVERSATION_RULES } from './conversation-rules';
 import { DEFAULT_MAX_PARTY_SIZE } from '@suppernote/config';
 import { AGENT_NAME, AGENT_TITLE } from './agent-identity';
-import { normalizeOpeningHours } from '@suppernote/shared';
+import { normalizeOpeningHours, parseClosures } from '@suppernote/shared';
 import { ambiguousDayPair, isEarlyMorning } from './stream/relative-day';
 
 type DaySlot = {
@@ -62,6 +62,31 @@ export function formatOpeningHours(hours: unknown): string {
 }
 
 /**
+ * Fermetures exceptionnelles à venir, données comme des faits du calendrier. Chaîne vide quand il n'y
+ * en a aucune : le prompt reste alors identique à celui des restaurants sans fermeture.
+ */
+export function formatUpcomingClosures(
+  closures: unknown,
+  now: Date,
+  timeZone = 'Europe/Paris',
+): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone }).format(now);
+  const upcoming = parseClosures(closures)
+    .filter((closure) => closure.endDate >= today)
+    .slice(0, 12);
+  if (!upcoming.length) return '';
+  const lines = upcoming.map((closure) => {
+    const range =
+      closure.startDate === closure.endDate
+        ? closure.startDate
+        : `du ${closure.startDate} au ${closure.endDate} inclus`;
+    const label = closure.label?.replace(/\s+/g, ' ').trim();
+    return `- ${range} : FERMÉ toute la journée${label ? ` (${label})` : ''}`;
+  });
+  return `\nFermetures exceptionnelles (aucune réservation possible ces jours-là, quels que soient les horaires ci-dessus) :\n${lines.join('\n')}`;
+}
+
+/**
  * Genre de la voix de l'agent. La voix par défaut est un réglage (`VOICE_GENDER`), valable quel que soit le
  * fournisseur de synthèse : son genre se lit dans les métadonnées de la voix chez le fournisseur (chez
  * ElevenLabs, `labels.gender` de `ELEVENLABS_TTS_VOICE_ID`). L'ancien nom `CARTESIA_VOICE_GENDER` reste lu
@@ -80,6 +105,8 @@ export function agentVoiceGender(
 export interface SystemPromptContext {
   name: string;
   openingHours: OpeningHours;
+  /** Fermetures exceptionnelles : le bloc n'apparaît que s'il en reste une à venir. */
+  closures?: unknown;
   customerExtra?: string;
   /** Prénom d'un client que le restaurant connaît ; l'agent le reconnaît avec ses propres mots. */
   returningCustomerFirstName?: string;
@@ -228,7 +255,7 @@ SITUATIONS (des principes : à toi de trouver les mots) :
 - Clôture : quand l'appelant met fin à l'échange (par exemple « Merci, c'est tout. »), réponds simplement et chaleureusement, sans rouvrir la conversation. Après une réservation, ton au revoir peut nommer le jour de sa venue, sans refaire le récapitulatif.
 
 HORAIRES (tu les connais déjà, pas besoin de les vérifier) :
-${formatOpeningHours(ctx.openingHours)}
+${formatOpeningHours(ctx.openingHours)}${formatUpcomingClosures(ctx.closures, now, ctx.timezone)}
 ${buildRestaurantFactsBlock(ctx.restaurantFacts)}`;
 }
 

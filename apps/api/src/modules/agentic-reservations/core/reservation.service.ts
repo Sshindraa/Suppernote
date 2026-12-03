@@ -56,6 +56,7 @@ import {
 import { GiftCardService } from '../../gift-cards/gift-card.service.js';
 import { TableAllocationService } from '../../floor-plan/table-allocation.service.js';
 import { CapacityAwareAvailabilityService } from '../../floor-plan/availability-capacity-aware.service.js';
+import { isClosedByRestaurantClosure } from '../../reservations/closure-guard.js';
 import { findUnassignedSeatingConflict } from '../../floor-plan/unassigned-seating.js';
 import type { GiftCardApplicationResult } from '../../gift-cards/gift-card.types.js';
 import {
@@ -335,6 +336,14 @@ export class ReservationService {
         // sinon chacun pourrait lire l'absence de conflit avant le commit de
         // l'autre. Le verdict de placement est celui de la disponibilité.
         await this.lockCapacitySlot(tx, input.restaurantId);
+        // Fermeture exceptionnelle : refusée sur tous les canaux, forçage équipe compris.
+        if (await isClosedByRestaurantClosure(tx, input.restaurantId, input.startsAt)) {
+          throw new ReservationSlotUnavailableError(
+            input.restaurantId,
+            input.startsAt,
+            input.partySize,
+          );
+        }
         const seating = input.allowOverbook
           ? null
           : await findUnassignedSeatingConflict(tx, {
@@ -914,6 +923,12 @@ export class ReservationService {
       let tableId = current.tableId;
       if (capacityChanged) {
         if (!endsAt) throw new ReservationModificationNotAllowedError();
+        if (
+          startsAt.getTime() !== (current.startsAt ?? current.reservedAt).getTime() &&
+          (await isClosedByRestaurantClosure(tx, args.restaurantId, startsAt))
+        ) {
+          throw new ReservationSlotUnavailableError(args.restaurantId, startsAt, partySize);
+        }
         const seating = await findUnassignedSeatingConflict(tx, {
           restaurantId: args.restaurantId,
           partySize,

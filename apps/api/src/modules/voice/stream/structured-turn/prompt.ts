@@ -1,5 +1,5 @@
 import { VOICE_CONVERSATION_RULES } from '../../conversation-rules';
-import { normalizeOpeningHours } from '@suppernote/shared';
+import { closureOn, effectiveOpeningHours, normalizeOpeningHours } from '@suppernote/shared';
 import { nameLetterSequence, nameLettersData } from './name-readback';
 import { replyScopeInstruction, type ReplyScope } from './reply-scope';
 import type { ChatMessage } from '../types';
@@ -76,6 +76,7 @@ const TONE_INSTRUCTIONS = `TON DE VOIX :
 export function describeDate(
   date: string,
   openingHours: unknown,
+  closures?: unknown,
 ): { date: string; weekday: string; hours: string } | null {
   const [year, month, day] = date.split('-').map(Number);
   if (!year || !month || !day) return null;
@@ -85,13 +86,18 @@ export function describeDate(
   );
   const days = normalizeOpeningHours(openingHours);
   if (!days.length) return { date, weekday, hours: 'horaires non renseignés' };
-  const periods = days.filter((entry) => entry.dayIndex === utc.getUTCDay());
+  // Fermetures exceptionnelles déduites ; sans fermeture, même résultat qu'avant.
+  const periods = effectiveOpeningHours(openingHours, date, closures);
+  const closure = closureOn(closures, date);
+  const note = closure
+    ? ` (fermeture exceptionnelle${closure.label ? ` : ${closure.label.replace(/\s+/g, ' ').trim()}` : ''})`
+    : '';
   return {
     date,
     weekday,
     hours: periods.length
-      ? `ouvert ${periods.map((period) => `${period.open}–${period.close}`).join(' puis ')}`
-      : 'FERMÉ ce jour-là',
+      ? `ouvert ${periods.map((period) => `${period.open}–${period.close}`).join(' puis ')}${closure ? ' (suite du service de la veille seulement ; fermeture exceptionnelle ce jour)' : ''}`
+      : `FERMÉ ce jour-là${note}`,
   };
 }
 
@@ -104,13 +110,13 @@ export const CALENDAR_DAYS = 14;
  * en jour de semaine puis en horaires (appel 88921164 : « on est ouvert
  * demain, lundi » alors que le lundi est fermé, avant même toute réservation).
  */
-export function describeCalendar(today: string, openingHours: unknown): string {
+export function describeCalendar(today: string, openingHours: unknown, closures?: unknown): string {
   const [year, month, day] = today.split('-').map(Number);
   if (!year || !month || !day) return '';
   const lines: string[] = [];
   for (let offset = 0; offset < CALENDAR_DAYS; offset++) {
     const date = new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10);
-    const facts = describeDate(date, openingHours);
+    const facts = describeDate(date, openingHours, closures);
     if (!facts) continue;
     const label =
       offset === 0 ? "aujourd'hui" : offset === 1 ? 'demain' : offset === 2 ? 'après-demain' : '';
@@ -209,6 +215,7 @@ export function buildStructuredTurnMessages(input: {
   afterAction?: boolean;
   /** Horaires du restaurant : les faits du jour réservé sont calculés ici, pas par le modèle. */
   openingHours?: unknown;
+  closures?: unknown;
   /** Date du jour (AAAA-MM-JJ, fuseau du restaurant), point de départ du calendrier. */
   today?: string;
   /** Moment de la journée actuel (fuseau du restaurant), pour les formules de politesse. */
@@ -246,13 +253,15 @@ export function buildStructuredTurnMessages(input: {
     ...(nameLetters.length ? { nameLetters } : {}),
     ...(spelledLetters.length ? { spelledName, spelledLetters } : {}),
     ...(input.state.draft.date
-      ? { dateFacts: describeDate(input.state.draft.date, input.openingHours) }
+      ? { dateFacts: describeDate(input.state.draft.date, input.openingHours, input.closures) }
       : {}),
     ...(input.state.dayAvailability
       ? { dayAvailability: describeDayAvailability(input.state.dayAvailability) }
       : {}),
   };
-  const calendar = input.today ? describeCalendar(input.today, input.openingHours) : '';
+  const calendar = input.today
+    ? describeCalendar(input.today, input.openingHours, input.closures)
+    : '';
   // Blocs propres au tour, dans un message système après l'historique : dans le premier, ils le changeaient à chaque
   // tour, et le cache du fournisseur ne reprend que des messages entiers (mesuré le 19/11 : 0 contre 5 240 tokens).
   const turnBlocks = [

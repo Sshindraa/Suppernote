@@ -17,7 +17,7 @@ import {
   cardGuaranteeNotice,
   MARKETING_CONSENT_EMAIL_VERSION,
   type CardGuaranteeTerms,
-  normalizeOpeningHours,
+  effectiveOpeningHours,
   type MarketingConsentChannel,
 } from '@suppernote/shared';
 import {
@@ -138,6 +138,7 @@ interface RestaurantPublic {
   id: string;
   name: string;
   openingHours: Record<string, OpeningHours | null>;
+  closures?: Array<{ startDate: string; endDate: string }>;
   heroImageUrl?: string;
   imageUrl?: string;
   coverImageUrl?: string;
@@ -582,8 +583,10 @@ export default function ReservationWidget({
   const getSlotsForDate = useCallback(
     (date: Date) => {
       if (!restaurant?.openingHours) return [];
-      const periods = normalizeOpeningHours(restaurant.openingHours).filter(
-        (period) => period.dayIndex === date.getDay(),
+      const periods = effectiveOpeningHours(
+        restaurant.openingHours,
+        formatDateParam(date),
+        restaurant.closures,
       );
       const slots = periods.flatMap((period) => bookingSlotsOf(period));
 

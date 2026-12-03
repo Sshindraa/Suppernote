@@ -809,6 +809,28 @@ describe('floorPlanRoutes', () => {
       expect(invalidateSpy).toHaveBeenCalledWith('test-rest-1');
     });
 
+    it('admin promote dit que le restaurant est fermé quand la date est fermée', async () => {
+      const app = await getApp();
+      vi.mocked(db.waitingListEntry.findUnique).mockResolvedValue({
+        id: 'wl-1',
+        restaurantId: 'test-rest-1',
+        slotStart: new Date('2099-06-05T19:00:00Z'),
+      } as unknown as Awaited<ReturnType<typeof db.waitingListEntry.findUnique>>);
+      vi.spyOn(WaitingListService.prototype, 'promoteEntry').mockResolvedValue(null);
+      vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({
+        openingHours: {},
+        closures: [{ startDate: '2099-06-05', endDate: '2099-06-05' }],
+        timezone: 'UTC',
+      } as unknown as Awaited<ReturnType<typeof db.restaurant.findUnique>>);
+      const res = await app.inject({
+        method: 'POST',
+        url: '/restaurants/test-rest-1/waiting-list/wl-1/promote',
+        headers: { authorization: 'Bearer test' },
+      });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().code).toBe('RESTAURANT_CLOSED');
+    });
+
     it('admin promote retourne 409 quand aucune table compatible', async () => {
       const app = await getApp();
       vi.mocked(db.waitingListEntry.findUnique).mockResolvedValue({

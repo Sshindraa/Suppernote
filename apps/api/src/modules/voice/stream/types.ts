@@ -456,6 +456,8 @@ export interface CallSession {
   voiceFeatureSnapshot?: import('./feature-flags').VoiceFeatureSnapshot;
   /** Horaires d'ouverture du restaurant, pour borner les heures candidates. */
   openingHours?: OpeningHours | null;
+  /** Fermetures exceptionnelles (dates locales) : un jour fermé n'a aucun créneau, quels que soient les horaires. */
+  closures?: unknown;
   /**
    * Taille de groupe réservable automatiquement (incluse), partagée avec le
    * canal agentique (`RestaurantExposureSettings.maxPartySize`). Absent : 7.

@@ -8,6 +8,7 @@ import {
   type WaitingListStatus,
 } from '@prisma/client';
 import { createHash } from 'node:crypto';
+import { isClosedByRestaurantClosure } from '../reservations/closure-guard';
 import { AuditLogService } from '../agentic-reservations/core/audit-log.service';
 import { TableAllocationService } from './table-allocation.service';
 import { ServiceCopilotDelayImpactService } from './service-copilot-delay-impact.service';
@@ -344,6 +345,9 @@ export class ServiceCopilotDelayRecoveryService {
       ]);
       if (!alternativeIsFree || !originalIsFree) {
         throw new DelayRecoveryConflictError('Un conflit est apparu pendant la confirmation.');
+      }
+      if (await isClosedByRestaurantClosure(tx, args.restaurantId, promotedStartsAt)) {
+        throw new DelayRecoveryConflictError('Cette date est fermée : l’inscrit n’est pas promu.');
       }
       // Capacité virtuelle : une réservation sans table ne doit pas être évincée par la promotion.
       if (

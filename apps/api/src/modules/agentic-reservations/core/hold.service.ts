@@ -39,6 +39,7 @@ import {
   TableAllocationService,
 } from '../../floor-plan/table-allocation.service.js';
 import { CapacityAwareAvailabilityService } from '../../floor-plan/availability-capacity-aware.service.js';
+import { isClosedByRestaurantClosure } from '../../reservations/closure-guard.js';
 
 import { DEFAULT_TRANSACTION_OPTIONS } from '../../../shared/db/transaction-options';
 import { scheduleHoldExpiration, scheduleQuoteExpiration } from '../workers/queues.js';
@@ -163,6 +164,11 @@ export class HoldService {
     // table au même instant, la perdante doit retomber sur une autre table libre plutôt qu'échouer.
     const maxAttempts = args.tableId ? 2 : 4;
     let attemptedTableId: string | null = args.tableId ?? null;
+
+    // Fermeture exceptionnelle : refus net, sans relance d'allocation.
+    if (await isClosedByRestaurantClosure(this.prisma, args.restaurantId, args.slotStart)) {
+      throw new HoldConflictError(args.restaurantId, args.slotStart, args.partySize);
+    }
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       try {

@@ -17,6 +17,7 @@ import { normalizePhone } from '@suppernote/shared';
 import { TableAllocationService } from '../../floor-plan/table-allocation.service.js';
 import { resolveServiceDurationMinutes } from '../../floor-plan/floor-plan.types.js';
 import { zonedTimeToUtc } from '../../floor-plan/availability-capacity-aware.service.js';
+import { isClosedByRestaurantClosure } from '../../reservations/closure-guard.js';
 import { AuditLogService } from './audit-log.service.js';
 import {
   scheduleWaitingListExpiration,
@@ -245,6 +246,11 @@ export class WaitingListService {
       }
 
       if (entry.status !== 'PENDING' || entry.expiresAt.getTime() <= Date.now()) {
+        return null;
+      }
+
+      // Date fermée depuis l'inscription : l'entrée n'est pas promue, elle expire d'elle-même.
+      if (await isClosedByRestaurantClosure(prisma, entry.restaurantId, entry.slotStart)) {
         return null;
       }
 

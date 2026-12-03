@@ -38,7 +38,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { normalizeOpeningHours } from '@suppernote/shared';
+import { effectiveOpeningHours } from '@suppernote/shared';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { AlertCircle, Calendar, Clock, Users, UtensilsCrossed } from 'lucide-react';
@@ -353,9 +353,11 @@ export function PlanningTab({ orgId }: PlanningTabProps) {
 
     const tables = sections.flatMap((s) => s.tables);
 
-    const dayIndex = parseISO(date).getDay();
-    const servicePeriods = normalizeOpeningHours(restaurant?.openingHours).filter(
-      (period) => period.dayIndex === dayIndex,
+    // Horaires de la date, fermetures exceptionnelles déduites.
+    const servicePeriods = effectiveOpeningHours(
+      restaurant?.openingHours,
+      date,
+      restaurant?.closures,
     );
     let open =
       servicePeriods.reduce<number | null>((earliest, period) => {

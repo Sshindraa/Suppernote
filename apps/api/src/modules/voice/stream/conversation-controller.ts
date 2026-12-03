@@ -12,7 +12,7 @@ import type {
   SpellingToken,
   VoiceSpeechAct,
 } from './types';
-import { normalizeOpeningHours } from '@suppernote/shared';
+import { effectiveOpeningHours, normalizeOpeningHours } from '@suppernote/shared';
 import {
   EXPECTED_ANSWER_THRESHOLDS,
   rankExpectedAnswers,
@@ -1056,6 +1056,7 @@ const OPENING_DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as co
 export function openingHourTimes(
   openingHours: CallSession['openingHours'],
   date?: string,
+  closures?: unknown,
 ): string[] {
   if (!openingHours) return [];
   const dayIndexes = new Set(
@@ -1066,7 +1067,11 @@ export function openingHourTimes(
     const [h, m] = value.split(':').map(Number);
     return h * 60 + (m || 0);
   };
-  for (const period of normalizeOpeningHours(openingHours)) {
+  // Avec une date, fermetures exceptionnelles déduites ; sans date, les horaires de la semaine.
+  const periods = date
+    ? effectiveOpeningHours(openingHours, date, closures)
+    : normalizeOpeningHours(openingHours);
+  for (const period of periods) {
     if (!dayIndexes.has(period.dayIndex)) continue;
     let close = toMinutes(period.close);
     const open = toMinutes(period.open);
@@ -1146,7 +1151,7 @@ function applyExpectedAnswer(
   if (kind === 'time' && !offered) {
     const known =
       session.conversation.lastAvailabilityResult?.slots ??
-      openingHourTimes(session.openingHours, session.conversation.slots.date);
+      openingHourTimes(session.openingHours, session.conversation.slots.date, session.closures);
     const inPeriod = filterSlotsByDayPeriod(known, session.conversation.dayPeriod);
     allowedTimes = inPeriod.length ? inPeriod : known;
   }
@@ -1209,13 +1214,17 @@ export function isWithinOpeningHours(
   openingHours: CallSession['openingHours'],
   date: string | undefined,
   time: string,
+  closures?: unknown,
 ): boolean {
   if (!openingHours) return true;
   const dayIndexes = new Set(
     date ? [new Date(`${date}T12:00:00Z`).getUTCDay()] : [0, 1, 2, 3, 4, 5, 6],
   );
   const minute = toMinutes(time);
-  return normalizeOpeningHours(openingHours).some((period) => {
+  const periods = date
+    ? effectiveOpeningHours(openingHours, date, closures)
+    : normalizeOpeningHours(openingHours);
+  return periods.some((period) => {
     if (!dayIndexes.has(period.dayIndex)) return false;
     const open = toMinutes(period.open);
     let close = toMinutes(period.close);
@@ -1253,9 +1262,9 @@ function applyTimePlausibility(
   const time = extracted.time;
   if (!time || !session.openingHours) return;
   const date = extracted.date ?? session.conversation.slots.date;
-  const openTimes = openingHourTimes(session.openingHours, date);
+  const openTimes = openingHourTimes(session.openingHours, date, session.closures);
   if (!openTimes.length) return;
-  if (isWithinOpeningHours(session.openingHours, date, time)) return;
+  if (isWithinOpeningHours(session.openingHours, date, time, session.closures)) return;
   delete extracted.time;
   // L'appelant maintient une heure fermée proposée au tour précédent : on
   // cite les horaires au lieu de reposer la même question.
@@ -1342,7 +1351,10 @@ export function buildClosedTimeRepromptPlan(
   const allowedDays = new Set(days.map((day) => OPENING_DAY_KEYS.indexOf(day)));
   const ranges = [
     ...new Set(
-      normalizeOpeningHours(session.openingHours)
+      (date
+        ? effectiveOpeningHours(session.openingHours, date, session.closures)
+        : normalizeOpeningHours(session.openingHours)
+      )
         .filter((period) => allowedDays.has(period.dayIndex))
         .map((slot) =>
           en
@@ -1430,9 +1442,15 @@ function applySlotConfidence(
       return slot === 'date' ? weekdayOfDate(String(partialValue)) : String(partialValue);
     });
     const slotDate = extracted.date ?? session.conversation.slots.date;
-    let openTimes = kind === 'time' ? openingHourTimes(session.openingHours, slotDate) : undefined;
+    let openTimes =
+      kind === 'time'
+        ? openingHourTimes(session.openingHours, slotDate, session.closures)
+        : undefined;
     // La grille est au quart d'heure : une heure ouverte comme 20:10 n'y figure pas.
-    if (openTimes?.length && isWithinOpeningHours(session.openingHours, slotDate, value)) {
+    if (
+      openTimes?.length &&
+      isWithinOpeningHours(session.openingHours, slotDate, value, session.closures)
+    ) {
       openTimes = [...openTimes, value];
     }
     const confidence = valueConfidence(kind, value, evidence?.words);
@@ -1516,7 +1534,11 @@ export function buildConfidenceRepromptPlan(
   if (!reprompt) return null;
   const en = effectiveVoiceLanguage(session) === 'en';
   if (reprompt.kind === 'time') {
-    const openTimes = openingHourTimes(session.openingHours, session.conversation.slots.date);
+    const openTimes = openingHourTimes(
+      session.openingHours,
+      session.conversation.slots.date,
+      session.closures,
+    );
     const primary =
       reprompt.outsideOpeningHours && openTimes.length
         ? en

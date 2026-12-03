@@ -4,7 +4,12 @@
  * format valide, sont plausibles, et qu'une action à effet réel repose sur
  * des faits vérifiés (disponibilité réelle, récapitulatif accepté).
  */
-import { normalizeOpeningHours } from '@suppernote/shared';
+import {
+  closureOn,
+  effectiveOpeningHours,
+  isClosedByClosure,
+  normalizeOpeningHours,
+} from '@suppernote/shared';
 import { readbackInstruction } from './name-readback';
 import type { StructuredTurnDraft, StructuredTurnOutput } from './schema';
 import type { ReplyScope } from './reply-scope';
@@ -655,17 +660,27 @@ export function requestedSlotConflict(
 export function outsideOpeningHoursFact(
   openingHours: unknown,
   draft: { date: string; time: string },
+  closures?: unknown,
 ): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date) || !/^\d{2}:\d{2}$/.test(draft.time)) return null;
   const days = normalizeOpeningHours(openingHours);
   if (!days.length) return null;
   const [year, month, day] = draft.date.split('-').map(Number);
   const utc = new Date(Date.UTC(year, month - 1, day));
-  const periods = days.filter((entry) => entry.dayIndex === utc.getUTCDay());
-  if (!periods.length || periods.some((period) => period.close <= period.open)) return null;
   const weekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', timeZone: 'UTC' }).format(
     utc,
   );
+  // Fermeture exceptionnelle : fait du calendrier, valable même au-delà des jours listés au prompt.
+  if (isClosedByClosure(openingHours, closures, draft.date, draft.time)) {
+    const label = closureOn(closures, draft.date)?.label?.replace(/\s+/g, ' ').trim();
+    return (
+      `Le restaurant est fermé le ${weekday} ${draft.date} (fermeture exceptionnelle${label ? ` : ${label}` : ''}). ` +
+      "Ne l'accepte pas et ne demande pas encore le nombre de personnes : dis-le simplement à l'appelant " +
+      'et laisse-le choisir un autre jour.'
+    );
+  }
+  const periods = effectiveOpeningHours(openingHours, draft.date, closures);
+  if (!periods.length || periods.some((period) => period.close <= period.open)) return null;
   const service = periods.find((period) => draft.time >= period.open && draft.time <= period.close);
   if (service) {
     // Dans le service, mais après la dernière réservation que le restaurateur a fixée.

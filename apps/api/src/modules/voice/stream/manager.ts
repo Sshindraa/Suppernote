@@ -453,6 +453,7 @@ export class CallSessionManager {
     smsConfirmEnabled?: boolean;
     timezone?: string;
     openingHours?: CallSession['openingHours'];
+    closures?: unknown;
     /** Taille de groupe réservable automatiquement (incluse) ; absent : 7. */
     maxPartySize?: number;
     /** Montant minimum carte cadeau — défaut 10€ */
@@ -490,6 +491,7 @@ export class CallSessionManager {
       to: opts.to,
       restaurantId: opts.restaurantId,
       openingHours: opts.openingHours ?? null,
+      closures: opts.closures ?? [],
       ...(opts.maxPartySize !== undefined ? { maxPartySize: opts.maxPartySize } : {}),
       restaurantName,
       ...(opts.deepgramKeyterms ? { deepgramKeyterms: opts.deepgramKeyterms } : {}),

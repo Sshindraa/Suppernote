@@ -95,6 +95,20 @@ describe('reservation.routes', () => {
         code: 'SLOT_FULL',
       });
     });
+    it('dit que le restaurant est fermé quand une fermeture exceptionnelle refuse le créneau', async () => {
+      vi.spyOn(AgenticReservationService.prototype, 'createReservation').mockRejectedValue(
+        new ReservationSlotUnavailableError('test-rest-1', new Date(payload.startsAt), 4),
+      );
+      vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({
+        openingHours: {},
+        closures: [{ startDate: '2099-06-05', endDate: '2099-06-05' }],
+        timezone: 'UTC',
+      } as unknown as Awaited<ReturnType<typeof db.restaurant.findUnique>>);
+      const response = await request();
+      expect(response.statusCode).toBe(409);
+      expect(response.json().code).toBe('RESTAURANT_CLOSED');
+      expect(response.json().error).toContain('fermé');
+    });
     it('explique les règles absentes en français', async () => {
       vi.mocked(db.restaurantExposureSettings.findUnique).mockResolvedValue(null);
       const response = await request();
@@ -364,6 +378,20 @@ describe('reservation.routes', () => {
           specialRequests: 'Terrasse',
         }),
       );
+    });
+
+    it('dit que le restaurant est fermé sur une modification vers une date fermée', async () => {
+      vi.spyOn(AgenticReservationService.prototype, 'modifyReservation').mockRejectedValue(
+        new ReservationSlotUnavailableError('test-rest-1', new Date('2099-06-05T19:00:00Z'), 4),
+      );
+      vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({
+        openingHours: {},
+        closures: [{ startDate: '2099-06-05', endDate: '2099-06-05' }],
+        timezone: 'UTC',
+      } as unknown as Awaited<ReturnType<typeof db.restaurant.findUnique>>);
+      const res = await request({ startsAt: '2099-06-05T19:00:00Z' });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().code).toBe('RESTAURANT_CLOSED');
     });
 
     it.each([

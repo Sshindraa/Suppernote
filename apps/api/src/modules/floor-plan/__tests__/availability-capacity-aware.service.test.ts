@@ -69,6 +69,7 @@ function makeRestaurant(
     managerEmail: overrides.managerEmail ?? 'manager@example.com',
     phoneNumber: overrides.phoneNumber ?? '+33100000000',
     openingHours: overrides.openingHours as Prisma.JsonValue,
+    closures: overrides.closures ?? [],
     carrier: overrides.carrier ?? 'vapi',
     smsConfirmEnabled: overrides.smsConfirmEnabled ?? true,
     theforkSavings: (overrides.theforkSavings ?? 0) as unknown as Prisma.Decimal,
@@ -517,6 +518,27 @@ describe('CapacityAwareAvailabilityService', () => {
     expect(times).toContain('19:00');
     expect(times).not.toContain('15:00');
     expect(times).not.toContain('18:30');
+  });
+
+  it('ne propose aucun créneau sur une date de fermeture exceptionnelle (plage incluse)', async () => {
+    const closed = {
+      ...makeBaseRestaurant(),
+      closures: [{ startDate: '2026-07-01', endDate: '2026-07-02', label: 'Congés' }],
+    };
+    const { prisma } = makeMockPrisma({
+      restaurant: closed,
+      tables: [makeTable({ id: 't-1', floorPlanId: FLOOR_PLAN_ID, capacity: 4 })],
+    });
+    const service = new CapacityAwareAvailabilityService(prisma);
+    const dto = await service.getAvailability({ restaurantId: RESTAURANT_ID, date, partySize: 2 });
+    expect(dto.slots).toEqual([]);
+    // Le lendemain de la plage, le restaurant est de nouveau ouvert.
+    const next = await service.getAvailability({
+      restaurantId: RESTAURANT_ID,
+      date: '2026-07-03',
+      partySize: 2,
+    });
+    expect(next.slots.length).toBeGreaterThan(0);
   });
 
   it('arrête les créneaux de chaque service à sa dernière réservation', async () => {

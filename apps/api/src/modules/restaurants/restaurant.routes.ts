@@ -8,6 +8,8 @@ import {
   getDemoSlugAlias,
   isOfficialDemoSlug,
   normalizePhone,
+  isClosedByClosure,
+  parseClosures,
 } from '@suppernote/shared';
 import { requireOrg, requirePlatformOperator } from '../../plugins/clerk';
 import { publicReadMax } from '../../plugins/rate-limit';
@@ -33,7 +35,14 @@ import {
   type OnboardingTaskState,
   UpdateOnboardingSchema,
 } from './onboarding.service';
-import { OpeningHoursSchema } from './opening-hours.schema';
+import { ClosuresSchema, OpeningHoursSchema } from './opening-hours.schema';
+import {
+  CapacityAwareAvailabilityService,
+  DEFAULT_RESTAURANT_TIMEZONE,
+  utcToZonedParts,
+  zonedTimeToUtc,
+} from '../floor-plan/availability-capacity-aware.service';
+import { ACTIVE_RESERVATION_STATES } from '../../shared/reservations/capacity';
 import {
   hasAnsweredPracticalInfo,
   mergePracticalInfo,
@@ -182,6 +191,7 @@ const UpdateRestaurantSchema = RestaurantProfileSchema.omit({ phoneNumber: true 
     phoneE164: z.string().trim().max(32).optional().nullable(),
     googlePlaceId: z.string().trim().max(200).optional().nullable(),
     capacitySpecials: CapacitySpecialsSchema.optional(),
+    closures: ClosuresSchema,
   })
   .partial();
 
@@ -283,6 +293,55 @@ function onboardingPayload(
       exposureSettings: restaurant.exposureSettings || null,
     },
   };
+}
+
+/** Surfaces publiques : les dates seulement, le libellé reste interne au restaurateur. */
+function publicClosures(raw: unknown) {
+  return parseClosures(raw).map(({ startDate, endDate }) => ({ startDate, endDate }));
+}
+
+/**
+ * Réservations actives par fermeture, avec la même règle que la garde d'écriture : une réservation
+ * après minuit appartient au service de la veille. La fenêtre de lecture déborde d'un jour.
+ */
+async function countClosureConflicts(
+  db: FastifyInstance['db'],
+  restaurantId: string,
+  closures: ReturnType<typeof parseClosures>,
+  openingHours: unknown,
+  timeZone: string,
+): Promise<Array<{ startDate: string; endDate: string; count: number }>> {
+  if (!closures.length) return [];
+  const afterDay = (date: string, days: number) => {
+    const d = new Date(`${date}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const lastEnd = closures.reduce(
+    (max, c) => (c.endDate > max ? c.endDate : max),
+    closures[0].endDate,
+  );
+  const window = {
+    gte: zonedTimeToUtc(closures[0].startDate, '00:00', timeZone),
+    lt: zonedTimeToUtc(afterDay(lastEnd, 2), '00:00', timeZone),
+  };
+  const rows = await db.reservation.findMany({
+    where: {
+      restaurantId,
+      isTest: false,
+      state: { in: [...ACTIVE_RESERVATION_STATES] },
+      OR: [
+        { startsAt: window },
+        { startsAt: null, reservedAt: window, status: { in: ['CONFIRMED', 'SEATED'] } },
+      ],
+    },
+    select: { startsAt: true, reservedAt: true },
+  });
+  const local = rows.map((r) => utcToZonedParts(r.startsAt ?? r.reservedAt, timeZone));
+  return closures.flatMap((c) => {
+    const count = local.filter((p) => isClosedByClosure(openingHours, [c], p.date, p.time)).length;
+    return count ? [{ startDate: c.startDate, endDate: c.endDate, count }] : [];
+  });
 }
 
 export async function restaurantRoutes(app: FastifyInstance) {
@@ -913,6 +972,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
             giftCardEnabled: true,
             name: true,
             openingHours: true,
+            closures: true,
             phoneNumber: true,
           },
         });
@@ -924,6 +984,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
         } = restaurant;
         return reply.send({
           ...publicRestaurant,
+          closures: publicClosures(restaurant.closures),
           bookingEnabled: isPublicConnectPage(restaurant),
           whatsappReminderOptInEnabled: process.env.WHATSAPP_CONSENT_ENABLED === 'true',
         });
@@ -955,6 +1016,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
           exposureSettings: { select: { connectPublished: true } },
           name: true,
           openingHours: true,
+          closures: true,
           phoneNumber: true,
           // Champs Suppernote Connect utiles pour le rendu
           slug: true,
@@ -988,6 +1050,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
         } = restaurant;
         return reply.send({
           ...publicRestaurant,
+          closures: publicClosures(restaurant.closures),
           slug: canonicalDemoSlug(restaurant.slug ?? slug),
           bookingEnabled: isPublicConnectPage(restaurant),
           sections: defaultFloorPlan?.sections ?? [],
@@ -1007,12 +1070,22 @@ export async function restaurantRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: 'Forbidden' });
     }
     const body = UpdateRestaurantSchema.parse(req.body ?? {});
-    const { capacitySpecials, ...restaurantData } = body;
+    const { capacitySpecials, closures, ...restaurantData } = body;
 
     const current = await app.db.restaurant.findUniqueOrThrow({
       where: { id },
-      select: { phoneNumber: true, name: true },
+      select: { phoneNumber: true, name: true, timezone: true },
     });
+
+    if (closures) {
+      const today = utcToZonedParts(
+        new Date(),
+        current.timezone ?? DEFAULT_RESTAURANT_TIMEZONE,
+      ).date;
+      if (closures.some((closure) => closure.endDate < today)) {
+        return reply.status(400).send({ error: 'Une fermeture ne peut pas être dans le passé.' });
+      }
+    }
 
     if (capacitySpecials) {
       const currentSettings = await app.db.restaurantExposureSettings.upsert({
@@ -1030,8 +1103,29 @@ export async function restaurantRoutes(app: FastifyInstance) {
       });
     }
 
-    const updated = await app.db.restaurant.update({ where: { id }, data: restaurantData });
+    const updated = await app.db.restaurant.update({
+      where: { id },
+      data: {
+        ...restaurantData,
+        ...(closures
+          ? {
+              closures: closures
+                .map((c) => ({
+                  startDate: c.startDate,
+                  endDate: c.endDate,
+                  label: c.label || null,
+                }))
+                .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+            }
+          : {}),
+      },
+    });
     if (updated.name !== current.name) requestGreetingWarm();
+    // Horaires, durée de service et fermetures changent les créneaux : la version de cache est
+    // dépassée, sinon l'ancienne disponibilité reste servie jusqu'à son expiration.
+    if (restaurantData.openingHours || closures || capacitySpecials) {
+      await CapacityAwareAvailabilityService.invalidateAvailability(id);
+    }
     await Promise.all(
       Array.from(new Set([current.phoneNumber, updated.phoneNumber])).map((phoneNumber) =>
         invalidateRestaurantContextCache(phoneNumber),
@@ -1041,7 +1135,17 @@ export async function restaurantRoutes(app: FastifyInstance) {
     if (updated.slug) {
       await app.redisCache.del(`connect:restaurant:${updated.slug}`).catch(() => {});
     }
-    return reply.send(updated);
+    // Réservations actives déjà posées sur une date fermée : signalées, jamais annulées ni notifiées.
+    const closureConflicts = closures
+      ? await countClosureConflicts(
+          app.db,
+          id,
+          parseClosures(updated.closures),
+          updated.openingHours,
+          updated.timezone ?? DEFAULT_RESTAURANT_TIMEZONE,
+        )
+      : undefined;
+    return reply.send(closureConflicts ? { ...updated, closureConflicts } : updated);
   });
 
   // ─── Personnalité de l'agent vocal ─────────────────────────────

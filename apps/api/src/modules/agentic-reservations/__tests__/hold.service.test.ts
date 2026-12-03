@@ -9,6 +9,11 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Les fermetures exceptionnelles ont leurs propres tests (closure-guard.test.ts) : ici, aucune.
+vi.mock('../../reservations/closure-guard.js', () => ({
+  isClosedByRestaurantClosure: vi.fn().mockResolvedValue(false),
+}));
 import { Prisma, PrismaClient } from '@prisma/client';
 import {
   HoldAlreadyConsumedError,

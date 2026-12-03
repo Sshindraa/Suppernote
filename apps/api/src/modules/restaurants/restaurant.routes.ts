@@ -321,19 +321,23 @@ async function countClosureConflicts(
     (max, c) => (c.endDate > max ? c.endDate : max),
     closures[0].endDate,
   );
+  const window = {
+    gte: zonedTimeToUtc(closures[0].startDate, '00:00', timeZone),
+    lt: zonedTimeToUtc(afterDay(lastEnd, 2), '00:00', timeZone),
+  };
   const rows = await db.reservation.findMany({
     where: {
       restaurantId,
       isTest: false,
       state: { in: [...ACTIVE_RESERVATION_STATES] },
-      startsAt: {
-        gte: zonedTimeToUtc(closures[0].startDate, '00:00', timeZone),
-        lt: zonedTimeToUtc(afterDay(lastEnd, 2), '00:00', timeZone),
-      },
+      OR: [
+        { startsAt: window },
+        { startsAt: null, reservedAt: window, status: { in: ['CONFIRMED', 'SEATED'] } },
+      ],
     },
-    select: { startsAt: true },
+    select: { startsAt: true, reservedAt: true },
   });
-  const local = rows.flatMap((r) => (r.startsAt ? [utcToZonedParts(r.startsAt, timeZone)] : []));
+  const local = rows.map((r) => utcToZonedParts(r.startsAt ?? r.reservedAt, timeZone));
   return closures.flatMap((c) => {
     const count = local.filter((p) => isClosedByClosure(openingHours, [c], p.date, p.time)).length;
     return count ? [{ startDate: c.startDate, endDate: c.endDate, count }] : [];

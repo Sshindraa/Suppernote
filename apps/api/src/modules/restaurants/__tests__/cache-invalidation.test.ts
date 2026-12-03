@@ -152,12 +152,12 @@ describe('Fermetures exceptionnelles — PATCH /restaurants/:id', () => {
     expect(redisCache.incr).toHaveBeenCalledWith('availability:v:test-rest-1');
   });
 
-  it('signale les réservations actives déjà posées sur une date fermée, sans rien annuler', async () => {
+  it('signale les réservations actives déjà posées sur une date fermée, y compris les anciennes', async () => {
     const { db } = await import('../../../shared/db/client');
     const closures = [{ startDate: '2099-08-10', endDate: '2099-08-12', label: null }];
     vi.mocked(db.reservation.findMany).mockResolvedValue([
       { startsAt: new Date('2099-08-11T17:00:00Z') },
-      { startsAt: new Date('2099-08-11T19:00:00Z') },
+      { startsAt: null, reservedAt: new Date('2099-08-11T19:00:00Z') },
       { startsAt: new Date('2099-08-13T17:00:00Z') }, // hors plage
     ] as never);
     const { getApp } = await import('../../../test/helpers');
@@ -172,6 +172,19 @@ describe('Fermetures exceptionnelles — PATCH /restaurants/:id', () => {
       payload: { closures: [{ startDate: '2099-08-10', endDate: '2099-08-12' }] },
     });
     expect(res.statusCode).toBe(200);
+    expect(db.reservation.findMany).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({
+        OR: [
+          { startsAt: expect.objectContaining({ gte: expect.any(Date), lt: expect.any(Date) }) },
+          {
+            startsAt: null,
+            reservedAt: expect.objectContaining({ gte: expect.any(Date), lt: expect.any(Date) }),
+            status: { in: ['CONFIRMED', 'SEATED'] },
+          },
+        ],
+      }),
+      select: { startsAt: true, reservedAt: true },
+    });
     expect(res.json().closureConflicts).toEqual([
       { startDate: '2099-08-10', endDate: '2099-08-12', count: 2 },
     ]);

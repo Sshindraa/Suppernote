@@ -2930,7 +2930,9 @@ export function WaitingListPanel({
                       disabled={promotingEntryId === entry.id}
                       onClick={() => onPromote(entry.id)}
                     >
-                      {promotingEntryId === entry.id ? 'Proposition...' : 'Proposer une table'}
+                      {promotingEntryId === entry.id
+                        ? 'Confirmation...'
+                        : 'Confirmer la réservation'}
                     </Button>
                     {entryErrors[entry.id] ? (
                       <p className="mt-2 text-right text-xs text-destructive">
@@ -4133,7 +4135,7 @@ export function FloorPlanCanvas({
         await postRef.current(`restaurants/${orgId}/waiting-list/${entryId}/promote`);
         await loadReservations({ force: true });
       } catch (err) {
-        const message = getErrorMessage(err, 'Impossible de proposer une table');
+        const message = getErrorMessage(err, 'Impossible de confirmer la réservation');
         if (message === 'no_compatible_table' || message.includes('no_compatible_table')) {
           setWaitingListEntryErrors((prev) => ({ ...prev, [entryId]: 'Aucune table compatible' }));
         } else {

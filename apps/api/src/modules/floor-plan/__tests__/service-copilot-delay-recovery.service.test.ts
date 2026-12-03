@@ -111,6 +111,13 @@ describe('ServiceCopilotDelayRecoveryService', () => {
         endsAt: new Date('2026-07-21T19:20:00.000Z'),
       },
     });
+    // reservedAt = heure du repas (comme partout), pas l'instant de la promotion.
+    expect(tx.reservation.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        reservedAt: new Date('2026-07-21T17:30:00.000Z'),
+        startsAt: new Date('2026-07-21T17:30:00.000Z'),
+      }),
+    });
     expect(tx.waitingListEntry.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'waiting-1' },

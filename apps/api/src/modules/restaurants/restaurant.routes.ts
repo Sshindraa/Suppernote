@@ -8,6 +8,7 @@ import {
   getDemoSlugAlias,
   isOfficialDemoSlug,
   normalizePhone,
+  isClosedByClosure,
   parseClosures,
 } from '@suppernote/shared';
 import { requireOrg, requirePlatformOperator } from '../../plugins/clerk';
@@ -299,40 +300,42 @@ function publicClosures(raw: unknown) {
   return parseClosures(raw).map(({ startDate, endDate }) => ({ startDate, endDate }));
 }
 
-/** Réservations actives par fermeture (dates locales du restaurant) ; seules les fermetures touchées sont listées. */
+/**
+ * Réservations actives par fermeture, avec la même règle que la garde d'écriture : une réservation
+ * après minuit appartient au service de la veille. La fenêtre de lecture déborde d'un jour.
+ */
 async function countClosureConflicts(
   db: FastifyInstance['db'],
   restaurantId: string,
   closures: ReturnType<typeof parseClosures>,
+  openingHours: unknown,
   timeZone: string,
 ): Promise<Array<{ startDate: string; endDate: string; count: number }>> {
   if (!closures.length) return [];
-  const nextDay = (date: string) => {
+  const afterDay = (date: string, days: number) => {
     const d = new Date(`${date}T12:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + 1);
+    d.setUTCDate(d.getUTCDate() + days);
     return d.toISOString().slice(0, 10);
   };
-  const from = zonedTimeToUtc(closures[0].startDate, '00:00', timeZone);
-  const to = zonedTimeToUtc(
-    nextDay(closures.reduce((max, c) => (c.endDate > max ? c.endDate : max), closures[0].endDate)),
-    '00:00',
-    timeZone,
+  const lastEnd = closures.reduce(
+    (max, c) => (c.endDate > max ? c.endDate : max),
+    closures[0].endDate,
   );
   const rows = await db.reservation.findMany({
     where: {
       restaurantId,
       isTest: false,
       state: { in: [...ACTIVE_RESERVATION_STATES] },
-      startsAt: { gte: from, lt: to },
+      startsAt: {
+        gte: zonedTimeToUtc(closures[0].startDate, '00:00', timeZone),
+        lt: zonedTimeToUtc(afterDay(lastEnd, 2), '00:00', timeZone),
+      },
     },
     select: { startsAt: true },
   });
+  const local = rows.flatMap((r) => (r.startsAt ? [utcToZonedParts(r.startsAt, timeZone)] : []));
   return closures.flatMap((c) => {
-    const start = zonedTimeToUtc(c.startDate, '00:00', timeZone).getTime();
-    const end = zonedTimeToUtc(nextDay(c.endDate), '00:00', timeZone).getTime();
-    const count = rows.filter(
-      (r) => r.startsAt && r.startsAt.getTime() >= start && r.startsAt.getTime() < end,
-    ).length;
+    const count = local.filter((p) => isClosedByClosure(openingHours, [c], p.date, p.time)).length;
     return count ? [{ startDate: c.startDate, endDate: c.endDate, count }] : [];
   });
 }
@@ -1134,6 +1137,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
           app.db,
           id,
           parseClosures(updated.closures),
+          updated.openingHours,
           updated.timezone ?? DEFAULT_RESTAURANT_TIMEZONE,
         )
       : undefined;

@@ -5,6 +5,12 @@ import {
   utcToZonedParts,
 } from '../floor-plan/availability-capacity-aware.service';
 
+/** Réponse donnée à l'équipe quand le refus vient d'une fermeture, pas d'un créneau complet. */
+export const RESTAURANT_CLOSED_REPLY = {
+  error: 'Le restaurant est fermé à cette date (fermeture exceptionnelle).',
+  code: 'RESTAURANT_CLOSED',
+} as const;
+
 /**
  * Vrai si l'instant tombe sur une fermeture exceptionnelle (date locale du restaurant, partie après
  * minuit d'un service comprise). Garde d'écriture commune à tous les canaux : création, hold,

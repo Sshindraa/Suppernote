@@ -1,4 +1,8 @@
 import type { FastifyInstance } from 'fastify';
+import {
+  isClosedByRestaurantClosure,
+  RESTAURANT_CLOSED_REPLY,
+} from '../reservations/closure-guard';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
@@ -1245,7 +1249,7 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
 
       const entry = await db.waitingListEntry.findUnique({
         where: { id: entryId },
-        select: { restaurantId: true },
+        select: { restaurantId: true, slotStart: true },
       });
       if (!entry || entry.restaurantId !== restaurantId) {
         return reply.status(404).send({ error: 'Entrée introuvable' });
@@ -1254,6 +1258,9 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
       try {
         const reservation = await waitingList.promoteEntry(entryId);
         if (!reservation) {
+          if (await isClosedByRestaurantClosure(db, restaurantId, entry.slotStart)) {
+            return reply.status(409).send(RESTAURANT_CLOSED_REPLY);
+          }
           return reply.status(409).send({ error: 'no_compatible_table' });
         }
 

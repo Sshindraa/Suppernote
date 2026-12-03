@@ -177,6 +177,41 @@ describe('Fermetures exceptionnelles — PATCH /restaurants/:id', () => {
     ]);
   });
 
+  it('compte une réservation après minuit avec le service de la veille', async () => {
+    const { db } = await import('../../../shared/db/client');
+    const { getApp } = await import('../../../test/helpers');
+    // Fermer le 24 (jeudi, service 19:00-02:00) : le 25 à 00:30 compte, le 24 à 00:30 (service du 23) non.
+    const row = {
+      id: 'test-rest-1',
+      phoneNumber: 'pn-test',
+      name: 'Chez Test',
+      timezone: 'UTC',
+      openingHours: {
+        wed: { open: '19:00', close: '02:00' },
+        thu: { open: '19:00', close: '02:00' },
+      },
+      closures: [{ startDate: '2099-12-24', endDate: '2099-12-24', label: null }],
+    };
+    vi.mocked(db.reservation.findMany).mockResolvedValue([
+      { startsAt: new Date('2099-12-24T00:30:00Z') },
+      { startsAt: new Date('2099-12-25T00:30:00Z') },
+      { startsAt: new Date('2099-12-24T20:00:00Z') },
+    ] as never);
+    vi.mocked(db.restaurant.update).mockResolvedValue(row as never);
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue(row as never);
+    const res = await (
+      await getApp()
+    ).inject({
+      method: 'PATCH',
+      url: '/restaurants/test-rest-1',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid-token' },
+      payload: { closures: [{ startDate: '2099-12-24', endDate: '2099-12-24' }] },
+    });
+    expect(res.json().closureConflicts).toEqual([
+      { startDate: '2099-12-24', endDate: '2099-12-24', count: 2 },
+    ]);
+  });
+
   it.each([
     ['une date inexistante', [{ startDate: '2099-02-30', endDate: '2099-03-01' }]],
     ['une fin avant le début', [{ startDate: '2099-03-05', endDate: '2099-03-01' }]],

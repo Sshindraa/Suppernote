@@ -255,30 +255,29 @@ export class ErasureService {
             if (!opposition.channel) throw new Error('MARKETING_OPTOUT_REGISTER_UNAVAILABLE');
             const address =
               opposition.channel === 'EMAIL' ? contact.emailNormalized : contact.phone;
-            if (
-              await isMarketingOptedOut(
-                { restaurantId: contact.restaurantId, channel: opposition.channel, address },
+            const contactAddress = {
+              restaurantId: contact.restaurantId,
+              channel: opposition.channel,
+              address,
+            };
+            try {
+              if (await isMarketingOptedOut(contactAddress, tx)) continue;
+              const outcome = await registerMarketingOptOut(
+                {
+                  ...contactAddress,
+                  reason: opposition.reason,
+                  source: 'RGPD_ERASURE',
+                  occurredAt: opposition.occurredAt,
+                },
                 tx,
-              )
-            )
-              continue;
-            const outcome = await registerMarketingOptOut(
-              {
-                restaurantId: contact.restaurantId,
-                channel: opposition.channel,
-                address,
-                reason: opposition.reason,
-                source: 'RGPD_ERASURE',
-                occurredAt: opposition.occurredAt,
-              },
-              tx,
-            );
-            if (
-              outcome !== 'REGISTERED' &&
-              (outcome !== 'SKIPPED_NO_ADDRESS' || opposition.reason === 'COMPLAINT')
-            ) {
+              );
+              if (outcome === 'REGISTERED') continue;
+              if (outcome === 'SKIPPED_NO_ADDRESS' && opposition.reason !== 'COMPLAINT') continue;
+            } catch {
+              // Une erreur SQL interdit aussi de valider l'effacement et son jeton.
               throw new Error('MARKETING_OPTOUT_REGISTER_UNAVAILABLE');
             }
+            throw new Error('MARKETING_OPTOUT_REGISTER_UNAVAILABLE');
           }
         }
       }
@@ -618,7 +617,17 @@ export class ErasureService {
       }
       if (txWithCrm.giftCardCheckout) {
         // Les checkouts gardent leur montant et leur référence de paiement ; seul le payload perd les contacts.
-        // shortcut: e-mails comparés à la casse près du stockage ; une casse différente échappe à ce filtre.
+        // Prisma applique ILIKE au JSONB pour equals + mode insensitive. Comparer le texte exact évite aussi les jokers SQL.
+        const emailMatches =
+          subjectEmails.length > 0
+            ? await tx.$queryRaw<{ id: string }[]>`
+                SELECT id FROM gift_card_checkouts
+                WHERE ARRAY[
+                  lower(payload ->> 'senderEmail'), lower(payload ->> 'recipientEmail'),
+                  lower(payload ->> 'creatorEmail'), lower(payload ->> 'contributorEmail')
+                ] && ${subjectEmails.map((email) => email.toLowerCase())}::text[]
+              `
+            : [];
         const checkouts = await txWithCrm.giftCardCheckout.findMany({
           where: {
             OR: [
@@ -628,13 +637,7 @@ export class ErasureService {
                   payload: { path: [key], equals: phone },
                 })),
               ),
-              ...subjectEmails.flatMap((email) =>
-                ['senderEmail', 'recipientEmail', 'creatorEmail', 'contributorEmail'].map(
-                  (key) => ({
-                    payload: { path: [key], equals: email },
-                  }),
-                ),
-              ),
+              ...(emailMatches?.length ? [{ id: { in: emailMatches.map(({ id }) => id) } }] : []),
             ],
           },
           select: { id: true, payload: true },

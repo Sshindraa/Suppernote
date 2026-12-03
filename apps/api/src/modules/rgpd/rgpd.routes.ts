@@ -88,7 +88,7 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
           return reply.status(status).send({ code: err.code, error: err.message });
         }
         logger.error(
-          { err: err instanceof Error ? { message: err.message, stack: err.stack } : err },
+          { err: err instanceof Error ? err.name : 'unknown' },
           'request-verification failed',
         );
         return reply.status(500).send({ error: 'Internal error' });
@@ -119,7 +119,10 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
                 : 400;
           return reply.status(status).send({ code: err.code, error: err.message });
         }
-        logger.error({ err }, 'confirm-verification failed');
+        logger.error(
+          { err: err instanceof Error ? err.name : 'unknown' },
+          'confirm-verification failed',
+        );
         return reply.status(500).send({ error: 'Internal error' });
       }
     },
@@ -161,7 +164,7 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
             .type('text/html')
             .send(`<html><body><h1>❌ ${err.code}</h1><p>${err.message}</p></body></html>`);
         }
-        logger.error({ err }, 'confirm-link failed');
+        logger.error({ err: err instanceof Error ? err.name : 'unknown' }, 'confirm-link failed');
         return reply
           .status(500)
           .type('text/html')
@@ -196,7 +199,12 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
         reply.status(401).send({ code: err.code, error: err.message });
         return null;
       }
-      throw err;
+      logger.error(
+        { err: err instanceof Error ? err.name : 'unknown' },
+        'rgpd identity token failed',
+      );
+      reply.status(500).send({ error: 'Internal error' });
+      return null;
     }
   }
 
@@ -226,7 +234,7 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
       try {
         const result = await erasureService.eraseSubject({
           subject: parse.data.subject,
-          reason: parse.data.reason ?? 'user_request',
+          reason: 'user_request',
           actor: 'rgpd:user',
           verificationJti: verified.jti,
         });
@@ -285,7 +293,7 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
         if (err instanceof ExportSubjectNotFoundError) {
           return reply.status(404).send({ code: 'SUBJECT_NOT_FOUND', error: err.message });
         }
-        logger.error({ err }, 'rgpd export failed');
+        logger.error({ err: err instanceof Error ? err.name : 'unknown' }, 'rgpd export failed');
         return reply.status(500).send({ error: 'Internal error' });
       }
     },

@@ -362,7 +362,10 @@ export class IdentityVerificationService {
     try {
       await sendSms(phone, message);
     } catch (err) {
-      logger.error({ err, intent }, 'Failed to send OTP SMS');
+      logger.error(
+        { err: err instanceof Error ? err.name : 'unknown', intent },
+        'Failed to send OTP SMS',
+      );
       throw err;
     }
   }

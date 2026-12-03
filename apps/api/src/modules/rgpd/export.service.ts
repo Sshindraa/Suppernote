@@ -12,14 +12,10 @@
  *   - Appels (si applicable, anonymisés en PII si besoin)
  */
 
-import { withMergedCustomers } from './merged-customers';
 import type { PrismaClient } from '@prisma/client';
-import { ConsentService } from './consent.service';
 import { CURRENT_PRIVACY_POLICY_VERSION } from './privacy-policy';
-import {
-  customerPhoneLookupValues,
-  normalizeCustomerPhone,
-} from '../customers/customer-crm.service';
+import { resolveRgpdSubject, rgpdSubjectEmails } from './subject';
+import { exportGiftCards } from './gift-card-export';
 
 export class ExportSubjectNotFoundError extends Error {
   constructor(message: string) {
@@ -204,16 +200,19 @@ export type ExportPayload = {
     occurredAt: string;
     createdAt: string;
   }>;
-};
+} & Awaited<ReturnType<typeof exportGiftCards>>;
 
 export class ExportService {
   constructor(private readonly prisma: PrismaClient) {}
 
   async exportSubject(args: { subject: string }): Promise<ExportPayload> {
-    const subjectHash = ConsentService.hashSubject(args.subject);
-    const phones = customerPhoneLookupValues(args.subject);
+    const {
+      hash: subjectHash,
+      hashes,
+      phones,
+      customerIds: crmProfileIds,
+    } = await resolveRgpdSubject(this.prisma, args.subject);
     const phoneFilter = phones.length === 1 ? phones[0] : { in: phones };
-    const hashes = phones.map((phone) => ConsentService.hashSubject(phone));
 
     // Récupérer les résas (toutes les résas avec ce téléphone)
     const reservations = await this.prisma.reservation.findMany({
@@ -266,26 +265,6 @@ export class ExportService {
         })
       : [];
 
-    // Customer CRM projections are optional during the expand/backfill window.
-    // Guard the model so older test fixtures and pre-migration workers can still
-    // execute the legacy export path.
-    const normalizedPhone = normalizeCustomerPhone(args.subject);
-    const foundCrmProfiles = this.prisma.customer
-      ? ((await this.prisma.customer.findMany({
-          where: normalizedPhone
-            ? {
-                OR: [
-                  { phone: phoneFilter },
-                  { identities: { some: { type: 'PHONE', normalizedValue: normalizedPhone } } },
-                ],
-              }
-            : { phone: args.subject },
-          select: { id: true, restaurantId: true, phone: true },
-        })) ?? [])
-      : [];
-    const crmProfileIds = this.prisma.customer
-      ? (await withMergedCustomers(this.prisma.customer, foundCrmProfiles)).map((c) => c.id)
-      : [];
     const crmProfiles = this.prisma.customer
       ? ((await this.prisma.customer.findMany({
           where: { id: { in: crmProfileIds } },
@@ -492,6 +471,12 @@ export class ExportService {
         : Promise.resolve([]),
     ]);
 
+    const giftCards = await exportGiftCards(
+      this.prisma,
+      phones,
+      crmCustomerIds,
+      rgpdSubjectEmails(crmProfiles),
+    );
     if (
       reservations.length === 0 &&
       calls.length === 0 &&
@@ -500,7 +485,8 @@ export class ExportService {
       crmMergeAudits.length === 0 &&
       experienceReservations.length === 0 &&
       eventOrders.length === 0 &&
-      eventWaitlistEntries.length === 0
+      eventWaitlistEntries.length === 0 &&
+      Object.values(giftCards).every((list) => list.length === 0)
     ) {
       throw new ExportSubjectNotFoundError(
         `No data found for subject hash ${subjectHash.slice(0, 8)}…`,
@@ -529,6 +515,7 @@ export class ExportService {
       privacyPolicyVersion: CURRENT_PRIVACY_POLICY_VERSION,
       subject: { hashPrefix: subjectHash.slice(0, 8) },
       profile,
+      ...giftCards,
       reservations: reservations.map((r) => ({
         id: r.id,
         restaurantId: r.restaurantId,

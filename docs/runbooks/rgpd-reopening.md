@@ -14,6 +14,7 @@ Les journaux API ne montrent pas ces 503 : `access_log off` sur ces locations, e
 
 ## Comportement de l’API
 
+- **Export** (`POST /api/rgpd/export`) : le JSON comprend `giftCardsSent`, `giftCardsReceived`, `giftCardContributions` et `giftCardCheckouts`. Les fiches CRM et les variantes du numéro sont retrouvées comme pour l’effacement. Les e-mails sont comparés sans tenir compte de la casse. Les cartes contiennent les coordonnées du demandeur dans son rôle, avec les montants, dates et message de la carte. Pour les checkouts, seuls les champs du rôle identifié dans le payload sont repris. Un demandeur connu uniquement par ses cartes peut obtenir son export. Les coordonnées de tiers, codes cadeaux, références de paiement, commissions, photos et données techniques des checkouts sont exclus.
 - **Effacement** (`apps/api/src/modules/rgpd/erasure.service.ts`) :
   - cartes cadeaux : noms, téléphones, e-mails et messages de l'expéditeur et du destinataire sont effacés ; montant, solde, code, statut et paiements restent ;
   - checkouts cadeaux : les champs personnels du `payload` sont retirés, la correspondance d’e-mail est exacte et ignore la casse. Le montant, le `packSnapshot` et la référence de paiement sont conservés ;
@@ -35,9 +36,8 @@ Les journaux API ne montrent pas ces 503 : `access_log off` sur ces locations, e
 2. **Checkout encore ouvert** — le payload est purgé. Si le paiement arrive ensuite, la carte peut être créée sans nom. Pour les cas en cours, relever les références avant l’effacement et faire traiter l’intent encore ouvert par l’opérateur habilité. Solution proposée : programmer l’annulation du PaymentIntent sur le compte Stripe Connect de l’établissement après validation de l’effacement, avec reprise idempotente et rapprochement si le paiement a gagné la course. Une capture aboutie suit la procédure de paiement existante.
 3. **Casse des e-mails** — corrigée pour expéditeur, destinataire, créateur et contributeur dans les checkouts. PostgreSQL compare le texte extrait du JSON en minuscules, avec égalité exacte.
 4. **Sujet sans fiche CRM** — seul l’accord historique est retiré. Le registre est par restaurant et aucune fiche n’indique l’établissement.
-5. **Export RGPD** — décision de Hamza. Proposition : exporter les données du demandeur sur ses cartes, contributions et checkouts, avec les montants et statuts utiles, en filtrant par rôle. Exclure les coordonnées des tiers, les codes cadeaux et les identifiants de paiement. L’export actuel reste inchangé.
-6. **Qualification staging** — exécuter le plan ci-dessous après fusion et déploiement sur staging.
-7. **Décisions de Hamza** — valider la base légale du registre, les rôles responsable ou sous-traitant, l’accord de traitement et le texte public. Décider ensuite de l’ouverture en production.
+5. **Qualification staging** — exécuter le plan ci-dessous après fusion et déploiement sur staging.
+6. **Décisions de Hamza** — valider la base légale du registre, les rôles responsable ou sous-traitant, l’accord de traitement et le texte public. Décider ensuite de l’ouverture en production.
 
 ## Photo personnalisée — procédure manuelle
 

@@ -8,6 +8,7 @@ import { ErasureService } from '../erasure.service';
 import { ConsentService } from '../consent.service';
 import { IdentityVerificationService } from '../identity-verification.service';
 import { rgpdRoutes } from '../rgpd.routes';
+import type { ExportPayload } from '../export.service';
 
 const url = vi.hoisted(() => {
   const url = process.env.RGPD_ERASURE_TEST_DATABASE_URL;
@@ -51,6 +52,303 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       headers: { 'x-identity-token': token },
       payload: { subject },
     });
+
+  describe('gift-card export through the verified HTTP route', () => {
+    const purchasedAt = new Date('2026-10-25T18:00:00Z');
+    const expiresAt = new Date('2027-10-25T18:00:00Z');
+
+    const restaurant = () =>
+      db.restaurant.create({
+        data: {
+          name: 'Restaurant de test RGPD',
+          managerPhone: '',
+          managerEmail: '',
+          phoneNumber: randomUUID(),
+          openingHours: {},
+        },
+      });
+
+    async function giftCard(restaurantId: string, senderPhone: string, recipientPhone: string) {
+      return db.giftCard.create({
+        data: {
+          restaurantId,
+          amount: 50.5,
+          remainingAmount: 37.25,
+          suppernoteCommissionAmount: 2,
+          purchasedAt,
+          expiresAt,
+          occasion: 'Anniversaire',
+          message: 'Bon dîner !',
+          senderName: 'Expéditeur fictif',
+          senderEmail: 'sender@example.invalid',
+          senderPhone,
+          recipientName: 'Destinataire fictif',
+          recipientEmail: 'recipient@example.invalid',
+          recipientPhone,
+          shortCode: randomUUID(),
+          stripePaymentIntentId: randomUUID(),
+          customImageUrl: 'https://example.invalid/photo',
+          packSnapshot: { name: 'Pack de test' },
+        },
+      });
+    }
+
+    async function exportFor(subject: string) {
+      const token = await verification.generateVerificationToken(subject, 'export');
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/rgpd/export',
+        headers: { 'x-identity-token': token },
+        payload: { subject },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.body).not.toMatch(
+        /"(?:code|shortCode|stripePaymentIntentId|stripeAccountId|commissionRate|suppernoteCommissionAmount|packSnapshot|customImageUrl|payloadHash|accessTokenHash)"\s*:/,
+      );
+      return response.json<ExportPayload>();
+    }
+
+    it('exports sent cards for a gift-only subject and cards linked to their CRM profile', async () => {
+      const venue = await restaurant();
+      const subject = '+33639984151';
+      const card = await giftCard(venue.id, '0639984151', '+33639984152');
+      const result = await exportFor(subject);
+      expect(result.reservations).toEqual([]);
+      expect(result.crmProfiles).toEqual([]);
+      expect(result.giftCardsReceived).toEqual([]);
+      expect(result.giftCardsSent).toEqual([
+        {
+          id: card.id,
+          restaurantId: venue.id,
+          restaurantName: venue.name,
+          amount: 50.5,
+          remainingAmount: 37.25,
+          currency: 'EUR',
+          status: 'ACTIVE',
+          purchasedAt: purchasedAt.toISOString(),
+          expiresAt: expiresAt.toISOString(),
+          occasion: card.occasion,
+          message: card.message,
+          senderName: card.senderName,
+          senderEmail: card.senderEmail,
+          senderPhone: card.senderPhone,
+        },
+      ]);
+      const serialized = JSON.stringify(result);
+      for (const value of [card.code, card.shortCode, card.recipientEmail, card.recipientPhone]) {
+        expect(serialized).not.toContain(value);
+      }
+      const receivedByOther = await exportFor('+33639984152');
+      expect(receivedByOther.giftCardsSent).toEqual([]);
+      expect(receivedByOther.giftCardsReceived).toMatchObject([
+        { id: card.id, recipientEmail: card.recipientEmail },
+      ]);
+      expect(JSON.stringify(receivedByOther)).not.toContain(card.senderEmail);
+
+      const profile = await db.customer.create({
+        data: { restaurantId: venue.id, phone: subject },
+      });
+      await db.giftCard.update({
+        where: { id: card.id },
+        data: { senderPhone: null, customerId: profile.id },
+      });
+      expect((await exportFor(subject)).giftCardsSent).toMatchObject([
+        { id: card.id, senderName: card.senderName, senderPhone: null },
+      ]);
+    });
+
+    it('exports received cards with only the recipient contact and the card details', async () => {
+      const venue = await restaurant();
+      const card = await giftCard(venue.id, '+33639984153', '0639984154');
+      const result = await exportFor('+33639984154');
+      expect(result.giftCardsSent).toEqual([]);
+      expect(result.giftCardsReceived).toEqual([
+        {
+          id: card.id,
+          restaurantId: venue.id,
+          restaurantName: venue.name,
+          amount: 50.5,
+          remainingAmount: 37.25,
+          currency: 'EUR',
+          status: 'ACTIVE',
+          purchasedAt: purchasedAt.toISOString(),
+          expiresAt: expiresAt.toISOString(),
+          occasion: card.occasion,
+          message: card.message,
+          recipientName: card.recipientName,
+          recipientEmail: card.recipientEmail,
+          recipientPhone: card.recipientPhone,
+        },
+      ]);
+      expect(JSON.stringify(result)).not.toContain(card.senderEmail);
+      expect(JSON.stringify(result)).not.toContain(card.senderPhone);
+
+      const email = 'gift_recipient%fixture@example.invalid';
+      await db.customer.create({
+        data: { restaurantId: venue.id, phone: '+33639984154', emailNormalized: email },
+      });
+      await db.giftCard.update({
+        where: { id: card.id },
+        data: { recipientPhone: null, recipientEmail: email.toUpperCase() },
+      });
+      const emailOnly = await giftCard(venue.id, '+33639984554', '+33639984555');
+      await db.giftCard.update({
+        where: { id: emailOnly.id },
+        data: { recipientPhone: null, recipientEmail: email.replace('_', 'x').replace('%', 'q') },
+      });
+      expect((await exportFor('+33639984154')).giftCardsReceived.map(({ id }) => id)).toEqual([
+        card.id,
+      ]);
+    });
+
+    it('exports only the subject’s contributions despite differences in email case', async () => {
+      const venue = await restaurant();
+      const subject = '+33639984155';
+      const email = 'contribution_owner@example.invalid';
+      await db.customer.create({
+        data: { restaurantId: venue.id, phone: subject, emailNormalized: email },
+      });
+      const card = await giftCard(venue.id, '+33639984156', '+33639984157');
+      const details = {
+        giftCardId: card.id,
+        contributorName: 'Contributeur fictif',
+        amount: 15,
+        contributedAt: purchasedAt,
+        isPublicName: false,
+        message: 'Une participation',
+      };
+      const own = await db.giftCardContribution.create({
+        data: {
+          ...details,
+          contributorEmail: email.toUpperCase(),
+          stripePaymentIntentId: randomUUID(),
+        },
+      });
+      await db.giftCardContribution.create({
+        data: { ...details, contributorEmail: email.replace('_', 'x') },
+      });
+      const result = await exportFor(subject);
+      expect(result.giftCardsSent).toEqual([]);
+      expect(result.giftCardsReceived).toEqual([]);
+      expect(result.giftCardContributions).toEqual([
+        { ...details, id: own.id, contributedAt: purchasedAt.toISOString() },
+      ]);
+    });
+
+    it('matches checkouts by payload and exposes only the identity and fields for the matched role', async () => {
+      const venue = await restaurant();
+      const senderPhone = '+33639984158';
+      const recipientPhone = '+33639984159';
+      const senderEmail = 'checkout_sender@example.invalid';
+      const recipientEmail = 'checkout_recipient@example.invalid';
+      await db.customer.createMany({
+        data: [
+          { restaurantId: venue.id, phone: senderPhone, emailNormalized: senderEmail },
+          { restaurantId: venue.id, phone: recipientPhone, emailNormalized: recipientEmail },
+        ],
+      });
+      const card = await giftCard(venue.id, senderPhone, recipientPhone);
+      const checkout = (payload: Record<string, string | boolean>, kind = 'PURCHASE') =>
+        db.giftCardCheckout.create({
+          data: {
+            restaurantId: venue.id,
+            giftCardId: card.id,
+            kind,
+            status: 'FULFILLED',
+            amountCents: 5000,
+            commissionRate: 0.1,
+            stripeAccountId: 'fixture-account',
+            stripePaymentIntentId: randomUUID(),
+            payloadHash: randomUUID(),
+            accessTokenHash: randomUUID(),
+            idempotencyKey: randomUUID(),
+            createdAt: purchasedAt,
+            payload: {
+              ...payload,
+              code: card.code,
+              shortCode: card.shortCode,
+              customImageUrl: 'https://example.invalid/fixture',
+            },
+          },
+        });
+      const purchase = await checkout({
+        senderName: 'Acheteur fictif',
+        senderEmail: senderEmail.toUpperCase(),
+        recipientName: 'Bénéficiaire fictif',
+        recipientEmail: recipientEmail.toUpperCase(),
+        message: 'Message de l’acheteur',
+      });
+      const contribution = await checkout(
+        {
+          contributorName: 'Participant fictif',
+          contributorEmail: recipientEmail,
+          message: 'Message du contributeur',
+          isPublicName: false,
+        },
+        'CONTRIBUTION',
+      );
+      const creator = await checkout({ creatorEmail: senderEmail, creatorName: 'Créateur fictif' });
+      await checkout({ senderEmail: senderEmail.replace('_', 'x') });
+
+      const [sender, recipient] = await Promise.all([
+        exportFor(senderPhone),
+        exportFor(recipientPhone),
+      ]);
+      const expectedCheckout = (
+        id: string,
+        kind: string,
+        payload: Record<string, string | boolean>,
+      ) => ({
+        id,
+        kind,
+        status: 'FULFILLED',
+        amountCents: 5000,
+        currency: 'eur',
+        createdAt: purchasedAt.toISOString(),
+        payload,
+      });
+      expect(sender.giftCardCheckouts).toHaveLength(2);
+      expect(sender.giftCardCheckouts).toEqual(
+        expect.arrayContaining([
+          expectedCheckout(purchase.id, 'PURCHASE', {
+            senderEmail: senderEmail.toUpperCase(),
+            senderName: 'Acheteur fictif',
+            message: 'Message de l’acheteur',
+          }),
+          expectedCheckout(creator.id, 'PURCHASE', {
+            creatorEmail: senderEmail,
+            creatorName: 'Créateur fictif',
+          }),
+        ]),
+      );
+      expect(recipient.giftCardCheckouts).toHaveLength(2);
+      expect(recipient.giftCardCheckouts).toEqual(
+        expect.arrayContaining([
+          expectedCheckout(purchase.id, 'PURCHASE', {
+            recipientEmail: recipientEmail.toUpperCase(),
+            recipientName: 'Bénéficiaire fictif',
+          }),
+          expectedCheckout(contribution.id, 'CONTRIBUTION', {
+            contributorName: 'Participant fictif',
+            contributorEmail: recipientEmail,
+            message: 'Message du contributeur',
+            isPublicName: false,
+          }),
+        ]),
+      );
+      for (const result of [sender, recipient]) {
+        const serialized = JSON.stringify(result);
+        for (const secret of [
+          card.code,
+          card.shortCode,
+          purchase.stripePaymentIntentId,
+          purchase.accessTokenHash,
+        ]) {
+          expect(serialized).not.toContain(secret);
+        }
+      }
+    });
+  });
 
   it('rolls back reservations when anonymizing a message fails, then detaches experience reservation', async () => {
     const tag = randomUUID();

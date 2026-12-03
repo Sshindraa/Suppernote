@@ -1240,7 +1240,7 @@ describe("FloorPlanCanvas — liste d'attente Live service", () => {
       expect.any(Object),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Proposer une table' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmer la réservation' }));
 
     await waitFor(() => {
       expect(apiMocks.post).toHaveBeenCalledWith(

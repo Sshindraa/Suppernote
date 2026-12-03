@@ -915,8 +915,9 @@ export default function SettingsPage() {
               <div>
                 <p className="font-medium text-foreground">Activer la file d&apos;attente</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Proposer automatiquement une table aux clients en attente quand une place se
-                  libère.
+                  Permettre aux clients de s&apos;inscrire en liste d&apos;attente quand un créneau
+                  est complet. Vous leur attribuez ensuite une table vous-même, depuis les
+                  réservations.
                 </p>
               </div>
               <Switch

@@ -416,10 +416,10 @@ export default function ReservationsPage() {
     setPromotingId(entry.id);
     try {
       await post(`restaurants/${orgId}/waiting-list/${entry.id}/promote`);
-      toast.success('Table proposée');
-      await loadWaitingList();
+      toast.success('Réservation confirmée');
+      await Promise.all([loadWaitingList(), fetchReservations()]);
     } catch (err: unknown) {
-      const msg = getErrorMessage(err, 'Impossible de proposer une table');
+      const msg = getErrorMessage(err, 'Impossible de confirmer la réservation');
       if (msg === 'no_compatible_table' || msg.includes('no_compatible_table')) {
         toast.error('Aucune table compatible');
       } else if (msg.includes('already_promoted')) {
@@ -857,7 +857,7 @@ export default function ReservationsPage() {
               </p>
             )
           ) : isMobile ? (
-            // Sur téléphone : une carte par demande, avec « Proposer une table » visible sans défilement latéral.
+            // Sur téléphone : une carte par demande, avec « Confirmer la réservation » visible sans défilement latéral.
             <div className="space-y-2">
               {waitingList.map((entry) => (
                 <div key={entry.id}>
@@ -876,7 +876,10 @@ export default function ReservationsPage() {
                     primaryAction={
                       entry.status === 'PENDING'
                         ? {
-                            label: promotingId === entry.id ? 'Proposition…' : 'Proposer une table',
+                            label:
+                              promotingId === entry.id
+                                ? 'Confirmation…'
+                                : 'Confirmer la réservation',
                             onClick: () => void promoteEntry(entry),
                             disabled: promotingId === entry.id,
                           }
@@ -944,7 +947,9 @@ export default function ReservationsPage() {
                                 disabled={promotingId === entry.id}
                                 onClick={() => promoteEntry(entry)}
                               >
-                                {promotingId === entry.id ? 'Proposition…' : 'Proposer une table'}
+                                {promotingId === entry.id
+                                  ? 'Confirmation…'
+                                  : 'Confirmer la réservation'}
                               </Button>
                             )}
                             <DropdownMenu>
@@ -1770,7 +1775,7 @@ function WaitingListStatusBadge({ status }: { status: WaitingListStatus }) {
     case 'PENDING':
       return <StatusPill level="action">En attente</StatusPill>;
     case 'PROMOTED':
-      return <StatusPill level="progress">Table proposée</StatusPill>;
+      return <StatusPill level="progress">Réservation confirmée</StatusPill>;
     case 'CANCELLED':
       return <StatusPill level="error">Annulée</StatusPill>;
     case 'EXPIRED':

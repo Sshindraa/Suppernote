@@ -221,8 +221,17 @@ describe('réservations sans SMS de confirmation', () => {
     expect(where.createdAt.lte.toISOString()).toBe('2026-07-22T11:30:00.000Z');
     expect(where.customerPhone).toEqual({ not: null });
     // Seulement les réservations qui reçoivent vraiment un SMS : jamais le web avec e-mail ni le MCP.
+    // Équipe : un numéro hors France ne reçoit pas de SMS, donc il n'est pas attendu non plus.
     expect(where.OR).toEqual([
-      { channel: { in: ['PHONE', 'ADMIN'] }, restaurant: { smsConfirmEnabled: true } },
+      { channel: 'PHONE', restaurant: { smsConfirmEnabled: true } },
+      {
+        channel: 'ADMIN',
+        restaurant: { smsConfirmEnabled: true },
+        OR: [
+          { customerPhone: { startsWith: '+33' } },
+          { NOT: { customerPhone: { startsWith: '+' } } },
+        ],
+      },
       { channel: 'WEB', isTest: false, OR: [{ customerEmail: null }, { customerEmail: '' }] },
     ]);
     expect(where.state).toBe('CONFIRMED');

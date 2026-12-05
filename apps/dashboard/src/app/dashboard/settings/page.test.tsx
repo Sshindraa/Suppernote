@@ -15,6 +15,7 @@ vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 vi.mock('@/components/LanguageSwitcher', () => ({ LanguageSwitcher: () => null }));
 vi.mock('@/features/onboarding/onboarding-guard', () => ({ OnboardingLockBanner: () => null }));
 vi.mock('@/features/sites/site-management-card', () => ({ SiteManagementCard: () => null }));
+vi.mock('./restaurant-profile-card', () => ({ RestaurantProfileCard: () => null }));
 vi.mock('@/features/team/team-card', () => ({ TeamCard: () => null }));
 vi.mock('@/features/billing/trial', () => ({ TrialRecap: () => null, TrialTrack: () => null }));
 vi.mock('@/features/sites/site-context', () => ({

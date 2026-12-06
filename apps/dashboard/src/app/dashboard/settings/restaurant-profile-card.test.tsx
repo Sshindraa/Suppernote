@@ -52,6 +52,11 @@ beforeEach(() => {
 it('enregistre la fiche du site sélectionné avec la route Connect', async () => {
   render(<RestaurantProfileCard />);
   const description = await screen.findByLabelText(/Présentation/);
+  expect(
+    screen.getByText(
+      'Utilisées par Léa au téléphone ; seules certaines apparaissent sur votre page publique.',
+    ),
+  ).toBeInTheDocument();
   fireEvent.change(description, { target: { value: 'Nouvelle description' } });
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la fiche' }));
   await waitFor(() =>

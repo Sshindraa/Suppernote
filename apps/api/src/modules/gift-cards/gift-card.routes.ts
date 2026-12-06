@@ -15,6 +15,10 @@ import {
 import { GiftCardService } from './gift-card.service';
 import { GiftCardSlotsService } from './gift-card-slots.service';
 import { GiftCardBookService } from './gift-card-book.service';
+import {
+  NoShowBookingBlockedError,
+  NoShowHistoryUnavailableError,
+} from '../agentic-reservations/core/no-show-policy';
 import { recommendGiftCardAmount } from './gift-card-recommender';
 import {
   constructWebhookEvent,
@@ -833,11 +837,33 @@ export async function giftCardRoutes(app: FastifyInstance): Promise<void> {
     const code = (req.params as { code: string }).code;
     const body = BookSlotSchema.parse(req.body);
 
-    const result = await bookService.book({
-      code,
-      slotIndex: body.slotIndex,
-      customer: body.customer,
-    });
+    let result;
+    try {
+      result = await bookService.book({
+        code,
+        slotIndex: body.slotIndex,
+        customer: body.customer,
+      });
+    } catch (error) {
+      if (error instanceof NoShowBookingBlockedError) {
+        return reply.status(409).send({
+          code: 'CALL_RESTAURANT_REQUIRED',
+          error: 'Veuillez appeler le restaurant pour effectuer votre réservation.',
+        });
+      }
+      if (error instanceof NoShowHistoryUnavailableError) {
+        logger.error('Gift card reservation history verification unavailable');
+        return reply.status(500).send({
+          error: 'Error',
+          message:
+            process.env.NODE_ENV === 'production'
+              ? 'Une erreur interne est survenue.'
+              : error.message,
+          statusCode: 500,
+        });
+      }
+      throw error;
+    }
 
     return reply.send({
       reservationId: result.reservationId,

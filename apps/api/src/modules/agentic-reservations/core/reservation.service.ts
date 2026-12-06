@@ -65,7 +65,11 @@ import {
 } from '../../../shared/constants/timeouts.js';
 import { DEFAULT_TRANSACTION_OPTIONS } from '../../../shared/db/transaction-options';
 import { CustomerService } from '../../customers/customer.service';
-import { inspectNoShowCustomer, NoShowBookingBlockedError } from './no-show-policy';
+import {
+  inspectNoShowCustomer,
+  NoShowBookingBlockedError,
+  NoShowHistoryUnavailableError,
+} from './no-show-policy';
 import {
   deactivateMarketingConversions,
   recordMarketingAttributionClick,
@@ -116,8 +120,6 @@ export type CreateReservationInput = {
   /** Optionnel : e-mail de confirmation (canal WEB), conservé comme le téléphone. */
   customerEmail?: string | null;
   channel: ReservationChannel;
-  /** OpenAI widget uses the web channel but carries its origin separately. */
-  agenticOrigin?: boolean;
   policy: PolicySnapshot;
   actor: string;
   /** Optionnel : hold token pour finaliser un hold existant */
@@ -210,7 +212,7 @@ export class ReservationService {
     const observationSource = inferReservationObservationSource(input.actor, input.channel);
     const enforceNoShow =
       !input.isTest &&
-      (['MCP', 'API', 'OPENAI_RESERVE'].includes(input.channel) || input.agenticOrigin === true) &&
+      ['WEB', 'MCP', 'API', 'OPENAI_RESERVE'].includes(input.channel) &&
       input.policy.noShow.kind !== 'fee';
 
     // Un rejeu avec un hold consommé doit retrouver la réservation avant la
@@ -297,9 +299,7 @@ export class ReservationService {
       } catch (error) {
         if (input.policy.noShow.kind === 'block') {
           if (error instanceof NoShowBookingBlockedError) throw error;
-          throw new Error(
-            'Impossible de vérifier la réservation. Veuillez réessayer ou appeler le restaurant.',
-          );
+          throw new NoShowHistoryUnavailableError();
         }
         logger.warn({ restaurantId: input.restaurantId }, 'No-show history unavailable');
       }

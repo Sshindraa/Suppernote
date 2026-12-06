@@ -1038,7 +1038,6 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
               ? null
               : normalizeCustomerEmail(bodyParse.data.customer.email ?? ''),
             channel: 'WEB',
-            agenticOrigin: bodyParse.data.source === 'chatgpt',
             policy,
             actor: 'connect:web',
             ...(!isTest

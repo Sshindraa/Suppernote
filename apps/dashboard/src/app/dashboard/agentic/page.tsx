@@ -664,6 +664,10 @@ export default function AgenticSettingsPage() {
                     ))}
                   </select>
                   <p className="text-sm text-muted-foreground">
+                    Le blocage vaut pour les réservations en ligne et par assistant IA, jamais pour
+                    le téléphone.
+                  </p>
+                  <p className="text-sm text-muted-foreground">
                     Les frais ne sont pas encore appliqués ; ils nécessitent l’empreinte bancaire.
                   </p>
                 </div>

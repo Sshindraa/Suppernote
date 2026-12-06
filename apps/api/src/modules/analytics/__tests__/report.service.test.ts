@@ -35,10 +35,38 @@ describe('buildReportEmail', () => {
     expect(html).toContain('€');
   });
 
-  it('ne promet pas d’économies TheFork même avec des couverts', () => {
-    const html = buildReportEmail(makeBase({ totalCouverts: 50 }));
-    expect(html).not.toContain('TheFork');
-    expect(html).not.toMatch(/150,00\s*€/);
+  it('estime les commissions des seules réservations en ligne', () => {
+    const html = buildReportEmail(
+      makeBase({
+        reservations: [
+          { channel: 'WEB', state: 'CONFIRMED', partySize: 2 },
+          { channel: 'MCP', state: 'SEATED', partySize: 3 },
+          { channel: 'OPENAI_RESERVE', state: 'HONORED', partySize: 4 },
+          { channel: 'API', state: 'CONFIRMED', partySize: 5 },
+          { channel: 'PHONE', state: 'CONFIRMED', partySize: 6 },
+          { channel: 'ADMIN', state: 'CONFIRMED', partySize: 7 },
+          { channel: 'API', source: 'WALK_IN', state: 'SEATED', partySize: 8 },
+          { channel: 'WEB', state: 'CANCELLED', partySize: 9 },
+          { channel: 'WEB', state: 'CONFIRMED', partySize: 10, isTest: true },
+        ],
+      }),
+    );
+    expect(html).toContain(
+      "Estimation : commissions qu'une plateforme aurait prises sur vos réservations en ligne (3 € par couvert)",
+    );
+    expect(html).toMatch(/42,00\s*€/);
+  });
+
+  it('ne montre aucune estimation sans réservation en ligne', () => {
+    const html = buildReportEmail(
+      makeBase({
+        reservations: [
+          { channel: 'PHONE', state: 'CONFIRMED', partySize: 2 },
+          { channel: 'API', source: 'WALK_IN', state: 'SEATED', partySize: 3 },
+        ],
+      }),
+    );
+    expect(html).not.toContain('Estimation : commissions');
   });
 
   it('affiche le branding Suppernote et le footer "envoyé automatiquement"', () => {

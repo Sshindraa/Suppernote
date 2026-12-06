@@ -98,7 +98,7 @@ export const COMPANION_TOOLS = [
     function: {
       name: 'monthly_roi',
       description:
-        'Retour sur investissement d’un mois : réservations, couverts, CA et économies de commission TheFork ESTIMÉS, coût mensuel Suppernote.',
+        'Retour sur investissement d’un mois : réservations, couverts, CA et estimation des commissions qu’une plateforme aurait prises sur les réservations en ligne, coût mensuel Suppernote.',
       parameters: {
         type: 'object',
         properties: {

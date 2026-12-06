@@ -182,23 +182,17 @@ describe('AgenticSettingsPage', () => {
     expect(mocks.put).not.toHaveBeenCalled();
   });
 
-  it('ne propose pas les réglages non appliqués et ne les écrase pas en sauvegardant', async () => {
+  it('garde au moins un canal de notification', async () => {
     mocks.get.mockImplementation(async (path: string) => {
       if (path === 'api/agentic/opt-in') return OPT_IN;
       if (path === 'api/agentic/exposure-settings') {
-        return { ...SETTINGS, noShowPolicy: 'fee', notificationChannels: ['sms'] };
+        return { ...SETTINGS, notificationChannels: ['sms'] };
       }
       return { clients: [CLIENT] };
     });
-    mocks.put.mockResolvedValue(SETTINGS);
     render(<AgenticSettingsPage />);
-    await screen.findByText('Claude Desktop');
-    expect(screen.queryByText('Politique no-show')).not.toBeInTheDocument();
-    expect(screen.queryByText('Canaux de notification')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^enregistrer$/i }));
-    await waitFor(() => expect(mocks.put).toHaveBeenCalled());
-    expect(mocks.put.mock.calls[0][1]).not.toHaveProperty('noShowPolicy');
-    expect(mocks.put.mock.calls[0][1]).not.toHaveProperty('notificationChannels');
+
+    expect(await screen.findByRole('checkbox', { name: 'SMS' })).toBeDisabled();
   });
 
   it('prévient que la clé créée ne sera plus affichée', async () => {

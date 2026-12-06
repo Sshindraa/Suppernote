@@ -60,10 +60,6 @@ export const eveningReportWorker = new Worker(
     const confirmedReservations = reservations.filter((r) => r.state === 'CONFIRMED');
     const reserved = confirmedReservations.length;
     const cancelled = reservations.filter((r) => r.status === 'CANCELLED').length;
-    const totalCouverts = confirmedReservations.reduce(
-      (sum, reservation) => sum + reservation.partySize,
-      0,
-    );
     const estimatedRevenue = reservations
       .filter((reservation) => reservation.estimatedRevenue)
       .reduce((sum, reservation) => sum + Number(reservation.estimatedRevenue), 0);
@@ -84,7 +80,7 @@ export const eveningReportWorker = new Worker(
         reserved,
         cancelled,
         estimatedRevenue,
-        totalCouverts,
+        reservations,
       }),
       usage: usageContext,
     });

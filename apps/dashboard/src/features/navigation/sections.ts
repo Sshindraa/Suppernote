@@ -141,7 +141,11 @@ export const navSections: NavSection[] = [
     id: 'offers',
     labelKey: 'offers',
     icon: Ticket,
-    entries: [{ href: '/dashboard/gift-cards', key: 'giftCards', icon: Gift }],
+    entries: [
+      { href: '/dashboard/experiences', key: 'experiences', icon: CalendarCheck },
+      { href: '/dashboard/events', key: 'events', icon: Ticket },
+      { href: '/dashboard/gift-cards', key: 'giftCards', icon: Gift },
+    ],
   },
   {
     id: 'channels',
@@ -150,6 +154,7 @@ export const navSections: NavSection[] = [
     entries: [
       { href: '/dashboard/widget', key: 'widget', icon: Code },
       { href: '/dashboard/connect', key: 'connect', icon: Zap },
+      { href: '/dashboard/distribution', key: 'distribution', icon: Share2 },
       { href: '/dashboard/agentic', key: 'agentic', icon: Sparkles },
     ],
   },

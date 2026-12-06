@@ -75,3 +75,34 @@ describe('McpToolRegistry.createReservation et empreinte bancaire', () => {
     expect(create).not.toHaveBeenCalled();
   });
 });
+
+it('renvoie le refus no-show sans données personnelles dans la réponse ou les journaux', async () => {
+  const { NoShowBookingBlockedError } = await import('../../../core/no-show-policy');
+  const { logger } = await import('../../../../../shared/logger/pino');
+  const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+  guarantee.terms.mockResolvedValue(null);
+  const registry = new McpToolRegistry(makePrisma(), {
+    check: vi.fn().mockResolvedValue({ allowed: true }),
+  } as unknown as McpRateLimiter);
+  const internals = registry as unknown as Record<string, unknown>;
+  internals.availabilityService = { getPolicyFor: vi.fn().mockResolvedValue({ policy: {} }) };
+  internals.reservationService = {
+    createReservation: vi.fn().mockRejectedValue(new NoShowBookingBlockedError()),
+  };
+  try {
+    const result = await registry.createReservation(input, ctx);
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'CALL_RESTAURANT_REQUIRED',
+      error: 'Veuillez appeler le restaurant pour effectuer votre réservation.',
+    });
+    expect(log).not.toHaveBeenCalled();
+    const output = JSON.stringify({ result, logs: log.mock.calls }, (_key, value) =>
+      value instanceof Error ? value.stack : value,
+    );
+    expect(output).not.toContain(input.customerName);
+    expect(output).not.toContain(input.customerPhone);
+  } finally {
+    log.mockRestore();
+  }
+});

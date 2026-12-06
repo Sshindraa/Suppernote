@@ -380,6 +380,10 @@ export function ReservationWidget() {
           setStep('slots');
           return;
         }
+        if (refusal.code === 'CALL_RESTAURANT_REQUIRED') {
+          setError('Veuillez appeler le restaurant pour effectuer votre réservation.');
+          return;
+        }
         const tooSoon = leadTimeMessageFrom(refusal);
         if (tooSoon) {
           // Le créneau est devenu trop proche entre le hold et la confirmation : retour aux horaires.

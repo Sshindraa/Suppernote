@@ -946,6 +946,7 @@ describe('Suppernote Connect — Routes publiques', () => {
               holdToken: CONFIRM_HOLD_TOKEN,
               idempotencyKey: '11111111-1111-4111-8111-111111111111',
               whatsappReminderConsent: { accepted, version: 'whatsapp-reminder-2026-10-17' },
+              source: accepted ? 'chatgpt' : 'web',
               customer: {
                 firstName: 'Alice',
                 phone: '+33612345678',
@@ -966,6 +967,7 @@ describe('Suppernote Connect — Routes publiques', () => {
               holdToken: CONFIRM_HOLD_TOKEN,
               actor: 'connect:web',
               channel: 'WEB',
+              agenticOrigin: accepted,
               consents: expect.objectContaining({ transactionalWhatsapp: accepted }),
             }),
             expect.objectContaining({ key: '11111111-1111-4111-8111-111111111111' }),

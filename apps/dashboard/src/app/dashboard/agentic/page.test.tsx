@@ -152,6 +152,16 @@ describe('AgenticSettingsPage', () => {
     expect(screen.getByText('Claude Desktop')).toBeInTheDocument();
   });
 
+  it('précise que les frais ne sont pas encore appliqués', async () => {
+    loadSucceeds();
+    render(<AgenticSettingsPage />);
+    expect(
+      await screen.findByText(
+        'Les frais ne sont pas encore appliqués ; ils nécessitent l’empreinte bancaire.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('parle français et vouvoie le restaurateur', async () => {
     loadSucceeds();
     render(<AgenticSettingsPage />);

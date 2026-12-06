@@ -33,3 +33,4 @@ export * from './connect-demo';
 export * from './privacy';
 export * from './marketing-consent';
 export * from './card-guarantee';
+export * from './gift-card-redaction';

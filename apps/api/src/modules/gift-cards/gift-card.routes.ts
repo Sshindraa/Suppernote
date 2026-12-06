@@ -5,7 +5,7 @@ import type Stripe from 'stripe';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Prisma, GiftCard, GiftCardRedemption } from '@prisma/client';
-import { getDemoSlugAlias } from '@suppernote/shared';
+import { getDemoSlugAlias, redactGiftCardEvent } from '@suppernote/shared';
 import { db } from '../../shared/db/client';
 import { requireOrg } from '../../plugins/clerk';
 import {
@@ -960,9 +960,13 @@ export async function giftCardRoutes(app: FastifyInstance): Promise<void> {
       reply.header('Content-Disposition', `attachment; filename="carte-cadeau-${card.code}.pdf"`);
       return reply.send(pdfBuffer);
     } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : String(err);
+      const details = redactGiftCardEvent({
+        url: req.url,
+        err: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack : undefined,
+      });
       logger.error(
-        { err: errMsg, stack: err instanceof Error ? err.stack : undefined, code },
+        { err: details.err, stack: details.stack },
         '[gift-card-routes] PDF generation failed',
       );
       return reply.status(500).send({ error: 'Impossible de générer le PDF' });

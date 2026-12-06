@@ -59,7 +59,6 @@ export function RestaurantProfileCard() {
         ) : (
           <>
             <ConnectIdentityStep
-              key={restaurant.id}
               settingsRestaurant={restaurant}
               onComplete={() => {}}
               onSettingsSaved={(fields) =>
@@ -67,7 +66,6 @@ export function RestaurantProfileCard() {
               }
             />
             <PracticalSettings
-              key={restaurant.id}
               restaurant={restaurant}
               onSaved={(fields) =>
                 setRestaurant((current) => (current ? { ...current, ...fields } : current))
@@ -135,6 +133,9 @@ function PracticalSettings({
   return (
     <form onSubmit={submit} className="space-y-4">
       <h3 className="text-base font-semibold">Informations pratiques</h3>
+      <p className="text-sm text-muted-foreground">
+        Utilisées par Léa au téléphone ; seules certaines apparaissent sur votre page publique.
+      </p>
       <PracticalFields
         info={info}
         dietary={[]}

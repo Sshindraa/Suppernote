@@ -16,6 +16,7 @@ import {
 } from '../../agentic-reservations/core/no-show-policy';
 import { GiftCardBookService } from '../gift-card-book.service';
 import { GiftCardPaymentService } from '../gift-card-payment.service';
+import * as pdfService from '../gift-card-pdf.service';
 
 // Le handler webhook envoie un vrai SMS Telnyx (gift-card-payment.service).
 // Sans mock, un appel réseau réel traîne sous charge parallèle → test flaky (~15s).
@@ -949,6 +950,25 @@ describe('gift-card routes', () => {
 
       expect(res.statusCode).toBe(200);
       expect(res.headers['content-type']).toBe('application/pdf');
+    });
+
+    it('ne journalise pas le code en cas d’erreur PDF', async () => {
+      vi.mocked(db.giftCard.findUnique).mockResolvedValue({
+        code: 'FAKE123',
+        status: 'ACTIVE',
+        restaurant: { name: 'Test' },
+        pack: null,
+      } as never);
+      const pdf = vi
+        .spyOn(pdfService, 'generateGiftCardPdf')
+        .mockRejectedValueOnce(new Error('PDF FAKE123'));
+      const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+      const response = await (await getApp()).inject('/public/gift-cards/FAKE123/pdf');
+      expect(response.statusCode).toBe(500);
+      expect(JSON.stringify(log.mock.calls)).not.toContain('FAKE123');
+      expect(JSON.stringify(log.mock.calls)).toContain('[REDACTED]');
+      pdf.mockRestore();
+      log.mockRestore();
     });
 
     it('propose des créneaux pour une carte cadeau', async () => {

@@ -2,6 +2,8 @@ import { env } from './env';
 
 import { initSentry, captureException, closeSentry } from './shared/sentry/client';
 import Fastify from 'fastify';
+import { stdSerializers } from 'pino';
+import { redactGiftCardEvent, redactGiftCardUrls } from '@suppernote/shared';
 import { ZodError } from 'zod';
 import { setupFastifyErrorHandler } from '@sentry/node';
 import { db } from './shared/db/client';
@@ -13,6 +15,7 @@ import {
   REDACT_PATHS,
   REDACT_CENSOR,
   safeRequestUrl,
+  serializeRequest,
 } from './shared/logger/pino';
 import { telnyxVoiceRoutes } from './modules/voice/telnyx.pipeline';
 import { warmupTelnyxConnection } from './shared/telnyx/http-agent';
@@ -119,21 +122,7 @@ export async function buildApp() {
       level: process.env.LOG_LEVEL ?? (isDev ? 'debug' : 'info'),
       base: { service: 'sokar-api', env: process.env.NODE_ENV ?? 'development' },
       serializers: {
-        req(request: {
-          method?: string;
-          url?: string;
-          hostname?: string;
-          remoteAddress?: string;
-          remotePort?: number;
-        }) {
-          return {
-            method: request.method,
-            url: safeRequestUrl(request.url),
-            hostname: request.hostname,
-            remoteAddress: request.remoteAddress,
-            remotePort: request.remotePort,
-          };
-        },
+        req: serializeRequest,
       },
       redact: {
         paths: REDACT_PATHS,
@@ -220,15 +209,24 @@ export async function buildApp() {
 
     const err = error as Error;
     const statusCode = (error as { statusCode?: number }).statusCode ?? 500;
+    const path = safeRequestUrl(request.url);
+    let loggedError: unknown = error;
+    if (request.url !== redactGiftCardUrls(request.url)) {
+      const clean = redactGiftCardEvent({ url: request.url, err: stdSerializers.err(err) }).err;
+      const safeError = Object.assign(new Error(clean.message), clean);
+      safeError.name = err.name;
+      safeError.stack = clean.stack;
+      loggedError = safeError;
+    }
 
     if (statusCode >= 500) {
-      request.log.error({ err: error, path: request.url }, 'Unhandled error');
-      captureException(error, {
-        extra: { path: request.url, method: request.method, requestId: request.id },
-        tags: { route: request.url },
+      request.log.error({ err: loggedError, path }, 'Unhandled error');
+      captureException(loggedError, {
+        extra: { path, method: request.method, requestId: request.id },
+        tags: { route: path },
       });
     } else {
-      request.log.warn({ err: error, path: request.url, statusCode }, 'Handled client error');
+      request.log.warn({ err: loggedError, path, statusCode }, 'Handled client error');
     }
 
     reply.status(statusCode).send({

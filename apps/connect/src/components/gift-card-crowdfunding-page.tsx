@@ -95,7 +95,6 @@ export function GiftCardCrowdfundingPage({
 
     trackEvent({
       event: 'crowdfunding_contribute_started',
-      code,
       amount: parsedAmount,
       source,
     });
@@ -153,7 +152,6 @@ export function GiftCardCrowdfundingPage({
       setSuccess(true);
       trackEvent({
         event: 'crowdfunding_contribute_completed',
-        code,
         amount: parseFloat(amount),
         source,
       });

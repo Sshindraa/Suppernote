@@ -738,7 +738,7 @@ export default function SettingsPage() {
             <div>
               <p className="text-xl font-bold capitalize">{planInfo.label}</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {planInfo.calls} · Pas de commission · Support email
+                {planInfo.calls} · Pas de commission sur les réservations · Support email
               </p>
               {billingStatus && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">

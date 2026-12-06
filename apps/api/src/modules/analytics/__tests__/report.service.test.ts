@@ -1,11 +1,3 @@
-/**
- * Tests for the daily-report HTML email builder.
- *
- * Pure function: takes a ReportData shape, returns an HTML string. The
- * function injects the TheFork commission savings (commission per couvert
- * × number of couverts) only when totalCouverts is provided. The
- * rendered numbers are formatted in fr-FR locale, currency EUR.
- */
 import { describe, expect, it } from 'vitest';
 import { buildReportEmail, type ReportData } from '../report.service';
 
@@ -43,27 +35,10 @@ describe('buildReportEmail', () => {
     expect(html).toContain('€');
   });
 
-  it("n'affiche PAS le bloc économies TheFork si totalCouverts est absent", () => {
-    const html = buildReportEmail(makeBase());
-    expect(html).not.toContain('Économies commissions TheFork évitées');
-  });
-
-  it("n'affiche PAS le bloc économies TheFork si totalCouverts = 0", () => {
-    const html = buildReportEmail(makeBase({ totalCouverts: 0 }));
-    expect(html).not.toContain('Économies commissions TheFork évitées');
-  });
-
-  it('affiche le bloc économies TheFork avec le bon montant (3€ × couverts)', () => {
+  it('ne promet pas d’économies TheFork même avec des couverts', () => {
     const html = buildReportEmail(makeBase({ totalCouverts: 50 }));
-    // 50 × 3 = 150 € (formaté en fr-FR)
-    expect(html).toContain('Économies commissions TheFork évitées');
-    expect(html).toMatch(/150,00\s*€/);
-  });
-
-  it('formate les grosses sommes avec séparateur de milliers fr-FR', () => {
-    const html = buildReportEmail(makeBase({ totalCouverts: 1234 }));
-    // 1234 × 3 = 3 702,00 €
-    expect(html).toMatch(/3\s*702,00\s*€/);
+    expect(html).not.toContain('TheFork');
+    expect(html).not.toMatch(/150,00\s*€/);
   });
 
   it('affiche le branding Suppernote et le footer "envoyé automatiquement"', () => {
@@ -85,7 +60,6 @@ describe('buildReportEmail', () => {
       makeBase({ totalCalls: 0, reserved: 0, cancelled: 0, estimatedRevenue: 0 }),
     );
     // estimatedRevenue est formaté via toFixed(2) → "0.00 €" (en_US)
-    // (les économies TheFork passent par toLocaleString fr-FR)
     expect(html).toContain('0.00 €');
     expect(html).not.toContain('Économies commissions TheFork évitées');
   });

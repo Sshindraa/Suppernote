@@ -65,6 +65,12 @@ describe('SettingsPage', () => {
     mocks.patch.mockResolvedValue({});
   });
 
+  it('limite l’absence de commission aux réservations', async () => {
+    loadSucceeds();
+    render(<SettingsPage />);
+    expect(await screen.findByText(/Pas de commission sur les réservations/)).toBeInTheDocument();
+  });
+
   it('n’affiche aucun formulaire quand le chargement échoue : « Enregistrer » écraserait les vrais réglages', async () => {
     mocks.get.mockRejectedValue(new Error('Le service est momentanément indisponible.'));
 

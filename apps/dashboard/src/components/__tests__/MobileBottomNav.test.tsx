@@ -116,6 +116,9 @@ describe('MobileBottomNav', () => {
     );
     expect(within(menu).queryByRole('link', { name: 'Réservations' })).not.toBeInTheDocument();
     expect(within(menu).queryByRole('link', { name: 'Clients' })).not.toBeInTheDocument();
+    for (const label of ['Expériences', 'Événements', 'Distribution']) {
+      expect(within(menu).queryByRole('link', { name: label })).not.toBeInTheDocument();
+    }
     expect(
       within(menu)
         .queryAllByRole('link')

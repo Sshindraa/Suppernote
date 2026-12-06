@@ -74,15 +74,10 @@ describe('SectionTabs', () => {
     expect(screen.getByRole('link', { name: 'Avis' })).not.toHaveAttribute('aria-current');
   });
 
-  it('garde Cartes cadeaux actif sur les packs cadeaux', () => {
+  it('ne montre pas d’onglets pour une section avec seulement les cartes cadeaux', () => {
     pathnameState.value = '/dashboard/gift-card-packs';
-    render(<SectionTabs />);
-
-    expect(tabLabels()).toEqual(['Expériences', 'Événements', 'Cartes cadeaux']);
-    expect(screen.getByRole('link', { name: 'Cartes cadeaux' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    const view = render(<SectionTabs />);
+    expect(view.container).toBeEmptyDOMElement();
   });
 
   it("n'affiche rien sur la Salle ni sur Pilotage", () => {

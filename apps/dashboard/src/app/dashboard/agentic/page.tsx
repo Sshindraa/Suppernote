@@ -72,12 +72,6 @@ const MCP_SCOPE_OPTIONS = [
   { value: 'mcp:cancel', label: 'Annuler' },
 ] as const;
 
-const NO_SHOW_OPTIONS = [
-  { value: 'warning', label: 'Avertissement (par défaut)' },
-  { value: 'fee', label: 'Frais appliqués' },
-  { value: 'block', label: 'Bloquer les futures réservations' },
-] as const;
-
 function InfoTip({ label, children }: { label: string; children: ReactNode }) {
   return (
     <TooltipProvider>
@@ -110,11 +104,6 @@ export default function AgenticSettingsPage() {
   const [minLeadTimeMinutes, setMinLeadTimeMinutes] = useState(30);
   const [quoteTtlSeconds, setQuoteTtlSeconds] = useState(300);
   const [holdTtlSeconds, setHoldTtlSeconds] = useState(420);
-  const [noShowPolicy, setNoShowPolicy] = useState<'warning' | 'fee' | 'block'>('warning');
-  const [notificationChannels, setNotificationChannels] = useState<('sms' | 'email')[]>([
-    'sms',
-    'email',
-  ]);
   const [requireManualValidation, setRequireManualValidation] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -148,8 +137,6 @@ export default function AgenticSettingsPage() {
       setMinLeadTimeMinutes(settingsData.minLeadTimeMinutes);
       setQuoteTtlSeconds(settingsData.quoteTtlSeconds);
       setHoldTtlSeconds(settingsData.holdTtlSeconds);
-      setNoShowPolicy(settingsData.noShowPolicy);
-      setNotificationChannels(settingsData.notificationChannels);
       setRequireManualValidation(settingsData.requireManualValidation);
     } catch (err: unknown) {
       const locked = featureLockFromError(err);
@@ -190,8 +177,6 @@ export default function AgenticSettingsPage() {
         minLeadTimeMinutes,
         quoteTtlSeconds,
         holdTtlSeconds,
-        noShowPolicy,
-        notificationChannels,
         requireManualValidation,
       })) as ExposureSettings;
       setSettings(result);
@@ -648,52 +633,6 @@ export default function AgenticSettingsPage() {
                     onChange={(e) => setHoldTtlSeconds(Number(e.target.value))}
                     className="w-full accent-primary"
                   />
-                </div>
-
-                <div className="space-y-2 sm:col-span-2">
-                  <label className="text-sm font-medium">Politique no-show</label>
-                  <select
-                    value={noShowPolicy}
-                    onChange={(e) => setNoShowPolicy(e.target.value as 'warning' | 'fee' | 'block')}
-                    className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {NO_SHOW_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-2 sm:col-span-2">
-                  <div className="flex items-center gap-1.5">
-                    <label className="text-sm font-medium">Canaux de notification</label>
-                    <InfoTip label="Précision sur les canaux de notification">
-                      Gardez au moins un canal de notification.
-                    </InfoTip>
-                  </div>
-                  <div className="flex gap-4">
-                    {(['sms', 'email'] as const).map((ch) => (
-                      <label key={ch} className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={notificationChannels.includes(ch)}
-                          disabled={
-                            notificationChannels.length === 1 && notificationChannels.includes(ch)
-                          }
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setNotificationChannels([...notificationChannels, ch]);
-                            } else {
-                              setNotificationChannels(notificationChannels.filter((c) => c !== ch));
-                            }
-                          }}
-                          className="accent-primary"
-                        />
-                        {ch === 'sms' ? 'SMS' : 'E-mail'}
-                      </label>
-                    ))}
-                  </div>
                 </div>
 
                 <div className="space-y-2 sm:col-span-2">

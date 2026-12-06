@@ -69,6 +69,8 @@ import { db } from '../../../shared/db/client';
 import { recordBookingMarketingConsent } from '../../marketing/marketing-consent.service';
 import { redisCache } from '../../../shared/redis/client';
 import { ReservationService } from '../../agentic-reservations/core/reservation.service';
+import { NoShowBookingBlockedError } from '../../agentic-reservations/core/no-show-policy';
+import { logger } from '../../../shared/logger/pino';
 import { PolicyValidationError } from '../../agentic-reservations/core/policies.service';
 import {
   computeIdempotencyScope,
@@ -967,7 +969,6 @@ describe('Suppernote Connect — Routes publiques', () => {
               holdToken: CONFIRM_HOLD_TOKEN,
               actor: 'connect:web',
               channel: 'WEB',
-              agenticOrigin: accepted,
               consents: expect.objectContaining({ transactionalWhatsapp: accepted }),
             }),
             expect.objectContaining({ key: '11111111-1111-4111-8111-111111111111' }),
@@ -1006,6 +1007,7 @@ describe('Suppernote Connect — Routes publiques', () => {
         reused: boolean;
         marketingConsent?: unknown;
         customerId?: string | null;
+        blocked?: boolean;
       }) {
         const reservationId = randomUUID();
         vi.mocked(db.reservation.findUnique).mockResolvedValue({
@@ -1056,10 +1058,12 @@ describe('Suppernote Connect — Routes publiques', () => {
         const createReservation = vi
           .spyOn(ReservationService.prototype, 'createReservation')
           .mockResolvedValue({ reservationId, state: 'CONFIRMED', reused: args.reused });
+        if (args.blocked) createReservation.mockRejectedValue(new NoShowBookingBlockedError());
         try {
           return await app.inject({
             method: 'POST',
             url: `/public/r/${SLUG}/confirm`,
+            ...(args.blocked ? { remoteAddress: '198.51.100.221' } : {}),
             payload: {
               holdToken: CONFIRM_HOLD_TOKEN,
               idempotencyKey: randomUUID(),
@@ -1071,6 +1075,22 @@ describe('Suppernote Connect — Routes publiques', () => {
           createReservation.mockRestore();
         }
       }
+
+      it('retourne le refus générique sans données personnelles ni journal d’erreur', async () => {
+        const log = vi.spyOn(logger, 'error');
+        try {
+          const res = await confirmWith({ reused: false, blocked: true });
+          expect(res.statusCode).toBe(409);
+          expect(res.json()).toEqual({
+            code: 'CALL_RESTAURANT_REQUIRED',
+            error: 'Veuillez appeler le restaurant pour effectuer votre réservation.',
+          });
+          expect(res.body).not.toMatch(/Alice|33612345678|alice@example/);
+          expect(log).not.toHaveBeenCalled();
+        } finally {
+          log.mockRestore();
+        }
+      });
 
       it('enregistre les cases cochées pour la fiche client de la réservation', async () => {
         const res = await confirmWith({ reused: false, marketingConsent: consent });

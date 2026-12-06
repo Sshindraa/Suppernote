@@ -10,6 +10,11 @@ import { checkRateLimit } from '../../../shared/redis/rate-limit';
 import { logger } from '../../../shared/logger/pino.js';
 import { CapacityAwareAvailabilityService } from '../../floor-plan/availability-capacity-aware.service';
 import { ReservationService } from '../../agentic-reservations/core/reservation.service';
+import {
+  NoShowBookingBlockedError,
+  NoShowHistoryUnavailableError,
+} from '../../agentic-reservations/core/no-show-policy';
+import { GiftCardBookService } from '../gift-card-book.service';
 import { GiftCardPaymentService } from '../gift-card-payment.service';
 import * as pdfService from '../gift-card-pdf.service';
 
@@ -1063,6 +1068,50 @@ describe('gift-card routes', () => {
       expect(res.statusCode).toBe(200);
       const body = res.json();
       expect(body.reservationId).toBeDefined();
+    });
+
+    it('renvoie le refus générique sans passer par l’erreur serveur', async () => {
+      const book = vi
+        .spyOn(GiftCardBookService.prototype, 'book')
+        .mockRejectedValue(new NoShowBookingBlockedError());
+      try {
+        const app = await getApp();
+        const res = await app.inject({
+          method: 'POST',
+          url: '/public/gift-cards/abc-1234/book',
+          payload: { slotIndex: 0, customer: { firstName: 'Alice', phone: '+33612345678' } },
+        });
+        expect(res.statusCode).toBe(409);
+        expect(res.json()).toEqual({
+          code: 'CALL_RESTAURANT_REQUIRED',
+          error: 'Veuillez appeler le restaurant pour effectuer votre réservation.',
+        });
+        expect(res.body).not.toMatch(/Alice|33612345678|abc-1234/);
+      } finally {
+        book.mockRestore();
+      }
+    });
+
+    it('ne transmet pas l’URL sensible au gestionnaire 500 si la vérification est indisponible', async () => {
+      const book = vi
+        .spyOn(GiftCardBookService.prototype, 'book')
+        .mockRejectedValue(new NoShowHistoryUnavailableError());
+      const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+      try {
+        const app = await getApp();
+        const res = await app.inject({
+          method: 'POST',
+          url: '/public/gift-cards/abc-1234/book',
+          payload: { slotIndex: 0, customer: { firstName: 'Alice', phone: '+33612345678' } },
+        });
+        expect(res.statusCode).toBe(500);
+        expect(res.json()).toMatchObject({ error: 'Error', statusCode: 500 });
+        expect(res.body).not.toMatch(/Alice|33612345678|abc-1234/);
+        expect(log).toHaveBeenCalledWith('Gift card reservation history verification unavailable');
+      } finally {
+        book.mockRestore();
+        log.mockRestore();
+      }
     });
 
     it('applique une carte cadeau à une réservation', async () => {

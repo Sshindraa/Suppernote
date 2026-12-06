@@ -417,7 +417,8 @@ describe('reservation.service', () => {
     await expect(result).rejects.not.toThrow(/Alice|33612345678|alice@example/);
   });
   it.each([
-    { channel: 'WEB' as const, kind: 'block' as const },
+    { channel: 'PHONE' as const, kind: 'block' as const },
+    { channel: 'ADMIN' as const, kind: 'block' as const },
     { channel: 'MCP' as const, kind: 'fee' as const },
   ])(
     'ne contrôle pas le no-show pour $channel avec la politique $kind',
@@ -450,13 +451,14 @@ describe('reservation.service', () => {
     },
   );
   it.each([
-    { channel: 'MCP' as const },
-    { channel: 'API' as const },
-    { channel: 'OPENAI_RESERVE' as const },
-    { channel: 'WEB' as const, agenticOrigin: true },
+    { channel: 'MCP' as const, actor: 'agent' },
+    { channel: 'API' as const, actor: 'agent' },
+    { channel: 'OPENAI_RESERVE' as const, actor: 'agent' },
+    { channel: 'WEB' as const, actor: 'agent' },
+    { channel: 'WEB' as const, actor: 'gift-card:web' },
   ])(
     'refuse $channel au-delà du seuil sans exposer de données personnelles',
-    async ({ channel, agenticOrigin }) => {
+    async ({ channel, actor }) => {
       vi.mocked(noShow.inspectNoShowCustomer).mockResolvedValueOnce({
         customerId: 'client-1',
         noShows: 3,
@@ -472,8 +474,7 @@ describe('reservation.service', () => {
         customerName: 'Alice',
         customerPhone: '+33612345678',
         channel,
-        agenticOrigin,
-        actor: 'agent',
+        actor,
         policy: { ...policy, noShow: { ...policy.noShow, kind: 'block' as const } },
       };
       try {
@@ -494,11 +495,12 @@ describe('reservation.service', () => {
   );
 
   it.each([
-    { kind: 'block' as const, noShows: 2 },
-    { kind: 'warning' as const, noShows: 3 },
+    { channel: 'MCP' as const, kind: 'block' as const, noShows: 2 },
+    { channel: 'WEB' as const, kind: 'block' as const, noShows: 2 },
+    { channel: 'WEB' as const, kind: 'warning' as const, noShows: 3 },
   ])(
     'accepte $kind avec $noShows absences et rattache la fiche client',
-    async ({ kind, noShows }) => {
+    async ({ channel, kind, noShows }) => {
       vi.mocked(noShow.inspectNoShowCustomer).mockResolvedValueOnce({
         customerId: 'client-1',
         noShows,
@@ -522,7 +524,7 @@ describe('reservation.service', () => {
             endsAt: new Date(startsAt.getTime() + 3_600_000),
             customerName: 'Alice',
             customerPhone: '+33612345678',
-            channel: 'MCP',
+            channel,
             actor: 'agent',
             policy: { ...policy, noShow: { ...policy.noShow, kind } },
           },
@@ -1258,6 +1260,7 @@ describe('reservation.service', () => {
   });
 
   it('crée une réservation test sans client CRM, attribution ni carte cadeau', async () => {
+    vi.mocked(noShow.inspectNoShowCustomer).mockClear();
     const intent = vi
       .spyOn(confirmationOutbox, 'enqueueReservationConfirmation')
       .mockResolvedValue(true);
@@ -1288,7 +1291,7 @@ describe('reservation.service', () => {
           customerName: 'Jean Test',
           customerPhone: '+33600000000',
           channel: 'WEB',
-          policy,
+          policy: { ...policy, noShow: { ...policy.noShow, kind: 'block' } },
           actor: 'connect:web',
           isTest: true,
           marketingAttributionToken: 'x'.repeat(40),
@@ -1309,6 +1312,7 @@ describe('reservation.service', () => {
       expect(fakes.createdReservationData[0]).toMatchObject({ isTest: true });
       expect(fakes.createdReservationData[0]).not.toHaveProperty('customerId');
       expect(lookupOrCreate).not.toHaveBeenCalled();
+      expect(noShow.inspectNoShowCustomer).not.toHaveBeenCalled();
       expect(recordEvent).not.toHaveBeenCalled();
       expect(attribution).not.toHaveBeenCalled();
       expect(conversion).not.toHaveBeenCalled();

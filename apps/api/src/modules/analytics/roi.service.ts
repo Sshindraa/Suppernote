@@ -1,9 +1,6 @@
 import { db } from '../../shared/db/client';
-import {
-  THEFORK_COMMISSION_PER_PAX,
-  DEFAULT_AVERAGE_TICKET,
-  PLAN_PRICE_MAP,
-} from '@suppernote/config';
+import { DEFAULT_AVERAGE_TICKET, PLAN_PRICE_MAP } from '@suppernote/config';
+import { estimateOnlineCommissions } from './commission-estimate';
 import { COUNTED_RESERVATION_STATES } from '../../shared/reservations/reservation-state';
 
 export interface RoiReport {
@@ -54,7 +51,7 @@ export async function computeRoi(restaurantId: string, period: string): Promise<
     return s + (rev > 0 ? rev : r.partySize * DEFAULT_AVERAGE_TICKET);
   }, 0);
 
-  const theforkSavings = totalCouverts * THEFORK_COMMISSION_PER_PAX;
+  const theforkSavings = estimateOnlineCommissions(reservations);
   const monthlyCost = PLAN_PRICES[restaurant.plan] ?? 199;
 
   return {

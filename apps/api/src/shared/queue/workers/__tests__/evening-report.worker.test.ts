@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   findReservations: vi.fn(),
   findRestaurant: vi.fn(),
   sendEmail: vi.fn(),
+  buildReportEmail: vi.fn().mockReturnValue('rapport'),
+  enabled: false,
   logInfo: vi.fn(),
   logWarn: vi.fn(),
   logError: vi.fn(),
@@ -19,7 +21,13 @@ vi.mock('bullmq', () => ({
     }
   },
 }));
-vi.mock('../../../../env', () => ({ env: { EVENING_REPORTS_ENABLED: false } }));
+vi.mock('../../../../env', () => ({
+  env: {
+    get EVENING_REPORTS_ENABLED() {
+      return mocks.enabled;
+    },
+  },
+}));
 vi.mock('../../../redis/client', () => ({ redisQueue: {} }));
 vi.mock('../../../db/client', () => ({
   db: {
@@ -30,7 +38,7 @@ vi.mock('../../../db/client', () => ({
 }));
 vi.mock('../../../email', () => ({ sendEmail: mocks.sendEmail }));
 vi.mock('../../../../modules/analytics/report.service', () => ({
-  buildReportEmail: vi.fn(),
+  buildReportEmail: mocks.buildReportEmail,
 }));
 vi.mock('../helper', () => ({
   setupWorkerListeners: vi.fn(),
@@ -50,6 +58,7 @@ function makeJob(): Job {
 describe('evening-report.worker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.enabled = false;
   });
 
   it('skips queued reports without querying data or sending email when disabled', async () => {
@@ -64,5 +73,24 @@ describe('evening-report.worker', () => {
     expect(mocks.findReservations).not.toHaveBeenCalled();
     expect(mocks.findRestaurant).not.toHaveBeenCalled();
     expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('transmet les réservations et leurs canaux au rapport', async () => {
+    mocks.enabled = true;
+    const reservations = [
+      { state: 'CONFIRMED', status: 'CONFIRMED', channel: 'WEB', partySize: 2 },
+      { state: 'SEATED', status: 'SEATED', channel: 'API', source: 'WALK_IN', partySize: 3 },
+    ];
+    mocks.findCalls.mockResolvedValue([]);
+    mocks.findReservations.mockResolvedValue(reservations);
+    mocks.findRestaurant.mockResolvedValue({
+      name: 'Restaurant',
+      managerEmail: 'contact@example.org',
+    });
+
+    await (mocks.processor as (job: Job) => Promise<void>)(makeJob());
+
+    expect(mocks.buildReportEmail).toHaveBeenCalledWith(expect.objectContaining({ reservations }));
+    expect(mocks.sendEmail).toHaveBeenCalledOnce();
   });
 });

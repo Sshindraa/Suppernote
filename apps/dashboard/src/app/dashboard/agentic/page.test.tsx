@@ -162,6 +162,16 @@ describe('AgenticSettingsPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('précise les canaux concernés par le blocage', async () => {
+    loadSucceeds();
+    render(<AgenticSettingsPage />);
+    expect(
+      await screen.findByText(
+        'Le blocage vaut pour les réservations en ligne et par assistant IA, jamais pour le téléphone.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('parle français et vouvoie le restaurateur', async () => {
     loadSucceeds();
     render(<AgenticSettingsPage />);

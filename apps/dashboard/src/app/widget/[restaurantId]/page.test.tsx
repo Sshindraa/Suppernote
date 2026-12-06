@@ -652,6 +652,7 @@ describe('réservation publique sur le widget réellement servi par /book', () =
     rejectHold = false,
     legacyId = false,
     giftCode?: string,
+    rejectNoShow = false,
   ) {
     const date = new Date();
     date.setDate(date.getDate() + 2);
@@ -684,11 +685,21 @@ describe('réservation publique sur le widget réellement servi par /book', () =
             } as Response)
           : jsonResponse({ holdToken: crypto.randomUUID() });
       if (url.endsWith('/confirm'))
-        return jsonResponse({
-          reservationId: 'test-reservation',
-          status: 'confirmed',
-          managementUrl: '/r?test',
-        });
+        return rejectNoShow
+          ? ({
+              ok: false,
+              status: 409,
+              text: async () =>
+                JSON.stringify({
+                  code: 'CALL_RESTAURANT_REQUIRED',
+                  error: 'Veuillez appeler le restaurant pour effectuer votre réservation.',
+                }),
+            } as Response)
+          : jsonResponse({
+              reservationId: 'test-reservation',
+              status: 'confirmed',
+              managementUrl: '/r?test',
+            });
       if (legacyId)
         return jsonResponse({
           id: 'r1',
@@ -734,6 +745,14 @@ describe('réservation publique sur le widget réellement servi par /book', () =
     });
     expect(confirmation.holdToken).toBeTruthy();
     expect(widget.queryByText(/supprimée automatiquement sous 24 h/)).toBeNull();
+  });
+
+  it('affiche le message demandant d’appeler après un refus de réservation', async () => {
+    const { widget } = await submitTest(undefined, false, false, undefined, true);
+    expect(
+      await widget.findByText('Veuillez appeler le restaurant pour effectuer votre réservation.'),
+    ).toBeTruthy();
+    expect(widget.queryByText('Confirmée')).toBeNull();
   });
 
   it('fait accepter l’empreinte bancaire puis ouvre la page Stripe', async () => {

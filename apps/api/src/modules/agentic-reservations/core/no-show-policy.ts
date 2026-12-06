@@ -14,6 +14,13 @@ export class NoShowBookingBlockedError extends Error {
   }
 }
 
+export class NoShowHistoryUnavailableError extends Error {
+  constructor() {
+    super('Impossible de vérifier la réservation. Veuillez réessayer ou appeler le restaurant.');
+    this.name = 'NoShowHistoryUnavailableError';
+  }
+}
+
 /** Resolve only active profiles within this restaurant, using the same normalized CRM identities. */
 export async function inspectNoShowCustomer(input: {
   restaurantId: string;

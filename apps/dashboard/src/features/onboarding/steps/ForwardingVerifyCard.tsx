@@ -17,14 +17,41 @@ const POLL_GRACE_MS = 10_000;
 /** Intervalle de lecture du statut pendant l’attente. */
 const POLL_INTERVAL_MS = 3_000;
 
+/** Les quatre causes fermées de l’API : le code ne sert qu’au type, jamais au rendu. */
+export type ForwardingDiagnosticCause =
+  | 'call_not_forwarded'
+  | 'wrong_destination'
+  | 'line_unreachable'
+  | 'invalid_number';
+
 export type ForwardingDiagnostic = {
-  cause: 'call_not_forwarded' | 'call_answered_elsewhere' | 'line_unreachable';
+  cause: ForwardingDiagnosticCause;
   message: string;
   action: string;
   managerCallSuggested: boolean;
 };
 
+/**
+ * Libellé court par cause, affiché au-dessus du message de l’API. Jamais le code brut : le
+ * restaurateur lit un diagnostic, pas un identifiant de support.
+ */
+const DIAGNOSTIC_LABELS = new Map<ForwardingDiagnosticCause, string>([
+  ['call_not_forwarded', 'Renvoi non actif'],
+  ['wrong_destination', 'Mauvais numéro Suppernote'],
+  ['line_unreachable', 'Ligne injoignable'],
+  ['invalid_number', 'Numéro invalide'],
+]);
+
+/** Cause inconnue (API plus récente) : libellé neutre, message et action affichés quand même. */
+const NEUTRAL_DIAGNOSTIC_LABEL = 'Vérification non aboutie';
+
+export function forwardingDiagnosticLabel(cause: string): string {
+  return DIAGNOSTIC_LABELS.get(cause as ForwardingDiagnosticCause) ?? NEUTRAL_DIAGNOSTIC_LABEL;
+}
+
 export type ForwardingVerificationState = {
+  /** État de la dernière tentative côté API (additif) : l’UI garde sa propre dérivation. */
+  status?: 'pending' | 'verified' | 'no_return' | 'failed' | 'wrong_destination' | null;
   attemptsUsed24h: number;
   maxAttemptsPerDay: number;
   inProgress: boolean;
@@ -411,12 +438,11 @@ export function ForwardingVerifyCard({
           aria-label="Résultat de la vérification"
           className="mt-4 rounded-2xl border border-border bg-muted/40 p-4"
         >
-          <p className="text-sm font-medium leading-6 text-foreground">{diagnostic.message}</p>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">{diagnostic.action}</p>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Code pour le support :{' '}
-            <code className="font-mono text-foreground">{diagnostic.cause}</code>
+          <p className="inline-flex items-center rounded-full border border-border bg-card px-2.5 py-0.5 text-xs font-medium text-foreground">
+            {forwardingDiagnosticLabel(diagnostic.cause)}
           </p>
+          <p className="mt-2 text-sm font-medium leading-6 text-foreground">{diagnostic.message}</p>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">{diagnostic.action}</p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button
               type="button"

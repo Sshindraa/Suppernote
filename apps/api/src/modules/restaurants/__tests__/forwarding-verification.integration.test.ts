@@ -328,7 +328,11 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
 
   it('détecte le retour, écrit la preuve, passe en verifie et raccroche sans répondre', async () => {
     vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
-      { id: 'att-1', fromNumber: VERIFICATION_LINE, outboundCallControlId: 'out-cc-1' },
+      {
+        id: 'att-1',
+        expectedCallerHash: hashPhoneNumber(VERIFICATION_LINE),
+        outboundCallControlId: 'out-cc-1',
+      },
     ] as never);
 
     const res = await app.inject({

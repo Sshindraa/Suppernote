@@ -778,9 +778,8 @@ export interface ForwardingReturnMatch {
 /**
  * Reconnaît le retour d'une tentative dans le pipeline : même restaurant, tentative encore
  * ouverte, appelant identique à celui qu'on attend. L'appelant est reconnu par l'empreinte
- * (`expectedCallerHash`) pour les deux origines ; une tentative `suppernote` antérieure à
- * l'empreinte retombe sur son numéro de départ, lui aussi conservé en base. Écrit la preuve une
- * seule fois, puis rend la tentative à raccrocher.
+ * (`expectedCallerHash`) pour les deux origines : aucun numéro en clair n'entre dans la décision.
+ * Écrit la preuve une seule fois, puis rend la tentative à raccrocher.
  * `null` : ce n'est pas un retour de vérification.
  */
 export async function detectForwardingVerificationReturn(input: {
@@ -803,7 +802,6 @@ export async function detectForwardingVerificationReturn(input: {
     select: {
       id: true,
       origin: true,
-      fromNumber: true,
       expectedCallerHash: true,
       outboundCallControlId: true,
       expiresAt: true,
@@ -827,15 +825,9 @@ export async function detectForwardingVerificationReturn(input: {
       const expiresAt = (attempt as { expiresAt?: Date }).expiresAt;
       return !expiresAt || expiresAt.getTime() > now.getTime();
     })
-    .find((attempt) => {
-      if (attempt.expectedCallerHash) return attempt.expectedCallerHash === callerHash;
-      // Tentative créée avant l'empreinte : seul son numéro de départ peut la reconnaître, et
-      // uniquement pour l'origine `suppernote` (pour `manager`, `fromNumber` est notre ligne).
-      return (
-        attemptOrigin(attempt) === 'suppernote' &&
-        samePhoneNumber(attempt.fromNumber, input.callerPhone)
-      );
-    });
+    .find(
+      (attempt) => Boolean(attempt.expectedCallerHash) && attempt.expectedCallerHash === callerHash,
+    );
   if (!match) return null;
 
   // Le premier webhook gagne : un rejeu Telnyx ne réécrit rien.

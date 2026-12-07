@@ -32,6 +32,33 @@ vi.mock('../../../../modules/restaurants/reengagement-schedule', () => ({
   scheduleDeferredOnboardingJob,
 }));
 
+// Ledger des relances : Set en mémoire, sémantique réelle du marqueur unique (restaurant, palier).
+const ledger = vi.hoisted(() => {
+  const sent = new Set<string>();
+  const key = (restaurantId: string, step: string): string => `${restaurantId}:${step}`;
+  return {
+    sent,
+    forwardingRelanceSent: vi.fn(async (restaurantId: string, step: string) =>
+      sent.has(key(restaurantId, step)),
+    ),
+    claimForwardingRelance: vi.fn(
+      async (args: { restaurantId: string; step: string; anchorAt: Date }) => {
+        if (sent.has(key(args.restaurantId, args.step))) return false;
+        sent.add(key(args.restaurantId, args.step));
+        return true;
+      },
+    ),
+    releaseForwardingRelance: vi.fn(async (args: { restaurantId: string; step: string }) => {
+      sent.delete(key(args.restaurantId, args.step));
+    }),
+  };
+});
+vi.mock('../../../../modules/restaurants/forwarding-relance-ledger', () => ({
+  forwardingRelanceSent: ledger.forwardingRelanceSent,
+  claimForwardingRelance: ledger.claimForwardingRelance,
+  releaseForwardingRelance: ledger.releaseForwardingRelance,
+}));
+
 const loggerError = vi.hoisted(() => vi.fn());
 vi.mock('../../../logger/pino', () => ({
   logger: {
@@ -378,6 +405,7 @@ const hoursAgo = (hours: number): Date => new Date(NOW.getTime() - hours * 3_600
 describe('relances du renvoi d’appel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    ledger.sent.clear();
     claimLifecycleEmailSlot.mockResolvedValue(true);
     hasBillingLifecycleConflict.mockResolvedValue(false);
     resolveAccountOwnerEmail.mockResolvedValue(null);
@@ -523,6 +551,7 @@ describe('relances du renvoi d’appel', () => {
       type: 'forwarding-day1',
       at: new Date('2026-12-08T08:00:00.000Z'),
       now: NOW,
+      anchorAt: daysAgo(2),
     });
   });
 
@@ -546,6 +575,7 @@ describe('relances du renvoi d’appel', () => {
       type: 'forwarding-day3',
       at: new Date('2026-12-08T08:00:00.000Z'),
       now: NOW,
+      anchorAt: daysAgo(4),
     });
   });
 
@@ -593,6 +623,82 @@ describe('relances du renvoi d’appel', () => {
     expect(claimLifecycleEmailSlot).toHaveBeenCalledWith(
       expect.objectContaining({ restaurantId: 'rest-1', kind: 'reengagement-inactive' }),
     );
+  });
+
+  it('rejoue le même palier un autre jour : un seul envoi au total, aucun créneau consommé', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([], { onboardingCompletedAt: daysAgo(8), phoneNumber: '+336****5678' }),
+    );
+
+    expect(
+      await processReengagement(
+        { restaurantId: 'rest-1', type: 'forwarding-day1' },
+        'forwarding-day1-rest-1-2026-11-29',
+        NOW,
+      ),
+    ).toBe('sent');
+    expect(
+      await processReengagement(
+        { restaurantId: 'rest-1', type: 'forwarding-day1' },
+        'forwarding-day1-rest-1-2026-11-29',
+        new Date(NOW.getTime() + 86_400_000),
+      ),
+    ).toBe('already-sent');
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    // Le second run sort avant la réservation du créneau quotidien.
+    expect(claimLifecycleEmailSlot).toHaveBeenCalledTimes(1);
+    expect(ledger.claimForwardingRelance).toHaveBeenCalledTimes(1);
+  });
+
+  it('trois paliers distincts : un envoi chacun', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([], { onboardingCompletedAt: daysAgo(8), phoneNumber: '+336****5678' }),
+    );
+
+    for (const type of ['forwarding-day1', 'forwarding-day3', 'forwarding-day7'] as const) {
+      expect(
+        await processReengagement({ restaurantId: 'rest-1', type }, `${type}-rest-1`, NOW),
+      ).toBe('sent');
+    }
+
+    expect(sendEmail).toHaveBeenCalledTimes(3);
+    expect(ledger.claimForwardingRelance.mock.calls.map((call) => call[0].step)).toEqual([
+      'day1',
+      'day3',
+      'day7',
+    ]);
+  });
+
+  it('envoi en échec : le marqueur est libéré et l’erreur remonte pour le retry', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([], { onboardingCompletedAt: daysAgo(8), phoneNumber: '+336****5678' }),
+    );
+    sendEmail.mockRejectedValueOnce(new Error('SMTP down'));
+
+    await expect(
+      processReengagement(
+        { restaurantId: 'rest-1', type: 'forwarding-day1' },
+        'forwarding-day1-rest-1',
+        NOW,
+      ),
+    ).rejects.toThrow('SMTP down');
+
+    expect(ledger.releaseForwardingRelance).toHaveBeenCalledWith({
+      restaurantId: 'rest-1',
+      step: 'day1',
+    });
+    expect(ledger.sent.has('rest-1:day1')).toBe(false);
+
+    // Le rejeu BullMQ peut réellement envoyer : le marqueur n'est plus là.
+    expect(
+      await processReengagement(
+        { restaurantId: 'rest-1', type: 'forwarding-day1' },
+        'forwarding-day1-rest-1',
+        NOW,
+      ),
+    ).toBe('sent');
+    expect(sendEmail).toHaveBeenCalledTimes(2);
   });
 });
 

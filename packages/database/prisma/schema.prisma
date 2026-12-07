@@ -96,6 +96,7 @@ model Restaurant {
   agentClients                      AgentClient[]
   images                            RestaurantImage[]
   onboardingEvents                  OnboardingEvent[]
+  forwardingRelanceSends            ForwardingRelanceSend[]
   copilotOccurrences                CopilotOccurrence[]
   billing                           RestaurantBilling?
   account                           RestaurantAccount?                 @relation(fields: [accountId], references: [id], onDelete: SetNull)
@@ -2887,6 +2888,23 @@ model OnboardingEvent {
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([event, createdAt(sort: Desc)])
   @@map("onboarding_events")
+}
+
+/// Marqueur durable des relances de renvoi d'appel : un palier (`day1|day3|day7`) ne part qu'une
+/// fois dans la vie du restaurant. La clé unique ne contient volontairement pas l'ancre : un
+/// `PATCH /restaurant/onboarding` peut déplacer `onboardingCompletedAt` sans réarmer un envoi déjà
+/// fait. `anchorAt` garde l'ancre utilisée au moment de l'envoi, pour l'audit.
+model ForwardingRelanceSend {
+  id           String     @id @default(uuid())
+  restaurantId String     @map("restaurant_id")
+  step         String
+  anchorAt     DateTime   @map("anchor_at")
+  sentAt       DateTime   @default(now()) @map("sent_at")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, step])
+  @@index([restaurantId])
+  @@map("forwarding_relance_sends")
 }
 
 // ─── Gift cards (P1) ───────────────────────────────────────────────

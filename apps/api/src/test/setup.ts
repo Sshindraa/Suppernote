@@ -528,6 +528,14 @@ vi.mock('@prisma/client', async (importOriginal) => {
       create: vi.fn().mockResolvedValue({ id: 'test-evt-1' }),
       findMany: vi.fn().mockResolvedValue([]),
     };
+    // Marqueur des relances de renvoi : sans ces méthodes, `db.forwardingRelanceSend` est
+    // `undefined` et les tests d'idempotence mentiraient (aucun marqueur lu, envoi toujours permis).
+    forwardingRelanceSend = {
+      findFirst: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+      create: vi.fn(),
+      deleteMany: vi.fn(),
+    };
     usageEvent = {
       findUnique: vi.fn(),
       findMany: vi.fn(),

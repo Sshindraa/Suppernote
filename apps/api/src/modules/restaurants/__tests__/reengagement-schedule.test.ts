@@ -65,6 +65,51 @@ describe('scheduleOnboardingJob', () => {
   });
 });
 
+describe('jobId des relances de renvoi', () => {
+  const anchor = new Date('2026-12-01T10:00:00.000Z'); // 11:00 Europe/Paris
+  const otherAnchor = new Date('2026-12-02T23:30:00.000Z'); // 00:30 Europe/Paris le 3
+
+  it('deux paliers ont deux identifiants distincts', () => {
+    expect(onboardingJobId('forwarding-day1', 'rest-1', anchor)).not.toBe(
+      onboardingJobId('forwarding-day3', 'rest-1', anchor),
+    );
+  });
+
+  it('deux ancres d’essai donnent deux identifiants distincts', () => {
+    expect(onboardingJobId('forwarding-day1', 'rest-1', anchor)).toBe(
+      'reengagement-forwarding-day1-rest-1-2026-12-01',
+    );
+    expect(onboardingJobId('forwarding-day1', 'rest-1', otherAnchor)).toBe(
+      'reengagement-forwarding-day1-rest-1-2026-12-03',
+    );
+  });
+
+  it('un type non-forwarding garde son identifiant historique, même avec une ancre', () => {
+    expect(onboardingJobId('stalled', 'rest-1', anchor)).toBe('reengagement-stalled-rest-1');
+    expect(onboardingJobId('welcome', 'rest-1', anchor)).toBe('welcome-rest-1');
+  });
+
+  it('sans ancre connue, un type forwarding garde l’identifiant sans suffixe', () => {
+    expect(onboardingJobId('forwarding-day1', 'rest-1')).toBe(
+      'reengagement-forwarding-day1-rest-1',
+    );
+    expect(onboardingJobId('forwarding-day1', 'rest-1', null)).toBe(
+      'reengagement-forwarding-day1-rest-1',
+    );
+  });
+
+  it('le report d’une relance porte le jour de l’ancre et celui du report', () => {
+    expect(
+      deferredOnboardingJobId(
+        'forwarding-day1',
+        'rest-1',
+        new Date('2026-12-08T08:00:00.000Z'),
+        anchor,
+      ),
+    ).toBe('reengagement-forwarding-day1-rest-1-2026-12-01-deferred-2026-12-08');
+  });
+});
+
 describe('report au lendemain', () => {
   it('donne au report un identifiant distinct, stable par jour cible', () => {
     const at = new Date('2026-12-08T08:00:00.000Z'); // 09:00 Europe/Paris

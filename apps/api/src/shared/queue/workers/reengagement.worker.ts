@@ -26,6 +26,11 @@ import {
 } from '../../../modules/restaurants/onboarding-reminder';
 import { logger } from '../../logger/pino';
 import {
+  claimForwardingRelance,
+  forwardingRelanceSent,
+  releaseForwardingRelance,
+} from '../../../modules/restaurants/forwarding-relance-ledger';
+import {
   scheduleDeferredOnboardingJob,
   type ForwardingReminderJobType,
 } from '../../../modules/restaurants/reengagement-schedule';
@@ -87,6 +92,7 @@ export type ReengagementOutcome =
   | 'no-email'
   | 'recently-active'
   | 'already-complete'
+  | 'already-sent'
   | 'waiting-number'
   | 'deferred-collision';
 
@@ -118,7 +124,11 @@ function dashboardUrl(): string {
  * Un échec de création n'est jamais avalé : il est journalisé (restaurant + type) puis relancé
  * à BullMQ, qui réessaiera le job courant au lieu de laisser le message disparaître.
  */
-async function deferToNextMorning(data: ReengagementJobData, now: Date): Promise<void> {
+async function deferToNextMorning(
+  data: ReengagementJobData,
+  now: Date,
+  anchorAt?: Date | null,
+): Promise<void> {
   const at = nextParisMorning(now);
   try {
     await scheduleDeferredOnboardingJob(queues.onboarding, {
@@ -126,6 +136,7 @@ async function deferToNextMorning(data: ReengagementJobData, now: Date): Promise
       type: data.type,
       at,
       now,
+      anchorAt,
     });
   } catch (err) {
     logger.error(
@@ -206,9 +217,14 @@ export async function processReengagement(
     const recipient = await resolveRecipient(restaurant);
     if (!recipient) return 'no-email';
 
+    // Un palier déjà parti ne repart jamais, même si le PATCH d'onboarding a réarmé les trois
+    // jobs avec une nouvelle ancre. Lecture avant la réservation du créneau quotidien : un rejeu
+    // ne doit pas consommer le quota d'e-mail du jour.
+    if (await forwardingRelanceSent(restaurant.id, forwardingStep)) return 'already-sent';
+
     // L'avis de fin d'essai du jour est contractuel : la relance attend le lendemain.
     if (await hasBillingLifecycleConflict(restaurant.id, now)) {
-      await deferToNextMorning(data, now);
+      await deferToNextMorning(data, now, anchorAt);
       return 'deferred-collision';
     }
     if (
@@ -218,7 +234,7 @@ export async function processReengagement(
         now,
       }))
     ) {
-      await deferToNextMorning(data, now);
+      await deferToNextMorning(data, now, anchorAt);
       return 'deferred-collision';
     }
 
@@ -237,12 +253,28 @@ export async function processReengagement(
         forwardingStep: forwardingStep,
       },
     };
-    await sendEmail({
-      to: recipient,
-      subject: email.subject,
-      html: email.html,
-      usage: usageContext,
-    });
+    // Réservation juste avant l'envoi : deux jobs du même palier ne peuvent pas partir ensemble.
+    if (
+      !(await claimForwardingRelance({
+        restaurantId: restaurant.id,
+        step: forwardingStep,
+        anchorAt,
+      }))
+    ) {
+      return 'already-sent';
+    }
+    try {
+      await sendEmail({
+        to: recipient,
+        subject: email.subject,
+        html: email.html,
+        usage: usageContext,
+      });
+    } catch (err) {
+      // L'e-mail n'est pas parti : on libère le marqueur pour que le retry BullMQ puisse envoyer.
+      await releaseForwardingRelance({ restaurantId: restaurant.id, step: forwardingStep });
+      throw err;
+    }
     return 'sent';
   }
 

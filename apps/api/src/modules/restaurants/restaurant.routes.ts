@@ -583,6 +583,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
           await scheduleOnboardingJob(app.queues.onboarding, {
             restaurantId,
             type: reminder.type,
+            anchorAt,
             delayMs: Math.max(0, anchorAt.getTime() + reminder.days * 86_400_000 - Date.now()),
           });
         }

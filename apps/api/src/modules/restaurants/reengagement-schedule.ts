@@ -6,9 +6,27 @@ export { FORWARDING_REMINDERS, type ForwardingReminderJobType };
 
 export type OnboardingJobType = 'welcome' | 'stalled' | 'inactive' | ForwardingReminderJobType;
 
-/** Identifiant stable : un seul job par restaurant et par type de message. */
-export function onboardingJobId(type: OnboardingJobType, restaurantId: string): string {
-  return type === 'welcome' ? `welcome-${restaurantId}` : `reengagement-${type}-${restaurantId}`;
+function isForwardingType(type: OnboardingJobType): type is ForwardingReminderJobType {
+  return type === 'forwarding-day1' || type === 'forwarding-day3' || type === 'forwarding-day7';
+}
+
+/**
+ * Identifiant stable : un seul job par restaurant et par type de message.
+ *
+ * Les relances de renvoi portent en plus le jour Europe/Paris de l'ancre d'essai : un
+ * `PATCH /restaurant/onboarding` qui déplace l'ancre crée ainsi un job distinct au lieu de
+ * réutiliser (et donc d'écraser) la planification d'une ancre précédente. Sans ancre connue, on
+ * garde l'identifiant historique — jamais d'exception.
+ */
+export function onboardingJobId(
+  type: OnboardingJobType,
+  restaurantId: string,
+  anchorAt?: Date | null,
+): string {
+  const base =
+    type === 'welcome' ? `welcome-${restaurantId}` : `reengagement-${type}-${restaurantId}`;
+  if (!isForwardingType(type) || !anchorAt) return base;
+  return `${base}-${parisDayKey(anchorAt)}`;
 }
 
 /**
@@ -19,8 +37,9 @@ export function deferredOnboardingJobId(
   type: OnboardingJobType,
   restaurantId: string,
   at: Date,
+  anchorAt?: Date | null,
 ): string {
-  return `${onboardingJobId(type, restaurantId)}-deferred-${parisDayKey(at)}`;
+  return `${onboardingJobId(type, restaurantId, anchorAt)}-deferred-${parisDayKey(at)}`;
 }
 
 type OnboardingQueue = Pick<Queue, 'add' | 'getJob'>;
@@ -34,9 +53,14 @@ type OnboardingQueue = Pick<Queue, 'add' | 'getJob'>;
  */
 export async function scheduleOnboardingJob(
   queue: OnboardingQueue,
-  args: { restaurantId: string; type: OnboardingJobType; delayMs: number },
+  args: {
+    restaurantId: string;
+    type: OnboardingJobType;
+    delayMs: number;
+    anchorAt?: Date | null;
+  },
 ): Promise<void> {
-  const jobId = onboardingJobId(args.type, args.restaurantId);
+  const jobId = onboardingJobId(args.type, args.restaurantId, args.anchorAt);
   try {
     const existing = await queue.getJob(jobId);
     if (existing) await existing.remove();
@@ -62,9 +86,15 @@ type DeferQueue = Pick<Queue, 'add'>;
  */
 export async function scheduleDeferredOnboardingJob(
   queue: DeferQueue,
-  args: { restaurantId: string; type: OnboardingJobType; at: Date; now?: Date },
+  args: {
+    restaurantId: string;
+    type: OnboardingJobType;
+    at: Date;
+    now?: Date;
+    anchorAt?: Date | null;
+  },
 ): Promise<string> {
-  const jobId = deferredOnboardingJobId(args.type, args.restaurantId, args.at);
+  const jobId = deferredOnboardingJobId(args.type, args.restaurantId, args.at, args.anchorAt);
   const delay = Math.max(0, args.at.getTime() - (args.now ?? new Date()).getTime());
   await queue.add(jobId, { restaurantId: args.restaurantId, type: args.type }, { delay, jobId });
   return jobId;

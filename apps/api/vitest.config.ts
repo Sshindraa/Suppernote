@@ -19,7 +19,11 @@ export default defineConfig({
     env: {},
     pool: 'forks',
     singleFork: true,
-    include: ['src/**/*.test.ts', 'scripts/voice-stt-bench/**/*.test.ts'],
+    include: [
+      'src/**/*.test.ts',
+      'scripts/voice-stt-bench/**/*.test.ts',
+      'scripts/forwarding-relances/**/*.test.ts',
+    ],
   },
   resolve: {
     alias: {

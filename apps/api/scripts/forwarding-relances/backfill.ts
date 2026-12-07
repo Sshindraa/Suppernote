@@ -17,7 +17,8 @@
  * Sélection : ancre d'essai non nulle (`onboardingCompletedAt ?? onboardingActivatedAt`), renvoi
  * jamais vérifié (`forwardingVerifiedAt` nul), site non archivé. Un palier déjà dépassé est enfilé
  * avec un délai nul ; le worker revérifie statut, échéance et garde anti-collision à l'exécution.
- * Réexécutable : `scheduleOnboardingJob` supprime puis recrée le job au même `jobId`.
+ * Réexécutable sans doublon : les paliers déjà partis (`forwarding_relance_sends`) sont sautés et
+ * comptés en `skipped`, et `scheduleOnboardingJob` réarme les autres au même `jobId`.
  */
 
 import { PrismaClient } from '@prisma/client';
@@ -26,6 +27,8 @@ import {
   FORWARDING_REMINDERS,
   type ForwardingReminderJobType,
 } from '../../src/modules/restaurants/forwarding-reminders.js';
+import type { ForwardingRelanceStep } from '../../src/modules/restaurants/forwarding-relance-ledger.js';
+import { planForwardingRelances } from './plan.js';
 
 interface Args {
   apply: boolean;
@@ -71,6 +74,10 @@ function formatDelay(delayMs: number): string {
   return `dans ${Math.ceil(delayMs / MS_DAY)} j`;
 }
 
+function isForwardingStep(value: string): value is ForwardingRelanceStep {
+  return value === 'day1' || value === 'day3' || value === 'day7';
+}
+
 const args = parseArgs();
 
 if (args.apply && process.env.NODE_ENV === 'production') {
@@ -103,6 +110,7 @@ async function main(): Promise<Queue | null> {
   }
 
   let scanned = 0;
+  let skipped = 0;
   let cursor: string | undefined;
   for (;;) {
     const restaurants = await prisma.restaurant.findMany({
@@ -122,25 +130,52 @@ async function main(): Promise<Queue | null> {
     });
     if (restaurants.length === 0) break;
 
+    // Une seule lecture du ledger par lot : les paliers déjà partis ne doivent jamais être réarmés,
+    // même si l'ancre d'essai a bougé depuis (PATCH d'onboarding).
+    const sentRows = await prisma.forwardingRelanceSend.findMany({
+      where: {
+        restaurantId: { in: restaurants.map((restaurant) => restaurant.id) },
+        step: { in: ['day1', 'day3', 'day7'] },
+      },
+      select: { restaurantId: true, step: true },
+    });
+    const sentByRestaurant = new Map<string, ForwardingRelanceStep[]>();
+    for (const row of sentRows) {
+      if (!isForwardingStep(row.step)) continue;
+      const steps = sentByRestaurant.get(row.restaurantId) ?? [];
+      steps.push(row.step);
+      sentByRestaurant.set(row.restaurantId, steps);
+    }
+
     for (const restaurant of restaurants) {
       scanned++;
       const anchorAt = restaurant.onboardingCompletedAt ?? restaurant.onboardingActivatedAt;
       if (!anchorAt) continue;
 
+      const plan = planForwardingRelances({
+        anchorAt,
+        now,
+        alreadySent: sentByRestaurant.get(restaurant.id) ?? [],
+      });
       const paliers: string[] = [];
-      for (const reminder of FORWARDING_REMINDERS) {
-        const delayMs = Math.max(0, anchorAt.getTime() + reminder.days * MS_DAY - now.getTime());
-        counts[reminder.type]++;
-        paliers.push(`${reminder.type} (${formatDelay(delayMs)})`);
+      for (const item of plan) {
+        counts[item.type]++;
+        paliers.push(`${item.type} (${formatDelay(item.delayMs)})`);
         if (queue && schedule) {
           await schedule(queue, {
             restaurantId: restaurant.id,
-            type: reminder.type,
-            delayMs,
+            type: item.type,
+            delayMs: item.delayMs,
+            anchorAt,
           });
         }
       }
-      log(`[${args.apply ? 'apply' : 'dry-run'}] ${restaurant.id} : ${paliers.join(', ')}`);
+      const restaurantSkipped = FORWARDING_REMINDERS.length - plan.length;
+      skipped += restaurantSkipped;
+      const details = paliers.length > 0 ? paliers.join(', ') : 'aucun palier à armer';
+      log(
+        `[${args.apply ? 'apply' : 'dry-run'}] ${restaurant.id} : ${details} skipped=${restaurantSkipped}`,
+      );
     }
 
     cursor = restaurants[restaurants.length - 1].id;
@@ -148,7 +183,7 @@ async function main(): Promise<Queue | null> {
   }
 
   log(
-    `[DONE] mode=${args.apply ? 'apply' : 'dry-run'} restaurants=${scanned} ` +
+    `[DONE] mode=${args.apply ? 'apply' : 'dry-run'} restaurants=${scanned} skipped=${skipped} ` +
       `day1=${counts['forwarding-day1']} day3=${counts['forwarding-day3']} day7=${counts['forwarding-day7']} ` +
       `jobs=${args.apply ? counts['forwarding-day1'] + counts['forwarding-day3'] + counts['forwarding-day7'] : 0}`,
   );

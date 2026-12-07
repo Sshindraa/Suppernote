@@ -301,12 +301,14 @@ describe('restaurant.routes - onboarding', () => {
     });
 
     expect(res.statusCode).toBe(200);
+    // L'identifiant porte le jour de l'ancre : un PATCH qui déplace l'ancre crée un job distinct.
     for (const type of ['forwarding-day1', 'forwarding-day3', 'forwarding-day7']) {
+      const jobId = `reengagement-${type}-test-rest-1-2026-12-01`;
       expect(queues.onboarding.add).toHaveBeenCalledWith(
-        `reengagement-${type}-test-rest-1`,
+        jobId,
         { restaurantId: 'test-rest-1', type },
         expect.objectContaining({
-          jobId: `reengagement-${type}-test-rest-1`,
+          jobId,
           delay: expect.any(Number),
         }),
       );

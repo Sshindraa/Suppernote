@@ -44,6 +44,8 @@ export const STAFF_RULES: readonly Rule[] = [
   { methods: ['GET', 'HEAD'], path: '/restaurants/sites' },
   { methods: ['GET', 'HEAD'], path: '/restaurant/onboarding' },
   { methods: ['GET', 'HEAD'], path: '/api/restaurant/onboarding' },
+  { methods: ['GET', 'HEAD'], path: '/restaurant/line' },
+  { methods: ['GET', 'HEAD'], path: '/api/restaurant/line' },
   { methods: ['GET', 'HEAD'], path: '/entitlements' },
   // La synchronisation du compte à l'ouverture du dashboard : elle ne crée rien pour un restaurant
   // existant, mais un refus ferait une erreur à chaque ouverture.

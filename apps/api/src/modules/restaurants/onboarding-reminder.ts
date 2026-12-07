@@ -93,6 +93,41 @@ export function formatFrenchPhoneNumber(e164: string): string {
   return `0${match[1]}`.replace(/(\d{2})(?=\d)/g, '$1 ');
 }
 
+/**
+ * Premier e-mail du cycle de vie, envoyé à la création du restaurant. Il ne dépend d'aucun état
+ * d'onboarding : le compte vient d'être créé, les trois étapes restent à faire.
+ */
+export function buildWelcomeEmail(args: {
+  restaurantName: string;
+  dashboardUrl: string;
+}): ReminderEmail {
+  const { restaurantName } = args;
+  const base = args.dashboardUrl.replace(/\/+$/, '');
+  const subject = `${restaurantName} : bienvenue sur Suppernote`;
+
+  return {
+    subject,
+    html: emailLayout({
+      title: subject,
+      hero: emailHero({
+        badge: 'Votre espace',
+        eyebrow: restaurantName,
+        title: `${restaurantName}, votre espace est créé`,
+      }),
+      body: [
+        emailParagraph(
+          'Il reste trois étapes pour que l’assistant réponde à votre place : vos coordonnées, vos horaires, puis votre salle et vos règles de réservation. Comptez une dizaine de minutes.',
+        ),
+        emailParagraph(
+          'Une fois votre salle réglée, votre essai de 14 jours démarre : sans carte bancaire, et vous pouvez l’arrêter quand vous voulez.',
+        ),
+        emailButton({ label: 'Configurer mon restaurant', href: `${base}/onboarding` }),
+      ].join(''),
+      footer: { type: 'account', restaurantName },
+    }),
+  };
+}
+
 /** `null` quand il n'y a rien à envoyer : parcours terminé, ou en attente de notre numéro. */
 export function buildReminderEmail(args: {
   kind: ReminderKind;

@@ -42,6 +42,7 @@ import { TeamCard } from '@/features/team/team-card';
 import { CardGuaranteeSettingsCard } from '@/features/card-guarantee/card-guarantee-settings-card';
 import { useSiteSelection } from '@/features/sites/site-context';
 import { TrialRecap, TrialTrack } from '@/features/billing/trial';
+import { RestaurantProfileCard } from './restaurant-profile-card';
 
 // Aucun quota d'appels n'existe dans l'offre : les formules ne se distinguent pas par un plafond
 // (une ancienne mention « 1 500 appels / mois » n'était implémentée nulle part).
@@ -621,6 +622,8 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      <RestaurantProfileCard key={orgId} />
+
       <OpeningHoursSettingsCard
         restaurant={restaurant}
         onSaved={(changes) =>
@@ -735,7 +738,7 @@ export default function SettingsPage() {
             <div>
               <p className="text-xl font-bold capitalize">{planInfo.label}</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {planInfo.calls} · Pas de commission · Support email
+                {planInfo.calls} · Pas de commission sur les réservations · Support email
               </p>
               {billingStatus && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">

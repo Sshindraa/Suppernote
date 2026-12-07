@@ -103,18 +103,15 @@ export type AnalyticsEvent =
       event: 'crowdfunding_create_completed';
       restaurantId: string;
       restaurantSlug: string;
-      code: string;
       source?: string;
     }
   | {
       event: 'crowdfunding_contribute_started';
-      code: string;
       amount: number;
       source?: string;
     }
   | {
       event: 'crowdfunding_contribute_completed';
-      code: string;
       amount: number;
       source?: string;
     };

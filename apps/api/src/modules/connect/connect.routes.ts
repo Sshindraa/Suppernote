@@ -1197,6 +1197,12 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
             : {}),
         });
       } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'NoShowBookingBlockedError') {
+          return reply.status(409).send({
+            code: 'CALL_RESTAURANT_REQUIRED',
+            error: 'Veuillez appeler le restaurant pour effectuer votre réservation.',
+          });
+        }
         logger.error({ err, slug: slugParse.data.slug, holdId: hold.id }, 'connect confirm failed');
         if (!isTest) {
           // Anti-spam : enregistrer l'échec (spec §8.6)

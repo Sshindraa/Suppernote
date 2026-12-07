@@ -3,6 +3,7 @@ import { assertEmailDocument } from '../../../shared/email/__tests__/assert-emai
 import { computeOnboardingState, type OnboardingTask } from '../onboarding.service';
 import {
   buildReminderEmail,
+  buildWelcomeEmail,
   formatFrenchPhoneNumber,
   resolveReminderAction,
   type ReminderAction,
@@ -247,6 +248,80 @@ describe('buildReminderEmail', () => {
     expect(email.html).not.toContain('<img src=x');
     expect(email.html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; Fils');
     assertEmailDocument(email.html, 'relance nom échappé');
+  });
+});
+
+describe('buildWelcomeEmail', () => {
+  const welcome = (restaurantName = 'Chez Suppernote') =>
+    buildWelcomeEmail({ restaurantName, dashboardUrl: URL_BASE });
+
+  it('annonce l’espace créé avec l’objet et le titre validés', () => {
+    const email = welcome();
+
+    expect(email.subject).toBe('Chez Suppernote : bienvenue sur Suppernote');
+    expect(email.html).toContain('>Chez Suppernote, votre espace est créé</h1>');
+    expect(email.html).toContain(
+      'Il reste trois étapes pour que l’assistant réponde à votre place : vos coordonnées, vos horaires, puis votre salle et vos règles de réservation. Comptez une dizaine de minutes.',
+    );
+    expect(email.html).toContain(
+      'Une fois votre salle réglée, votre essai de 14 jours démarre : sans carte bancaire, et vous pouvez l’arrêter quand vous voulez.',
+    );
+    assertEmailDocument(email.html, 'e-mail de bienvenue');
+  });
+
+  it('garde un objet lisible : 70 caractères maximum pour un nom courant', () => {
+    const email = welcome('Le Bistrot du Marché');
+
+    expect(email.subject).toBe('Le Bistrot du Marché : bienvenue sur Suppernote');
+    expect(email.subject.length).toBeLessThanOrEqual(70);
+  });
+
+  it('ne contient qu’un seul bouton, vers la reprise de l’installation', () => {
+    const email = welcome();
+
+    const buttons = [...email.html.matchAll(/<a href="([^"]+)"[^>]*border-radius:999px/g)].map(
+      (match) => match[1],
+    );
+    expect(buttons).toEqual(['https://suppernote.com/onboarding']);
+    expect(email.html).toContain('Configurer mon restaurant');
+  });
+
+  it('n’ajoute ni pixel ni image de tracking, et garde le pied de compte du gabarit', () => {
+    const email = welcome();
+    const images = [...email.html.matchAll(/<img\b[^>]*>/g)].map((match) => match[0]);
+
+    // Deux logos de marque seulement, jamais une image 1×1 de suivi.
+    expect(images).toHaveLength(2);
+    for (const image of images) {
+      expect(image).toMatch(/\bwidth="(24|36)"/);
+      expect(image).toMatch(/\bheight="(24|36)"/);
+      expect(image).toMatch(/\balt=/);
+    }
+    expect(email.html).not.toMatch(
+      /\bwidth=["']?1["']?(?![0-9])|\bheight=["']?1["']?(?![0-9])|pixel|track/i,
+    );
+
+    // Pied de compte partagé : espace et abonnement, aucun autre appel à l'action.
+    expect(email.html).toContain('>Mon espace</a>');
+    expect(email.html).toContain('>Gérer mon abonnement</a>');
+  });
+
+  it('reste au vouvoiement et n’ajoute aucune autre promesse', () => {
+    const email = welcome();
+    const text = `${email.subject} ${email.html}`;
+
+    expect(text).toMatch(/\bvous\b/i);
+    expect(text).not.toMatch(/\btu\b|\btoi\b|\bton\b|\bta\b/i);
+    expect(text).not.toMatch(/gratuit|illimité|meilleur|garanti|sans engagement/i);
+    expect(text.match(/carte bancaire/gi)).toHaveLength(1);
+  });
+
+  it('échappe le nom du restaurant dans le corps HTML', () => {
+    const email = welcome('<img src=x onerror=alert(1)> & Fils');
+
+    // Le seul <img> du document est le logo du gabarit : le nom injecté reste du texte échappé.
+    expect(email.html).not.toContain('<img src=x');
+    expect(email.html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; Fils');
   });
 });
 

@@ -25,6 +25,9 @@ describe('instrumentation Connect', () => {
           environment: 'staging',
         }),
       );
+      const options = vi.mocked(Sentry.init).mock.calls[0][0]!;
+      const event = { type: undefined, request: { url: 'https://example.test/gift-card/FAKE123' } };
+      expect(JSON.stringify(options.beforeSend!(event, {}))).not.toContain('FAKE123');
     },
   );
 

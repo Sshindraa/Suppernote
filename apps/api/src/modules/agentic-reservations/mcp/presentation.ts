@@ -224,6 +224,8 @@ export function formatMcpErrorMessage(toolName: string, code: string): string {
       return 'Le créneau gardé temporairement a expiré. Il faut vérifier à nouveau les disponibilités.';
     case 'POLICY_VIOLATION':
       return 'Cette demande ne respecte pas les conditions de réservation du restaurant.';
+    case 'CALL_RESTAURANT_REQUIRED':
+      return 'Veuillez appeler le restaurant pour effectuer votre réservation.';
     case 'INVALID_STATE':
       return 'Cette réservation ne peut pas être modifiée dans son état actuel.';
     case 'WAITING_LIST_DISABLED':

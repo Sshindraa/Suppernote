@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/node';
+import { redactGiftCardEvent } from '@suppernote/shared';
 
 /**
  * Centralized Sentry client for the Suppernote API.
@@ -68,8 +69,10 @@ export function initSentry(): void {
       if (status && status >= 400 && status < 500) {
         return null;
       }
-      return event;
+      return redactGiftCardEvent(event);
     },
+    beforeSendTransaction: redactGiftCardEvent,
+    beforeBreadcrumb: redactGiftCardEvent,
   });
 
   isInitialized = true;

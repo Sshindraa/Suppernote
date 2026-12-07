@@ -39,6 +39,9 @@ describe('Sentry error reporting integration', () => {
     app.get('/__test_throw', async () => {
       throw new Error('boom in test route');
     });
+    app.get('/public/gift-cards/:code/__test_throw', async (request) => {
+      throw new Error(`Conflict gift-card-${(request.params as { code: string }).code}-key`);
+    });
     await app.ready();
   });
 
@@ -53,5 +56,14 @@ describe('Sentry error reporting integration', () => {
     expect(mockCaptureException).toHaveBeenCalledTimes(1);
     const captured = mockCaptureException.mock.calls[0][0] as Error;
     expect(captured.message).toBe('boom in test route');
+  });
+
+  it('masks the card code in the error context sent to Sentry', async () => {
+    await app.inject('/public/gift-cards/FAKE123/__test_throw?view=1');
+    const context = mockCaptureException.mock.calls[0][1];
+    expect(JSON.stringify(mockCaptureException.mock.calls[0][0])).not.toContain('FAKE123');
+    expect((mockCaptureException.mock.calls[0][0] as Error).message).toContain('[REDACTED]');
+    expect(JSON.stringify(context)).not.toContain('FAKE123');
+    expect(JSON.stringify(context)).toContain('/public/gift-cards/[REDACTED]/__test_throw?view=1');
   });
 });

@@ -3,7 +3,10 @@ import type { PrismaClient } from '@prisma/client';
 import { redisQueue } from '../../redis/client';
 import { sendSms } from '../../telnyx/client';
 import { db } from '../../db/client';
-import { isWebConfirmationSmsFallback } from '../../outbox/reservation-confirmation';
+import {
+  isForeignTeamConfirmationSms,
+  isWebConfirmationSmsFallback,
+} from '../../outbox/reservation-confirmation';
 import { setupWorkerListeners, jobLogger } from './helper';
 import { CONFIRMATION_SMS_SENT_EVENT } from '../../observability/system-checks';
 import { queues } from '../queues';
@@ -108,6 +111,14 @@ export async function processOutboundConfirmJob(
     log.info(
       { reservationId: data.reservationId },
       'confirmation SMS skipped: reservation not confirmed',
+    );
+    return;
+  }
+
+  if (isForeignTeamConfirmationSms(reservation)) {
+    log.info(
+      { reservationId: data.reservationId },
+      'confirmation SMS skipped: foreign team number',
     );
     return;
   }

@@ -20,6 +20,8 @@ import { Input } from '@/components/ui/input';
 import { useApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PendingNumbersSection } from './PendingNumbersSection';
+import { ForwardingQueue } from './ForwardingQueue';
+import type { ForwardingStatus } from '@suppernote/shared';
 
 interface TelnyxNumberItem {
   id: string;
@@ -91,7 +93,9 @@ export default function AdminProvisioningPage() {
   const { get, post } = useApi();
 
   const [loadingList, setLoadingList] = useState(true);
-  const [restaurants, setRestaurants] = useState<ProvisioningStatusView[]>([]);
+  const [restaurants, setRestaurants] = useState<
+    Array<ProvisioningStatusView & { forwardingStatus?: ForwardingStatus }>
+  >([]);
   const [availableNumbers, setAvailableNumbers] = useState<TelnyxNumberItem[]>([]);
   const [numbersSource, setNumbersSource] = useState<NumbersSource>('telnyx');
   const [searchTerm, setSearchTerm] = useState('');
@@ -422,6 +426,10 @@ export default function AdminProvisioningPage() {
         onSelect={handleSelectPending}
         onRetry={fetchRestaurants}
       />
+
+      {!loadingList && !listError && (
+        <ForwardingQueue restaurants={restaurants} onSelect={handleSelectPending} />
+      )}
 
       <div className="grid gap-8 xl:grid-cols-[320px_1fr]">
         {/* Colonne gauche : liste des restaurants */}

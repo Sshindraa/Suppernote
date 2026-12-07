@@ -1079,8 +1079,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
       {
         id: 'att-1',
         origin: 'suppernote',
-        fromNumber: caller,
-        expectedCallerHash: null,
+        expectedCallerHash: hashPhoneNumber(caller),
         outboundCallControlId: 'out-cc-1',
         expiresAt: new Date(Date.now() + 60_000),
       },

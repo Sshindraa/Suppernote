@@ -18,7 +18,8 @@ import {
   resolveReminderAction,
   type ReminderKind,
 } from '../../../modules/restaurants/onboarding-reminder';
-import { scheduleOnboardingJob } from '../../../modules/restaurants/reengagement-schedule';
+import { logger } from '../../logger/pino';
+import { scheduleDeferredOnboardingJob } from '../../../modules/restaurants/reengagement-schedule';
 import { queues } from '../queues';
 
 export type ReengagementJobType = ReminderKind | 'welcome';
@@ -49,14 +50,30 @@ function dashboardUrl(): string {
   return process.env.DASHBOARD_URL ?? 'https://suppernote.com';
 }
 
-/** Reporte le même message au lendemain 09:00 Europe/Paris, avec le même jobId. */
+/**
+ * Reporte le même message au lendemain 09:00 Europe/Paris via un job au jobId distinct
+ * (`…-deferred-<jour>`). Le job courant, actif, ne peut pas être supprimé ni réutiliser son
+ * jobId : `remove()` échoue et `add()` serait ignoré par BullMQ, ce qui perdait le message.
+ *
+ * Un échec de création n'est jamais avalé : il est journalisé (restaurant + type) puis relancé
+ * à BullMQ, qui réessaiera le job courant au lieu de laisser le message disparaître.
+ */
 async function deferToNextMorning(data: ReengagementJobData, now: Date): Promise<void> {
-  const delayMs = Math.max(0, nextParisMorning(now).getTime() - now.getTime());
-  await scheduleOnboardingJob(queues.onboarding, {
-    restaurantId: data.restaurantId,
-    type: data.type,
-    delayMs,
-  });
+  const at = nextParisMorning(now);
+  try {
+    await scheduleDeferredOnboardingJob(queues.onboarding, {
+      restaurantId: data.restaurantId,
+      type: data.type,
+      at,
+      now,
+    });
+  } catch (err) {
+    logger.error(
+      { err, restaurantId: data.restaurantId, type: data.type, deferredTo: at.toISOString() },
+      'onboarding lifecycle e-mail deferral failed',
+    );
+    throw err;
+  }
 }
 
 /**

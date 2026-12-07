@@ -304,6 +304,11 @@ jobs:
           REDIS_INBOUND_REVIEW_TEST_URL: redis://127.0.0.1:6379/14
         run: pnpm --filter @suppernote/api exec vitest run src/modules/sms/__tests__/inbound-review.redis.integration.test.ts
 
+      - name: Test lifecycle e-mail deferral on Redis
+        env:
+          REDIS_ONBOARDING_TEST_URL: redis://127.0.0.1:6379/13
+        run: pnpm --filter @suppernote/api exec vitest run src/shared/queue/workers/__tests__/reengagement-defer.redis.integration.test.ts
+
   # ─────────────────────────────────────────────────────────────
   # Dashboard: ESLint CLI (flat config), TypeScript via tsc --noEmit,
   # and next build (catches server/client component boundary errors).

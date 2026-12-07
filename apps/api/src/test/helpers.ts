@@ -994,6 +994,13 @@ vi.mock('../shared/db/client', () => {
       updateMany: vi.fn(),
       delete: vi.fn(),
     },
+    forwardingVerificationAttempt: {
+      create: vi.fn(),
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    },
     latencyTrace: {
       findMany: vi.fn(),
       upsert: vi.fn(),

@@ -20,6 +20,10 @@ import { publicReadMax } from '../../plugins/rate-limit';
 import { ForwardingDeclarationError, ProvisioningService } from '../admin/provisioning.service';
 import { trackOnboardingEvent, type OnboardingAnalyticsEvent } from '../analytics/events.service';
 import { placeOutboundCall } from '../../shared/telnyx/client';
+import {
+  readForwardingVerificationCounters,
+  requestForwardingVerification,
+} from './forwarding-verification.service';
 import { logger } from '../../shared/logger/pino';
 import { env } from '../../env';
 import { isPublicConnectPage } from '../connect/connect.types';
@@ -624,6 +628,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
       }),
       forwardingConfiguredAt: restaurant.forwardingConfiguredAt?.toISOString() ?? null,
       forwardingVerifiedAt: restaurant.forwardingVerifiedAt?.toISOString() ?? null,
+      verification: await readForwardingVerificationCounters(req.restaurantId),
     });
   };
 
@@ -647,6 +652,34 @@ export async function restaurantRoutes(app: FastifyInstance) {
     { preHandler: requireOrg() },
     postRestaurantForwarding,
   );
+
+  /**
+   * « Vérifier ma ligne » : appelle le numéro public du restaurant et attend que l'appel revienne
+   * dans le pipeline. Aucun appel n'est émis si le numéro public manque ou si le plafond
+   * (3 tentatives / 24 h) est atteint.
+   */
+  const postRestaurantLineVerify = async (req: FastifyRequest, reply: FastifyReply) => {
+    const result = await requestForwardingVerification(req.restaurantId);
+    switch (result.status) {
+      case 'missing_public_number':
+        return reply.status(409).send({ code: 'PUBLIC_PHONE_REQUIRED', ...result });
+      case 'not_configured':
+        return reply.status(503).send({ code: 'FORWARDING_VERIFICATION_UNAVAILABLE', ...result });
+      case 'provider_error':
+        return reply
+          .status(502)
+          .send({ code: 'FORWARDING_VERIFICATION_PROVIDER_ERROR', ...result });
+      case 'rate_limited':
+        return reply.status(429).send({ code: 'FORWARDING_VERIFICATION_LIMIT_REACHED', ...result });
+      default:
+        // `call_placed` et `already_pending` sont des succès : dans les deux cas aucun second
+        // appel n'a été composé.
+        return reply.send(result);
+    }
+  };
+
+  app.post('/restaurant/line/verify', { preHandler: requireOrg() }, postRestaurantLineVerify);
+  app.post('/api/restaurant/line/verify', { preHandler: requireOrg() }, postRestaurantLineVerify);
 
   const getOnboardingFloor = async (req: FastifyRequest, reply: FastifyReply) => {
     const restaurantId = req.restaurantId;

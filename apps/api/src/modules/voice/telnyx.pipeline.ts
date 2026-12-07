@@ -31,6 +31,12 @@ import { isVoicePipelineEnabled } from '../../shared/configcat';
 import { isBillingSuspended } from '../billing/billing.service';
 import { recordWebhookOutcome } from '../../shared/observability/webhook-health';
 import { answerSuspendedCall, handleSuspendedCallEvent, isSuspendedCall } from './suspended-call';
+import {
+  detectForwardingVerificationReturn,
+  handleForwardingVerificationLegEvent,
+  hangUpAfterForwardingVerification,
+  isForwardingVerificationCall,
+} from '../restaurants/forwarding-verification.service';
 import { db } from '../../shared/db/client';
 import { isAtCallCapacity } from './call-capacity';
 import { telnyxFetch } from '../../shared/telnyx/http-agent';
@@ -142,6 +148,24 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
       }
     }
 
+    // Jambe sortante d'une vérification de renvoi : elle ne doit jamais entrer dans le pipeline
+    // vocal (ni réponse, ni TTS, ni session). Si elle est décrochée, on raccroche aussitôt.
+    if (isForwardingVerificationCall(clientState)) {
+      try {
+        const outcome = await handleForwardingVerificationLegEvent(
+          eventType,
+          payload.call_control_id,
+        );
+        return reply.send({ result: outcome });
+      } catch (err) {
+        app.log.error(
+          { err: err instanceof Error ? err.message : String(err), eventType },
+          'Forwarding verification leg action failed',
+        );
+        return reply.send({ result: 'failed' });
+      }
+    }
+
     switch (eventType) {
       case 'call.recording.saved': {
         const recordingId = payload.recording_id;
@@ -189,6 +213,21 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
           if ((err as { code?: string } | null)?.code === 'P2025')
             return reply.send({ result: 'ok' });
           throw err;
+        }
+
+        // Retour d'un appel de vérification du renvoi : la preuve est déjà enregistrée, on raccroche
+        // avant toute autre lecture (aucune donnée client, aucune session vocale, aucun TTS).
+        const forwardingReturn = await detectForwardingVerificationReturn({
+          restaurantId: ctx.id,
+          callerPhone: payload.from,
+          inboundCallLegId: payload.call_leg_id,
+        });
+        if (forwardingReturn) {
+          await hangUpAfterForwardingVerification({
+            inboundCallControlId: payload.call_control_id,
+            match: forwardingReturn,
+          });
+          return reply.send({ result: 'forwarding_verified' });
         }
 
         // ── Parallélisation des 3 lectures indépendantes (ctx.id only) ──

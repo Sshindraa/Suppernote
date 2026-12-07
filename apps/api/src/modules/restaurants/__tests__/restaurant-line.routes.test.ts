@@ -13,6 +13,8 @@ const PUBLIC_PHONE = '+33199000002';
 describe('restaurant line routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Aucune tentative de vérification : compteurs à zéro, statut dérivé des seules dates.
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([]);
   });
 
   afterAll(async () => {
@@ -47,6 +49,12 @@ describe('restaurant line routes', () => {
         forwardingStatus: 'non_demande',
         forwardingConfiguredAt: null,
         forwardingVerifiedAt: null,
+        verification: {
+          attemptsUsed24h: 0,
+          maxAttemptsPerDay: 3,
+          inProgress: false,
+          lastAttemptAt: null,
+        },
       });
       expect(db.restaurant.findUniqueOrThrow).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: 'site-in-scope' } }),

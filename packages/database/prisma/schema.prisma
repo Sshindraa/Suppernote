@@ -166,9 +166,39 @@ model Restaurant {
   googleRatingSyncedAt DateTime?         @map("google_rating_synced_at")
   marketingOptOuts     MarketingOptOut[]
 
+  /// Tentatives de vérification du renvoi d'appel (appel sortant → retour dans le pipeline).
+  forwardingVerifications ForwardingVerificationAttempt[]
+
   @@index([city, publishedAt], map: "restaurants_city_published_at_idx")
   @@index([accountId, siteStatus], map: "restaurants_account_site_status_idx")
   @@map("restaurants")
+}
+
+/// Une tentative de vérification du renvoi d'appel : un appel sortant vers le numéro public
+/// du restaurant (`Restaurant.phoneE164`) et la fenêtre pendant laquelle son retour est attendu
+/// dans le pipeline vocal. Aucune donnée client : on appelle la ligne du restaurant, pas un client.
+model ForwardingVerificationAttempt {
+  id                    String    @id @default(uuid())
+  restaurantId          String    @map("restaurant_id")
+  /// Numéro émetteur de la jambe sortante (ligne de vérification Suppernote), E.164.
+  fromNumber            String    @map("from_number")
+  /// Numéro réellement appelé : le numéro public du restaurant au moment de la tentative, E.164.
+  dialedNumber          String    @map("dialed_number")
+  /// `call_control_id` Telnyx de la jambe sortante, nécessaire pour la raccrocher après détection.
+  outboundCallControlId String?   @unique @map("outbound_call_control_id")
+  /// `pending` (retour attendu) | `verified` (retour détecté) | `no_return` (fenêtre écoulée).
+  status                String    @default("pending") @map("status")
+  /// Fin de la fenêtre de retour acceptée (120 s après la tentative).
+  expiresAt             DateTime  @map("expires_at")
+  verifiedAt            DateTime? @map("verified_at")
+  /// `call_leg_id` de la jambe entrante qui a prouvé le renvoi.
+  inboundCallLegId      String?   @map("inbound_call_leg_id")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  restaurant            Restaurant @relation(fields: [restaurantId], references: [id])
+
+  @@index([restaurantId, createdAt(sort: Desc)], map: "fwd_verification_restaurant_created_idx")
+  @@index([status, expiresAt], map: "fwd_verification_status_expires_idx")
+  @@map("forwarding_verification_attempts")
 }
 
 /// Compte commercial multi-site. Clerk reste la source de vérité de

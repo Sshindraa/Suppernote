@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ApiError } from '@/lib/api-error';
 import { toNationalDisplay } from '../phone-format';
+import { forwardingDiagnosticLabel, type ForwardingDiagnostic } from './ForwardingVerifyCard';
 import { LineStep } from './LineStep';
 
 const api = vi.hoisted(() => ({
@@ -16,17 +17,20 @@ vi.mock('../onboarding-provider', () => ({
   useOnboarding: () => ({ setRestaurantDraft: vi.fn() }),
 }));
 
+/** Diagnostic tel qu’il arrive du réseau : la cause reste une chaîne, l’API peut en ajouter. */
+type Diagnostic = {
+  cause: string;
+  message: string;
+  action: string;
+  managerCallSuggested: boolean;
+};
+
 type Verification = {
   attemptsUsed24h: number;
   maxAttemptsPerDay: number;
   inProgress: boolean;
   lastAttemptAt: string | null;
-  diagnostic: {
-    cause: 'call_not_forwarded' | 'call_answered_elsewhere' | 'line_unreachable';
-    message: string;
-    action: string;
-    managerCallSuggested: boolean;
-  } | null;
+  diagnostic: Diagnostic | null;
   managerCall: {
     suggested: boolean;
     inProgress: boolean;
@@ -173,18 +177,97 @@ describe('LineStep', () => {
   });
 });
 
-const DIAGNOSTIC = {
-  cause: 'call_not_forwarded' as const,
-  message:
-    'L’appel est parti mais n’est jamais revenu sur votre ligne Suppernote : le renvoi n’est pas actif, ou il est conditionnel.',
-  action:
-    'Activez le renvoi inconditionnel vers votre numéro Suppernote, puis relancez la vérification.',
-  managerCallSuggested: false,
-};
+/**
+ * Les quatre diagnostics de l’API renvoi, avec son texte exact : le dashboard ne réécrit rien.
+ * `cause` est vérifié à la compilation contre la liste fermée du composant.
+ */
+const DIAGNOSTICS = [
+  {
+    cause: 'call_not_forwarded',
+    label: 'Renvoi non actif',
+    message:
+      "L'appel est parti mais n'est jamais revenu sur votre ligne Suppernote : le renvoi n'est pas actif, ou il est conditionnel (seulement si occupé ou sans réponse).",
+    action:
+      'Activez le renvoi inconditionnel vers votre numéro Suppernote, puis relancez la vérification.',
+  },
+  {
+    cause: 'wrong_destination',
+    label: 'Mauvais numéro Suppernote',
+    message: "L'appel de vérification est arrivé sur la ligne Suppernote d'un autre établissement.",
+    action:
+      'Vérifiez que le renvoi pointe bien vers votre numéro Suppernote, puis relancez la vérification.',
+  },
+  {
+    cause: 'line_unreachable',
+    label: 'Ligne injoignable',
+    message:
+      "Nous n'arrivons pas à joindre votre ligne : elle est occupée, en dérangement, ou un standard refuse l'appel.",
+    action: 'Vérifiez que le numéro public est correct et que la ligne sonne, puis réessayez.',
+  },
+  {
+    cause: 'invalid_number',
+    label: 'Numéro invalide',
+    message:
+      "Le numéro public enregistré n'est pas attribué : l'opérateur ne connaît pas ce numéro.",
+    action: 'Corrigez le numéro public dans la fiche établissement, puis relancez la vérification.',
+  },
+] as const satisfies ReadonlyArray<{
+  cause: ForwardingDiagnostic['cause'];
+  label: string;
+  message: string;
+  action: string;
+}>;
+
+const DIAGNOSTIC: Diagnostic = { ...DIAGNOSTICS[0], managerCallSuggested: false };
+
+describe.each(DIAGNOSTICS)(
+  'Vérifier ma ligne — diagnostic $cause',
+  ({ cause, label, message, action }) => {
+    it(`affiche « ${label} », le message et l’action de l’API, jamais le code technique`, async () => {
+      serve({
+        forwardingStatus: 'declare',
+        verification: verification({
+          attemptsUsed24h: 1,
+          diagnostic: { cause, message, action, managerCallSuggested: false },
+        }),
+      });
+      renderStep();
+
+      const region = await screen.findByRole('region', { name: 'Vérifier ma ligne' });
+      const result = within(region).getByLabelText('Résultat de la vérification');
+      expect(within(result).getByText(label)).toBeVisible();
+      expect(within(result).getByText(message)).toBeVisible();
+      expect(within(result).getByText(action)).toBeVisible();
+      expect(result.querySelector('code')).toBeNull();
+      expect(result).not.toHaveTextContent(cause);
+      expect(region).not.toHaveTextContent(cause);
+      expect(within(result).getByRole('button', { name: /Réessayer/ })).toBeEnabled();
+    });
+  },
+);
 
 describe('Vérifier ma ligne', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('donne un libellé humain distinct aux quatre causes et un libellé neutre au reste', () => {
+    const labels = [
+      'call_not_forwarded',
+      'wrong_destination',
+      'line_unreachable',
+      'invalid_number',
+    ].map(forwardingDiagnosticLabel);
+    expect(labels).toEqual([
+      'Renvoi non actif',
+      'Mauvais numéro Suppernote',
+      'Ligne injoignable',
+      'Numéro invalide',
+    ]);
+    expect(new Set(labels).size).toBe(4);
+    expect(forwardingDiagnosticLabel('cause_inconnue_d_une_api_plus_recente')).toBe(
+      'Vérification non aboutie',
+    );
   });
 
   it('affiche le bouton, les essais automatiques restants et aucun statut vert', async () => {
@@ -255,7 +338,7 @@ describe('Vérifier ma ligne', () => {
     expect(screen.queryByRole('region', { name: 'Vérifier ma ligne' })).not.toBeInTheDocument();
   });
 
-  it('affiche le diagnostic de l’API, le code support et le secours après un échec', async () => {
+  it('affiche le diagnostic de l’API, son libellé lisible et le secours après un échec', async () => {
     serve({
       forwardingStatus: 'declare',
       verification: verification({ attemptsUsed24h: 1, diagnostic: DIAGNOSTIC }),
@@ -265,13 +348,65 @@ describe('Vérifier ma ligne', () => {
     const region = await screen.findByRole('region', { name: 'Vérifier ma ligne' });
     expect(within(region).getByText(DIAGNOSTIC.message)).toBeVisible();
     expect(within(region).getByText(DIAGNOSTIC.action)).toBeVisible();
-    expect(within(region).getByText('call_not_forwarded')).toBeVisible();
+    expect(within(region).getByText('Renvoi non actif')).toBeVisible();
+    expect(region.querySelector('code')).toBeNull();
+    expect(region).not.toHaveTextContent('call_not_forwarded');
     expect(within(region).getByRole('button', { name: /Réessayer/ })).toBeEnabled();
     expect(within(region).getByText('2 essais automatiques restants sur 3.')).toBeVisible();
     expect(screen.getByLabelText('Appelez votre numéro depuis votre mobile')).toBeVisible();
     expect(screen.getByText(/Depuis le mobile du gérant/)).toBeVisible();
     expect(region).not.toHaveTextContent(/votre ligne est vérifiée/i);
     expect(region).not.toHaveTextContent(/ligne prête/i);
+  });
+
+  it('garde un libellé neutre quand une cause inconnue arrive d’une API plus récente', async () => {
+    serve({
+      forwardingStatus: 'declare',
+      verification: verification({
+        diagnostic: {
+          cause: 'call_answered_elsewhere',
+          message: 'Un diagnostic écrit par une version plus récente de l’API.',
+          action: 'Suivez l’action renvoyée par l’API.',
+          managerCallSuggested: false,
+        },
+      }),
+    });
+    renderStep();
+
+    const region = await screen.findByRole('region', { name: 'Vérifier ma ligne' });
+    const result = within(region).getByLabelText('Résultat de la vérification');
+    expect(within(result).getByText('Vérification non aboutie')).toBeVisible();
+    expect(
+      within(result).getByText('Un diagnostic écrit par une version plus récente de l’API.'),
+    ).toBeVisible();
+    expect(within(result).getByText('Suivez l’action renvoyée par l’API.')).toBeVisible();
+    expect(result).not.toHaveTextContent('call_answered_elsewhere');
+  });
+
+  it('« Réessayer » relance une vérification depuis le diagnostic', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T18:00:00.000Z'));
+    serve({
+      forwardingStatus: 'declare',
+      verification: verification({ attemptsUsed24h: 1, diagnostic: DIAGNOSTIC }),
+    });
+    api.post.mockResolvedValue({
+      status: 'call_placed',
+      expiresAt: new Date(Date.now() + 120_000).toISOString(),
+    });
+    renderStep();
+
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /Réessayer/ }));
+    await act(async () => {});
+
+    expect(api.post).toHaveBeenCalledWith('restaurant/line/verify');
+    expect(screen.getByText(/Appel en cours/)).toBeVisible();
+    expect(screen.queryByLabelText('Résultat de la vérification')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Vérifier ma ligne' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
   });
 
   it('lit le diagnostic au premier retour conclu et arrête le polling', async () => {

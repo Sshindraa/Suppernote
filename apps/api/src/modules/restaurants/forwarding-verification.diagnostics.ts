@@ -1,20 +1,24 @@
 /**
  * Diagnostics de la vérification du renvoi.
  *
- * Trois causes, jamais plus, et chacune avec une action concrète :
- *   - `call_not_forwarded`     : l'appel est parti mais n'est pas revenu → renvoi absent ou conditionnel ;
- *   - `call_answered_elsewhere`: quelqu'un a décroché, mais pas notre pipeline → mauvais numéro public ;
- *   - `line_unreachable`       : le transporteur refuse l'appel → ligne occupée ou en dérangement.
+ * Quatre causes, jamais plus, et chacune avec une action concrète :
+ *   - `invalid_number`    : l'opérateur ne connaît pas le numéro public (numéro non attribué) ;
+ *   - `line_unreachable`  : le transporteur refuse l'appel → ligne occupée ou en dérangement ;
+ *   - `wrong_destination` : le retour est arrivé sur la ligne Suppernote d'un autre établissement ;
+ *   - `call_not_forwarded`: l'appel est parti mais n'est pas revenu → renvoi absent ou conditionnel.
  *
- * Le diagnostic est calculé à partir de faits observables (la jambe sortante a-t-elle été décrochée ?
- * le transporteur a-t-il rejeté l'appel ?), jamais à partir d'un texte du fournisseur ni d'une
- * correspondance de chaînes devinée : les causes de raccrochage sont une liste fermée, testée.
+ * Le diagnostic est calculé à partir de faits observables (statut de la tentative, cause de
+ * raccrochage brute du transporteur, refus transporteur), jamais à partir d'un texte du
+ * fournisseur ni d'une correspondance de chaînes devinée : les causes de raccrochage sont une
+ * liste fermée, testée. `outboundAnsweredAt` reste en base pour l'audit mais ne choisit plus la
+ * cause : un appel décroché puis expiré reste un renvoi absent/conditionnel.
  */
 
 export type ForwardingVerificationCause =
   | 'call_not_forwarded'
-  | 'call_answered_elsewhere'
-  | 'line_unreachable';
+  | 'wrong_destination'
+  | 'line_unreachable'
+  | 'invalid_number';
 
 export interface ForwardingVerificationDiagnostic {
   readonly cause: ForwardingVerificationCause;
@@ -30,33 +34,54 @@ export interface ForwardingVerificationDiagnostic {
 export const MANAGER_CALL_MIN_LINE_FAILURES = 2;
 
 /**
+ * Causes de raccrochage qui signifient « ce numéro public n'est pas attribué » : ce n'est pas un
+ * échec de ligne, c'est une erreur de saisie du numéro. Elles ne comptent donc pas dans les échecs
+ * de ligne consécutifs.
+ */
+const INVALID_NUMBER_CAUSES: ReadonlySet<string> = new Set([
+  'unallocated_number',
+  'invalid_number_format',
+]);
+
+/**
  * Causes de raccrochage Telnyx qui signifient « cette ligne n'accepte pas l'appel ».
  * Liste fermée et volontairement courte : `timeout`, `originator_cancel` et `normal_clearing`
  * décrivent une sonnerie sans réponse, donc « le renvoi n'est pas actif », pas une ligne en panne.
+ * Les causes de numéro invalide sont volontairement absentes : voir `INVALID_NUMBER_CAUSES`.
  */
 const CARRIER_REJECTION_CAUSES: ReadonlySet<string> = new Set([
   'user_busy',
   'call_rejected',
   'rejected',
-  'unallocated_number',
   'network_out_of_order',
   'no_route_destination',
   'normal_temporary_failure',
-  'invalid_number_format',
 ]);
+
+export function isInvalidNumberCause(hangupCause: string | null | undefined): boolean {
+  if (!hangupCause) return false;
+  return INVALID_NUMBER_CAUSES.has(hangupCause.trim().toLowerCase());
+}
 
 export function isCarrierRejection(hangupCause: string | null | undefined): boolean {
   if (!hangupCause) return false;
   return CARRIER_REJECTION_CAUSES.has(hangupCause.trim().toLowerCase());
 }
 
+export type ForwardingAttemptState =
+  | 'pending'
+  | 'verified'
+  | 'no_return'
+  | 'failed'
+  | 'wrong_destination';
+
 export interface ForwardingAttemptFacts {
   readonly origin: 'suppernote' | 'manager';
-  readonly status: 'pending' | 'verified' | 'no_return' | 'failed';
-  /** La jambe sortante a été décrochée : quelqu'un a répondu, mais pas notre pipeline. */
-  readonly answered: boolean;
-  /** Le transporteur a refusé l'appel : occupé, en dérangement, standard, numéro invalide. */
+  readonly status: ForwardingAttemptState;
+  /** Le transporteur a refusé l'appel : occupé, en dérangement, standard. */
   readonly rejectedByCarrier: boolean;
+  /** Cause de raccrochage brute du transporteur, conservée telle quelle pour le diagnostic. */
+  readonly outboundHangupCause: string | null | undefined;
   /** Fenêtre de retour écoulée : une tentative encore `pending` est conclue de fait. */
   readonly concluded: boolean;
 }
@@ -64,6 +89,9 @@ export interface ForwardingAttemptFacts {
 /**
  * Diagnostic d'une tentative. `null` quand il n'y a rien à dire : tentative en cours, tentative du
  * gérant (une sonde, pas un échec de notre appel), ou renvoi déjà vérifié.
+ *
+ * Priorité d'évaluation : `invalid_number` > `line_unreachable` > `wrong_destination` >
+ * `call_not_forwarded`.
  */
 export function diagnoseForwardingAttempt(
   facts: ForwardingAttemptFacts,
@@ -73,6 +101,17 @@ export function diagnoseForwardingAttempt(
   if (facts.origin !== 'suppernote') return null;
   if (facts.status === 'verified') return null;
   if (facts.status === 'pending' && !facts.concluded) return null;
+
+  if (isInvalidNumberCause(facts.outboundHangupCause)) {
+    return {
+      cause: 'invalid_number',
+      message:
+        "Le numéro public enregistré n'est pas attribué : l'opérateur ne connaît pas ce numéro.",
+      action:
+        'Corrigez le numéro public dans la fiche établissement, puis relancez la vérification.',
+      managerCallSuggested: false,
+    };
+  }
 
   if (facts.rejectedByCarrier) {
     const suggested = (context.consecutiveLineFailures ?? 1) >= MANAGER_CALL_MIN_LINE_FAILURES;
@@ -87,12 +126,13 @@ export function diagnoseForwardingAttempt(
     };
   }
 
-  if (facts.answered) {
+  if (facts.status === 'wrong_destination') {
     return {
-      cause: 'call_answered_elsewhere',
-      message: "L'appel a été décroché, mais sur un autre numéro que votre ligne Suppernote.",
+      cause: 'wrong_destination',
+      message:
+        "L'appel de vérification est arrivé sur la ligne Suppernote d'un autre établissement.",
       action:
-        "Le numéro public enregistré n'est pas celui de la ligne renvoyée : corrigez-le, puis relancez la vérification.",
+        'Vérifiez que le renvoi pointe bien vers votre numéro Suppernote, puis relancez la vérification.',
       managerCallSuggested: false,
     };
   }

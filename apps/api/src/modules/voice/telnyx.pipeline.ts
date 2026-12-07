@@ -33,9 +33,11 @@ import { recordWebhookOutcome } from '../../shared/observability/webhook-health'
 import { answerSuspendedCall, handleSuspendedCallEvent, isSuspendedCall } from './suspended-call';
 import {
   detectForwardingVerificationReturn,
+  detectMisroutedForwardingVerificationReturn,
   handleForwardingVerificationLegEvent,
   hangUpAfterForwardingVerification,
   isForwardingVerificationCall,
+  rejectMisroutedForwardingVerificationReturn,
   resolveForwardingLegDuration,
 } from '../restaurants/forwarding-verification.service';
 import { db } from '../../shared/db/client';
@@ -243,6 +245,22 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
             match: forwardingReturn,
           });
           return reply.send({ result: 'forwarding_verified' });
+        }
+
+        // Retour égaré : l'appel de vérification d'un autre restaurant est revenu sur cette ligne.
+        // On rejette la jambe avant toute autre lecture (aucune donnée client, aucune session,
+        // aucune ligne `calls`) et on conclut la tentative de l'autre restaurant.
+        const misroutedReturn = await detectMisroutedForwardingVerificationReturn({
+          receivingRestaurantId: ctx.id,
+          callerPhone: payload.from,
+          inboundCallLegId: payload.call_leg_id,
+        });
+        if (misroutedReturn) {
+          await rejectMisroutedForwardingVerificationReturn({
+            inboundCallControlId: payload.call_control_id,
+            attemptId: misroutedReturn.attemptId,
+          });
+          return reply.send({ result: 'forwarding_wrong_destination' });
         }
 
         // ── Parallélisation des 3 lectures indépendantes (ctx.id only) ──

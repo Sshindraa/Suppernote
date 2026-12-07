@@ -92,6 +92,7 @@ import { isVoicePipelineEnabled } from '../../../shared/configcat';
 import { placeOutboundCall } from '../../../shared/telnyx/client';
 import { telnyxFetch } from '../../../shared/telnyx/http-agent';
 import { logger as testLogger } from '../../../shared/logger/pino';
+import { hashPhoneNumber } from '../forwarding-verification.service';
 
 const AUTH = { authorization: 'Bearer test' };
 const RESTAURANT_ID = 'test-rest-1';
@@ -105,6 +106,21 @@ const mockLookupOrCreate = vi.mocked(CustomerService.lookupOrCreate);
 const mockVoiceEnabled = vi.mocked(isVoicePipelineEnabled);
 const mockPlaceOutboundCall = vi.mocked(placeOutboundCall);
 const mockTelnyxFetch = vi.mocked(telnyxFetch);
+
+/**
+ * Journal des commandes Telnyx émises par le webhook. C'est le « compteur » observable des tests :
+ * `reject` sur la jambe entrante, `hangup` sur la jambe sortante, jamais `answer` ni `speak`.
+ */
+function telnyxCommands(): Array<{ path: string; body: unknown }> {
+  return mockTelnyxFetch.mock.calls.map(([path, init]) => ({
+    path: String(path),
+    body: (init as { body?: unknown } | undefined)?.body,
+  }));
+}
+
+function countTelnyxAction(action: string): number {
+  return telnyxCommands().filter((command) => command.path.endsWith(`/actions/${action}`)).length;
+}
 
 function restaurantCtx() {
   return {
@@ -299,6 +315,8 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
         restaurantId: RESTAURANT_ID,
         fromNumber: VERIFICATION_LINE,
         dialedNumber: PUBLIC_PHONE,
+        // L'appelant attendu est notre propre ligne, conservée sous forme d'empreinte seulement.
+        expectedCallerHash: hashPhoneNumber(VERIFICATION_LINE),
         expiresAt: expect.any(Date),
       }),
     });
@@ -336,23 +354,19 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
       data: { forwardingVerifiedAt: expect.any(Date) },
     });
 
-    // Raccrochage des deux jambes, jamais de réponse ni de synthèse vocale.
-    expect(mockTelnyxFetch).toHaveBeenCalledWith(
-      '/v2/calls/in-cc-1/actions/hangup',
-      expect.objectContaining({ method: 'POST' }),
-    );
-    expect(mockTelnyxFetch).toHaveBeenCalledWith(
+    // La jambe entrante est REJETÉE (pas raccrochée) : l'appelant n'entre jamais dans le pipeline.
+    expect(countTelnyxAction('reject')).toBe(1);
+    expect(telnyxCommands().find((command) => command.path.includes('/actions/reject'))).toEqual({
+      path: '/v2/calls/in-cc-1/actions/reject',
+      body: JSON.stringify({ cause: 'CALL_REJECTED' }),
+    });
+    // La jambe sortante est raccrochée : `reject` n'est valide que sur un appel entrant.
+    expect(countTelnyxAction('hangup')).toBe(1);
+    expect(telnyxCommands().find((command) => command.path.includes('/actions/hangup'))?.path).toBe(
       '/v2/calls/out-cc-1/actions/hangup',
-      expect.objectContaining({ method: 'POST' }),
     );
-    expect(mockTelnyxFetch).not.toHaveBeenCalledWith(
-      '/v2/calls/in-cc-1/actions/answer',
-      expect.anything(),
-    );
-    expect(mockTelnyxFetch).not.toHaveBeenCalledWith(
-      '/v2/calls/in-cc-1/actions/speak',
-      expect.anything(),
-    );
+    expect(countTelnyxAction('answer')).toBe(0);
+    expect(countTelnyxAction('speak')).toBe(0);
 
     // Aucune session vocale, aucune donnée client, aucun appel enregistré.
     expect(db.call.create).not.toHaveBeenCalled();
@@ -675,5 +689,138 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
     const quantity = Number(String(usage.quantity));
     expect(quantity).toBeGreaterThanOrEqual(12);
     expect(quantity).toBeLessThanOrEqual(13);
+  });
+
+  it('décroché puis expiré : renvoi absent/conditionnel, jamais « appelé ailleurs »', async () => {
+    mockRestaurant();
+
+    // `call.answered` sur la jambe sortante reste écrit pour l'audit…
+    const answered = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: outboundAnsweredPayload(),
+    });
+    expect(answered.json()).toEqual({ result: 'hung_up' });
+    expect(db.forwardingVerificationAttempt.updateMany).toHaveBeenCalledWith({
+      where: { outboundCallControlId: 'out-cc-1', status: 'pending' },
+      data: { outboundAnsweredAt: expect.any(Date) },
+    });
+
+    // … mais une fois la fenêtre écoulée, le diagnostic est un renvoi absent, pas un autre numéro.
+    const expiredAt = new Date(Date.now() - 60_000);
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
+      {
+        id: 'att-1',
+        origin: 'suppernote',
+        status: 'no_return',
+        createdAt: new Date(expiredAt.getTime() - 120_000),
+        expiresAt: expiredAt,
+        outboundAnsweredAt: new Date(expiredAt.getTime() - 30_000),
+        carrierRejected: false,
+        outboundHangupCause: 'normal_clearing',
+      },
+    ] as never);
+
+    const line = await app.inject({ method: 'GET', url: '/restaurant/line', headers: AUTH });
+    expect(line.statusCode).toBe(200);
+    const diagnostic = line.json().verification.diagnostic;
+    expect(diagnostic).toMatchObject({ cause: 'call_not_forwarded', managerCallSuggested: false });
+    expect(diagnostic.message).toContain('jamais revenu');
+    expect(diagnostic.message).not.toContain('autre numéro');
+  });
+
+  it('USER_BUSY → line_unreachable, UNALLOCATED_NUMBER → invalid_number (messages distincts)', async () => {
+    mockRestaurant();
+    const windowClosed = new Date(Date.now() - 1_000);
+
+    async function hangUp(cause: string) {
+      vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
+        {
+          id: `att-${cause}`,
+          restaurantId: RESTAURANT_ID,
+          origin: 'suppernote',
+          status: 'pending',
+          createdAt: new Date(Date.now() - 12_000),
+          expiresAt: windowClosed,
+        },
+      ] as never);
+      const res = await app.inject({
+        method: 'POST',
+        url: '/voice/telnyx',
+        payload: outboundHangupPayload(`att-${cause}`, { hangup_cause: cause }),
+      });
+      expect(res.json()).toEqual({ result: 'no_return' });
+      const update = vi
+        .mocked(db.forwardingVerificationAttempt.updateMany)
+        .mock.calls.at(-1)?.[0] as {
+        data: { carrierRejected: boolean };
+      };
+      return update.data.carrierRejected;
+    }
+
+    async function diagnosticForRow(row: Record<string, unknown>) {
+      vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([row] as never);
+      const line = await app.inject({ method: 'GET', url: '/restaurant/line', headers: AUTH });
+      return line.json().verification.diagnostic as {
+        cause: string;
+        message: string;
+        action: string;
+      };
+    }
+
+    // Une ligne occupée reste un échec de ligne.
+    expect(await hangUp('user_busy')).toBe(true);
+    const busy = await diagnosticForRow({
+      id: 'att-user_busy',
+      origin: 'suppernote',
+      status: 'no_return',
+      createdAt: new Date(Date.now() - 120_000),
+      expiresAt: windowClosed,
+      outboundAnsweredAt: null,
+      carrierRejected: true,
+      outboundHangupCause: 'user_busy',
+    });
+    expect(busy.cause).toBe('line_unreachable');
+
+    // Un numéro non attribué n'est pas un échec de ligne : c'est une erreur de numéro.
+    expect(await hangUp('unallocated_number')).toBe(false);
+    const invalid = await diagnosticForRow({
+      id: 'att-unallocated_number',
+      origin: 'suppernote',
+      status: 'no_return',
+      createdAt: new Date(Date.now() - 120_000),
+      expiresAt: windowClosed,
+      outboundAnsweredAt: null,
+      carrierRejected: false,
+      outboundHangupCause: 'unallocated_number',
+    });
+    expect(invalid.cause).toBe('invalid_number');
+    expect(invalid.message).not.toBe(busy.message);
+    expect(invalid.action).not.toBe(busy.action);
+    expect(invalid.message).toContain('pas attribué');
+  });
+
+  it('retour égaré conclu : diagnostic wrong_destination pour le restaurant qui a tenté', async () => {
+    mockRestaurant();
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
+      {
+        id: 'att-misrouted',
+        origin: 'suppernote',
+        status: 'wrong_destination',
+        createdAt: new Date(Date.now() - 120_000),
+        expiresAt: new Date(Date.now() - 60_000),
+        outboundAnsweredAt: null,
+        carrierRejected: false,
+        outboundHangupCause: 'normal_clearing',
+      },
+    ] as never);
+
+    const line = await app.inject({ method: 'GET', url: '/restaurant/line', headers: AUTH });
+    expect(line.statusCode).toBe(200);
+    expect(line.json().verification.diagnostic).toMatchObject({
+      cause: 'wrong_destination',
+      managerCallSuggested: false,
+    });
+    expect(line.json().verification.diagnostic.message).toContain('autre établissement');
   });
 });

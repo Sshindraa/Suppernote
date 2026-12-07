@@ -9,6 +9,7 @@ import { resolveUsageTariff } from '../usage/usage-tariff.service';
 import {
   diagnoseForwardingAttempt,
   isCarrierRejection,
+  isInvalidNumberCause,
   managerCallInstructions,
   MANAGER_CALL_MIN_LINE_FAILURES,
   type ForwardingVerificationDiagnostic,
@@ -30,7 +31,7 @@ import {
  * - secours « le gérant appelle » : après deux échecs de ligne, le restaurateur compose lui-même
  *   son numéro public depuis son mobile ; un appel entrant dont l'appelant est le mobile du gérant
  *   dans les 5 minutes vaut vérification (gratuit, et ça traverse les serveurs vocaux) ;
- * - diagnostics à trois causes, calculés à partir de faits observables (voir
+ * - diagnostics à quatre causes, calculés à partir de faits observables (voir
  *   `forwarding-verification.diagnostics.ts`) ;
  * - audit de coût : chaque tentative laisse une ligne dans le journal d'usage, tarifée par le
  *   ledger (`usage_tariffs`, jamais un tarif codé en dur), sans numéro en clair.
@@ -106,7 +107,7 @@ export interface ForwardingVerificationCounters {
   maxAttemptsPerDay: number;
   inProgress: boolean;
   lastAttemptAt: string | null;
-  /** Cause + action de la dernière tentative conclue (trois causes possibles, jamais un code). */
+  /** Cause + action de la dernière tentative conclue (quatre causes possibles, jamais un code). */
   diagnostic: ForwardingVerificationDiagnostic | null;
   /** Secours « le gérant appelle » : proposé après deux échecs de ligne consécutifs. */
   managerCall: {
@@ -195,31 +196,39 @@ interface AttemptRowForReading {
   expiresAt: Date;
   outboundAnsweredAt?: Date | null;
   carrierRejected?: boolean | null;
+  outboundHangupCause?: string | null;
 }
 
 function attemptOrigin(row: { origin?: string | null }): ForwardingAttemptOrigin {
   return row.origin === 'manager' ? 'manager' : 'suppernote';
 }
 
-function attemptStatus(
-  row: AttemptRowForReading,
-  now: Date,
-): 'pending' | 'verified' | 'no_return' | 'failed' {
+export type ForwardingAttemptStatus =
+  | 'pending'
+  | 'verified'
+  | 'no_return'
+  | 'failed'
+  | 'wrong_destination';
+
+function attemptStatus(row: AttemptRowForReading, now: Date): ForwardingAttemptStatus {
   if (row.status === 'verified') return 'verified';
   if (row.status === 'failed') return 'failed';
   if (row.status === 'no_return') return 'no_return';
+  if (row.status === 'wrong_destination') return 'wrong_destination';
   return row.expiresAt.getTime() <= now.getTime() ? 'no_return' : 'pending';
 }
 
 /**
  * Échecs de ligne consécutifs, du plus récent au plus ancien : une vérification réussie ou une
- * tentative qui a sonné sans être rejetée remet le compteur à zéro.
+ * tentative qui a sonné sans être rejetée remet le compteur à zéro. Un numéro non attribué n'est
+ * pas un échec de ligne (c'est une erreur de saisie) : il interrompt aussi la série.
  */
 function countConsecutiveLineFailures(rows: AttemptRowForReading[]): number {
   let failures = 0;
   for (const row of rows) {
     if (row.status === 'verified') break;
     if (!row.carrierRejected) break;
+    if (isInvalidNumberCause(row.outboundHangupCause)) break;
     failures += 1;
   }
   return failures;
@@ -229,7 +238,12 @@ function latestConcluded(rows: AttemptRowForReading[], now: Date): AttemptRowFor
   return (
     rows.find((row) => {
       if (row.status === 'pending') return row.expiresAt.getTime() <= now.getTime();
-      return row.status === 'verified' || row.status === 'no_return' || row.status === 'failed';
+      return (
+        row.status === 'verified' ||
+        row.status === 'no_return' ||
+        row.status === 'failed' ||
+        row.status === 'wrong_destination'
+      );
     }) ?? null
   );
 }
@@ -244,8 +258,9 @@ function diagnosticFor(
     {
       origin: 'suppernote',
       status: attemptStatus(attempt, now),
-      answered: Boolean(attempt.outboundAnsweredAt),
+      // `outboundAnsweredAt` reste en base pour l'audit mais ne choisit plus la cause.
       rejectedByCarrier: Boolean(attempt.carrierRejected),
+      outboundHangupCause: attempt.outboundHangupCause ?? null,
       concluded: true,
     },
     { consecutiveLineFailures: countConsecutiveLineFailures(suppernoteAttempts) },
@@ -290,6 +305,7 @@ export async function readForwardingVerificationCounters(
       expiresAt: true,
       outboundAnsweredAt: true,
       carrierRejected: true,
+      outboundHangupCause: true,
     },
   });
   const rows = recent as unknown as AttemptRowForReading[];
@@ -432,7 +448,14 @@ export async function requestForwardingVerification(
   const recent = await db.forwardingVerificationAttempt.findMany({
     where: { restaurantId, createdAt: { gte: new Date(now.getTime() - ATTEMPT_WINDOW_MS) } },
     orderBy: { createdAt: 'asc' },
-    select: { id: true, status: true, createdAt: true, expiresAt: true, carrierRejected: true },
+    select: {
+      id: true,
+      status: true,
+      createdAt: true,
+      expiresAt: true,
+      carrierRejected: true,
+      outboundHangupCause: true,
+    },
   });
   const used = recent.length;
 
@@ -481,6 +504,9 @@ export async function requestForwardingVerification(
         origin: 'suppernote',
         fromNumber,
         dialedNumber: target,
+        // L'appelant attendu est notre propre ligne de vérification, conservée sous forme
+        // d'empreinte : la reconnaissance du retour ne dépend d'aucun numéro en clair.
+        expectedCallerHash: hashPhoneNumber(fromNumber),
         expiresAt,
       },
     });
@@ -548,8 +574,8 @@ export async function requestForwardingVerification(
         {
           origin: 'suppernote',
           status: 'failed',
-          answered: false,
           rejectedByCarrier: true,
+          outboundHangupCause: 'provider_error',
           concluded: true,
         },
         {
@@ -646,6 +672,7 @@ export async function requestManagerForwardingCall(
       createdAt: true,
       expiresAt: true,
       carrierRejected: true,
+      outboundHangupCause: true,
     },
   });
   const rows = recent as unknown as AttemptRowForReading[];
@@ -750,9 +777,10 @@ export interface ForwardingReturnMatch {
 
 /**
  * Reconnaît le retour d'une tentative dans le pipeline : même restaurant, tentative encore
- * ouverte, appelant identique à celui qu'on attend. Pour l'origine `manager`, l'attendu est
- * l'empreinte du mobile du gérant (l'appel vient de son opérateur, pas de notre ligne). Écrit la
- * preuve une seule fois, puis rend la tentative à raccrocher.
+ * ouverte, appelant identique à celui qu'on attend. L'appelant est reconnu par l'empreinte
+ * (`expectedCallerHash`) pour les deux origines ; une tentative `suppernote` antérieure à
+ * l'empreinte retombe sur son numéro de départ, lui aussi conservé en base. Écrit la preuve une
+ * seule fois, puis rend la tentative à raccrocher.
  * `null` : ce n'est pas un retour de vérification.
  */
 export async function detectForwardingVerificationReturn(input: {
@@ -799,11 +827,15 @@ export async function detectForwardingVerificationReturn(input: {
       const expiresAt = (attempt as { expiresAt?: Date }).expiresAt;
       return !expiresAt || expiresAt.getTime() > now.getTime();
     })
-    .find((attempt) =>
-      attemptOrigin(attempt) === 'manager'
-        ? Boolean(attempt.expectedCallerHash) && attempt.expectedCallerHash === callerHash
-        : samePhoneNumber(attempt.fromNumber, input.callerPhone),
-    );
+    .find((attempt) => {
+      if (attempt.expectedCallerHash) return attempt.expectedCallerHash === callerHash;
+      // Tentative créée avant l'empreinte : seul son numéro de départ peut la reconnaître, et
+      // uniquement pour l'origine `suppernote` (pour `manager`, `fromNumber` est notre ligne).
+      return (
+        attemptOrigin(attempt) === 'suppernote' &&
+        samePhoneNumber(attempt.fromNumber, input.callerPhone)
+      );
+    });
   if (!match) return null;
 
   // Le premier webhook gagne : un rejeu Telnyx ne réécrit rien.
@@ -834,6 +866,94 @@ export async function detectForwardingVerificationReturn(input: {
   };
 }
 
+export interface ForwardingMisroutedReturn {
+  attemptId: string;
+  /** Restaurant qui a lancé la tentative : c'est lui qui doit voir le diagnostic. */
+  restaurantId: string;
+  outboundCallControlId: string | null;
+}
+
+/**
+ * Retour de vérification égaré : l'appel de vérification d'un restaurant est revenu sur la ligne
+ * Suppernote d'un **autre** restaurant. Le match par restaurant a déjà échoué ; on cherche donc
+ * globalement la tentative ouverte dont l'empreinte d'appelant correspond à la ligne de
+ * vérification. La tentative identifiée est marquée `wrong_destination` (premier webhook gagne) ;
+ * celle du restaurant receveur n'est jamais touchée.
+ */
+export async function detectMisroutedForwardingVerificationReturn(input: {
+  receivingRestaurantId: string;
+  callerPhone: string | null | undefined;
+  inboundCallLegId: string;
+  now?: Date;
+}): Promise<ForwardingMisroutedReturn | null> {
+  const now = input.now ?? new Date();
+  const callerHash = hashPhoneNumber(input.callerPhone);
+  if (!callerHash) return null;
+
+  // tenant-scoping: global — un retour égaré se reconnaît uniquement par l'empreinte de la ligne
+  // de vérification, partagée par tous les restaurants ; il faut donc chercher au-delà du
+  // restaurant receveur. Aucun numéro n'est lu ni journalisé, et seule la tentative identifiée
+  // par son empreinte est écrite.
+  const candidates = await db.forwardingVerificationAttempt.findMany({
+    where: {
+      status: 'pending',
+      expiresAt: { gt: now },
+      expectedCallerHash: callerHash,
+    },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      restaurantId: true,
+      expectedCallerHash: true,
+      outboundCallControlId: true,
+      expiresAt: true,
+    },
+  });
+  if (!Array.isArray(candidates)) {
+    logger.error(
+      { receivingRestaurantId: input.receivingRestaurantId, candidatesType: typeof candidates },
+      'Forwarding verification global lookup returned no list — ignoring misrouted return',
+    );
+    return null;
+  }
+
+  const match = candidates.find((attempt) => {
+    // La fenêtre est aussi filtrée en base ; ce garde la rend explicite et testable sans base.
+    const expiresAt = (attempt as { expiresAt?: Date }).expiresAt;
+    return (
+      attempt.expectedCallerHash === callerHash &&
+      (!expiresAt || expiresAt.getTime() > now.getTime())
+    );
+  });
+  // Même restaurant : le chemin normal a déjà répondu, on ne conclut rien ici.
+  if (!match || match.restaurantId === input.receivingRestaurantId) return null;
+
+  // tenant-scoping: global — la tentative est désignée par son id, lui-même issu de la recherche
+  // globale ci-dessus ; la condition `status: 'pending'` fait du premier webhook le seul gagnant.
+  const claimed = await db.forwardingVerificationAttempt.updateMany({
+    where: { id: match.id, status: 'pending' },
+    data: {
+      status: 'wrong_destination',
+      inboundCallLegId: input.inboundCallLegId,
+    },
+  });
+  if (claimed.count === 0) return null;
+
+  logger.info(
+    {
+      attemptId: match.id,
+      restaurantId: match.restaurantId,
+      receivingRestaurantId: input.receivingRestaurantId,
+    },
+    'Forwarding verification return misrouted: verification line belongs to another restaurant',
+  );
+  return {
+    attemptId: match.id,
+    restaurantId: match.restaurantId,
+    outboundCallControlId: match.outboundCallControlId,
+  };
+}
+
 /** Raccroche un appel Telnyx sans réponse ni audio. */
 export async function hangUpTelnyxCall(callControlId: string): Promise<void> {
   const res = await telnyxFetch(`/v2/calls/${encodeURIComponent(callControlId)}/actions/hangup`, {
@@ -848,23 +968,47 @@ export async function hangUpTelnyxCall(callControlId: string): Promise<void> {
   }
 }
 
+/** Cause acceptée par l'endpoint « Reject an incoming call » de Telnyx. */
+export type TelnyxRejectCause = 'CALL_REJECTED' | 'USER_BUSY';
+
 /**
- * Coupe les deux jambes après détection : l'entrante d'abord (elle sonne chez nous), puis la
- * sortante (elle continue de sonner chez le restaurant). Best-effort : la preuve est déjà écrite.
+ * Rejette un appel entrant avant toute réponse : Telnyx émet un `call.hangup`, l'appelant n'entend
+ * ni tonalité de notre pipeline ni synthèse vocale. Même transport que `hangUpTelnyxCall`.
+ */
+export async function rejectTelnyxCall(
+  callControlId: string,
+  cause: TelnyxRejectCause = 'CALL_REJECTED',
+): Promise<void> {
+  const res = await telnyxFetch(`/v2/calls/${encodeURIComponent(callControlId)}/actions/reject`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${process.env.TELNYX_API_KEY}`,
+    },
+    body: JSON.stringify({ cause }),
+  });
+  if (!res.ok) {
+    throw new Error(`Telnyx reject failed with HTTP ${res.status}`);
+  }
+}
+
+/**
+ * Coupe les deux jambes après détection : l'entrante est **rejetée** (`reject`, valide uniquement
+ * sur un appel entrant), puis la sortante est raccrochée. Best-effort : la preuve est déjà écrite.
  */
 export async function hangUpAfterForwardingVerification(input: {
   inboundCallControlId: string;
   match: ForwardingReturnMatch;
 }): Promise<void> {
   try {
-    await hangUpTelnyxCall(input.inboundCallControlId);
+    await rejectTelnyxCall(input.inboundCallControlId, 'CALL_REJECTED');
   } catch (error) {
     logger.error(
       {
         attemptId: input.match.attemptId,
         err: error instanceof Error ? error.message : String(error),
       },
-      'Forwarding verification: inbound leg hangup failed',
+      'Forwarding verification: inbound leg reject failed',
     );
   }
   if (!input.match.outboundCallControlId) return;
@@ -881,6 +1025,27 @@ export async function hangUpAfterForwardingVerification(input: {
   }
 }
 
+/**
+ * Rejette une jambe entrante reconnue comme retour égaré. Best-effort : la tentative de l'autre
+ * restaurant est déjà conclue et le webhook doit répondre 2xx même si Telnyx refuse la commande.
+ */
+export async function rejectMisroutedForwardingVerificationReturn(input: {
+  inboundCallControlId: string;
+  attemptId: string;
+}): Promise<void> {
+  try {
+    await rejectTelnyxCall(input.inboundCallControlId, 'CALL_REJECTED');
+  } catch (error) {
+    logger.error(
+      {
+        attemptId: input.attemptId,
+        err: error instanceof Error ? error.message : String(error),
+      },
+      'Forwarding verification: misrouted inbound leg reject failed',
+    );
+  }
+}
+
 /** Vrai si le webhook appartient à la jambe sortante d'une vérification (marqueur `client_state`). */
 export function isForwardingVerificationCall(state: Record<string, unknown> | null): boolean {
   return state?.kind === FORWARDING_VERIFICATION_KIND;
@@ -888,8 +1053,8 @@ export function isForwardingVerificationCall(state: Record<string, unknown> | nu
 
 /**
  * Webhooks de la jambe sortante. Elle ne doit jamais parler ni s'attacher à une session vocale :
- * - décrochée (`call.answered`) : c'est le fait qui distingue « arrivé sur un autre numéro », et
- *   on raccroche immédiatement ;
+ * - décrochée (`call.answered`) : `outboundAnsweredAt` est conservé pour l'audit et on raccroche
+ *   immédiatement ; ce fait ne choisit plus le diagnostic (un décroché puis expiré = renvoi absent) ;
  * - raccrochée (`call.hangup`) : on enregistre la cause et la durée, on écrit la ligne d'usage, et
  *   on ne conclut `no_return` qu'une fois la fenêtre de retour écoulée (un retour tardif reste
  *   possible tant que la fenêtre est ouverte).

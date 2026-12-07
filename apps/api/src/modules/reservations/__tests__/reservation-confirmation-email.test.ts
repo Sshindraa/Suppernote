@@ -249,8 +249,9 @@ describe('confirmation e-mail content', () => {
 
     assertEmailDocument(html, 'reservation confirmation without management link');
     expect(html).toContain('Chez &lt;Suppernote&gt;');
-    expect(html).toContain('Vous avez réservé une table au restaurant');
-    expect(html).toContain('<strong>Chez &lt;Suppernote&gt;</strong>');
+    expect(html).toContain(
+      'Vous avez réservé une table au restaurant <strong>Chez &lt;Suppernote&gt;</strong>',
+    );
     expect(html).toContain('à <strong>19:30</strong>');
     expect(html).toContain('pour <strong>2 personnes</strong>');
     expect(html).not.toContain('offres');

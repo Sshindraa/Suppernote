@@ -1256,6 +1256,7 @@ vi.mock('../shared/redis/client', () => {
     },
     redisQueue: {
       on: vi.fn(),
+      set: vi.fn().mockResolvedValue('OK'),
     },
     getCachedContext: vi.fn().mockResolvedValue(null),
     setCachedContext: vi.fn().mockResolvedValue(undefined),

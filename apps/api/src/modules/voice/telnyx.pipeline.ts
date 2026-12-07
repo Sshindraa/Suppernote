@@ -33,9 +33,12 @@ import { recordWebhookOutcome } from '../../shared/observability/webhook-health'
 import { answerSuspendedCall, handleSuspendedCallEvent, isSuspendedCall } from './suspended-call';
 import {
   detectForwardingVerificationReturn,
+  detectMisroutedForwardingVerificationReturn,
   handleForwardingVerificationLegEvent,
   hangUpAfterForwardingVerification,
   isForwardingVerificationCall,
+  rejectMisroutedForwardingVerificationReturn,
+  resolveForwardingLegDuration,
 } from '../restaurants/forwarding-verification.service';
 import { db } from '../../shared/db/client';
 import { isAtCallCapacity } from './call-capacity';
@@ -153,11 +156,22 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
     // Jambe sortante d'une vérification de renvoi : elle ne doit jamais entrer dans le pipeline
     // vocal (ni réponse, ni TTS, ni session). Si elle est décrochée, on raccroche aussitôt.
     if (isForwardingVerificationCall(clientState)) {
+      // Durée facturée lue sur le webhook (`end_time - start_time`, sinon `duration_sec`) : elle
+      // alimente le journal d'usage tel quel, sans tarif ni minimum inventé.
+      const legDuration = resolveForwardingLegDuration({
+        start_time: payload.start_time,
+        end_time: payload.end_time,
+        duration_sec: payload.duration_sec,
+      });
       try {
         const outcome = await handleForwardingVerificationLegEvent(
           eventType,
           payload.call_control_id,
-          { hangupCause: payload.hangup_cause ?? null },
+          {
+            hangupCause: payload.hangup_cause ?? null,
+            billedDurationSec: legDuration.billedDurationSec,
+            durationSource: legDuration.durationSource,
+          },
         );
         return reply.send({ result: outcome });
       } catch (err) {
@@ -231,6 +245,22 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
             match: forwardingReturn,
           });
           return reply.send({ result: 'forwarding_verified' });
+        }
+
+        // Retour égaré : l'appel de vérification d'un autre restaurant est revenu sur cette ligne.
+        // On rejette la jambe avant toute autre lecture (aucune donnée client, aucune session,
+        // aucune ligne `calls`) et on conclut la tentative de l'autre restaurant.
+        const misroutedReturn = await detectMisroutedForwardingVerificationReturn({
+          receivingRestaurantId: ctx.id,
+          callerPhone: payload.from,
+          inboundCallLegId: payload.call_leg_id,
+        });
+        if (misroutedReturn) {
+          await rejectMisroutedForwardingVerificationReturn({
+            inboundCallControlId: payload.call_control_id,
+            attemptId: misroutedReturn.attemptId,
+          });
+          return reply.send({ result: 'forwarding_wrong_destination' });
         }
 
         // ── Parallélisation des 3 lectures indépendantes (ctx.id only) ──

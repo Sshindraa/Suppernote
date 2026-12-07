@@ -1,6 +1,7 @@
 -- Secours « le gérant appelle », diagnostics à trois causes et audit de coût :
 -- uniquement des colonnes additives sur la table créée en 20261207154500. Aucun DROP, aucune
--- donnée existante modifiée. L'empreinte du mobile du gérant remplace le numéro en clair.
+-- donnée existante modifiée. L'empreinte du numéro attendu (ligne de vérification Suppernote ou
+-- mobile du gérant) remplace tout numéro en clair : la table ne stocke aucun numéro complet.
 
 -- AlterTable
 ALTER TABLE "forwarding_verification_attempts"

@@ -503,6 +503,7 @@ export async function requestForwardingVerification(
   }
 
   try {
+    // tenant-scoping: global — `attemptId` vient d'une lecture filtrée par restaurantId.
     await db.forwardingVerificationAttempt.update({
       where: { id: attemptId },
       data: { outboundCallControlId: callControlId },
@@ -746,6 +747,7 @@ export async function detectForwardingVerificationReturn(input: {
   if (!match) return null;
 
   // Le premier webhook gagne : un rejeu Telnyx ne réécrit rien.
+  // tenant-scoping: global — écriture sur l'id de la tentative retenue (lue par restaurantId).
   const claimed = await db.forwardingVerificationAttempt.updateMany({
     where: { id: match.id, status: 'pending' },
     data: {
@@ -839,6 +841,7 @@ export async function handleForwardingVerificationLegEvent(
 ): Promise<'ignored' | 'hung_up' | 'no_return'> {
   const now = options.now ?? new Date();
   if (eventType === 'call.answered') {
+    // tenant-scoping: global — `callControlId` est l'id Telnyx de notre propre jambe sortante.
     await db.forwardingVerificationAttempt.updateMany({
       where: { outboundCallControlId: callControlId, status: 'pending' },
       data: { outboundAnsweredAt: now },
@@ -880,6 +883,7 @@ async function recordOutboundHangup(
   const windowClosed = attempt.expiresAt.getTime() <= now.getTime();
 
   if (attempt.status === 'pending') {
+    // tenant-scoping: global — `attempt.id` vient de la jambe sortante retrouvée par son id Telnyx.
     await db.forwardingVerificationAttempt.updateMany({
       where: { id: attempt.id, status: 'pending' },
       data: {

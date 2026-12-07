@@ -1,8 +1,16 @@
 # Runbook — e-mails de cycle de vie (bienvenue, relances onboarding J+3/J+7)
 
-Dernière vérification terrain : **2026-12-07 00:12Z** (run 250), prod `suppernote`, lecture seule.
+Dernière vérification terrain : **2026-12-07 01:17Z** (run 260), prod `suppernote`, lecture seule,
+build déployé `205f07c5`.
 Périmètre : files BullMQ `onboarding`, e-mails `welcome` et `onboarding_reengagement`.
 
+> **État au 07/12/2026 01:17Z — prod NON prête pour le pilote.**
+> Le merge #816 (`205f07c5`) est déployé en prod et le worker tourne, mais le correctif du report
+> anti-collision (#817, head `a1358d1a`) n'est **pas mergé** : en cas de collision le report est
+> perdu (QA staging, `delayed=0`). Ne pas lancer le pilote, et ne pas interpréter la surveillance
+> du premier inscrit comme valide, avant : merge #817 → redéploiement staging → QA critère 5 verte
+> → redéploiement prod → nouvelle vérification ops.
+>
 > **Toute commande de contrôle doit préciser la DB Redis.** En prod, la file `onboarding` vit en
 > **DB 2** (voir §1). Lire la DB 0 (celle de `REDIS_URL`) renvoie un faux « 0 job » alors que des
 > jobs existent : c'est un faux négatif, pas une preuve d'absence.
@@ -120,8 +128,10 @@ Notes :
   (`sent`, `no-email`, `waiting-number`, `recently-active`, `already-complete`) n'existe que dans la
   ligne de log `reengagement processed` — voir §5, et seulement si le job a tourné dans les 14 j.
 - Un job `stalled` exécuté à `created + 3 j` prouve que le worker consomme bien la file.
-- La clé Redis anti-collision du correctif s'appelle `lifecycle-email:<restaurantId>:<AAAA-MM-JJ>`
-  (jour de Paris), posée en `SET NX EX 172800` (TTL 48 h). Elle ne doit pas exister avant le correctif.
+- La clé Redis anti-collision s'appelle `lifecycle-email:<restaurantId>:<AAAA-MM-JJ>`
+  (jour de Paris), posée en `SET NX EX 172800` (TTL 48 h). Elle n'existe qu'après l'envoi d'un
+  e-mail de cycle de vie : **0 clé = aucun envoi depuis le déploiement**, état normal avant le
+  premier inscrit (relevé du 07/12 01:17Z : 0 clé).
 
 ## 3 bis. Compter les réarmements ignorés (`duplicated`) — DB 2
 
@@ -230,7 +240,11 @@ done
 - Preuve de connexion à la bonne DB : `CLIENT LIST` doit montrer ~40 connexions sur la DB 2
   (`{0:3,1:4,2:44}` le 07/12).
 
-## 6. État sain attendu **après le correctif** (carte dev)
+## 6. État sain attendu **après le correctif #817** (non mergé au 07/12 01:17Z)
+
+> Le build prod actuel (`205f07c5`, merge #816) contient la garde anti-collision et l'enfilage
+> `welcome`, mais **pas** le correctif du report (#817) : en cas de collision, le report est perdu.
+> Ce qui suit n'est donc vrai qu'après merge #817 + redéploiement prod.
 
 1. À l'inscription (`POST /api/auth/sync`), sans attendre de `PATCH` :
    - job `welcome-<restaurantId>` exécuté immédiatement ;
@@ -247,33 +261,73 @@ done
    `outcome != sent` doit être expliquée par l'état réel du restaurant (`no-email`, `waiting-number`,
    `recently-active`, `already-complete`), pas par une panne.
 
-## 7. Contrôle du **premier inscrit pilote**
+## 7. Contrôle du **premier inscrit pilote** — une seule commande
 
-À faire dans les 2 minutes suivant la première inscription réelle après déploiement :
+À lancer dans les **2 minutes** suivant la première inscription réelle après déploiement. La commande
+fait les trois contrôles d'un coup : `usage_events` (`welcome`), file `onboarding` (DB 2) et clé
+anti-collision (TTL). Lecture seule.
 
 ```bash
-# 1) e-mail de bienvenue tracé ?
-cd /opt/suppernote/apps/api && set -a && . ./.env >/dev/null 2>&1 && set +a
-DB="${DATABASE_URL%%\?*}"; PGOPTIONS='-c default_transaction_read_only=on' \
+cd /opt/suppernote/apps/api || exit 1
+set -a; . ./.env >/dev/null 2>&1; set +a
+DB="${DATABASE_URL%%\?*}"
+
+echo '--- usage_events (10 dernières minutes) ---'
+PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=20000' \
   psql "$DB" -At -c "select source_type, count(*) from usage_events
                      where category='EMAIL_MESSAGES' and occurred_at > now() - interval '10 minutes'
-                     group by 1;"
+                     group by 1 order by 1;"
 
-# 2) relance programmée ? (DB 2, cf. §2)
-#    attendu : 1 job delayed 'reengagement-stalled-<rid>' à ~3 jours (259200000 ms)
+echo '--- file onboarding (DB Redis base+2) ---'
+node - <<'NODE'
+const { Queue } = require('bullmq');
+const u = new URL(process.env.REDIS_URL);
+const base = u.pathname && u.pathname !== '/' ? Math.max(0, parseInt(u.pathname.slice(1), 10) || 0) : 0;
+const auth = u.username ? decodeURIComponent(u.username) + (u.password ? ':' + decodeURIComponent(u.password) : '') + '@' : '';
+const url = `${u.protocol}//${auth}${u.host}/${base + 2}`;
+(async () => {
+  const q = new Queue('onboarding', { connection: { url } });
+  console.log('queue_db =', base + 2);
+  console.log('counts', JSON.stringify(await q.getJobCounts('waiting','active','delayed','completed','failed')));
+  console.log('workers =', (await q.getWorkers()).length);
+  for (const j of await q.getJobs(['delayed'], 0, 20, true)) {
+    if (!/^reengagement-/.test(j.name)) continue;
+    console.log('delayed', j.name.replace(/org_[A-Za-z0-9]+/g, '<rid>'),
+      'run_at=' + new Date(j.timestamp + (j.delay || 0)).toISOString(),
+      'delay_ms=' + (j.delay || 0));
+  }
+  await q.close();
+})().catch(e => { console.error('QUEUE_ERR', e.message); process.exit(1); });
+NODE
 
-# 3) clé anti-collision du jour ? (TTL 48 h)
-node -e 'const R=require("ioredis");const u=new URL(process.env.REDIS_URL);
-const b=u.pathname&&u.pathname!=="/"?parseInt(u.pathname.slice(1),10)||0:0;
-const a=u.username?decodeURIComponent(u.username)+(u.password?":"+decodeURIComponent(u.password):"")+"@":"";
-const c=new R(`${u.protocol}//${a}${u.host}/${b+2}`);(async()=>{let cur="0",n=0;
-do{const[r,k]=await c.scan(cur,"MATCH","lifecycle-email:*","COUNT",100);cur=r;n+=k.length}while(cur!=="0");
-console.log("lifecycle-email_keys=",n);await c.quit()})()'
+echo '--- clé anti-collision (DB Redis base+2) ---'
+node - <<'NODE'
+const Redis = require('ioredis');
+const u = new URL(process.env.REDIS_URL);
+const b = u.pathname && u.pathname !== '/' ? parseInt(u.pathname.slice(1), 10) || 0 : 0;
+const a = u.username ? decodeURIComponent(u.username) + (u.password ? ':' + decodeURIComponent(u.password) : '') + '@' : '';
+const c = new Redis(`${u.protocol}//${a}${u.host}/${b + 2}`, { maxRetriesPerRequest: null });
+(async () => {
+  let cur = '0', keys = [];
+  do { const [r, k] = await c.scan(cur, 'MATCH', 'lifecycle-email:*', 'COUNT', 100); cur = r; keys = keys.concat(k); } while (cur !== '0');
+  console.log('lifecycle-email_keys =', keys.length);
+  for (const k of keys) console.log('key', k.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|org_[A-Za-z0-9]+/g, '<rid>'), 'ttl_s=' + await c.ttl(k));
+  await c.quit();
+})().catch(e => { console.error('REDIS_ERR', e.message); process.exit(1); });
+NODE
 ```
 
-Critère de succès : `welcome` apparaît en < 2 min **et** un job `reengagement-*` est `delayed` à ~3 j
-**et** la clé `lifecycle-email:*` existe avec un TTL proche de 172800 s. Si l'un des trois manque :
-capturer les sorties ci-dessus, ne rien renvoyer manuellement, ouvrir une carte ops.
+**Attendu pour le premier inscrit** (build avec #817 mergé) :
+
+| Contrôle | Attendu |
+|---|---|
+| `usage_events` | une ligne `welcome` en **< 2 min** après l'inscription |
+| file `onboarding` | 1 job `reengagement-stalled-<rid>` **delayed**, `delay_ms ≈ 259200000` (~3 jours) |
+| clé `lifecycle-email:*` | 1 clé du jour, `ttl_s ≈ 172800` (48 h) |
+
+Si l'un des trois manque : capturer la sortie ci-dessus, **ne rien renvoyer manuellement**, ouvrir une
+carte ops. Sur le build actuel sans #817, une collision peut faire perdre le report : ne pas lancer le
+pilote tant que #817 n'est pas déployé.
 
 ## 8. Faux positifs connus (ne pas rouvrir d'incident)
 
@@ -284,6 +338,7 @@ capturer les sorties ci-dessus, ne rien renvoyer manuellement, ouvrir une carte 
 | `usage_events.onboarding_reengagement = 0` sur « tout l'historique » | Non concluant avant le 15/09/2026 : la télémétrie n'existait pas. |
 | `returnvalue: null` sur un job `completed` | Attendu : le worker ne retourne pas l'issue, elle est dans les logs. |
 | `duplicated` dans `bull:onboarding:events` | `add()` ignoré par un `jobId` existant — bug de réarmement, pas une absence d'appel. |
+| `MARKETING_SENDS_ENABLED` absent du `.env` | Défaut `false` (zod) : les envois marketing restent coupés. Les e-mails de cycle de vie (`welcome`, relances) ne dépendent pas de ce flag. |
 | `GET /restaurant/onboarding` 500 isolé | Sans effet sur l'enfilage ; les `PATCH` sont la seule route qui planifie. Vérifier `api-out.log`. |
 
 ## 9. Constat de référence — 07/12/2026 (lecture seule)
@@ -301,6 +356,24 @@ capturer les sorties ci-dessus, ne rien renvoyer manuellement, ouvrir une carte 
   `b6cd6098`).
 - La commande « file vide » qui lisait `REDIS_URL` (DB 0) était un **faux négatif** : la DB 0 ne
   contient que 39 clés `meta`, la DB 2 en contient 15 331.
+
+### Post-déploiement #816 — 07/12/2026 01:17Z (run 260, lecture seule)
+
+- HEAD = `205f07c5` (merge de #816), `.latest-hash` identique, release `20261207T004101Z` déployée
+  par le pipeline (Deploy Production `success`, entrée 00:39:20Z).
+- `suppernote-api` et `suppernote-workers` `online`, démarrés à 01:40:55 Paris ; `workers-error.log`
+  vide ; aucune erreur `welcome`, `reengagement`, `lifecycle` ou Redis depuis le redémarrage.
+- File `onboarding` (DB 2) : `waiting=0`, `active=0`, `delayed=1`, `completed=2`, `failed=0`,
+  `getWorkers()` = 1 worker abonné. Le `delayed` est l'ancien `reengagement-stalled-<rid>` créé le
+  06/12 23:25Z, échéance 09/12 23:25Z (≈ 3 j).
+- `lifecycle-email:*` = **0 clé** (aucun e-mail de cycle de vie envoyé depuis le déploiement).
+- `usage_events` : **0 ligne `welcome`**, aucune ligne e-mail depuis 00:39Z, **0 restaurant créé**
+  depuis le déploiement — aucun envoi réel n'a eu lieu.
+- Interrupteurs : `MARKETING_SENDS_ENABLED` absent du `.env` (défaut zod `false`), allowlist marketing
+  4 entrées (sha256 `3c9d4d8a321f18da`), `RESEND_API_KEY` présente (non affichée). Aucun flag modifié.
+- **Bloquant** : le correctif du report anti-collision (#817, head `a1358d1a`) est **OPEN**, CI
+  `BLOCKED` (API/Dashboard en cours), QA critère 5 **non rejouée**. La prod tourne donc le build
+  `205f07c5` où une collision perd le report (`delayed=0`). **Verdict : prod non prête pour le pilote.**
 
 ## 10. Escalade
 

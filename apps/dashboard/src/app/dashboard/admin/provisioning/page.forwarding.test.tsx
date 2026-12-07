@@ -41,7 +41,9 @@ function serve(restaurant: ReturnType<typeof status>) {
   mocks.get.mockImplementation(async (path: string) =>
     path === 'admin/provisioning/available-numbers'
       ? { ok: true, numbers: [] }
-      : { ok: true, count: 1, restaurants: [restaurant] },
+      : path === 'admin/provisioning/expired-calls'
+        ? { ok: true, restaurants: [] }
+        : { ok: true, count: 1, restaurants: [restaurant] },
   );
 }
 

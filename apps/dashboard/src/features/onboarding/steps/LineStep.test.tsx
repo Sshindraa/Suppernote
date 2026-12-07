@@ -350,6 +350,7 @@ describe('Vérifier ma ligne', () => {
     await act(async () => {});
 
     expect(screen.getByText(/Nouvel essai possible demain à 14 h 05/)).toBeVisible();
+    expect(screen.getByLabelText('Appelez votre numéro depuis votre mobile')).toBeVisible();
   });
 
   it('arrête le polling à l’expiration, sans boucle infinie', async () => {

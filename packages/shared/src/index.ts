@@ -23,6 +23,7 @@ export * from './utils/csv';
 export * from './utils/csv-table';
 export * from './utils/csv-column-ai';
 export * from './utils/fetch-with-timeout';
+export * from './utils/forwarding';
 export * from './utils/format';
 export * from './utils/opening-hours';
 export * from './utils/slugify';

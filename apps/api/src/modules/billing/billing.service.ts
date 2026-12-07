@@ -1650,9 +1650,9 @@ function stripeDate(seconds: number | null | undefined): Date | null {
 }
 
 /**
- * Trial ending (Stripe sends `trial_will_end` three days before) and service suspended (the
- * subscription was deleted): one e-mail each per subscription, sent by the billing-notifications
- * worker, which checks again that it still applies at send time.
+ * Trial ending (Stripe sends `trial_will_end` three days before): enqueue the J-3 notice immediately
+ * and a J-1 notice for 24 hours before expiry. Service suspended (subscription deleted) is the
+ * single J-0 notice. The worker checks again that each notice still applies at send time.
  */
 async function enqueueBillingNotification(
   eventType: string,
@@ -1664,18 +1664,33 @@ async function enqueueBillingNotification(
     stripeDate(subscription.start_date) ??
     stripeDate(subscription.created) ??
     new Date();
-  let data: BillingNotificationJobData | null = null;
+
   if (eventType === 'customer.subscription.trial_will_end') {
     const trialEnd = stripeDate(subscription.trial_end);
     if (!trialEnd) return;
-    data = {
+
+    const trialData: BillingNotificationJobData = {
       kind: 'trial-ending',
       restaurantId,
       subscriptionId: subscription.id,
       since: since.toISOString(),
       trialEndsAt: trialEnd.toISOString(),
     };
-  } else if (eventType === 'customer.subscription.deleted') {
+    await queues.billingNotifications.add('trial-ending', trialData, {
+      jobId: buildBillingNotificationJobId('trial-ending', subscription.id),
+    });
+
+    const dayMs = 24 * 60 * 60 * 1000;
+    const delay = Math.min(30 * dayMs, Math.max(0, trialEnd.getTime() - dayMs - Date.now()));
+    const lastDayData: BillingNotificationJobData = { ...trialData, kind: 'trial-last-day' };
+    await queues.billingNotifications.add('trial-last-day', lastDayData, {
+      jobId: buildBillingNotificationJobId('trial-last-day', subscription.id),
+      delay,
+    });
+    return;
+  }
+
+  if (eventType === 'customer.subscription.deleted') {
     const trialEnd = stripeDate(subscription.trial_end);
     const endedAt =
       stripeDate(subscription.ended_at) ?? stripeDate(subscription.canceled_at) ?? new Date();
@@ -1683,18 +1698,17 @@ async function enqueueBillingNotification(
     const endedFromTrial = Boolean(
       trialEnd && Math.abs(endedAt.getTime() - trialEnd.getTime()) <= 24 * 60 * 60 * 1000,
     );
-    data = {
+    const data: BillingNotificationJobData = {
       kind: 'service-suspended',
       restaurantId,
       subscriptionId: subscription.id,
       since: since.toISOString(),
       endedFromTrial,
     };
+    await queues.billingNotifications.add('service-suspended', data, {
+      jobId: buildBillingNotificationJobId('service-suspended', subscription.id),
+    });
   }
-  if (!data) return;
-  await queues.billingNotifications.add(data.kind, data, {
-    jobId: buildBillingNotificationJobId(data.kind, subscription.id),
-  });
 }
 
 /** Whether a card (or other payment method) will pay this subscription at the end of the trial. */

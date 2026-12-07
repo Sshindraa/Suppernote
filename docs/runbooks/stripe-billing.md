@@ -76,8 +76,21 @@ Décision du 16 octobre 2026 : un premier abonnement commence par **14 jours off
     réservations, couverts) et lien « Ajouter ma carte ». Sans appel reçu, l'e-mail signale un renvoi
     de ligne probablement absent. Rien n'est envoyé si une carte est déjà enregistrée ou si l'essai
     est déjà converti.
-  - **Coupure** sur `customer.subscription.deleted` : l'assistant ne répond plus, bilan, lien
-    « Réactiver mon assistant » (`/pricing`). Rien n'est envoyé si le compte a été réactivé entre-temps.
+  - **J-1** sur le même événement : le job `trial-last-day` est différé jusqu'à 24 h avant
+    `trial_end` (délai borné à 0–30 jours, `jobId` stable par abonnement). L'e-mail indique que
+    Suppernote ne prendra plus les réservations par téléphone, et que les appels renvoyés vers
+    Suppernote sont transférés sur la ligne du restaurant pendant les 7 jours suivant l'expiration.
+    En cas d'échec du transfert ou après cette grâce, les clients entendent un court message ; le
+    restaurateur peut désactiver le renvoi chez son opérateur. CTA unique « Ajouter une carte » vers
+    les réglages. Le worker ne l'envoie plus si l'essai n'est plus actif ou si une carte est
+    enregistrée.
+  - **J-0** sur `customer.subscription.deleted` : e-mail unique de suspension, avec un seul bouton
+    « Réactiver mon assistant » (`/pricing`). Il précise que Suppernote ne prend plus les réservations
+    par téléphone, que les appels renvoyés sont transférés vers la ligne du restaurant pendant 7 jours
+    (numéro `phoneE164`, repli `managerPhone`) et que le court message de repli est utilisé en cas
+    d'échec ou après la grâce. Il confirme la conservation des réservations déjà prises, réglages,
+    salle et fichier client. Rien n'est envoyé si le compte a été réactivé entre-temps.
+  - Aucune relance automatique après l'expiration au-delà du J-0.
   - Destinataire : `managerEmail`, sinon l'adresse du propriétaire du compte. Aucune adresse dans les
     journaux ; coût suivi en `billing_notification`.
   - Le point de réception Stripe de l'abonnement doit écouter `customer.subscription.trial_will_end`.

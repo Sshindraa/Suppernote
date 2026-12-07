@@ -54,6 +54,14 @@ describe('restaurant line routes', () => {
           maxAttemptsPerDay: 3,
           inProgress: false,
           lastAttemptAt: null,
+          // Ajouts 2/3b : diagnostic de la dernière tentative conclue et état du secours gérant.
+          diagnostic: null,
+          managerCall: {
+            suggested: false,
+            inProgress: false,
+            expiresAt: null,
+            lastRequestedAt: null,
+          },
         },
       });
       expect(db.restaurant.findUniqueOrThrow).toHaveBeenCalledWith(

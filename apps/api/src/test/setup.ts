@@ -589,6 +589,7 @@ vi.mock('bullmq', () => {
       this.name = name;
     }
     add = vi.fn().mockResolvedValue({});
+    getJob = vi.fn().mockResolvedValue(undefined);
     upsertJobScheduler = vi.fn().mockResolvedValue({});
   }
   class Worker {

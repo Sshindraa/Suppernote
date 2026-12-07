@@ -110,6 +110,79 @@ describe('auth.routes - POST /api/auth/sync', () => {
       { pattern: '0 23 * * *', tz: 'Europe/Paris' },
       { name: 'nightly', data: { restaurantId: 'test-rest-1' } },
     );
+    expect(queues.onboarding.add).toHaveBeenCalledWith(
+      'welcome-test-rest-1',
+      { restaurantId: 'test-rest-1', type: 'welcome' },
+      { delay: 0, jobId: 'welcome-test-rest-1' },
+    );
+    expect(queues.onboarding.add).toHaveBeenCalledWith(
+      'reengagement-stalled-test-rest-1',
+      { restaurantId: 'test-rest-1', type: 'stalled' },
+      { delay: 3 * 24 * 60 * 60 * 1000, jobId: 'reengagement-stalled-test-rest-1' },
+    );
+  });
+
+  it('n’enfile le cycle de vie qu’à la création : un second sync ne renvoie rien', async () => {
+    const app = await getApp();
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(null);
+    vi.mocked(clerkClient.organizations.getOrganization).mockResolvedValue({
+      createdBy: 'test-user-1',
+      name: 'Le Bistrot',
+      slug: 'le-bistrot',
+    } as unknown as Awaited<ReturnType<typeof clerkClient.organizations.getOrganization>>);
+    vi.mocked(db.restaurant.create).mockResolvedValue({
+      id: 'test-rest-1',
+      name: 'Le Bistrot',
+    } as unknown as Awaited<ReturnType<typeof db.restaurant.create>>);
+
+    const first = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sync',
+      headers: { authorization: 'Bearer test' },
+    });
+    expect(first.statusCode).toBe(201);
+    expect(queues.onboarding.add).toHaveBeenCalledTimes(2);
+    const getJobCalls = vi.mocked(queues.onboarding.getJob).mock.calls.length;
+
+    // Le restaurant existe désormais : la garde `existing` répond sans replanifier.
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+      id: 'test-rest-1',
+      name: 'Le Bistrot',
+    } as unknown as Awaited<ReturnType<typeof db.restaurant.findUnique>>);
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sync',
+      headers: { authorization: 'Bearer test' },
+    });
+
+    expect(second.statusCode).toBe(200);
+    expect(queues.onboarding.add).toHaveBeenCalledTimes(2);
+    expect(queues.onboarding.getJob).toHaveBeenCalledTimes(getJobCalls);
+  });
+
+  it('crée le restaurant même si l’enfilage des e-mails d’inscription échoue', async () => {
+    const app = await getApp();
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(null);
+    vi.mocked(clerkClient.organizations.getOrganization).mockResolvedValue({
+      createdBy: 'test-user-1',
+      name: 'X',
+      slug: 'x',
+    } as unknown as Awaited<ReturnType<typeof clerkClient.organizations.getOrganization>>);
+    vi.mocked(db.restaurant.create).mockResolvedValue({
+      id: 'test-rest-1',
+      name: 'X',
+    } as unknown as Awaited<ReturnType<typeof db.restaurant.create>>);
+    vi.mocked(queues.onboarding.add).mockRejectedValueOnce(new Error('Redis down'));
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sync',
+      headers: { authorization: 'Bearer test' },
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(db.restaurant.create).toHaveBeenCalled();
+    expect(queues.onboarding.add).toHaveBeenCalled();
   });
 
   it('refuse de créer un propriétaire si Clerk est indisponible', async () => {

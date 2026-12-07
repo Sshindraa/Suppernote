@@ -1270,6 +1270,7 @@ vi.mock('../shared/queue/queues', () => ({
     },
     onboarding: {
       add: vi.fn(),
+      getJob: vi.fn().mockResolvedValue(null),
     },
     reconciliation: {
       upsertJobScheduler: vi.fn(),

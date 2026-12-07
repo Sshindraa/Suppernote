@@ -1,7 +1,11 @@
 # Runbook — e-mails de cycle de vie (bienvenue, relances onboarding J+3/J+7)
 
-Dernière vérification terrain : **2026-12-07**, prod `suppernote`, lecture seule.
+Dernière vérification terrain : **2026-12-07 00:12Z** (run 250), prod `suppernote`, lecture seule.
 Périmètre : files BullMQ `onboarding`, e-mails `welcome` et `onboarding_reengagement`.
+
+> **Toute commande de contrôle doit préciser la DB Redis.** En prod, la file `onboarding` vit en
+> **DB 2** (voir §1). Lire la DB 0 (celle de `REDIS_URL`) renvoie un faux « 0 job » alors que des
+> jobs existent : c'est un faux négatif, pas une preuve d'absence.
 
 ## 0. Règles
 
@@ -28,7 +32,7 @@ Périmètre : files BullMQ `onboarding`, e-mails `welcome` et `onboarding_reenga
 lit donc la **DB 0**, où il ne reste que des clés `bull:<queue>:meta` héritées d'un ancien branchement :
 **39 clés, zéro job**. C'est un faux « 0 job » — le piège qui a produit le diagnostic erroné du 07/12.
 
-Règle : **toujours lire la DB `base + 2`** (DB 2 en prod, DB 5 en staging).
+Règle : **toujours lire la DB `base + 2` — en prod, la file est en DB 2** (DB 5 en staging).
 
 ## 2. Contrôle des compteurs de file (lecture seule)
 
@@ -64,7 +68,7 @@ NODE
 
 **Interprétation**
 
-- `queue_db = 2` obligatoire en prod. Si le script affiche 0, il lit la mauvaise DB : ne rien conclure.
+- **`queue_db = 2` obligatoire en prod (DB 2).** Si le script affiche 0, il lit la mauvaise DB : ne rien conclure.
 - `delayed > 0` = des relances sont programmées (normal). Vérifier `run_at` : J+3 pour `stalled`,
   J+7 pour `inactive`.
 - `completed` croît au fil des envois. `failed` doit rester à 0 ; au-delà de quelques unités,
@@ -118,6 +122,63 @@ Notes :
 - Un job `stalled` exécuté à `created + 3 j` prouve que le worker consomme bien la file.
 - La clé Redis anti-collision du correctif s'appelle `lifecycle-email:<restaurantId>:<AAAA-MM-JJ>`
   (jour de Paris), posée en `SET NX EX 172800` (TTL 48 h). Elle ne doit pas exister avant le correctif.
+
+## 3 bis. Compter les réarmements ignorés (`duplicated`) — DB 2
+
+Chaque `add()` refusé parce qu'un job du même `jobId` existe déjà (y compris **terminé et conservé**
+par `removeOnComplete`) émet un événement `duplicated` dans `bull:onboarding:events`. C'est la mesure
+directe du bug de réarmement.
+
+```bash
+cd /opt/suppernote/apps/api || exit 1
+set -a; . ./.env >/dev/null 2>&1; set +a
+node - <<'NODE'
+const Redis = require('ioredis');
+const u = new URL(process.env.REDIS_URL);
+const base = u.pathname && u.pathname !== '/' ? Math.max(0, parseInt(u.pathname.slice(1), 10) || 0) : 0;
+const auth = u.username ? decodeURIComponent(u.username) + (u.password ? ':' + decodeURIComponent(u.password) : '') + '@' : '';
+const url = `${u.protocol}//${auth}${u.host}/${base + 2}`;   // ← DB 2
+// Retire l'identifiant du restaurant pour l'affichage, APRÈS le regroupement.
+const cleanup = (s) => String(s)
+  .replace(/org_[A-Za-z0-9]+/g, '')
+  .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '')
+  .replace(/-$/, '') || 'unknown';
+(async () => {
+  const r = new Redis(url, { maxRetriesPerRequest: null });
+  const entries = await r.xrange('bull:onboarding:events', '-', '+');
+  const dup = new Map();
+  for (const [id, fields] of entries) {
+    const o = {};
+    for (let i = 0; i < fields.length; i += 2) o[fields[i]] = fields[i + 1];
+    if (o.event !== 'duplicated') continue;
+    const key = String(o.jobId || '?');          // clé BRUTE : ne pas masquer avant de grouper
+    const ms = parseInt(String(id).split('-')[0], 10);
+    if (!dup.has(key)) dup.set(key, { n: 0, first: ms, last: ms });
+    const d = dup.get(key);
+    d.n += 1; d.first = Math.min(d.first, ms); d.last = Math.max(d.last, ms);
+  }
+  const rows = [...dup.entries()].sort((a, b) => a[1].first - b[1].first);
+  console.log('duplicated_total =', rows.reduce((a, [, d]) => a + d.n, 0));
+  rows.forEach(([jid, d], i) => {
+    console.log(`duplicated #${i + 1} job=${cleanup(jid)} n=${d.n} ` +
+      `${new Date(d.first).toISOString()} -> ${new Date(d.last).toISOString()}`);
+  });
+  await r.quit();
+})().catch((e) => { console.error('ERR', e.message); process.exit(1); });
+NODE
+```
+
+**Interprétation**
+
+- `duplicated_total > 0` = des `add()` ont été ignorés. Un `n` élevé sur un même `jobId` prouve que le
+  réarmement ne fonctionne pas (le job terminé reste présent et bloque le nouveau).
+- Après le correctif, `duplicated_total` doit **rester stable** (aucun nouvel événement) ; une
+  interaction doit produire un `added` (ou un `delayed`), pas un `duplicated`.
+- Le flux est borné à **10 000 événements** (`opts.maxLenEvents`) : le compte est fenêtré, pas
+  « depuis toujours ».
+- **Piège de comptage** : ne jamais remplacer tous les identifiants par un même `<rid>` **avant** de
+  grouper — plusieurs restaurants fusionnent alors en une seule ligne. Grouper par `jobId` brut, puis
+  pseudonymiser (`#1`, `#2`, …).
 
 ## 4. Preuve d'envoi côté base (agrégats uniquement)
 
@@ -232,9 +293,12 @@ capturer les sorties ci-dessus, ne rien renvoyer manuellement, ouvrir une carte 
 - `usage_events` : `onboarding_reengagement = 0` sur 1 513 événements e-mail (15/09 → 06/12) ; aucun
   job échu dans cette fenêtre. Les deux jobs exécutés sont antérieurs à l'ouverture de la télémétrie,
   donc leur issue n'est pas prouvable (ni envoi, ni non-envoi).
-- Réarmement : 56 `duplicated` pour un restaurant (27/08 → 08/11) et 17 pour un autre (14/10 → 21/10) —
-  le `jobId` stable bloque toute replanification après un job terminé. Un troisième restaurant n'a
-  jamais eu de job (aucun `PATCH`).
+- Réarmement : **79 `duplicated`** au total, sur 3 `jobId` distincts — 56 (27/08 → 08/11), 17
+  (14/10 → 21/10) et 6 (06/12) — le `jobId` stable + `removeOnComplete: 1000` bloquent toute
+  replanification après un job terminé. Un autre restaurant n'a jamais eu de job (aucun `PATCH`).
+- Rejoué le 07/12 à 00:12Z : identique (`delayed=1`, `completed=2`, `failed=0` en DB 2 ;
+  `duplicated_total=79` ; Redis up 18,96 j ; `lifecycle-email:*` = 0 ; HEAD = `origin/main` =
+  `b6cd6098`).
 - La commande « file vide » qui lisait `REDIS_URL` (DB 0) était un **faux négatif** : la DB 0 ne
   contient que 39 clés `meta`, la DB 2 en contient 15 331.
 

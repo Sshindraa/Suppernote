@@ -78,6 +78,8 @@ interface TelnyxCallPayload {
       direction: string;
       client_state?: string;
       duration_sec?: number;
+      /** Cause de raccrochage Telnyx (code seul : `user_busy`, `timeout`, `normal_clearing`…). */
+      hangup_cause?: string | null;
       start_time?: string;
       end_time?: string;
       recording_id?: string;
@@ -363,6 +365,7 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
         const outcome = await handleForwardingVerificationLegEvent(
           eventType,
           payload.call_control_id,
+          { hangupCause: payload.hangup_cause ?? null },
         );
         return reply.send({ result: outcome });
       } catch (err) {

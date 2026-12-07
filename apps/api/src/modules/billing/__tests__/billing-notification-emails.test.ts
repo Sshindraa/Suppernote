@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildServiceSuspendedEmail,
   buildTrialEndingEmail,
+  buildTrialLastDayEmail,
   type ActivityRecap,
 } from '../billing-notification-emails';
 
@@ -64,6 +65,37 @@ describe('e-mail de fin d’essai', () => {
   });
 });
 
+describe('e-mail du dernier jour d’essai', () => {
+  it('annonce ce qui s’arrête, les données conservées et un seul CTA pour ajouter une carte', () => {
+    const email = buildTrialLastDayEmail({
+      restaurantName: 'Le Bistrot',
+      trialEndsAt,
+      dashboardUrl: 'https://suppernote.com/',
+    });
+
+    expect(email.subject).toBe('Le Bistrot : votre essai se termine demain');
+    expect(email.html).toContain('>1</td>');
+    expect(email.html).toContain('jour restant</td>');
+    expect(email.html).toContain('vendredi 30 octobre');
+    expect(email.html).toContain('Suppernote ne prend plus les réservations par téléphone');
+    expect(email.html).toContain('Votre ligne est-elle renvoyée vers Suppernote ?');
+    expect(email.html).toContain(
+      'En cas d’échec du transfert ou après ces 7 jours, vos clients entendent un court message leur demandant de rappeler un peu plus tard.',
+    );
+    expect(email.html).toContain(
+      'Si vous ne souhaitez pas continuer, désactivez le renvoi chez votre opérateur pour que vos clients vous joignent directement.',
+    );
+    expect(email.html).toContain('Tout est conservé');
+    expect(email.html).toContain(
+      'Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés.',
+    );
+    expect(email.html).toContain('Réactivation immédiate');
+    expect(email.html).toContain('href="https://suppernote.com/dashboard/settings#settings-plan"');
+    expect(email.html).toContain('Ajouter une carte');
+    expect(email.html.match(/<a\b/g)).toHaveLength(1);
+  });
+});
+
 describe('e-mail de service suspendu', () => {
   it('rappelle ce que l’essai a apporté et mène à la réactivation', () => {
     const email = buildServiceSuspendedEmail({
@@ -72,11 +104,24 @@ describe('e-mail de service suspendu', () => {
       recap: busy,
       dashboardUrl: 'https://suppernote.com',
     });
-    expect(email.subject).toBe('Le Bistrot : votre assistant Suppernote ne répond plus');
+    expect(email.subject).toBe(
+      'Le Bistrot : Suppernote ne prend plus les réservations par téléphone',
+    );
     expect(email.html).toContain('Pendant votre essai, voici ce qu’il a fait pour vous');
     expect(email.html).toContain('>47<');
     expect(email.html).toContain('Votre essai gratuit est terminé');
     expect(email.html).toContain('href="https://suppernote.com/pricing"');
+    expect(email.html).toContain('Suppernote ne prend plus les réservations par téléphone');
+    expect(email.html).toContain(
+      'les appels renvoyés vers Suppernote sont transférés vers votre ligne de restaurant',
+    );
+    expect(email.html).toContain('Si le transfert échoue ou après ces 7 jours');
+    expect(email.html).toContain('court message');
+    expect(email.html).toContain('désactivez le renvoi chez votre opérateur');
+    expect(email.html).toContain(
+      'Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés.',
+    );
+    expect(email.html.match(/<a\b/g)).toHaveLength(1);
   });
 
   it('parle d’abonnement terminé après une résiliation', () => {

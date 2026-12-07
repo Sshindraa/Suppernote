@@ -4,6 +4,7 @@ import { RATE_LIMIT_PROVIDER_WEBHOOK } from '../../plugins/rate-limit.policy';
 import {
   telnyxWebhookEventsTotal,
   voiceCallsRefusedTotal,
+  voiceSuspendedCallsTotal,
 } from '../../shared/observability/metrics';
 import { RestaurantService } from '../restaurants/restaurant.service';
 import { CustomerService } from '../customers/customer.service';
@@ -26,12 +27,24 @@ import { finalizeVoiceCall } from './call-finalization.service';
 import { observedTtsProvider } from './stream/turn-telemetry';
 import { callFinalizationDependencies } from './call-finalization.dependencies';
 
+import { getBillingStatus } from '../billing/billing.service';
+import { recordWebhookOutcome } from '../../shared/observability/webhook-health';
 import { buildSmsJobId, buildTelnyxWebhookJobId } from '../../shared/queue/job-options';
 import { isVoicePipelineEnabled } from '../../shared/configcat';
-import { isBillingSuspended } from '../billing/billing.service';
-import { recordWebhookOutcome } from '../../shared/observability/webhook-health';
-import { answerSuspendedCall, handleSuspendedCallEvent, isSuspendedCall } from './suspended-call';
+import {
+  answerSuspendedCall,
+  encodeCallState,
+  handleSuspendedCallEvent,
+  isSuspendedCall,
+  SUSPENDED_CALL_KIND,
+  SUSPENDED_TRANSFER_TARGET_KIND,
+  suspendedCallMessage,
+  telnyxSuspendedCallActions,
+} from './suspended-call';
+import { resetExpiredCallOpsAlert, sendExpiredCallOpsAlert } from './expired-call-alert.service';
+import { getExpiredCallTransferDecision } from './expired-call.service';
 import { db } from '../../shared/db/client';
+import { redisCache } from '../../shared/redis/client';
 import { isAtCallCapacity } from './call-capacity';
 import { telnyxFetch } from '../../shared/telnyx/http-agent';
 
@@ -84,6 +97,171 @@ interface TelnyxCallEndPayload {
   to?: string;
 }
 
+interface BillingSuspendedCallContext {
+  restaurantId: string;
+  callId: string;
+  name: string | null;
+  phase: 'transfer_announcement' | 'fallback';
+  startedAt: number;
+  destination?: string;
+}
+
+const EXPIRED_CALL_STATE_TTL_SECONDS = 30 * 60;
+const EXPIRED_CALL_TRANSFER_WINDOW_SECONDS = 10 * 60;
+const EXPIRED_CALL_TRANSFER_LIMIT = 3;
+const EXPIRED_CALL_TRANSFER_LIMIT_SCRIPT = `
+local existing = redis.call('GET', KEYS[2])
+if existing then return tonumber(existing) end
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+if count > tonumber(ARGV[2]) then
+  redis.call('SET', KEYS[2], '0', 'EX', ARGV[1])
+  return 0
+end
+redis.call('SET', KEYS[2], '1', 'EX', ARGV[1])
+return count
+`;
+
+function expiredCallStateKey(callControlId: string): string {
+  return `billing-suspended:call-state:${callControlId}`;
+}
+
+function expiredCallTransferCountKey(restaurantId: string): string {
+  return `billing-suspended:transfer-count:${restaurantId}`;
+}
+
+function expiredCallTransferReservationKey(callControlId: string): string {
+  return `billing-suspended:transfer-reservation:${callControlId}`;
+}
+
+function expiredCallTargetAnsweredKey(originCallControlId: string): string {
+  return `billing-suspended:target-answered:${originCallControlId}`;
+}
+
+async function storeExpiredCallState(
+  callControlId: string,
+  state: BillingSuspendedCallContext,
+): Promise<void> {
+  await redisCache.set(
+    expiredCallStateKey(callControlId),
+    JSON.stringify(state),
+    'EX',
+    EXPIRED_CALL_STATE_TTL_SECONDS,
+  );
+}
+
+async function loadExpiredCallState(
+  callControlId: string,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const stored = await redisCache.get(expiredCallStateKey(callControlId));
+    if (!stored) return null;
+    const parsed: unknown = JSON.parse(stored);
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function reserveExpiredCallTransfer(
+  restaurantId: string,
+  callControlId: string,
+): Promise<boolean> {
+  try {
+    const result = await redisCache.eval(
+      EXPIRED_CALL_TRANSFER_LIMIT_SCRIPT,
+      2,
+      expiredCallTransferCountKey(restaurantId),
+      expiredCallTransferReservationKey(callControlId),
+      EXPIRED_CALL_TRANSFER_WINDOW_SECONDS,
+      EXPIRED_CALL_TRANSFER_LIMIT,
+    );
+    const count = Number(result);
+    return count > 0 && count <= EXPIRED_CALL_TRANSFER_LIMIT;
+  } catch {
+    return false;
+  }
+}
+
+async function recordExpiredCallUsage(
+  state: Record<string, unknown>,
+  durationSec: number | undefined,
+  fallbackCallControlId: string,
+): Promise<void> {
+  const restaurantId = typeof state.restaurantId === 'string' ? state.restaurantId : null;
+  const callId = typeof state.callId === 'string' ? state.callId : fallbackCallControlId;
+  const startedAt = typeof state.startedAt === 'number' ? state.startedAt : Date.now();
+  if (!restaurantId || !callId) return;
+
+  const measuredDuration =
+    typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec >= 0
+      ? Math.floor(durationSec)
+      : Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  const sourceType =
+    state.phase === 'transfer_pending' ? 'expired_call_transferred' : 'expired_call_fallback';
+  const transferredAt = state.transferredAt;
+  const occurredAt =
+    sourceType === 'expired_call_transferred' &&
+    typeof transferredAt === 'number' &&
+    Number.isFinite(transferredAt)
+      ? new Date(transferredAt)
+      : new Date();
+
+  try {
+    await recordPricedUsageEvent({
+      restaurantId,
+      category: 'TELEPHONY_SECONDS',
+      provider: 'telnyx',
+      quantity: measuredDuration,
+      unit: 'second',
+      sourceType,
+      sourceId: callId,
+      sourceEventKey: `telnyx:${sourceType}:${callId}`,
+      occurredAt,
+      metadata: { outcome: sourceType },
+    });
+  } catch {
+    // Ledger failures must not make Telnyx retry call control or create duplicates.
+  }
+}
+
+async function handleExpiredCallTransferTarget(
+  eventType: string,
+  state: Record<string, unknown>,
+): Promise<string> {
+  const originCallControlId =
+    typeof state.originCallControlId === 'string' ? state.originCallControlId : null;
+  if (!originCallControlId) return 'ignored';
+
+  if (eventType === 'call.answered' || eventType === 'call.bridged') {
+    await redisCache.set(
+      expiredCallTargetAnsweredKey(originCallControlId),
+      '1',
+      'EX',
+      EXPIRED_CALL_STATE_TTL_SECONDS,
+    );
+    return 'transfer_connected';
+  }
+
+  if (eventType !== 'call.hangup') return 'ignored';
+  const connected = await redisCache.get(expiredCallTargetAnsweredKey(originCallControlId));
+  if (connected) return 'transfer_ended';
+
+  const fallbackState = {
+    ...state,
+    kind: SUSPENDED_CALL_KIND,
+    phase: 'fallback',
+  };
+  await telnyxSuspendedCallActions.speak(
+    originCallControlId,
+    suspendedCallMessage(typeof state.name === 'string' ? state.name : null),
+    encodeCallState(fallbackState),
+  );
+  return 'fallback_spoken';
+}
+
 export async function telnyxVoiceRoutes(app: FastifyInstance) {
   // Comptage des webhooks traités / en erreur (alerte « webhook Telnyx en
   // erreur » du worker system-health). Les 403 du guard sont déjà comptées
@@ -124,13 +302,43 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
       }
     }
 
-    // Appel d'un restaurant suspendu : message court puis raccroché (voir suspended-call.ts).
+    if (clientState?.kind === SUSPENDED_TRANSFER_TARGET_KIND) {
+      try {
+        const outcome = await handleExpiredCallTransferTarget(eventType, clientState);
+        return reply.send({ result: outcome });
+      } catch (err) {
+        app.log.warn(
+          {
+            err: err instanceof Error ? err.message : String(err),
+            callId: payload.call_control_id,
+          },
+          'Expired-call transfer target handling failed',
+        );
+        return reply.send({ result: 'ok' });
+      }
+    }
+
+    // Appel d'un restaurant expiré : état complémentaire côté Redis, sans session vocale.
     if (isSuspendedCall(clientState)) {
       try {
+        const storedState = await loadExpiredCallState(payload.call_control_id);
+        const suspendedState = {
+          phase: 'fallback',
+          ...(storedState ?? {}),
+          ...clientState,
+        };
+        if (eventType === 'call.hangup') {
+          await recordExpiredCallUsage(
+            suspendedState,
+            payload.duration_sec,
+            payload.call_control_id,
+          );
+          return reply.send({ result: 'ok' });
+        }
         const outcome = await handleSuspendedCallEvent(
           eventType,
           payload.call_control_id,
-          clientState as Record<string, unknown>,
+          suspendedState,
         );
         return reply.send({ result: outcome });
       } catch (err) {
@@ -191,26 +399,26 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
           throw err;
         }
 
-        // ── Parallélisation des 3 lectures indépendantes (ctx.id only) ──
-        // Avant : recordMonthlyCall → isVoicePipelineEnabled → lookupOrCreate
-        //         (3 awaits séquentiels = ~50-150ms cumulés)
-        // Après : Promise.all des 3 en parallèle = max(3) au lieu de sum(3)
-        const [, voiceEnabled, billingSuspended, customer, site] = await Promise.all([
-          RestaurantService.recordMonthlyCall(ctx.id),
+        const [voiceEnabled, billingStatus, site] = await Promise.all([
           isVoicePipelineEnabled(ctx.id),
-          isBillingSuspended(ctx.id),
-          payload.from
-            ? CustomerService.lookupOrCreate(ctx.id, payload.from).then((caller) =>
-                CustomerService.withVoiceProfile(ctx.id, caller),
-              )
-            : Promise.resolve(null),
-          // Lu sans cache : le contexte d'appel est gardé 5 minutes et ne porte pas ce statut.
-          db.restaurant.findUnique({ where: { id: ctx.id }, select: { siteStatus: true } }),
+          getBillingStatus({ restaurantId: ctx.id }).catch((err: unknown) => {
+            app.log.warn(
+              {
+                err: err instanceof Error ? err.message : String(err),
+                restaurantId: ctx.id,
+              },
+              'Billing lookup failed; voice call kept on the normal path',
+            );
+            return null;
+          }),
+          // Lu sans cache : le contexte d'appel est gardé 5 minutes et ne porte pas ces champs.
+          db.restaurant.findUnique({
+            where: { id: ctx.id },
+            select: { siteStatus: true, phoneE164: true, managerPhone: true },
+          }),
         ]);
 
-        // Kill switch — drop the call before any expensive work (DB write,
-        // session create, queue enqueue). Telnyx will fall back to voicemail
-        // / configured fallback flow.
+        // Kill switch — aucun enregistrement métier et aucune session créée.
         if (!voiceEnabled) {
           app.log.warn(
             { restaurantId: ctx.id, callId: payload.call_control_id },
@@ -219,22 +427,147 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
           return reply.send({ result: 'ok' });
         }
 
-        // Site suspendu ou archivé, ou abonnement terminé : Suppernote ne décroche pas.
-        // Aucune session vocale ; l'appel reste au restaurant (renvoi ou messagerie de sa ligne).
         const inactiveSite = site?.siteStatus === 'SUSPENDED' || site?.siteStatus === 'ARCHIVED';
-        if (inactiveSite || billingSuspended) {
+        if (inactiveSite) {
           app.log.warn(
             {
               restaurantId: ctx.id,
               callId: payload.call_control_id,
-              reason: inactiveSite
-                ? `site_${site?.siteStatus?.toLowerCase()}`
-                : 'billing_suspended',
+              reason: `site_${site.siteStatus.toLowerCase()}`,
             },
-            'Inactive restaurant — call not answered by Suppernote',
+            'Inactive site — call not answered by Suppernote',
           );
           return reply.send({ result: 'ok' });
         }
+
+        if (billingStatus?.suspended) {
+          const callId = payload.call_control_id;
+          app.log.warn(
+            { restaurantId: ctx.id, callId, reason: 'billing_suspended' },
+            'Handling expired restaurant call without a voice session',
+          );
+
+          let suppernotePhoneNumbers: string[] = [];
+          let suppernoteNumbersLoaded = false;
+          try {
+            // `phoneNumber` est la ligne attribuée par Suppernote ; `phoneE164` est la ligne
+            // publique du restaurant et ne doit jamais entrer dans ce garde (destination légitime).
+            // Liste globale volontaire : uniquement des numéros de ligne Suppernote, aucune
+            // donnée tenant lue. C'est le garde anti-boucle PSTN, pas une lecture d'un restaurant.
+            // tenant-scoping: global
+            const phoneRows = (await db.restaurant.findMany({
+              select: { phoneNumber: true },
+            })) as Array<{ phoneNumber: string | null }>;
+            suppernotePhoneNumbers = phoneRows
+              .map((row: { phoneNumber: string | null }) => row.phoneNumber)
+              .filter((phone: string | null): phone is string => typeof phone === 'string');
+            suppernoteNumbersLoaded = true;
+          } catch {
+            app.log.warn(
+              { restaurantId: ctx.id, callId, reason: 'suppernote_numbers_unavailable' },
+              'Unable to verify Suppernote transfer numbers; fallback message will be used',
+            );
+          }
+
+          const decision = getExpiredCallTransferDecision({
+            subscriptionCurrentPeriodEnd: billingStatus.currentPeriodEnd,
+            phoneE164: site?.phoneE164,
+            managerPhone: site?.managerPhone,
+            suppernotePhoneNumbers,
+          });
+          let phase: BillingSuspendedCallContext['phase'] = decision.allowed
+            ? 'transfer_announcement'
+            : 'fallback';
+          if (!decision.allowed) {
+            app.log.warn(
+              { restaurantId: ctx.id, callId, reason: decision.reason },
+              'Expired-call transfer not allowed; fallback message selected',
+            );
+          }
+
+          if (decision.allowed && !suppernoteNumbersLoaded) {
+            phase = 'fallback';
+            app.log.warn(
+              { restaurantId: ctx.id, callId, reason: 'suppernote_numbers_unavailable' },
+              'Expired-call transfer blocked because the PSTN guard could not be checked',
+            );
+          } else if (decision.allowed && !(await reserveExpiredCallTransfer(ctx.id, callId))) {
+            phase = 'fallback';
+            app.log.warn(
+              { restaurantId: ctx.id, callId, reason: 'transfer_rate_limited' },
+              'Expired-call transfer rate limit reached; fallback message selected',
+            );
+          }
+
+          const callState: BillingSuspendedCallContext = {
+            restaurantId: ctx.id,
+            callId,
+            name: ctx.name ?? null,
+            phase,
+            startedAt: Date.now(),
+            ...(phase === 'transfer_announcement' && decision.allowed
+              ? { destination: decision.destination }
+              : {}),
+          };
+          try {
+            await storeExpiredCallState(callId, callState);
+          } catch (err) {
+            callState.phase = 'fallback';
+            delete callState.destination;
+            app.log.warn(
+              { err: err instanceof Error ? err.message : String(err), restaurantId: ctx.id },
+              'Unable to store expired-call transfer state; fallback message selected',
+            );
+          }
+
+          try {
+            await answerSuspendedCall(callId, ctx.name);
+            voiceSuspendedCallsTotal.inc({ outcome: 'answered' });
+          } catch {
+            voiceSuspendedCallsTotal.inc({ outcome: 'answer_failed' });
+            app.log.warn(
+              { restaurantId: ctx.id, callId, reason: 'billing_suspended' },
+              'Telnyx failed to answer expired restaurant call',
+            );
+          }
+
+          if (decision.reason === 'grace_expired' && billingStatus.currentPeriodEnd) {
+            try {
+              await sendExpiredCallOpsAlert({
+                restaurantId: ctx.id,
+                restaurantName: ctx.name ?? 'Restaurant inconnu',
+                expiresAt: new Date(billingStatus.currentPeriodEnd),
+              });
+            } catch {
+              app.log.warn(
+                { restaurantId: ctx.id, callId, reason: 'ops_email_failed' },
+                'Expired-call ops email alert failed',
+              );
+            }
+          }
+          return reply.send({ result: 'ok' });
+        }
+
+        if (
+          billingStatus &&
+          ['active', 'trialing'].includes(billingStatus.subscriptionStatus ?? '')
+        ) {
+          try {
+            await redisCache.del(expiredCallTransferCountKey(ctx.id));
+            await resetExpiredCallOpsAlert(ctx.id);
+          } catch {
+            // Compteur/alerte réarmés à la prochaine tentative si Redis est indisponible.
+          }
+        }
+
+        const [, customer] = await Promise.all([
+          RestaurantService.recordMonthlyCall(ctx.id),
+          payload.from
+            ? CustomerService.lookupOrCreate(ctx.id, payload.from).then((caller) =>
+                CustomerService.withVoiceProfile(ctx.id, caller),
+              )
+            : Promise.resolve(null),
+        ]);
 
         // Plafond d'appels simultanés : un message d'occupation vaut mieux qu'un serveur qui ralentit
         // tous les appels en cours.

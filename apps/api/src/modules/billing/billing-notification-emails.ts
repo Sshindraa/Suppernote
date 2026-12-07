@@ -11,7 +11,7 @@
 
 import { BRAND_SLOGAN, BRAND_TITLE } from '@suppernote/shared';
 
-export type BillingNotificationKind = 'trial-ending' | 'service-suspended';
+export type BillingNotificationKind = 'trial-ending' | 'trial-last-day' | 'service-suspended';
 
 /** Activité de Suppernote pour le restaurant depuis le début de l'essai ou de l'abonnement. */
 export type ActivityRecap = {
@@ -205,6 +205,8 @@ function layout(args: {
   restaurantName: string;
   dashboardUrl: string;
   logoUrl: string;
+  /** Omit navigation links when the message must have a single action. */
+  footerLinks?: boolean;
 }): string {
   const name = escapeHtml(args.restaurantName);
   return `<!doctype html>
@@ -232,11 +234,15 @@ function layout(args: {
           <p style="margin:0 0 2px;font-family:${FONT};font-size:13px;font-weight:600;color:${INK}">Suppernote, ${BRAND_TITLE.charAt(0).toLowerCase()}${BRAND_TITLE.slice(1)}</p>
           <p style="margin:0 0 10px;font-family:${FONT};font-size:12px;font-style:italic;color:${MUTED}">${BRAND_SLOGAN}</p>
           <p style="margin:0 0 10px;font-family:${FONT};font-size:12px;line-height:1.6;color:${MUTED}">Vous recevez cet e-mail parce que vous avez un compte Suppernote pour ${name}.</p>
-          <p style="margin:0;font-family:${FONT};font-size:12px;color:${MUTED}">
+          ${
+            args.footerLinks === false
+              ? ''
+              : `<p style="margin:0;font-family:${FONT};font-size:12px;color:${MUTED}">
             <a href="${escapeHtml(args.dashboardUrl)}/dashboard" style="color:${MUTED};text-decoration:underline">Mon espace</a>
             &nbsp;·&nbsp;
             <a href="${escapeHtml(args.dashboardUrl)}/dashboard/settings#settings-plan" style="color:${MUTED};text-decoration:underline">Gérer mon abonnement</a>
-          </p>
+          </p>`
+          }
         </td></tr>
       </table>
     </td></tr>
@@ -338,6 +344,63 @@ export function buildTrialEndingEmail(args: {
   };
 }
 
+export function buildTrialLastDayEmail(args: {
+  restaurantName: string;
+  trialEndsAt: Date;
+  dashboardUrl: string;
+}): BillingEmail {
+  const base = args.dashboardUrl.replace(/\/+$/, '');
+  const logoUrl = `${base}/apple-touch-icon.png`;
+  const name = escapeHtml(args.restaurantName);
+  const endsOn = formatDate(args.trialEndsAt);
+  const endsOnShort = formatDate(args.trialEndsAt, false);
+  const subject = `${args.restaurantName} : votre essai se termine demain`;
+
+  return {
+    subject,
+    html: layout({
+      documentTitle: subject,
+      preheader: `Votre essai se termine demain, le ${endsOnShort}. Ajoutez une carte pour continuer.`,
+      logoUrl,
+      restaurantName: args.restaurantName,
+      dashboardUrl: base,
+      footerLinks: false,
+      hero: hero({
+        logoUrl,
+        badge: 'Essai gratuit',
+        eyebrow: name,
+        bigFigure: { value: '1', unit: 'jour restant' },
+        title: 'Votre essai se termine demain',
+        lead: `Fin de l’essai : ${endsOn}.`,
+        daysLeft: 1,
+      }),
+      body: [
+        sectionLabel('Ce qui s’arrête'),
+        note({
+          title: 'Suppernote ne prend plus les réservations par téléphone',
+          text: 'À la fin de l’essai, l’assistant ne prend plus les réservations. Si votre ligne reste renvoyée vers Suppernote, les appels sont transférés vers votre ligne de restaurant pendant 7 jours.',
+        }),
+        '<div style="height:12px;line-height:12px;font-size:0">&nbsp;</div>',
+        note({
+          title: 'Votre ligne est-elle renvoyée vers Suppernote ?',
+          text: 'Après l’arrêt, les appels reçus par Suppernote sont transférés vers votre ligne de restaurant pendant 7 jours. En cas d’échec du transfert ou après ces 7 jours, vos clients entendent un court message leur demandant de rappeler un peu plus tard. Si vous ne souhaitez pas continuer, désactivez le renvoi chez votre opérateur pour que vos clients vous joignent directement.',
+          accent: ALERT,
+        }),
+        '<div style="height:12px;line-height:12px;font-size:0">&nbsp;</div>',
+        note({
+          title: 'Tout est conservé',
+          text: 'Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés. Réactivation immédiate.',
+        }),
+        action({
+          label: 'Ajouter une carte',
+          href: `${base}/dashboard/settings#settings-plan`,
+          reassurance: `Votre essai se termine le ${endsOnShort}.`,
+        }),
+      ].join(''),
+    }),
+  };
+}
+
 export function buildServiceSuspendedEmail(args: {
   restaurantName: string;
   /** L'abonnement s'est terminé à la fin de l'essai (et non après une résiliation). */
@@ -353,23 +416,24 @@ export function buildServiceSuspendedEmail(args: {
     ? 'Votre essai gratuit est terminé'
     : 'Votre abonnement Suppernote est terminé';
   const period = args.endedFromTrial ? 'votre essai' : 'votre abonnement';
-  const subject = `${args.restaurantName} : votre assistant Suppernote ne répond plus`;
+  const subject = `${args.restaurantName} : Suppernote ne prend plus les réservations par téléphone`;
 
   return {
     subject,
     html: layout({
       documentTitle: subject,
-      preheader: `${ended}. Vos réglages sont conservés : réactivez l’assistant en deux minutes.`,
+      preheader: `${ended}. Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés.`,
       logoUrl,
       restaurantName: args.restaurantName,
       dashboardUrl: base,
+      footerLinks: false,
       hero: hero({
         logoUrl,
         badge: 'Assistant en pause',
         badgeDot: ALERT,
         eyebrow: name,
-        title: 'Votre assistant ne répond plus aux appels',
-        lead: `${ended} : l’assistant ne décroche plus et vos clients ne peuvent plus réserver par téléphone avec Suppernote.`,
+        title: 'Suppernote ne prend plus les réservations par téléphone',
+        lead: `${ended} : l’assistant de réservation ne prend plus les réservations. Les appels renvoyés sont transférés vers votre ligne pendant 7 jours.`,
       }),
       body: [
         ...(recap
@@ -381,13 +445,13 @@ export function buildServiceSuspendedEmail(args: {
           : []),
         note({
           title: 'Votre ligne est-elle encore renvoyée vers Suppernote ?',
-          text: 'Si oui, vos clients entendent désormais un court message leur demandant de rappeler. Pour qu’ils vous joignent directement, désactivez ce renvoi chez votre opérateur, ou réactivez l’assistant.',
+          text: 'Pendant les 7 jours suivant la fin de votre abonnement, les appels renvoyés vers Suppernote sont transférés vers votre ligne de restaurant. Si le transfert échoue ou après ces 7 jours, vos clients entendent un court message indiquant que la prise de réservation par téléphone est momentanément indisponible et leur demandant de rappeler un peu plus tard. Si vous ne souhaitez pas continuer, désactivez le renvoi chez votre opérateur pour que vos clients vous joignent directement.',
           accent: ALERT,
         }),
         '<div style="height:12px;line-height:12px;font-size:0">&nbsp;</div>',
         note({
           title: 'Tout est conservé',
-          text: 'Vos réglages, votre salle et votre fichier client restent en place. Choisissez une formule et l’assistant reprend immédiatement, sans rien reconfigurer.',
+          text: 'Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés. Réactivation immédiate, sans rien reconfigurer.',
         }),
         action({
           label: 'Réactiver mon assistant',

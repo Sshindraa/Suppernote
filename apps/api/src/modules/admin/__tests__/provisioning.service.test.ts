@@ -158,6 +158,46 @@ describe('ProvisioningService.assignPhoneNumber : lien avec l’application voix
     telnyxMock.update.mockResolvedValue({});
   });
 
+  it('crée une entrée ASSIGNED dans le pool pour une attribution manuelle hors inventaire', async () => {
+    setEnv({ TELNYX_API_KEY: undefined, TELNYX_CONNECTION_ID: undefined });
+    vi.mocked(db.telnyxNumber.findUnique).mockResolvedValue(null);
+    vi.mocked(db.telnyxNumber.create).mockResolvedValue({} as never);
+
+    await ProvisioningService.assignPhoneNumber('rest-1', '+33999000020', 'tnx-manual-1');
+
+    expect(db.telnyxNumber.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        phoneNumber: '+33999000020',
+        telnyxPhoneNumberId: 'tnx-manual-1',
+        status: 'ASSIGNED',
+        restaurantId: 'rest-1',
+        assignedAt: expect.any(Date),
+      }),
+    });
+  });
+
+  it('passe une entrée libre existante du pool en ASSIGNED lors de l’attribution manuelle', async () => {
+    setEnv({ TELNYX_API_KEY: undefined, TELNYX_CONNECTION_ID: undefined });
+    vi.mocked(db.telnyxNumber.findUnique).mockResolvedValue({
+      id: 'pool-existing',
+      restaurantId: null,
+      telnyxPhoneNumberId: 'tnx-old',
+    } as never);
+    vi.mocked(db.telnyxNumber.update).mockResolvedValue({} as never);
+
+    await ProvisioningService.assignPhoneNumber('rest-1', '+33999000021', 'tnx-new');
+
+    expect(db.telnyxNumber.update).toHaveBeenCalledWith({
+      where: { id: 'pool-existing' },
+      data: expect.objectContaining({
+        status: 'ASSIGNED',
+        restaurantId: 'rest-1',
+        assignedAt: expect.any(Date),
+        telnyxPhoneNumberId: 'tnx-new',
+      }),
+    });
+  });
+
   it('relie le numéro à l’application voix et l’enregistre', async () => {
     setEnv({ TELNYX_API_KEY: 'k-test', TELNYX_CONNECTION_ID: 'conn-1' });
 
@@ -218,6 +258,25 @@ describe('ProvisioningService.getProvisioningStatus : état du lien', () => {
     testCallValidatedAt: null,
     firstCallAt: null,
   };
+
+  it('expose le statut de ligne pending et sa raison dans la vue de provisioning', async () => {
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      ...base,
+      phoneNumber: '+000rest-1',
+      provisioningStatus: 'LINE_PENDING',
+      onboardingTasks: {
+        phone: {
+          status: 'pending',
+          metadata: {
+            lineStatus: { state: 'pending', reason: 'POOL_EMPTY', at: '2026-12-07T10:00:00.000Z' },
+          },
+        },
+      },
+    } as unknown as Row);
+
+    const status = await ProvisioningService.getProvisioningStatus('rest-1');
+    expect(status.lineStatus).toEqual({ state: 'pending', reason: 'POOL_EMPTY' });
+  });
 
   it('relit l’état enregistré à l’attribution', async () => {
     vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({

@@ -30,10 +30,10 @@ Périmètre : files BullMQ `onboarding`, e-mails `welcome` et `onboarding_reenga
 
 `apps/api/src/shared/redis/client.ts` (`buildRedisUrls`) isole les usages :
 
-| usage            | DB Redis (prod)    |
-| ---------------- | ------------------ |
-| sessions         | `base` = 0         |
-| cache            | `base + 1` = 1     |
+| usage | DB Redis (prod) |
+|---|---|
+| sessions | `base` = 0 |
+| cache | `base + 1` = 1 |
 | **files BullMQ** | **`base + 2` = 2** |
 
 `REDIS_URL` pointe sur `/` (DB 0). Une `Queue` BullMQ créée avec `{ connection: { url: process.env.REDIS_URL } }`
@@ -319,11 +319,11 @@ NODE
 
 **Attendu pour le premier inscrit** (build avec #817 mergé) :
 
-| Contrôle                | Attendu                                                                           |
-| ----------------------- | --------------------------------------------------------------------------------- |
-| `usage_events`          | une ligne `welcome` en **< 2 min** après l'inscription                            |
-| file `onboarding`       | 1 job `reengagement-stalled-<rid>` **delayed**, `delay_ms ≈ 259200000` (~3 jours) |
-| clé `lifecycle-email:*` | 1 clé du jour, `ttl_s ≈ 172800` (48 h)                                            |
+| Contrôle | Attendu |
+|---|---|
+| `usage_events` | une ligne `welcome` en **< 2 min** après l'inscription |
+| file `onboarding` | 1 job `reengagement-stalled-<rid>` **delayed**, `delay_ms ≈ 259200000` (~3 jours) |
+| clé `lifecycle-email:*` | 1 clé du jour, `ttl_s ≈ 172800` (48 h) |
 
 Si l'un des trois manque : capturer la sortie ci-dessus, **ne rien renvoyer manuellement**, ouvrir une
 carte ops. Sur le build actuel sans #817, une collision peut faire perdre le report : ne pas lancer le
@@ -331,15 +331,15 @@ pilote tant que #817 n'est pas déployé.
 
 ## 8. Faux positifs connus (ne pas rouvrir d'incident)
 
-| Observation                                                          | Ce que ça veut dire                                                                                                                        |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| DB 0 : `bull:onboarding` à 0 partout                                 | Normal : clés `meta` héritées. Lire la DB 2.                                                                                               |
-| 0 ligne `reengagement processed` sur 14 j                            | Normal si aucun job échu (délai J+3/J+7).                                                                                                  |
-| `usage_events.onboarding_reengagement = 0` sur « tout l'historique » | Non concluant avant le 15/09/2026 : la télémétrie n'existait pas.                                                                          |
-| `returnvalue: null` sur un job `completed`                           | Attendu : le worker ne retourne pas l'issue, elle est dans les logs.                                                                       |
-| `duplicated` dans `bull:onboarding:events`                           | `add()` ignoré par un `jobId` existant — bug de réarmement, pas une absence d'appel.                                                       |
-| `MARKETING_SENDS_ENABLED` absent du `.env`                           | Défaut `false` (zod) : les envois marketing restent coupés. Les e-mails de cycle de vie (`welcome`, relances) ne dépendent pas de ce flag. |
-| `GET /restaurant/onboarding` 500 isolé                               | Sans effet sur l'enfilage ; les `PATCH` sont la seule route qui planifie. Vérifier `api-out.log`.                                          |
+| Observation | Ce que ça veut dire |
+|---|---|
+| DB 0 : `bull:onboarding` à 0 partout | Normal : clés `meta` héritées. Lire la DB 2. |
+| 0 ligne `reengagement processed` sur 14 j | Normal si aucun job échu (délai J+3/J+7). |
+| `usage_events.onboarding_reengagement = 0` sur « tout l'historique » | Non concluant avant le 15/09/2026 : la télémétrie n'existait pas. |
+| `returnvalue: null` sur un job `completed` | Attendu : le worker ne retourne pas l'issue, elle est dans les logs. |
+| `duplicated` dans `bull:onboarding:events` | `add()` ignoré par un `jobId` existant — bug de réarmement, pas une absence d'appel. |
+| `MARKETING_SENDS_ENABLED` absent du `.env` | Défaut `false` (zod) : les envois marketing restent coupés. Les e-mails de cycle de vie (`welcome`, relances) ne dépendent pas de ce flag. |
+| `GET /restaurant/onboarding` 500 isolé | Sans effet sur l'enfilage ; les `PATCH` sont la seule route qui planifie. Vérifier `api-out.log`. |
 
 ## 9. Constat de référence — 07/12/2026 (lecture seule)
 

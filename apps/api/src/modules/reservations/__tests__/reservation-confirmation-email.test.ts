@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationProviderRefusedError } from '../../../shared/queue/notification-idempotency';
+import { assertEmailDocument } from '../../../shared/email/__tests__/assert-email-document';
 import { marketingEmailConsentStatus } from '../../marketing/marketing-consent.service';
 import {
   buildMarketingConsentUrl,
@@ -126,6 +127,7 @@ describe('confirmation e-mail after a web booking', () => {
     const message = sendEmail.mock.calls[0][0];
     expect(message.to).toBe('client@example.com');
     expect(message.subject).toBe('Votre réservation au restaurant Chez Suppernote est confirmée');
+    assertEmailDocument(message.html, 'reservation confirmation without consent');
     expect(message.html).not.toContain('/marketing/consent');
     expect(dbMock.reservationAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -151,9 +153,9 @@ describe('confirmation e-mail after a web booking', () => {
       customerId: 'cust-1',
       reservationId: 'res-1',
     });
-    expect(sendEmail.mock.calls[0][0].html).toContain(
-      'href="https://api.test/marketing/consent?token=token-1"',
-    );
+    const html = sendEmail.mock.calls[0][0].html;
+    assertEmailDocument(html, 'reservation confirmation with consent');
+    expect(html).toContain('href="https://api.test/marketing/consent?token=token-1"');
   });
 
   it('still sends the confirmation when the consent link cannot be built', async () => {
@@ -164,7 +166,9 @@ describe('confirmation e-mail after a web booking', () => {
     const { deps, sendEmail } = makeDeps();
 
     await expect(processReservationConfirmationEmail(ARGS, deps)).resolves.toBe('sent');
-    expect(sendEmail.mock.calls[0][0].html).not.toContain('/marketing/consent');
+    const html = sendEmail.mock.calls[0][0].html;
+    assertEmailDocument(html, 'reservation confirmation when consent link fails');
+    expect(html).not.toContain('/marketing/consent');
   });
 
   it.each([
@@ -243,10 +247,10 @@ describe('confirmation e-mail content', () => {
   it('stays transactional and escapes the restaurant name', () => {
     const { html } = buildReservationConfirmationEmail(base);
 
+    assertEmailDocument(html, 'reservation confirmation without management link');
     expect(html).toContain('Chez &lt;Suppernote&gt;');
-    expect(html).toContain(
-      'Vous avez réservé une table au restaurant <strong>Chez &lt;Suppernote&gt;</strong>',
-    );
+    expect(html).toContain('Vous avez réservé une table au restaurant');
+    expect(html).toContain('<strong>Chez &lt;Suppernote&gt;</strong>');
     expect(html).toContain('à <strong>19:30</strong>');
     expect(html).toContain('pour <strong>2 personnes</strong>');
     expect(html).not.toContain('offres');
@@ -258,6 +262,7 @@ describe('confirmation e-mail content', () => {
       consentUrl: 'https://api.test/marketing/consent?token=t',
     });
 
+    assertEmailDocument(html, 'reservation confirmation with consent line');
     expect(html).toContain(
       'Recevoir les offres et actualités du restaurant Chez &lt;Suppernote&gt;',
     );
@@ -271,6 +276,8 @@ describe('confirmation e-mail content', () => {
     });
     const withoutLink = buildReservationConfirmationEmail(base);
 
+    assertEmailDocument(withLink.html, 'reservation confirmation with management link');
+    assertEmailDocument(withoutLink.html, 'reservation confirmation without management link');
     expect(withLink.html).toContain('href="https://api.test/manage/abc"');
     expect(withoutLink.html).toContain('appelez le restaurant');
   });

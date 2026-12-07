@@ -24,6 +24,15 @@ import {
 } from '../marketing/marketing-unsubscribe.service';
 import { marketingEmailConsentStatus } from '../marketing/marketing-consent.service';
 import { reservationManagementUrl } from './reservation-management';
+import {
+  EMAIL_COLORS,
+  EMAIL_FONT,
+  emailButton,
+  emailHero,
+  emailLayout,
+  emailParagraph,
+  escapeHtml,
+} from '../../shared/email/layout';
 
 /** Audit append-only : une confirmation e-mail est partie. Sert aussi à ne pas la renvoyer. */
 export const CONFIRMATION_EMAIL_SENT_EVENT = 'CONFIRMATION_EMAIL_SENT';
@@ -37,15 +46,6 @@ export type ReservationConfirmationEmailData = {
   consentUrl?: string;
 };
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
 /**
  * Confirmation transactionnelle : aucune offre dans le corps. La ligne de consentement reste en pied,
  * discrète, et n'apparaît que si `consentUrl` est fourni.
@@ -54,23 +54,31 @@ export function buildReservationConfirmationEmail(data: ReservationConfirmationE
   subject: string;
   html: string;
 } {
-  const name = escapeHtml(data.restaurantName);
   const people = data.partySize === 1 ? '1 personne' : `${data.partySize} personnes`;
+  const phrase = `Vous avez réservé une table au restaurant ${data.restaurantName} le ${data.date} à ${data.time} pour ${people}.`;
+  const details = `<p style="margin:0 0 16px;font-family:${EMAIL_FONT};font-size:16px;line-height:1.6;color:${EMAIL_COLORS.INK}">Vous avez réservé une table au restaurant <strong>${escapeHtml(data.restaurantName)}</strong> le <strong>${escapeHtml(data.date)}</strong> à <strong>${escapeHtml(data.time)}</strong> pour <strong>${escapeHtml(people)}</strong>.</p>`;
   const manage = data.managementUrl
-    ? `<p>Pour modifier ou annuler, <a href="${escapeHtml(data.managementUrl)}">ouvrez votre réservation</a>, ou appelez le restaurant.</p>`
-    : '<p>Pour modifier ou annuler, appelez le restaurant.</p>';
+    ? emailButton({ label: 'Ouvrir ma réservation', href: data.managementUrl })
+    : emailParagraph('Pour modifier ou annuler, appelez le restaurant.');
   const consent = data.consentUrl
-    ? `<p style="margin-top: 32px; font-size: 12px; color: #64748b;"><a href="${escapeHtml(data.consentUrl)}" style="color: #64748b;">Recevoir les offres et actualités du restaurant ${name}</a></p>`
+    ? `<p style="margin:32px 0 0;font-family:${EMAIL_FONT};font-size:14px;line-height:1.6;color:${EMAIL_COLORS.MUTED}"><a href="${escapeHtml(data.consentUrl)}" style="font-family:${EMAIL_FONT};font-size:14px;color:${EMAIL_COLORS.MUTED}">Recevoir les offres et actualités du restaurant ${escapeHtml(data.restaurantName)}</a></p>`
     : '';
+  const body = [details, manage, consent].join('');
+
   return {
     // Un objet sur une seule ligne : pas de retour à la ligne venu du nom du restaurant.
     subject: `Votre réservation au restaurant ${data.restaurantName.replace(/\s+/g, ' ').trim()} est confirmée`,
-    html: `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-  <h1 style="color: #0F172A;">Votre réservation est confirmée</h1>
-  <p>Vous avez réservé une table au restaurant <strong>${name}</strong> le <strong>${escapeHtml(data.date)}</strong> à <strong>${escapeHtml(data.time)}</strong> pour <strong>${people}</strong>.</p>
-  ${manage}
-  ${consent}
-</div>`,
+    html: emailLayout({
+      title: `Votre réservation au restaurant ${data.restaurantName.replace(/\s+/g, ' ').trim()} est confirmée`,
+      hero: emailHero({
+        badge: 'Réservation confirmée',
+        eyebrow: data.restaurantName,
+        title: 'Votre réservation est confirmée',
+        lead: phrase,
+      }),
+      body,
+      footer: { type: 'customer', restaurantName: data.restaurantName },
+    }),
   };
 }
 

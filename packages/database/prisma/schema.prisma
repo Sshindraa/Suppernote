@@ -165,10 +165,28 @@ model Restaurant {
   googleReviewCount    Int?              @map("google_review_count")
   googleRatingSyncedAt DateTime?         @map("google_rating_synced_at")
   marketingOptOuts     MarketingOptOut[]
+  telnyxNumber         TelnyxNumber?
 
   @@index([city, publishedAt], map: "restaurants_city_published_at_idx")
   @@index([accountId, siteStatus], map: "restaurants_account_site_status_idx")
   @@map("restaurants")
+}
+
+model TelnyxNumber {
+  id                  String      @id @default(uuid())
+  phoneNumber         String      @unique @map("phone_number")
+  telnyxPhoneNumberId String?     @unique @map("telnyx_phone_number_id")
+  status              String      @default("FREE")
+  restaurantId        String?     @unique @map("restaurant_id")
+  assignedAt          DateTime?   @map("assigned_at")
+  quarantineReason    String?     @map("quarantine_reason")
+  activationAttempts  Int         @default(0) @map("activation_attempts")
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @default(now()) @updatedAt @map("updated_at")
+  restaurant          Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+
+  @@index([status], map: "telnyx_numbers_status_idx")
+  @@map("telnyx_numbers")
 }
 
 /// Compte commercial multi-site. Clerk reste la source de vérité de

@@ -76,6 +76,16 @@ vi.mock('../plugins/clerk', () => ({
 vi.mock('../shared/db/client', () => {
   const txMock = {
     restaurant: { update: vi.fn() },
+    telnyxNumber: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      upsert: vi.fn(),
+      count: vi.fn(),
+    },
     posConnection: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -487,6 +497,16 @@ vi.mock('../shared/db/client', () => {
       findUnique: vi.fn(),
       findUniqueOrThrow: vi.fn(),
       findMany: vi.fn(),
+      count: vi.fn(),
+    },
+    telnyxNumber: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      upsert: vi.fn(),
       count: vi.fn(),
     },
     reputationFeedbackRequest: {

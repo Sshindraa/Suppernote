@@ -2,6 +2,17 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeApp, getApp } from '../../../test/helpers';
 import { db } from '../../../shared/db/client';
 import { clerkClient } from '@clerk/fastify';
+import {
+  reserveLine,
+  activateReservedLine,
+  alertPhonePoolEmpty,
+} from '../../provisioning/phone-pool.service';
+
+vi.mock('../../provisioning/phone-pool.service', () => ({
+  reserveLine: vi.fn(),
+  activateReservedLine: vi.fn(),
+  alertPhonePoolEmpty: vi.fn(),
+}));
 
 vi.mock('@clerk/fastify', () => ({
   clerkClient: {
@@ -15,6 +26,9 @@ vi.mock('@clerk/fastify', () => ({
 describe('restaurant routes — sites accessibles', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(reserveLine).mockResolvedValue({ line: null, reason: null, skipped: true });
+    vi.mocked(activateReservedLine).mockResolvedValue(undefined);
+    vi.mocked(alertPhonePoolEmpty).mockResolvedValue(undefined);
   });
 
   afterAll(async () => {
@@ -162,6 +176,41 @@ describe('restaurant routes — sites accessibles', () => {
         plan: 'PREMIUM',
       }),
     });
+  });
+
+  it('garde la création d’un site à 201 quand le pool est vide', async () => {
+    const app = await getApp();
+    vi.mocked(db.restaurantAccount.findUnique).mockResolvedValue({
+      id: 'test-account-1',
+      status: 'ACTIVE',
+    } as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+      accountId: 'test-account-1',
+      plan: 'PREMIUM',
+    } as never);
+    vi.mocked(db.restaurant.count).mockResolvedValue(1);
+    vi.mocked(db.restaurantAccountBilling.findUnique).mockResolvedValue({
+      entitledSiteCount: 2,
+    } as never);
+    vi.mocked(db.restaurant.create).mockResolvedValue({
+      id: 'site_two',
+      name: 'Site sans ligne',
+      siteStatus: 'ACTIVE',
+      isPrimary: false,
+    } as never);
+    vi.mocked(reserveLine).mockResolvedValue({ line: null, reason: 'POOL_EMPTY', skipped: false });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/restaurants/sites',
+      headers: { authorization: 'Bearer test' },
+      payload: { name: 'Site sans ligne', phoneNumber: '+33999000010' },
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ id: 'site_two', name: 'Site sans ligne' });
+    expect(alertPhonePoolEmpty).toHaveBeenCalledOnce();
+    expect(activateReservedLine).not.toHaveBeenCalled();
   });
 
   it('bloque l’ajout d’un site hors quota', async () => {

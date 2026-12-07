@@ -62,6 +62,42 @@ describe('admin provisioning routes', () => {
     expect(res.json()).toMatchObject({ ok: true, numbers: [], source: 'telnyx' });
   });
 
+  it('GET /admin/provisioning/number-pool retourne les compteurs et les lignes du pool', async () => {
+    vi.mocked(db.telnyxNumber.findMany).mockResolvedValue([
+      {
+        phoneNumber: '+33999000020',
+        status: 'FREE',
+        restaurantId: null,
+        quarantineReason: null,
+      },
+    ] as never);
+    vi.mocked(db.telnyxNumber.count)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(0);
+
+    const app = await getApp();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/admin/provisioning/number-pool',
+      headers: AUTH,
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      ok: true,
+      counts: { free: 1, assigned: 2, quarantine: 0 },
+      numbers: [
+        {
+          phoneNumber: '+33999000020',
+          status: 'FREE',
+          restaurantId: null,
+          quarantineReason: null,
+        },
+      ],
+    });
+  });
+
   it('GET /admin/provisioning/:restaurantId retourne le statut de provisioning', async () => {
     const mockRestaurant = {
       id: 'test-rest-1',

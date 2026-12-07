@@ -2,8 +2,6 @@
 CREATE TABLE "forwarding_verification_attempts" (
     "id" TEXT NOT NULL,
     "restaurant_id" TEXT NOT NULL,
-    "from_number" TEXT NOT NULL,
-    "dialed_number" TEXT NOT NULL,
     "outbound_call_control_id" TEXT,
     "status" TEXT NOT NULL DEFAULT 'pending',
     "expires_at" TIMESTAMP(3) NOT NULL,

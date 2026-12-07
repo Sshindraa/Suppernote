@@ -24,6 +24,7 @@ import {
   readForwardingVerificationCounters,
   requestForwardingVerification,
   requestManagerForwardingCall,
+  samePhoneNumber,
 } from './forwarding-verification.service';
 import { logger } from '../../shared/logger/pino';
 import { env } from '../../env';
@@ -664,6 +665,12 @@ export async function restaurantRoutes(app: FastifyInstance) {
     switch (result.status) {
       case 'missing_public_number':
         return reply.status(409).send({ code: 'PUBLIC_PHONE_REQUIRED', ...result });
+      case 'public_phone_is_suppernote_line':
+        return reply.status(409).send({ code: 'PUBLIC_PHONE_IS_SUPPERNOTE_LINE', ...result });
+      case 'public_phone_belongs_to_another_site':
+        return reply.status(409).send({ code: 'PUBLIC_PHONE_BELONGS_TO_ANOTHER_SITE', ...result });
+      case 'already_verified':
+        return reply.status(409).send({ code: 'ALREADY_VERIFIED', ...result });
       case 'not_configured':
         return reply.status(503).send({ code: 'FORWARDING_VERIFICATION_UNAVAILABLE', ...result });
       case 'provider_error':
@@ -1227,8 +1234,22 @@ export async function restaurantRoutes(app: FastifyInstance) {
 
     const current = await app.db.restaurant.findUniqueOrThrow({
       where: { id },
-      select: { phoneNumber: true, name: true, timezone: true },
+      select: {
+        phoneNumber: true,
+        phoneE164: true,
+        forwardingVerifiedAt: true,
+        name: true,
+        timezone: true,
+      },
     });
+
+    // Une preuve de renvoi ne vaut que pour le numéro public sur lequel elle a été obtenue :
+    // tout changement effectif de `phoneE164` l'invalide dans la même écriture. Un PATCH qui
+    // renvoie le même numéro (à la normalisation E.164 près) conserve la preuve.
+    const publicPhoneChanged =
+      restaurantData.phoneE164 !== undefined &&
+      !(restaurantData.phoneE164 === null && (current.phoneE164 ?? null) === null) &&
+      !samePhoneNumber(restaurantData.phoneE164, current.phoneE164);
 
     if (closures) {
       const today = utcToZonedParts(
@@ -1260,6 +1281,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
       where: { id },
       data: {
         ...restaurantData,
+        ...(publicPhoneChanged ? { forwardingVerifiedAt: null } : {}),
         ...(closures
           ? {
               closures: closures

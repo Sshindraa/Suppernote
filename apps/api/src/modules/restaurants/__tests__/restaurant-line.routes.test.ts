@@ -50,6 +50,7 @@ describe('restaurant line routes', () => {
         forwardingConfiguredAt: null,
         forwardingVerifiedAt: null,
         verification: {
+          status: null,
           attemptsUsed24h: 0,
           maxAttemptsPerDay: 3,
           inProgress: false,
@@ -181,6 +182,102 @@ describe('restaurant line routes', () => {
     expect(db.restaurant.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ phoneE164: null }) }),
     );
+  });
+
+  it('invalide la preuve de renvoi quand le numéro public change réellement', async () => {
+    const app = await getApp();
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      phoneNumber: SUPPERNOTE_PHONE,
+      phoneE164: PUBLIC_PHONE,
+      forwardingVerifiedAt: new Date('2026-12-07T11:00:00.000Z'),
+      name: 'Restaurant de test',
+      timezone: 'Europe/Paris',
+    } as never);
+    vi.mocked(db.restaurant.update).mockResolvedValue({
+      phoneNumber: SUPPERNOTE_PHONE,
+      phoneE164: '+33199000099',
+      forwardingVerifiedAt: null,
+      name: 'Restaurant de test',
+      slug: null,
+    } as never);
+
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/restaurants/test-rest-1',
+      headers: AUTH,
+      payload: { phoneE164: '+33199000099' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const update = vi.mocked(db.restaurant.update).mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(update.data).toMatchObject({ phoneE164: '+33199000099', forwardingVerifiedAt: null });
+  });
+
+  it('conserve la preuve quand le PATCH renvoie le même numéro, même écrit autrement', async () => {
+    const app = await getApp();
+    // `+33 1 99 00 00 02` écrit en national : même numéro après normalisation E.164.
+    const sameNumberNational = PUBLIC_PHONE.replace(/^\+33/, '0');
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      phoneNumber: SUPPERNOTE_PHONE,
+      phoneE164: PUBLIC_PHONE,
+      forwardingVerifiedAt: new Date('2026-12-07T11:00:00.000Z'),
+      name: 'Restaurant de test',
+      timezone: 'Europe/Paris',
+    } as never);
+    vi.mocked(db.restaurant.update).mockResolvedValue({
+      phoneNumber: SUPPERNOTE_PHONE,
+      phoneE164: PUBLIC_PHONE,
+      forwardingVerifiedAt: new Date('2026-12-07T11:00:00.000Z'),
+      name: 'Restaurant de test',
+      slug: null,
+    } as never);
+
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/restaurants/test-rest-1',
+      headers: AUTH,
+      payload: { phoneE164: sameNumberNational },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const update = vi.mocked(db.restaurant.update).mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(update.data).toMatchObject({ phoneE164: PUBLIC_PHONE });
+    expect(update.data).not.toHaveProperty('forwardingVerifiedAt');
+  });
+
+  it('invalide la preuve quand le numéro public est effacé', async () => {
+    const app = await getApp();
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      phoneNumber: SUPPERNOTE_PHONE,
+      phoneE164: PUBLIC_PHONE,
+      forwardingVerifiedAt: new Date('2026-12-07T11:00:00.000Z'),
+      name: 'Restaurant de test',
+      timezone: 'Europe/Paris',
+    } as never);
+    vi.mocked(db.restaurant.update).mockResolvedValue({
+      phoneNumber: SUPPERNOTE_PHONE,
+      phoneE164: null,
+      forwardingVerifiedAt: null,
+      name: 'Restaurant de test',
+      slug: null,
+    } as never);
+
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/restaurants/test-rest-1',
+      headers: AUTH,
+      payload: { phoneE164: '' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const update = vi.mocked(db.restaurant.update).mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(update.data).toMatchObject({ phoneE164: null, forwardingVerifiedAt: null });
   });
 
   it('accepte les types de ligne validés par le produit', async () => {

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { assertEmailDocument } from '../../../shared/email/__tests__/assert-email-document';
 import { computeOnboardingState, type OnboardingTask } from '../onboarding.service';
 import {
   buildReminderEmail,
   formatFrenchPhoneNumber,
   resolveReminderAction,
+  type ReminderAction,
 } from '../onboarding-reminder';
 
 const ROOM: OnboardingTask[] = ['restaurant', 'hours', 'floor'];
@@ -25,6 +27,13 @@ function stateWith(completed: OnboardingTask[], phoneNumber = '+33451221999') {
 }
 
 const URL_BASE = 'https://suppernote.com';
+
+/** Aucun lien nu : chaque `<a>` porte une couleur explicite, jamais le bleu par défaut du client. */
+function expectNoUnstyledLinks(html: string): void {
+  const anchors = [...html.matchAll(/<a\b[^>]*>/g)].map((match) => match[0]);
+  expect(anchors.length).toBeGreaterThan(0);
+  for (const anchor of anchors) expect(anchor).toMatch(/\bcolor\s*:/);
+}
 
 describe('resolveReminderAction', () => {
   it('pointe la première étape de la salle qui manque', () => {
@@ -96,11 +105,82 @@ describe('buildReminderEmail', () => {
       dashboardUrl: URL_BASE,
     });
 
+  /** Les sept variantes que le worker peut réellement produire. */
+  const VARIANTS: Array<{
+    label: string;
+    kind: 'stalled' | 'inactive';
+    action: ReminderAction;
+    badge: string;
+  }> = [
+    {
+      label: 'salle · restaurant',
+      kind: 'stalled',
+      action: { kind: 'room', step: 'restaurant' },
+      badge: 'Configuration',
+    },
+    {
+      label: 'salle · horaires',
+      kind: 'stalled',
+      action: { kind: 'room', step: 'hours' },
+      badge: 'Configuration',
+    },
+    {
+      label: 'salle · plan',
+      kind: 'stalled',
+      action: { kind: 'room', step: 'floor' },
+      badge: 'Configuration',
+    },
+    {
+      label: 'deux canaux',
+      kind: 'stalled',
+      action: { kind: 'channels', remaining: ['phone', 'online'], step: null },
+      badge: 'Configuration',
+    },
+    {
+      label: 'canal téléphone',
+      kind: 'stalled',
+      action: { kind: 'channels', remaining: ['phone'], step: 'knowledge' },
+      badge: 'Configuration',
+    },
+    {
+      label: 'canal en ligne',
+      kind: 'stalled',
+      action: { kind: 'channels', remaining: ['online'], step: 'connect-identity' },
+      badge: 'Configuration',
+    },
+    {
+      label: 'assistant inactif',
+      kind: 'inactive',
+      action: { kind: 'complete' },
+      badge: 'Votre espace',
+    },
+  ];
+
+  it('les sept variantes suivent le document partagé, avec héros, bouton et pied de compte', () => {
+    expect(VARIANTS).toHaveLength(7);
+    for (const variant of VARIANTS) {
+      const email = build(variant.kind, variant.action);
+      expect(email, variant.label).not.toBeNull();
+      assertEmailDocument(email!.html, variant.label);
+      expect(email!.html).toContain(`>${variant.badge}</span>`);
+      expect(email!.html).toContain('>Chez Suppernote</p>');
+      expect(email!.html).toMatch(
+        /<a href="https:\/\/suppernote\.com\/(?:onboarding|dashboard)[^"]*"[^>]*border-radius:999px/,
+      );
+      expect(email!.html).toContain(
+        'Vous recevez cet e-mail parce que vous avez un compte Suppernote',
+      );
+      expect(email!.html).toContain('Mon espace');
+      expectNoUnstyledLinks(email!.html);
+    }
+  });
+
   it('relance de la salle : étape suivante et lien vers la reprise', () => {
     const email = build('stalled', { kind: 'room', step: 'hours' })!;
     expect(email.subject).toBe('Chez Suppernote : terminez la configuration de votre salle');
     expect(email.html).toContain('vos horaires de réservation');
     expect(email.html).toContain('href="https://suppernote.com/onboarding"');
+    assertEmailDocument(email.html, 'relance salle');
   });
 
   it('deux canaux restants : renvoie vers l’écran des canaux', () => {
@@ -112,6 +192,7 @@ describe('buildReminderEmail', () => {
     expect(email.subject).toBe('Chez Suppernote : il vous reste deux canaux à activer');
     expect(email.html).toContain('le téléphone et la réservation en ligne');
     expect(email.html).toContain('href="https://suppernote.com/onboarding?step=canaux"');
+    assertEmailDocument(email.html, 'relance deux canaux');
   });
 
   it('un canal restant : renvoie vers son étape', () => {
@@ -123,6 +204,7 @@ describe('buildReminderEmail', () => {
     expect(email.subject).toBe('Chez Suppernote : il vous reste un canal à activer');
     expect(email.html).toContain('href="https://suppernote.com/onboarding?step=connect-identity"');
     expect(email.html).not.toContain('le téléphone');
+    assertEmailDocument(email.html, 'relance un canal en ligne');
   });
 
   it('n’envoie rien tant que le restaurateur attend son numéro', () => {
@@ -140,6 +222,7 @@ describe('buildReminderEmail', () => {
     expect(email.subject).toBe('Chez Suppernote : entendez votre assistant');
     expect(email.html).toContain('04 51 22 19 99');
     expect(email.html).toContain('href="https://suppernote.com/dashboard"');
+    assertEmailDocument(email.html, 'relance assistant inactif');
   });
 
   it('ne promet plus d’appel, ne cite plus Google Agenda ni « 5 étapes »', () => {
@@ -160,8 +243,10 @@ describe('buildReminderEmail', () => {
       { kind: 'room', step: 'restaurant' },
       { restaurantName: '<img src=x onerror=alert(1)> & Fils' },
     )!;
-    expect(email.html).not.toContain('<img');
+    // Le seul <img> du document est le logo du gabarit : le nom injecté reste du texte échappé.
+    expect(email.html).not.toContain('<img src=x');
     expect(email.html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; Fils');
+    assertEmailDocument(email.html, 'relance nom échappé');
   });
 });
 

@@ -1,4 +1,13 @@
 import {
+  EMAIL_COLORS,
+  EMAIL_FONT,
+  emailButton,
+  emailHero,
+  emailLayout,
+  emailParagraph,
+  escapeHtml,
+} from '../../shared/email/layout';
+import {
   hasUsablePhone,
   type OnboardingStateView,
   type OnboardingTask,
@@ -77,43 +86,11 @@ const CHANNEL_LABEL: Record<ReminderChannel, string> = {
   online: 'la réservation en ligne',
 };
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /** `+33451221999` → `04 51 22 19 99` ; tout autre format est renvoyé tel quel. */
 export function formatFrenchPhoneNumber(e164: string): string {
   const match = /^\+33(\d{9})$/.exec(e164);
   if (!match) return e164;
   return `0${match[1]}`.replace(/(\d{2})(?=\d)/g, '$1 ');
-}
-
-function layout(args: {
-  title: string;
-  paragraphs: string[];
-  cta: { label: string; href: string };
-  restaurantName: string;
-}): string {
-  const paragraphs = args.paragraphs
-    .map((text) => `<p style="margin:0 0 12px;line-height:1.5">${text}</p>`)
-    .join('\n        ');
-  return `
-      <div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:0 auto;color:#0f172a">
-        <h1 style="font-size:22px;margin:0 0 12px">${args.title}</h1>
-        ${paragraphs}
-        <a href="${escapeHtml(args.cta.href)}"
-           style="display:inline-block;margin-top:4px;background:#0f172a;color:white;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:600">
-          ${args.cta.label} →
-        </a>
-        <p style="margin-top:24px;color:#64748b;font-size:13px">
-          Vous recevez cet e-mail parce que vous avez créé le compte Suppernote de ${escapeHtml(args.restaurantName)}.
-        </p>
-      </div>
-    `;
 }
 
 /** `null` quand il n'y a rien à envoyer : parcours terminé, ou en attente de notre numéro. */
@@ -125,23 +102,32 @@ export function buildReminderEmail(args: {
   assistantPhoneNumber?: string | null;
   dashboardUrl: string;
 }): ReminderEmail | null {
-  const { action } = args;
-  const name = escapeHtml(args.restaurantName);
+  const { action, restaurantName } = args;
   const base = args.dashboardUrl.replace(/\/+$/, '');
 
   if (action.kind === 'waiting-number') return null;
 
   if (action.kind === 'room') {
+    const subject = `${restaurantName} : terminez la configuration de votre salle`;
     return {
-      subject: `${args.restaurantName} : terminez la configuration de votre salle`,
-      html: layout({
-        restaurantName: args.restaurantName,
-        title: `${name}, votre salle n’est pas encore prête`,
-        paragraphs: [
-          `Vous avez commencé à configurer ${name} sur Suppernote. La prochaine étape : ${ROOM_STEP_LABEL[action.step]}.`,
-          'Votre salle (horaires, tables et règles) sert ensuite au téléphone comme à la réservation en ligne : vous la réglez une seule fois.',
-        ],
-        cta: { label: 'Reprendre la configuration', href: `${base}/onboarding` },
+      subject,
+      html: emailLayout({
+        title: subject,
+        hero: emailHero({
+          badge: 'Configuration',
+          eyebrow: restaurantName,
+          title: `${restaurantName}, votre salle n’est pas encore prête`,
+        }),
+        body: [
+          emailParagraph(
+            `Vous avez commencé à configurer ${restaurantName} sur Suppernote. La prochaine étape : ${ROOM_STEP_LABEL[action.step]}.`,
+          ),
+          emailParagraph(
+            'Votre salle (horaires, tables et règles) sert ensuite au téléphone comme à la réservation en ligne : vous la réglez une seule fois.',
+          ),
+          emailButton({ label: 'Reprendre la configuration', href: `${base}/onboarding` }),
+        ].join(''),
+        footer: { type: 'account', restaurantName },
       }),
     };
   }
@@ -149,20 +135,28 @@ export function buildReminderEmail(args: {
   if (action.kind === 'channels') {
     const both = action.remaining.length === 2;
     const remainingLabel = action.remaining.map((channel) => CHANNEL_LABEL[channel]).join(' et ');
+    const subject = `${restaurantName} : il vous reste ${both ? 'deux canaux' : 'un canal'} à activer`;
     return {
-      subject: `${args.restaurantName} : il vous reste ${both ? 'deux canaux' : 'un canal'} à activer`,
-      html: layout({
-        restaurantName: args.restaurantName,
-        title: `${name}, votre salle est prête`,
-        paragraphs: [
-          both
-            ? `Il reste à activer deux canaux pour ouvrir votre espace Suppernote : ${remainingLabel}. Vous les faites dans l’ordre de votre choix.`
-            : `Il reste à activer ${remainingLabel} pour ouvrir votre espace Suppernote.`,
-        ],
-        cta: {
-          label: both ? 'Choisir mon canal' : 'Reprendre la configuration',
-          href: `${base}/onboarding?step=${both || !action.step ? 'canaux' : action.step}`,
-        },
+      subject,
+      html: emailLayout({
+        title: subject,
+        hero: emailHero({
+          badge: 'Configuration',
+          eyebrow: restaurantName,
+          title: `${restaurantName}, votre salle est prête`,
+        }),
+        body: [
+          emailParagraph(
+            both
+              ? `Il reste à activer deux canaux pour ouvrir votre espace Suppernote : ${remainingLabel}. Vous les faites dans l’ordre de votre choix.`
+              : `Il reste à activer ${remainingLabel} pour ouvrir votre espace Suppernote.`,
+          ),
+          emailButton({
+            label: both ? 'Choisir mon canal' : 'Reprendre la configuration',
+            href: `${base}/onboarding?step=${both || !action.step ? 'canaux' : action.step}`,
+          }),
+        ].join(''),
+        footer: { type: 'account', restaurantName },
       }),
     };
   }
@@ -172,20 +166,30 @@ export function buildReminderEmail(args: {
   const number = args.assistantPhoneNumber
     ? escapeHtml(formatFrenchPhoneNumber(args.assistantPhoneNumber))
     : null;
+  // La phrase d'ouverture garde son numéro en gras : elle est composée ici, déjà échappée.
+  const opening = `<p style="margin:0 0 16px;font-family:${EMAIL_FONT};font-size:16px;line-height:1.6;color:${EMAIL_COLORS.INK}">La configuration de ${escapeHtml(restaurantName)} est terminée.${
+    number
+      ? ` Pour entendre votre assistant, appelez votre numéro Suppernote depuis votre téléphone : <strong>${number}</strong>.`
+      : ''
+  }</p>`;
+  const subject = `${restaurantName} : entendez votre assistant`;
   return {
-    subject: `${args.restaurantName} : entendez votre assistant`,
-    html: layout({
-      restaurantName: args.restaurantName,
-      title: 'Votre assistant vous attend',
-      paragraphs: [
-        `La configuration de ${name} est terminée.${
-          number
-            ? ` Pour entendre votre assistant, appelez votre numéro Suppernote depuis votre téléphone : <strong>${number}</strong>.`
-            : ''
-        }`,
-        'Pour que vos clients tombent sur lui, renvoyez les appels de votre ligne vers ce numéro depuis votre opérateur.',
-      ],
-      cta: { label: 'Ouvrir mon espace', href: `${base}/dashboard` },
+    subject,
+    html: emailLayout({
+      title: subject,
+      hero: emailHero({
+        badge: 'Votre espace',
+        eyebrow: restaurantName,
+        title: 'Votre assistant vous attend',
+      }),
+      body: [
+        opening,
+        emailParagraph(
+          'Pour que vos clients tombent sur lui, renvoyez les appels de votre ligne vers ce numéro depuis votre opérateur.',
+        ),
+        emailButton({ label: 'Ouvrir mon espace', href: `${base}/dashboard` }),
+      ].join(''),
+      footer: { type: 'account', restaurantName },
     }),
   };
 }

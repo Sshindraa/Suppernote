@@ -919,7 +919,13 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
   });
 
   it('expose verification.status de la dernière tentative suppernote, pas du secours gérant', async () => {
-    mockRestaurant();
+    // Scénario nominal terminé : le renvoi est prouvé, une demande de secours gérant plus récente
+    // ne doit pas masquer le statut de la tentative Suppernote.
+    const verifiedAt = new Date('2026-12-07T11:00:00.000Z');
+    mockRestaurant({
+      forwardingConfiguredAt: new Date('2026-12-07T10:00:00.000Z'),
+      forwardingVerifiedAt: verifiedAt,
+    });
     vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
       {
         id: 'mgr-1',
@@ -940,7 +946,11 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
     const line = await app.inject({ method: 'GET', url: '/restaurant/line', headers: AUTH });
 
     expect(line.statusCode).toBe(200);
-    expect(line.json().verification.status).toBe('verified');
+    expect(line.json()).toMatchObject({
+      forwardingStatus: 'verifie',
+      forwardingVerifiedAt: verifiedAt.toISOString(),
+      verification: { status: 'verified' },
+    });
   });
 
   it.each([

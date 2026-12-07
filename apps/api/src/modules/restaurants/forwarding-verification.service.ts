@@ -1,13 +1,22 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { computeForwardingStatus, type ForwardingStatus } from '@suppernote/shared';
 import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
 import { telnyxFetch } from '../../shared/telnyx/http-agent';
 import { placeOutboundCall } from '../../shared/telnyx/client';
+import { recordUsageEvent } from '../usage/usage.service';
+import {
+  diagnoseForwardingAttempt,
+  isCarrierRejection,
+  managerCallInstructions,
+  MANAGER_CALL_MIN_LINE_FAILURES,
+  type ForwardingVerificationDiagnostic,
+} from './forwarding-verification.diagnostics';
 
 /**
- * Vérification du renvoi d'appel, chemin nominal.
+ * Vérification du renvoi d'appel.
  *
+ * Chemin nominal (carte 2/3a) :
  * 1. On appelle le numéro public du restaurant (`Restaurant.phoneE164`) depuis la ligne de
  *    vérification Suppernote (`TELNYX_VERIFICATION_FROM_NUMBER`).
  * 2. Le renvoi du restaurant doit ramener l'appel sur son numéro Suppernote, donc dans notre
@@ -15,6 +24,14 @@ import { placeOutboundCall } from '../../shared/telnyx/client';
  * 3. Le retour est reconnu par la fenêtre de 120 s et par le numéro appelant (la jambe sortante),
  *    puis on raccroche : aucune réponse, aucune synthèse vocale, aucune session vocale, aucune
  *    donnée client. Seul `forwardingVerifiedAt` est écrit.
+ *
+ * Cette carte ajoute les secours et la lecture :
+ * - secours « le gérant appelle » : après deux échecs de ligne, le restaurateur compose lui-même
+ *   son numéro public depuis son mobile ; un appel entrant dont l'appelant est le mobile du gérant
+ *   dans les 5 minutes vaut vérification (gratuit, et ça traverse les serveurs vocaux) ;
+ * - diagnostics à trois causes, calculés à partir de faits observables (voir
+ *   `forwarding-verification.diagnostics.ts`) ;
+ * - audit de coût : chaque tentative laisse une ligne dans le journal d'usage, sans numéro en clair.
  *
  * La jambe sortante porte en `client_state` le marqueur `FORWARDING_VERIFICATION_KIND` et
  * l'identifiant de la tentative : ses propres webhooks ne passent jamais par le pipeline vocal.
@@ -29,8 +46,22 @@ export const FORWARDING_VERIFICATION_MAX_ATTEMPTS = 3;
 
 export const FORWARDING_VERIFICATION_WINDOW_SECONDS = FORWARDING_VERIFICATION_WINDOW_MS / 1000;
 
+/** Secours gérant : fenêtre de 5 minutes pour composer le numéro public depuis son mobile. */
+export const MANAGER_CALL_WINDOW_MS = 5 * 60 * 1000;
+
+/** Secours gérant : trois demandes par restaurant et par fenêtre de 24 h. */
+export const MANAGER_CALL_MAX_ATTEMPTS = 3;
+
+/**
+ * Tarif sortant Telnyx vers la France, borne haute volontaire (€/minute). Sert uniquement à
+ * l'estimation écrite dans le journal d'usage ; la facture réelle reste la source de vérité.
+ */
+export const FORWARDING_VERIFICATION_EUR_PER_MINUTE = 0.02;
+
 const ATTEMPT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const E164 = /^\+[1-9]\d{9,14}$/;
+
+export type ForwardingAttemptOrigin = 'suppernote' | 'manager';
 
 export type ForwardingVerificationStatus =
   | 'call_placed'
@@ -39,6 +70,26 @@ export type ForwardingVerificationStatus =
   | 'missing_public_number'
   | 'not_configured'
   | 'provider_error';
+
+export type ManagerCallRequestStatus =
+  | 'manager_call_requested'
+  | 'already_verified'
+  | 'missing_manager_phone'
+  | 'not_available'
+  | 'rate_limited'
+  | 'persistence_error';
+
+export interface ManagerCallView {
+  status: ManagerCallRequestStatus;
+  attemptId: string | null;
+  expiresAt: string | null;
+  attemptsUsed24h: number;
+  retryAt: string | null;
+  suppernotePhone: string;
+  publicPhone: string | null;
+  /** Consigne affichable telle quelle : quel numéro composer, depuis où, pendant combien de temps. */
+  instructions: string;
+}
 
 export interface ForwardingVerificationView {
   status: ForwardingVerificationStatus;
@@ -50,6 +101,8 @@ export interface ForwardingVerificationView {
   retryAt: string | null;
   forwardingStatus: ForwardingStatus;
   forwardingVerifiedAt: string | null;
+  /** Cause + action de la dernière tentative conclue, `null` quand il n'y a rien à dire. */
+  diagnostic: ForwardingVerificationDiagnostic | null;
 }
 
 export interface ForwardingVerificationCounters {
@@ -57,6 +110,15 @@ export interface ForwardingVerificationCounters {
   maxAttemptsPerDay: number;
   inProgress: boolean;
   lastAttemptAt: string | null;
+  /** Cause + action de la dernière tentative conclue (trois causes possibles, jamais un code). */
+  diagnostic: ForwardingVerificationDiagnostic | null;
+  /** Secours « le gérant appelle » : proposé après deux échecs de ligne consécutifs. */
+  managerCall: {
+    suggested: boolean;
+    inProgress: boolean;
+    expiresAt: string | null;
+    lastRequestedAt: string | null;
+  };
 }
 
 /**
@@ -80,6 +142,91 @@ function comparableDigits(value: string | null | undefined): string {
   return international.replace(/\D/g, '');
 }
 
+/**
+ * Empreinte stable d'un numéro, utilisée à la place du numéro du gérant : la tentative ne doit
+ * jamais contenir de mobile en clair. `null` quand il n'y a aucun chiffre exploitable.
+ */
+export function hashPhoneNumber(value: string | null | undefined): string | null {
+  const digits = comparableDigits(value);
+  if (!digits) return null;
+  return createHash('sha256').update(digits).digest('hex');
+}
+
+/** Coût estimé d'une tentative : le secours gérant est un appel entrant, donc gratuit pour nous. */
+export function estimatedForwardingCostEur(
+  origin: ForwardingAttemptOrigin,
+  durationSeconds: number,
+): number {
+  if (origin !== 'suppernote') return 0;
+  const minutes = Math.max(0, durationSeconds) / 60;
+  return Math.round(minutes * FORWARDING_VERIFICATION_EUR_PER_MINUTE * 1_000_000) / 1_000_000;
+}
+
+interface AttemptRowForReading {
+  id: string;
+  origin: string | null;
+  status: string;
+  createdAt: Date;
+  expiresAt: Date;
+  outboundAnsweredAt?: Date | null;
+  carrierRejected?: boolean | null;
+}
+
+function attemptOrigin(row: { origin?: string | null }): ForwardingAttemptOrigin {
+  return row.origin === 'manager' ? 'manager' : 'suppernote';
+}
+
+function attemptStatus(
+  row: AttemptRowForReading,
+  now: Date,
+): 'pending' | 'verified' | 'no_return' | 'failed' {
+  if (row.status === 'verified') return 'verified';
+  if (row.status === 'failed') return 'failed';
+  if (row.status === 'no_return') return 'no_return';
+  return row.expiresAt.getTime() <= now.getTime() ? 'no_return' : 'pending';
+}
+
+/**
+ * Échecs de ligne consécutifs, du plus récent au plus ancien : une vérification réussie ou une
+ * tentative qui a sonné sans être rejetée remet le compteur à zéro.
+ */
+function countConsecutiveLineFailures(rows: AttemptRowForReading[]): number {
+  let failures = 0;
+  for (const row of rows) {
+    if (row.status === 'verified') break;
+    if (!row.carrierRejected) break;
+    failures += 1;
+  }
+  return failures;
+}
+
+function latestConcluded(rows: AttemptRowForReading[], now: Date): AttemptRowForReading | null {
+  return (
+    rows.find((row) => {
+      if (row.status === 'pending') return row.expiresAt.getTime() <= now.getTime();
+      return row.status === 'verified' || row.status === 'no_return' || row.status === 'failed';
+    }) ?? null
+  );
+}
+
+function diagnosticFor(
+  suppernoteAttempts: AttemptRowForReading[],
+  now: Date,
+): ForwardingVerificationDiagnostic | null {
+  const attempt = latestConcluded(suppernoteAttempts, now);
+  if (!attempt) return null;
+  return diagnoseForwardingAttempt(
+    {
+      origin: 'suppernote',
+      status: attemptStatus(attempt, now),
+      answered: Boolean(attempt.outboundAnsweredAt),
+      rejectedByCarrier: Boolean(attempt.carrierRejected),
+      concluded: true,
+    },
+    { consecutiveLineFailures: countConsecutiveLineFailures(suppernoteAttempts) },
+  );
+}
+
 function baseView(restaurant: {
   forwardingConfiguredAt: Date | null;
   forwardingVerifiedAt: Date | null;
@@ -95,12 +242,13 @@ function baseView(restaurant: {
       verifiedAt: restaurant.forwardingVerifiedAt,
     }),
     forwardingVerifiedAt: restaurant.forwardingVerifiedAt?.toISOString() ?? null,
+    diagnostic: null,
   };
 }
 
 /**
- * Compteurs affichables pour la ligne : tentatives sur 24 h, tentative en cours.
- * Lecture seule, aucun appel.
+ * Compteurs affichables pour la ligne : tentatives sur 24 h, tentative en cours, diagnostic de la
+ * dernière tentative conclue et état du secours gérant. Lecture seule, aucun appel.
  */
 export async function readForwardingVerificationCounters(
   restaurantId: string,
@@ -109,17 +257,81 @@ export async function readForwardingVerificationCounters(
   const recent = await db.forwardingVerificationAttempt.findMany({
     where: { restaurantId, createdAt: { gte: new Date(now.getTime() - ATTEMPT_WINDOW_MS) } },
     orderBy: { createdAt: 'desc' },
-    select: { status: true, createdAt: true, expiresAt: true },
+    select: {
+      id: true,
+      origin: true,
+      status: true,
+      createdAt: true,
+      expiresAt: true,
+      outboundAnsweredAt: true,
+      carrierRejected: true,
+    },
   });
-  const last = recent[0];
+  const rows = recent as unknown as AttemptRowForReading[];
+  const suppernoteAttempts = rows.filter((row) => attemptOrigin(row) === 'suppernote');
+  const managerAttempts = rows.filter((row) => attemptOrigin(row) === 'manager');
+  const last = rows[0];
+  const activeManager = managerAttempts.find(
+    (row) => row.status === 'pending' && row.expiresAt.getTime() > now.getTime(),
+  );
+  const diagnostic = diagnosticFor(suppernoteAttempts, now);
   return {
     attemptsUsed24h: recent.length,
     maxAttemptsPerDay: FORWARDING_VERIFICATION_MAX_ATTEMPTS,
-    inProgress: recent.some(
-      (attempt) => attempt.status === 'pending' && attempt.expiresAt.getTime() > now.getTime(),
+    inProgress: rows.some(
+      (row) => row.status === 'pending' && row.expiresAt.getTime() > now.getTime(),
     ),
     lastAttemptAt: last ? last.createdAt.toISOString() : null,
+    diagnostic,
+    managerCall: {
+      suggested: diagnostic?.managerCallSuggested ?? false,
+      inProgress: Boolean(activeManager),
+      expiresAt: activeManager?.expiresAt.toISOString() ?? null,
+      lastRequestedAt: managerAttempts[0]?.createdAt.toISOString() ?? null,
+    },
   };
+}
+
+/**
+ * Écrit la ligne d'usage de la tentative : durée, coût estimé, aucune donnée personnelle.
+ * Idempotent par construction (`sourceEventKey` = identifiant de tentative) : un rejeu Telnyx
+ * retrouve la même ligne au lieu d'en ajouter une seconde. Un échec d'écriture ne doit jamais
+ * casser la vérification.
+ */
+export async function recordForwardingAttemptUsage(input: {
+  attemptId: string;
+  restaurantId: string;
+  origin: ForwardingAttemptOrigin;
+  durationSeconds: number;
+  occurredAt: Date;
+}): Promise<void> {
+  const durationSeconds = Math.max(0, Math.round(input.durationSeconds));
+  const estimatedCostEur = estimatedForwardingCostEur(input.origin, durationSeconds);
+  try {
+    await recordUsageEvent({
+      restaurantId: input.restaurantId,
+      category: 'TELEPHONY_SECONDS',
+      provider: 'telnyx',
+      quantity: durationSeconds,
+      unit: 'second',
+      estimatedCostEur,
+      sourceType: 'forwarding_verification_attempt',
+      sourceId: input.attemptId,
+      sourceEventKey: `forwarding-verification:${input.attemptId}`,
+      occurredAt: input.occurredAt,
+      // Aucun numéro : uniquement l'origine de la tentative et son coût.
+      metadata: { origin: input.origin, verification: true },
+    });
+  } catch (error) {
+    logger.error(
+      {
+        attemptId: input.attemptId,
+        restaurantId: input.restaurantId,
+        err: error instanceof Error ? error.message : String(error),
+      },
+      'Forwarding verification usage could not be recorded',
+    );
+  }
 }
 
 /**
@@ -162,7 +374,7 @@ export async function requestForwardingVerification(
   const recent = await db.forwardingVerificationAttempt.findMany({
     where: { restaurantId, createdAt: { gte: new Date(now.getTime() - ATTEMPT_WINDOW_MS) } },
     orderBy: { createdAt: 'asc' },
-    select: { id: true, status: true, createdAt: true, expiresAt: true },
+    select: { id: true, status: true, createdAt: true, expiresAt: true, carrierRejected: true },
   });
   const used = recent.length;
 
@@ -208,6 +420,7 @@ export async function requestForwardingVerification(
       data: {
         id: attemptId,
         restaurantId,
+        origin: 'suppernote',
         fromNumber,
         dialedNumber: target,
         expiresAt,
@@ -239,10 +452,26 @@ export async function requestForwardingVerification(
     }));
   } catch (error) {
     // L'appel n'est pas parti : la tentative ne doit ni bloquer un nouvel essai ni être comptée
-    // comme un retour attendu.
+    // comme un retour attendu. `carrierRejected` porte la cause « aucun appel possible ».
     await db.forwardingVerificationAttempt
-      .updateMany({ where: { id: attemptId, status: 'pending' }, data: { status: 'failed' } })
+      .updateMany({
+        where: { id: attemptId, status: 'pending' },
+        data: {
+          status: 'failed',
+          carrierRejected: true,
+          outboundHangupCause: 'provider_error',
+          durationSeconds: 0,
+          estimatedCostEur: 0,
+        },
+      })
       .catch(() => undefined);
+    await recordForwardingAttemptUsage({
+      attemptId,
+      restaurantId,
+      origin: 'suppernote',
+      durationSeconds: 0,
+      occurredAt: now,
+    });
     logger.error(
       {
         restaurantId,
@@ -256,6 +485,20 @@ export async function requestForwardingVerification(
       status: 'provider_error',
       attemptsUsed24h: used + 1,
       attemptsRemaining: Math.max(0, FORWARDING_VERIFICATION_MAX_ATTEMPTS - used - 1),
+      diagnostic: diagnoseForwardingAttempt(
+        {
+          origin: 'suppernote',
+          status: 'failed',
+          answered: false,
+          rejectedByCarrier: true,
+          concluded: true,
+        },
+        {
+          // `recent` est trié du plus ancien au plus récent : on le relit à l'envers.
+          consecutiveLineFailures:
+            countConsecutiveLineFailures([...(recent as AttemptRowForReading[])].reverse()) + 1,
+        },
+      ),
     };
   }
 
@@ -288,15 +531,168 @@ export async function requestForwardingVerification(
   };
 }
 
+/**
+ * Secours « le gérant appelle » : le restaurateur compose lui-même son numéro public depuis son
+ * mobile. Proposé seulement après deux échecs de ligne consécutifs ; le mobile attendu n'est
+ * conservé que sous forme d'empreinte.
+ */
+export async function requestManagerForwardingCall(
+  restaurantId: string,
+  options: { now?: Date } = {},
+): Promise<ManagerCallView> {
+  const now = options.now ?? new Date();
+  const restaurant = await db.restaurant.findUniqueOrThrow({
+    where: { id: restaurantId },
+    select: {
+      phoneNumber: true,
+      phoneE164: true,
+      managerPhone: true,
+      forwardingVerifiedAt: true,
+    },
+  });
+  const view = {
+    attemptId: null,
+    expiresAt: null,
+    attemptsUsed24h: 0,
+    retryAt: null,
+    suppernotePhone: restaurant.phoneNumber,
+    publicPhone: restaurant.phoneE164,
+    instructions: managerCallInstructions({
+      publicPhone: restaurant.phoneE164,
+      suppernotePhone: restaurant.phoneNumber,
+    }),
+  };
+
+  if (restaurant.forwardingVerifiedAt) {
+    return { ...view, status: 'already_verified' };
+  }
+
+  const expectedCallerHash = hashPhoneNumber(restaurant.managerPhone);
+  if (!expectedCallerHash) {
+    logger.warn(
+      { restaurantId },
+      'Forwarding manager call skipped: no usable manager phone number on the restaurant',
+    );
+    return { ...view, status: 'missing_manager_phone' };
+  }
+
+  const recent = await db.forwardingVerificationAttempt.findMany({
+    where: { restaurantId, createdAt: { gte: new Date(now.getTime() - ATTEMPT_WINDOW_MS) } },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      origin: true,
+      status: true,
+      createdAt: true,
+      expiresAt: true,
+      carrierRejected: true,
+    },
+  });
+  const rows = recent as unknown as AttemptRowForReading[];
+  const managerAttempts = rows.filter((row) => attemptOrigin(row) === 'manager');
+
+  // Une fenêtre encore ouverte suffit : un second clic ne crée pas une seconde demande.
+  const activeManager = managerAttempts.find(
+    (row) => row.status === 'pending' && row.expiresAt.getTime() > now.getTime(),
+  );
+  if (activeManager) {
+    return {
+      ...view,
+      status: 'manager_call_requested',
+      attemptId: activeManager.id,
+      expiresAt: activeManager.expiresAt.toISOString(),
+      attemptsUsed24h: managerAttempts.length,
+    };
+  }
+
+  const lineFailures = countConsecutiveLineFailures(
+    rows.filter((row) => attemptOrigin(row) === 'suppernote'),
+  );
+  if (lineFailures < MANAGER_CALL_MIN_LINE_FAILURES) {
+    logger.info(
+      { restaurantId, lineFailures },
+      'Forwarding manager call refused: not enough line failures yet',
+    );
+    return { ...view, status: 'not_available', attemptsUsed24h: managerAttempts.length };
+  }
+
+  if (managerAttempts.length >= MANAGER_CALL_MAX_ATTEMPTS) {
+    const oldest = managerAttempts[managerAttempts.length - 1];
+    logger.warn(
+      { restaurantId, managerAttempts: managerAttempts.length },
+      'Forwarding manager call rate limited',
+    );
+    return {
+      ...view,
+      status: 'rate_limited',
+      attemptsUsed24h: managerAttempts.length,
+      retryAt: new Date(oldest.createdAt.getTime() + ATTEMPT_WINDOW_MS).toISOString(),
+    };
+  }
+
+  const attemptId = randomUUID();
+  const expiresAt = new Date(now.getTime() + MANAGER_CALL_WINDOW_MS);
+  try {
+    await db.forwardingVerificationAttempt.create({
+      data: {
+        id: attemptId,
+        restaurantId,
+        origin: 'manager',
+        // `fromNumber` = la ligne Suppernote qui doit recevoir l'appel ; le mobile du gérant n'est
+        // conservé que sous forme d'empreinte, jamais en clair.
+        fromNumber: restaurant.phoneNumber,
+        dialedNumber: restaurant.phoneE164 ?? restaurant.phoneNumber,
+        expectedCallerHash,
+        expiresAt,
+      },
+    });
+  } catch (error) {
+    logger.error(
+      {
+        restaurantId,
+        attemptId,
+        err: error instanceof Error ? error.message : String(error),
+      },
+      'Forwarding manager call attempt could not be persisted',
+    );
+    return { ...view, status: 'persistence_error', attemptsUsed24h: managerAttempts.length };
+  }
+
+  // Le secours est gratuit : la ligne d'usage existe quand même, à zéro, pour que chaque tentative
+  // soit traçable.
+  await recordForwardingAttemptUsage({
+    attemptId,
+    restaurantId,
+    origin: 'manager',
+    durationSeconds: 0,
+    occurredAt: now,
+  });
+
+  logger.info(
+    { restaurantId, attemptId, expiresAt: expiresAt.toISOString() },
+    'Forwarding manager call requested',
+  );
+  return {
+    ...view,
+    status: 'manager_call_requested',
+    attemptId,
+    expiresAt: expiresAt.toISOString(),
+    attemptsUsed24h: managerAttempts.length + 1,
+  };
+}
+
 export interface ForwardingReturnMatch {
   attemptId: string;
   outboundCallControlId: string | null;
+  origin: ForwardingAttemptOrigin;
 }
 
 /**
  * Reconnaît le retour d'une tentative dans le pipeline : même restaurant, tentative encore
- * ouverte, appelant identique au numéro de la jambe sortante. Écrit la preuve une seule fois,
- * puis rend la tentative à raccrocher. `null` : ce n'est pas un retour de vérification.
+ * ouverte, appelant identique à celui qu'on attend. Pour l'origine `manager`, l'attendu est
+ * l'empreinte du mobile du gérant (l'appel vient de son opérateur, pas de notre ligne). Écrit la
+ * preuve une seule fois, puis rend la tentative à raccrocher.
+ * `null` : ce n'est pas un retour de vérification.
  */
 export async function detectForwardingVerificationReturn(input: {
   restaurantId: string;
@@ -305,7 +701,8 @@ export async function detectForwardingVerificationReturn(input: {
   now?: Date;
 }): Promise<ForwardingReturnMatch | null> {
   const now = input.now ?? new Date();
-  if (!comparableDigits(input.callerPhone)) return null;
+  const callerDigits = comparableDigits(input.callerPhone);
+  if (!callerDigits) return null;
 
   const candidates = await db.forwardingVerificationAttempt.findMany({
     where: {
@@ -314,11 +711,27 @@ export async function detectForwardingVerificationReturn(input: {
       expiresAt: { gt: now },
     },
     orderBy: { createdAt: 'desc' },
-    select: { id: true, fromNumber: true, outboundCallControlId: true },
+    select: {
+      id: true,
+      origin: true,
+      fromNumber: true,
+      expectedCallerHash: true,
+      outboundCallControlId: true,
+      expiresAt: true,
+    },
   });
-  const match = candidates.find((attempt) =>
-    samePhoneNumber(attempt.fromNumber, input.callerPhone),
-  );
+  const callerHash = hashPhoneNumber(input.callerPhone);
+  const match = candidates
+    .filter((attempt) => {
+      // La fenêtre est aussi filtrée en base ; ce garde la rend explicite et testable sans base.
+      const expiresAt = (attempt as { expiresAt?: Date }).expiresAt;
+      return !expiresAt || expiresAt.getTime() > now.getTime();
+    })
+    .find((attempt) =>
+      attemptOrigin(attempt) === 'manager'
+        ? Boolean(attempt.expectedCallerHash) && attempt.expectedCallerHash === callerHash
+        : samePhoneNumber(attempt.fromNumber, input.callerPhone),
+    );
   if (!match) return null;
 
   // Le premier webhook gagne : un rejeu Telnyx ne réécrit rien.
@@ -338,10 +751,14 @@ export async function detectForwardingVerificationReturn(input: {
   });
 
   logger.info(
-    { restaurantId: input.restaurantId, attemptId: match.id },
+    { restaurantId: input.restaurantId, attemptId: match.id, origin: attemptOrigin(match) },
     'Forwarding verified: verification call came back through the voice pipeline',
   );
-  return { attemptId: match.id, outboundCallControlId: match.outboundCallControlId };
+  return {
+    attemptId: match.id,
+    outboundCallControlId: match.outboundCallControlId,
+    origin: attemptOrigin(match),
+  };
 }
 
 /** Raccroche un appel Telnyx sans réponse ni audio. */
@@ -398,26 +815,79 @@ export function isForwardingVerificationCall(state: Record<string, unknown> | nu
 
 /**
  * Webhooks de la jambe sortante. Elle ne doit jamais parler ni s'attacher à une session vocale :
- * si elle est décrochée (renvoi absent), on raccroche immédiatement.
+ * - décrochée (`call.answered`) : c'est le fait qui distingue « arrivé sur un autre numéro », et
+ *   on raccroche immédiatement ;
+ * - raccrochée (`call.hangup`) : on enregistre la cause et la durée, on écrit la ligne d'usage, et
+ *   on ne conclut `no_return` qu'une fois la fenêtre de retour écoulée (un retour tardif reste
+ *   possible tant que la fenêtre est ouverte).
  */
 export async function handleForwardingVerificationLegEvent(
   eventType: string,
   callControlId: string,
+  options: { hangupCause?: string | null; now?: Date } = {},
 ): Promise<'ignored' | 'hung_up' | 'no_return'> {
+  const now = options.now ?? new Date();
   if (eventType === 'call.answered') {
+    await db.forwardingVerificationAttempt.updateMany({
+      where: { outboundCallControlId: callControlId, status: 'pending' },
+      data: { outboundAnsweredAt: now },
+    });
     await hangUpTelnyxCall(callControlId);
     return 'hung_up';
   }
   if (eventType === 'call.hangup') {
-    const closed = await db.forwardingVerificationAttempt.updateMany({
-      where: {
-        outboundCallControlId: callControlId,
-        status: 'pending',
-        expiresAt: { lte: new Date() },
-      },
-      data: { status: 'no_return' },
-    });
-    return closed.count > 0 ? 'no_return' : 'ignored';
+    return recordOutboundHangup(callControlId, options.hangupCause ?? null, now);
   }
   return 'ignored';
+}
+
+async function recordOutboundHangup(
+  callControlId: string,
+  hangupCause: string | null,
+  now: Date,
+): Promise<'ignored' | 'no_return'> {
+  // `findFirst` n'est pas exposé par le double de test : `findMany` + premier élément suffit.
+  const found = await db.forwardingVerificationAttempt.findMany({
+    where: { outboundCallControlId: callControlId },
+    select: {
+      id: true,
+      restaurantId: true,
+      origin: true,
+      status: true,
+      createdAt: true,
+      expiresAt: true,
+    },
+  });
+  const attempt = (found as unknown as Array<AttemptRowForReading & { restaurantId: string }>)[0];
+  if (!attempt) return 'ignored';
+
+  const durationSeconds = Math.max(
+    0,
+    Math.round((now.getTime() - attempt.createdAt.getTime()) / 1000),
+  );
+  const carrierRejected = isCarrierRejection(hangupCause);
+  const windowClosed = attempt.expiresAt.getTime() <= now.getTime();
+
+  if (attempt.status === 'pending') {
+    await db.forwardingVerificationAttempt.updateMany({
+      where: { id: attempt.id, status: 'pending' },
+      data: {
+        outboundHangupCause: hangupCause,
+        carrierRejected,
+        durationSeconds,
+        estimatedCostEur: estimatedForwardingCostEur(attemptOrigin(attempt), durationSeconds),
+        ...(windowClosed ? { status: 'no_return' } : {}),
+      },
+    });
+  }
+
+  await recordForwardingAttemptUsage({
+    attemptId: attempt.id,
+    restaurantId: attempt.restaurantId,
+    origin: attemptOrigin(attempt),
+    durationSeconds,
+    occurredAt: now,
+  });
+
+  return windowClosed ? 'no_return' : 'ignored';
 }

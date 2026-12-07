@@ -11,6 +11,12 @@ import {
 import { trackOnboardingEvent } from '../analytics/events.service';
 import pino from 'pino';
 import { Prisma } from '@prisma/client';
+import {
+  computeForwardingStatus,
+  isRestaurantLineType,
+  type ForwardingStatus,
+  type RestaurantLineType,
+} from '@suppernote/shared';
 
 const logger = pino({ name: 'provisioning-service' });
 
@@ -44,9 +50,13 @@ export interface ProvisioningStatusView {
   city: string | null;
   phoneNumber: string;
   hasAssignedPhone: boolean;
+  lineStatus: { state: 'assigned' | 'pending'; reason: string | null };
   provisioningStatus: string;
   telnyxPhoneNumberId: string | null;
   forwardingConfiguredAt: string | null;
+  forwardingVerifiedAt: string | null;
+  forwardingStatus: ForwardingStatus;
+  lineType: RestaurantLineType | null;
   testCallValidatedAt: string | null;
   firstCallAt: string | null;
   /** Fin de la salle (la plus récente des tâches restaurant, hours, floor), `null` si inachevée. */
@@ -89,6 +99,24 @@ function readVoiceAppLink(tasks: unknown): VoiceAppLinkState | null {
   return VOICE_APP_LINK_STATES.find((state) => state === value) ?? null;
 }
 
+function readLineStatus(
+  tasks: unknown,
+  isAssigned: boolean,
+): { state: 'assigned' | 'pending'; reason: string | null } {
+  const lineStatus = normalizeTasks(tasks).phone.metadata?.lineStatus;
+  if (lineStatus && typeof lineStatus === 'object' && !Array.isArray(lineStatus)) {
+    const value = lineStatus as Record<string, unknown>;
+    if (value.state === 'assigned' || value.state === 'pending') {
+      return {
+        state: value.state,
+        reason: typeof value.reason === 'string' ? value.reason : null,
+      };
+    }
+  }
+
+  return { state: isAssigned ? 'assigned' : 'pending', reason: null };
+}
+
 /** Le jeu de numéros fictifs ne sert qu'en développement, jamais face à un compte Telnyx réel. */
 function allowDevFallbackNumbers(): boolean {
   return (
@@ -114,6 +142,18 @@ export class ProvisioningTestCallNotPendingError extends Error {
   constructor(message = 'Aucun appel test en attente de confirmation pour ce restaurant.') {
     super(message);
     this.name = 'ProvisioningTestCallNotPendingError';
+  }
+}
+
+export type ForwardingDeclarationErrorCode = 'NO_PHONE_ASSIGNED' | 'PUBLIC_PHONE_REQUIRED';
+
+export class ForwardingDeclarationError extends Error {
+  readonly statusCode: 400 | 409;
+
+  constructor(readonly code: ForwardingDeclarationErrorCode) {
+    super(code);
+    this.name = 'ForwardingDeclarationError';
+    this.statusCode = code === 'NO_PHONE_ASSIGNED' ? 409 : 400;
   }
 }
 
@@ -242,7 +282,7 @@ export class ProvisioningService {
       await invalidateRestaurantContextCache(restaurant.phoneNumber);
     }
 
-    // Tâches d'onboarding existantes
+    const assignedAt = new Date();
     const tasks = normalizeTasks(restaurant.onboardingTasks);
     tasks.phone = {
       ...tasks.phone,
@@ -250,8 +290,9 @@ export class ProvisioningService {
       metadata: {
         ...(tasks.phone.metadata ?? {}),
         assignedPhone: formattedPhone,
-        assignedAt: new Date().toISOString(),
+        assignedAt: assignedAt.toISOString(),
         telnyxPhoneNumberId: telnyxPhoneNumberId ?? null,
+        lineStatus: { state: 'assigned', reason: null, at: assignedAt.toISOString() },
       },
     };
 
@@ -261,16 +302,49 @@ export class ProvisioningService {
       onboardingTasks: tasks,
     });
 
-    const updated = await db.restaurant.update({
-      where: { id: restaurantId },
-      data: {
-        phoneNumber: formattedPhone,
-        carrier: 'telnyx',
-        telnyxPhoneNumberId: telnyxPhoneNumberId ?? restaurant.telnyxPhoneNumberId,
-        provisioningStatus: 'PHONE_ASSIGNED',
-        onboardingTasks: tasks as unknown as Prisma.InputJsonValue,
-        onboardingDone: nextOnboardingState.onboardingDone,
-      },
+    const updated = await db.$transaction(async (tx: Prisma.TransactionClient) => {
+      const poolNumber = await tx.telnyxNumber.findUnique({
+        where: { phoneNumber: formattedPhone },
+        select: { id: true, restaurantId: true, telnyxPhoneNumberId: true },
+      });
+      if (poolNumber?.restaurantId && poolNumber.restaurantId !== restaurantId) {
+        throw new Error('Ce numéro Suppernote est déjà attribué à un autre restaurant.');
+      }
+
+      if (poolNumber) {
+        await tx.telnyxNumber.update({
+          where: { id: poolNumber.id },
+          data: {
+            status: 'ASSIGNED',
+            restaurantId,
+            assignedAt,
+            quarantineReason: null,
+            telnyxPhoneNumberId: telnyxPhoneNumberId ?? poolNumber.telnyxPhoneNumberId,
+          },
+        });
+      } else {
+        await tx.telnyxNumber.create({
+          data: {
+            phoneNumber: formattedPhone,
+            telnyxPhoneNumberId: telnyxPhoneNumberId ?? null,
+            status: 'ASSIGNED',
+            restaurantId,
+            assignedAt,
+          },
+        });
+      }
+
+      return tx.restaurant.update({
+        where: { id: restaurantId },
+        data: {
+          phoneNumber: formattedPhone,
+          carrier: 'telnyx',
+          telnyxPhoneNumberId: telnyxPhoneNumberId ?? restaurant.telnyxPhoneNumberId,
+          provisioningStatus: 'PHONE_ASSIGNED',
+          onboardingTasks: tasks as unknown as Prisma.InputJsonValue,
+          onboardingDone: nextOnboardingState.onboardingDone,
+        },
+      });
     });
 
     // Invalider le nouveau cache Redis
@@ -384,6 +458,34 @@ export class ProvisioningService {
     });
 
     return this.getProvisioningStatus(updated.id);
+  }
+
+  /**
+   * Déclaration du restaurateur : elle ne vérifie ni le webhook ni le renvoi réel et ne pose
+   * jamais forwardingVerifiedAt. L'UPDATE conditionnel garde la première date en cas de doublon.
+   */
+  static async declareForwarding(restaurantId: string): Promise<void> {
+    const restaurant = await db.restaurant.findUniqueOrThrow({
+      where: { id: restaurantId },
+      select: {
+        phoneNumber: true,
+        phoneE164: true,
+        forwardingConfiguredAt: true,
+      },
+    });
+
+    if (!/^\+[1-9]\d{9,14}$/.test(restaurant.phoneNumber.trim())) {
+      throw new ForwardingDeclarationError('NO_PHONE_ASSIGNED');
+    }
+    if (!restaurant.phoneE164?.trim()) {
+      throw new ForwardingDeclarationError('PUBLIC_PHONE_REQUIRED');
+    }
+    if (restaurant.forwardingConfiguredAt) return;
+
+    await db.restaurant.updateMany({
+      where: { id: restaurantId, forwardingConfiguredAt: null },
+      data: { forwardingConfiguredAt: new Date() },
+    });
   }
 
   /**
@@ -596,7 +698,14 @@ export class ProvisioningService {
         restaurant.provisioningStatus === 'TEST_CALL_COMPLETED' ||
         restaurant.provisioningStatus === 'ACTIVE');
 
+    // Cette étape signifie « déclaré » (configuredAt), pas « renvoi vérifié ».
     const forwardingCompleted = Boolean(restaurant.forwardingConfiguredAt);
+    const forwardingConfiguredAt = restaurant.forwardingConfiguredAt ?? null;
+    const forwardingVerifiedAt = restaurant.forwardingVerifiedAt ?? null;
+    const forwardingStatus = computeForwardingStatus({
+      configuredAt: forwardingConfiguredAt,
+      verifiedAt: forwardingVerifiedAt,
+    });
     const testCallCompleted = Boolean(restaurant.testCallValidatedAt);
 
     return {
@@ -605,11 +714,13 @@ export class ProvisioningService {
       city: restaurant.city ?? null,
       phoneNumber: restaurant.phoneNumber,
       hasAssignedPhone: isAssigned,
+      lineStatus: readLineStatus(restaurant.onboardingTasks, isAssigned),
       provisioningStatus: restaurant.provisioningStatus,
       telnyxPhoneNumberId: restaurant.telnyxPhoneNumberId,
-      forwardingConfiguredAt: restaurant.forwardingConfiguredAt
-        ? restaurant.forwardingConfiguredAt.toISOString()
-        : null,
+      forwardingConfiguredAt: forwardingConfiguredAt?.toISOString() ?? null,
+      forwardingVerifiedAt: forwardingVerifiedAt?.toISOString() ?? null,
+      forwardingStatus,
+      lineType: isRestaurantLineType(restaurant.lineType) ? restaurant.lineType : null,
       testCallValidatedAt: restaurant.testCallValidatedAt
         ? restaurant.testCallValidatedAt.toISOString()
         : null,
@@ -629,9 +740,7 @@ export class ProvisioningService {
         },
         forwarding: {
           completed: forwardingCompleted,
-          configuredAt: restaurant.forwardingConfiguredAt
-            ? restaurant.forwardingConfiguredAt.toISOString()
-            : null,
+          configuredAt: forwardingConfiguredAt?.toISOString() ?? null,
           ussdCode,
         },
         testCall: {

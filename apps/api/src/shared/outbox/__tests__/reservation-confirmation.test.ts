@@ -1,6 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { enqueueReservationConfirmation } from '../reservation-confirmation';
+import {
+  enqueueReservationConfirmation,
+  isForeignTeamConfirmationSms,
+} from '../reservation-confirmation';
 import { enqueue } from '../outbox.service';
 
 vi.mock('../outbox.service', () => ({ enqueue: vi.fn().mockResolvedValue({ created: true }) }));
@@ -117,6 +120,22 @@ describe('transactional reservation confirmation intent', () => {
     await expect(
       enqueueReservationConfirmation(transaction(), { ...reservation, channel: 'ADMIN' }),
     ).rejects.toThrow('outbox unavailable');
+  });
+});
+
+describe('team confirmation SMS to a foreign number', () => {
+  it.each([
+    ['un numéro hors France', { channel: 'ADMIN', customerPhone: '+442079460123' }, true],
+    ['un numéro français', { channel: 'ADMIN', customerPhone: '+33612345678' }, false],
+    [
+      'une saisie nationale sans indicatif',
+      { channel: 'ADMIN', customerPhone: '0612345678' },
+      false,
+    ],
+    ['une réservation web hors France', { channel: 'WEB', customerPhone: '+442079460123' }, false],
+    ['un numéro absent', { channel: 'ADMIN', customerPhone: null }, false],
+  ])('%s', (_label, reservation, expected) => {
+    expect(isForeignTeamConfirmationSms(reservation)).toBe(expected);
   });
 });
 

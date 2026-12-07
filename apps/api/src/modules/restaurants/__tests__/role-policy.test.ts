@@ -22,6 +22,8 @@ describe('équipe de service (STAFF)', () => {
     ['GET', '/restaurants/sites'],
     ['GET', '/restaurant/onboarding'],
     ['GET', '/api/restaurant/onboarding'],
+    ['GET', '/restaurant/line'],
+    ['GET', '/api/restaurant/line'],
     ['GET', '/entitlements'],
     ['POST', '/api/auth/sync'],
     ['HEAD', '/reservations'],
@@ -50,6 +52,7 @@ describe('équipe de service (STAFF)', () => {
     ['GET', '/restaurants/:id/personality'],
     ['PATCH', '/restaurants/:id/connect'],
     ['PATCH', '/restaurant/onboarding'],
+    ['POST', '/restaurant/line/forwarding'],
     ['PUT', '/restaurant/onboarding/floor'],
     ['POST', '/restaurants/:id/images'],
     // Structure de la salle
@@ -141,6 +144,8 @@ describe('autres rôles', () => {
 
   it('READ_ONLY lit tout et n’écrit rien', () => {
     expect(decide('READ_ONLY', 'GET', '/customers')).toEqual({ allowed: true });
+    expect(decide('READ_ONLY', 'GET', '/restaurant/line')).toEqual({ allowed: true });
+    expect(decide('READ_ONLY', 'GET', '/api/restaurant/line')).toEqual({ allowed: true });
     expect(decide('READ_ONLY', 'HEAD', '/calls')).toEqual({ allowed: true });
     for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
       expect(decide('READ_ONLY', method, '/reservations')).toEqual({
@@ -148,6 +153,10 @@ describe('autres rôles', () => {
         code: 'READ_ONLY_ACCESS',
       });
     }
+    expect(decide('READ_ONLY', 'POST', '/restaurant/line/forwarding')).toEqual({
+      allowed: false,
+      code: 'READ_ONLY_ACCESS',
+    });
   });
 
   it.each(['OWNER', 'MANAGER', 'ORG_MEMBER'] as const)('%s garde l’accès aux routes', (role) => {

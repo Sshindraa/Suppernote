@@ -20,6 +20,16 @@ vi.mock('@prisma/client', async (importOriginal) => {
       update: vi.fn(),
       updateMany: vi.fn(),
     };
+    telnyxNumber = {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      upsert: vi.fn(),
+      count: vi.fn(),
+    };
     posConnection = {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -589,6 +599,8 @@ vi.mock('bullmq', () => {
       this.name = name;
     }
     add = vi.fn().mockResolvedValue({});
+    getJob = vi.fn().mockResolvedValue(undefined);
+    getDelayed = vi.fn().mockResolvedValue([]);
     upsertJobScheduler = vi.fn().mockResolvedValue({});
   }
   class Worker {

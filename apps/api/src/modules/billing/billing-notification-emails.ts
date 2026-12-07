@@ -20,7 +20,7 @@ import {
   escapeHtml,
 } from '../../shared/email/layout';
 
-export type BillingNotificationKind = 'trial-ending' | 'service-suspended';
+export type BillingNotificationKind = 'trial-ending' | 'trial-last-day' | 'service-suspended';
 
 /** Activité de Suppernote pour le restaurant depuis le début de l'essai ou de l'abonnement. */
 export type ActivityRecap = {
@@ -75,7 +75,7 @@ function recapFigures(recap: ActivityRecap): string {
  * Compte à rebours et frise des 14 jours d'essai. Le gabarit ne porte que la marque, le badge et
  * le titre : ces deux éléments propres à la facturation prolongent son en-tête sombre.
  */
-function trialCountdown(daysLeft: number): string {
+function trialCountdown(daysLeft: number, unitOverride?: string): string {
   const today = Math.min(TRIAL_TOTAL_DAYS, Math.max(1, TRIAL_TOTAL_DAYS - daysLeft + 1));
   const cells = Array.from({ length: TRIAL_TOTAL_DAYS }, (_, index) => {
     const day = index + 1;
@@ -85,18 +85,16 @@ function trialCountdown(daysLeft: number): string {
       day < TRIAL_TOTAL_DAYS ? `<td width="4" style="font-size:0;line-height:0">&nbsp;</td>` : '';
     return `<td height="6" style="height:6px;background:${color};border-radius:6px;font-size:0;line-height:0">&nbsp;</td>${gap}`;
   }).join('');
-  const figure =
-    daysLeft <= 0
-      ? { value: '0', unit: 'jour restant :<br>c’est aujourd’hui' }
-      : {
-          value: String(daysLeft),
-          unit: `${daysLeft > 1 ? 'jours' : 'jour'}<br>d’essai restant${daysLeft > 1 ? 's' : ''}`,
-        };
+  const unit =
+    unitOverride ??
+    (daysLeft <= 0
+      ? 'jour restant :<br>c’est aujourd’hui'
+      : `${daysLeft > 1 ? 'jours' : 'jour'}<br>d’essai restant${daysLeft > 1 ? 's' : ''}`);
 
   return `<tr><td style="background:${EMAIL_COLORS.NIGHT};padding:0 32px 32px">
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 4px"><tr>
-      <td valign="bottom" style="font-family:${EMAIL_FONT};font-size:76px;font-weight:800;line-height:0.9;letter-spacing:-3px;color:${EMAIL_COLORS.CREAM}">${figure.value}</td>
-      <td valign="bottom" style="padding:0 0 9px 12px;font-family:${EMAIL_FONT};font-size:17px;font-weight:600;line-height:1.25;color:${EMAIL_COLORS.NIGHT_MUTED}">${figure.unit}</td>
+      <td valign="bottom" style="font-family:${EMAIL_FONT};font-size:76px;font-weight:800;line-height:0.9;letter-spacing:-3px;color:${EMAIL_COLORS.CREAM}">${Math.max(0, daysLeft)}</td>
+      <td valign="bottom" style="padding:0 0 9px 12px;font-family:${EMAIL_FONT};font-size:17px;font-weight:600;line-height:1.25;color:${EMAIL_COLORS.NIGHT_MUTED}">${unit}</td>
     </tr></table>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:22px">
       <tr>${cells}</tr>
@@ -188,6 +186,60 @@ export function buildTrialEndingEmail(args: {
   };
 }
 
+export function buildTrialLastDayEmail(args: {
+  restaurantName: string;
+  trialEndsAt: Date;
+  dashboardUrl: string;
+}): BillingEmail {
+  const base = args.dashboardUrl.replace(/\/+$/, '');
+  const logoUrl = `${base}/apple-touch-icon.png`;
+  const endsOn = formatDate(args.trialEndsAt);
+  const endsOnShort = formatDate(args.trialEndsAt, false);
+  const subject = `${args.restaurantName} : votre essai se termine demain`;
+
+  return {
+    subject,
+    html: emailLayout({
+      title: subject,
+      preheader: `Votre essai se termine demain, le ${endsOnShort}. Ajoutez une carte pour continuer.`,
+      hero:
+        emailHero({
+          logoUrl,
+          badge: 'Essai gratuit',
+          eyebrow: args.restaurantName,
+          title: 'Votre essai se termine demain',
+          lead: `Fin de l’essai : ${endsOn}.`,
+        }) + trialCountdown(1, 'jour restant'),
+      body: [
+        emailSectionLabel('Ce qui s’arrête'),
+        emailNote({
+          title: 'Suppernote ne prend plus les réservations par téléphone',
+          text: 'À la fin de l’essai, l’assistant ne prend plus les réservations. Si votre ligne reste renvoyée vers Suppernote, les appels sont transférés vers votre ligne de restaurant pendant 7 jours.',
+        }),
+        sectionBreak(12),
+        emailNote({
+          title: 'Votre ligne est-elle renvoyée vers Suppernote ?',
+          text: 'Après l’arrêt, les appels reçus par Suppernote sont transférés vers votre ligne de restaurant pendant 7 jours. En cas d’échec du transfert ou après ces 7 jours, vos clients entendent un court message leur demandant de rappeler un peu plus tard. Si vous ne souhaitez pas continuer, désactivez le renvoi chez votre opérateur pour que vos clients vous joignent directement.',
+          accent: EMAIL_COLORS.ALERT,
+        }),
+        sectionBreak(12),
+        emailNote({
+          title: 'Tout est conservé',
+          text: 'Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés. Réactivation immédiate.',
+        }),
+        emailButton({
+          label: 'Ajouter une carte',
+          href: `${base}/dashboard/settings#settings-plan`,
+          reassurance: `Votre essai se termine le ${endsOnShort}.`,
+        }),
+      ].join(''),
+      // Un seul lien d'action dans cet e-mail : pas de navigation dans le pied de page.
+      footer: { type: 'none' },
+      logoUrl,
+    }),
+  };
+}
+
 export function buildServiceSuspendedEmail(args: {
   restaurantName: string;
   /** L'abonnement s'est terminé à la fin de l'essai (et non après une résiliation). */
@@ -202,20 +254,20 @@ export function buildServiceSuspendedEmail(args: {
     ? 'Votre essai gratuit est terminé'
     : 'Votre abonnement Suppernote est terminé';
   const period = args.endedFromTrial ? 'votre essai' : 'votre abonnement';
-  const subject = `${args.restaurantName} : votre assistant Suppernote ne répond plus`;
+  const subject = `${args.restaurantName} : Suppernote ne prend plus les réservations par téléphone`;
 
   return {
     subject,
     html: emailLayout({
       title: subject,
-      preheader: `${ended}. Vos réglages sont conservés : réactivez l’assistant en deux minutes.`,
+      preheader: `${ended}. Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés.`,
       hero: emailHero({
         logoUrl,
         badge: 'Assistant en pause',
         badgeDot: EMAIL_COLORS.ALERT,
         eyebrow: args.restaurantName,
-        title: 'Votre assistant ne répond plus aux appels',
-        lead: `${ended} : l’assistant ne décroche plus et vos clients ne peuvent plus réserver par téléphone avec Suppernote.`,
+        title: 'Suppernote ne prend plus les réservations par téléphone',
+        lead: `${ended} : l’assistant de réservation ne prend plus les réservations. Les appels renvoyés sont transférés vers votre ligne pendant 7 jours.`,
       }),
       body: [
         ...(recap
@@ -227,13 +279,13 @@ export function buildServiceSuspendedEmail(args: {
           : []),
         emailNote({
           title: 'Votre ligne est-elle encore renvoyée vers Suppernote ?',
-          text: 'Si oui, vos clients entendent désormais un court message leur demandant de rappeler. Pour qu’ils vous joignent directement, désactivez ce renvoi chez votre opérateur, ou réactivez l’assistant.',
+          text: 'Pendant les 7 jours suivant la fin de votre abonnement, les appels renvoyés vers Suppernote sont transférés vers votre ligne de restaurant. Si le transfert échoue ou après ces 7 jours, vos clients entendent un court message indiquant que la prise de réservation par téléphone est momentanément indisponible et leur demandant de rappeler un peu plus tard. Si vous ne souhaitez pas continuer, désactivez le renvoi chez votre opérateur pour que vos clients vous joignent directement.',
           accent: EMAIL_COLORS.ALERT,
         }),
         sectionBreak(12),
         emailNote({
           title: 'Tout est conservé',
-          text: 'Vos réglages, votre salle et votre fichier client restent en place. Choisissez une formule et l’assistant reprend immédiatement, sans rien reconfigurer.',
+          text: 'Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés. Réactivation immédiate, sans rien reconfigurer.',
         }),
         emailButton({
           label: 'Réactiver mon assistant',
@@ -241,7 +293,8 @@ export function buildServiceSuspendedEmail(args: {
           reassurance: 'Reprise immédiate · Sans engagement en mensuel',
         }),
       ].join(''),
-      footer: { type: 'account', restaurantName: args.restaurantName },
+      // Un seul lien d'action dans cet e-mail : pas de navigation dans le pied de page.
+      footer: { type: 'none' },
       logoUrl,
     }),
   };

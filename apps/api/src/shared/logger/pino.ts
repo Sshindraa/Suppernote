@@ -1,5 +1,6 @@
 import pino, { type Logger, type LoggerOptions } from 'pino';
 import { randomUUID } from 'node:crypto';
+import { redactGiftCardUrls } from '@suppernote/shared';
 
 const isDev = process.env.NODE_ENV !== 'production';
 
@@ -10,7 +11,25 @@ export function safeRequestUrl(url: string | undefined): string | undefined {
     url?.startsWith('/api/rgpd/confirm-link') ||
     url?.startsWith('/sms/brevo/events')
     ? url.split('?')[0]
-    : url;
+    : url === undefined
+      ? undefined
+      : redactGiftCardUrls(url);
+}
+
+export function serializeRequest(request: {
+  method?: string;
+  url?: string;
+  hostname?: string;
+  remoteAddress?: string;
+  remotePort?: number;
+}): Record<string, unknown> {
+  return {
+    method: request.method,
+    url: safeRequestUrl(request.url),
+    hostname: request.hostname,
+    remoteAddress: request.remoteAddress,
+    remotePort: request.remotePort,
+  };
 }
 
 /**

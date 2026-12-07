@@ -11,11 +11,14 @@ import { OnboardingPlan } from './onboarding-plan';
 import { useOnboarding } from './onboarding-provider';
 import { clearStoredPlanChoice, isPlanPromptDismissed } from './pending-plan';
 import { STEP_COMPONENTS } from './steps';
+import { LineStep } from './steps/LineStep';
 import {
   CHANNELS_VIEW,
+  LINE_VIEW,
   PLAN_VIEW,
   TRACK_STEPS,
   isChannelsView,
+  isLineView,
   isPlanView,
   isTaskView,
   resolveOnboardingView,
@@ -104,10 +107,22 @@ const PLAN_COPY = {
   label: 'Votre formule',
 };
 
+const LINE_COPY = {
+  title: 'Votre ligne',
+  body: 'Vos clients continuent d’appeler votre restaurant. Suppernote répond à leur place.',
+  label: 'Votre ligne',
+};
+
 const TRACK_COPY: Record<
-  OnboardingTrack | typeof CHANNELS_VIEW,
+  OnboardingTrack | typeof CHANNELS_VIEW | typeof LINE_VIEW,
   { eyebrow: string; heading: string; mobile: string; label: string }
 > = {
+  ligne: {
+    eyebrow: 'Après l’essai · Votre ligne',
+    heading: 'Recevez les appels de vos clients',
+    mobile: 'Faites suivre les appels de votre restaurant vers Suppernote.',
+    label: 'Votre ligne',
+  },
   socle: {
     eyebrow: 'Étape 1 · Votre salle',
     heading: 'Configurez votre salle',
@@ -159,13 +174,14 @@ export function OnboardingWizard({ footerControls }: { footerControls?: ReactNod
   const view: OnboardingView = redirected ? socle.target : requested;
   const channels = isChannelsView(view);
   const planView = isPlanView(view);
+  const lineView = isLineView(view);
   const key: OnboardingTaskKey | null = isTaskView(view) ? view : null;
   const track: OnboardingTrack | null = key ? trackOf(key) : null;
   const phone = trackProgress(visibleSteps, 'phone');
   const online = trackProgress(visibleSteps, 'online');
   const groupSteps = track ? trackProgress(visibleSteps, track).steps : [];
   const trackIndex = key && track ? TRACK_STEPS[track].indexOf(key) : -1;
-  const copy = TRACK_COPY[track ?? CHANNELS_VIEW];
+  const copy = TRACK_COPY[track ?? (lineView ? LINE_VIEW : CHANNELS_VIEW)];
   const Step = key ? STEP_COMPONENTS[key] : null;
 
   // Les liens directs et les anciennes URL d’étapes rejoignent le même parcours.
@@ -273,18 +289,21 @@ export function OnboardingWizard({ footerControls }: { footerControls?: ReactNod
         ? { view: CHANNELS_VIEW, label: 'Vos canaux' }
         : planView
           ? { view: 'phone', label: 'Étape précédente' }
-          : channels
-            ? { view: 'floor', label: 'Étape précédente' }
-            : null;
+          : lineView
+            ? { view: PLAN_VIEW, label: 'Votre formule' }
+            : channels
+              ? { view: 'floor', label: 'Étape précédente' }
+              : null;
   const mobileOptions = [
     ...(channels || socle.done ? [{ value: CHANNELS_VIEW, label: CHANNELS_COPY.label }] : []),
     ...(planView ? [{ value: PLAN_VIEW, label: PLAN_COPY.label }] : []),
+    ...(lineView ? [{ value: LINE_VIEW, label: LINE_COPY.label }] : []),
     ...navItems.map((item, position) => ({
       value: item.id,
       label: `${track ? `${position + 1}. ` : ''}${item.label}${item.completed ? ' — Terminé' : ''}`,
     })),
   ];
-  const screenCopy = planView ? PLAN_COPY : CHANNELS_COPY;
+  const screenCopy = lineView ? LINE_COPY : planView ? PLAN_COPY : CHANNELS_COPY;
   const title = key ? COPY[key].title : screenCopy.title;
   const body = key ? COPY[key].body : screenCopy.body;
 
@@ -462,8 +481,10 @@ export function OnboardingWizard({ footerControls }: { footerControls?: ReactNod
             ) : planView ? (
               <OnboardingPlan
                 restaurantId={state.restaurant.id}
-                onContinue={() => navigate(CHANNELS_VIEW)}
+                onContinue={() => navigate(LINE_VIEW)}
               />
+            ) : lineView ? (
+              <LineStep onContinue={() => navigate(CHANNELS_VIEW)} />
             ) : (
               <OnboardingChannels
                 steps={visibleSteps}

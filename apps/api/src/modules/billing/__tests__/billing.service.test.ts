@@ -458,6 +458,12 @@ describe('billing.service - Stripe subscription webhooks', () => {
 describe('billing.service - e-mails de fin d’essai et de coupure', () => {
   const trialStart = 1_792_000_000;
   const trialEnd = trialStart + 14 * 24 * 60 * 60;
+  const daySeconds = 24 * 60 * 60;
+  const dayMs = daySeconds * 1000;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   function subscriptionEvent(type: string, overrides: Record<string, unknown> = {}) {
     return {
@@ -541,13 +547,16 @@ describe('billing.service - e-mails de fin d’essai et de coupure', () => {
   });
 
   it('programme le rappel de fin d’essai à réception de trial_will_end', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date((trialEnd - 3 * daySeconds) * 1000));
     vi.mocked(db.stripeWebhookEvent.findUnique).mockResolvedValue(null);
     const add = await addCalls();
     add.mockClear();
 
     await handleBillingWebhook(subscriptionEvent('customer.subscription.trial_will_end'));
 
-    expect(add).toHaveBeenCalledWith(
+    expect(add).toHaveBeenNthCalledWith(
+      1,
       'trial-ending',
       expect.objectContaining({
         kind: 'trial-ending',
@@ -557,6 +566,38 @@ describe('billing.service - e-mails de fin d’essai et de coupure', () => {
         since: new Date(trialStart * 1000).toISOString(),
       }),
       { jobId: 'billing-notification_trial-ending_sub_trial' },
+    );
+    expect(add).toHaveBeenNthCalledWith(
+      2,
+      'trial-last-day',
+      expect.objectContaining({
+        kind: 'trial-last-day',
+        restaurantId: 'test-rest-1',
+        subscriptionId: 'sub_trial',
+        trialEndsAt: new Date(trialEnd * 1000).toISOString(),
+        since: new Date(trialStart * 1000).toISOString(),
+      }),
+      { jobId: 'billing-notification_trial-last-day_sub_trial', delay: 2 * dayMs },
+    );
+  });
+
+  it.each([
+    { nowOffsetSeconds: -12 * 60 * 60, expectedDelay: 0 },
+    { nowOffsetSeconds: -40 * daySeconds, expectedDelay: 30 * dayMs },
+  ])('borne le délai J-1 entre 0 et 30 jours', async ({ nowOffsetSeconds, expectedDelay }) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date((trialEnd + nowOffsetSeconds) * 1000));
+    vi.mocked(db.stripeWebhookEvent.findUnique).mockResolvedValue(null);
+    const add = await addCalls();
+    add.mockClear();
+
+    await handleBillingWebhook(subscriptionEvent('customer.subscription.trial_will_end'));
+
+    expect(add).toHaveBeenNthCalledWith(
+      2,
+      'trial-last-day',
+      expect.objectContaining({ kind: 'trial-last-day', subscriptionId: 'sub_trial' }),
+      expect.objectContaining({ delay: expectedDelay }),
     );
   });
 

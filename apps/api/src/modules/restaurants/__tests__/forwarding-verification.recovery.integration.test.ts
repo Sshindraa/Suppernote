@@ -364,10 +364,13 @@ describe('renvoi — secours gérant, diagnostics et coût', () => {
       where: { id: RESTAURANT_ID, forwardingVerifiedAt: null },
       data: { forwardingVerifiedAt: expect.any(Date) },
     });
-    // L'appel entrant est raccroché sans réponse ni synthèse.
+    // L'appel entrant est rejeté sans réponse ni synthèse (reject, pas hangup).
     expect(mockTelnyxFetch).toHaveBeenCalledWith(
-      '/v2/calls/in-cc-1/actions/hangup',
-      expect.objectContaining({ method: 'POST' }),
+      '/v2/calls/in-cc-1/actions/reject',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ cause: 'CALL_REJECTED' }),
+      }),
     );
   });
 

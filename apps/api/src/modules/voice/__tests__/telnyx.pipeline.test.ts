@@ -85,6 +85,7 @@ vi.mock('../../../shared/telnyx/http-agent', () => ({
 
 import { getApp, closeApp } from '../../../test/helpers';
 import { db } from '../../../shared/db/client';
+import { hashPhoneNumber } from '../../restaurants/forwarding-verification.service';
 import { queues } from '../../../shared/queue/queues';
 import { RestaurantService } from '../../restaurants/restaurant.service';
 import { CustomerService } from '../../customers/customer.service';
@@ -1063,7 +1064,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     errorSpy.mockRestore();
   });
 
-  it('tentative de vérification en cours : détection inchangée, raccroche sans session', async () => {
+  it('tentative de vérification en cours : détection inchangée, rejette la jambe sans session', async () => {
     mockLoadContext.mockResolvedValue(makeRestaurantCtx());
     mockRecordMonthlyCall.mockResolvedValue(undefined);
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
@@ -1080,7 +1081,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
         origin: 'suppernote',
         fromNumber: caller,
         expectedCallerHash: null,
-        outboundCallControlId: null,
+        outboundCallControlId: 'out-cc-1',
         expiresAt: new Date(Date.now() + 60_000),
       },
     ] as never);
@@ -1096,11 +1097,92 @@ describe('POST /voice/telnyx — call.initiated', () => {
     expect(db.forwardingVerificationAttempt.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'att-1', status: 'pending' } }),
     );
+    // La jambe entrante est rejetée, la sortante raccrochée : `reject` n'est valide que sur une
+    // jambe entrante. Aucun `answer`, aucun `speak`.
     expect(mockTelnyxFetch).toHaveBeenCalledWith(
-      '/v2/calls/cc-1/actions/hangup',
+      '/v2/calls/cc-1/actions/reject',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ cause: 'CALL_REJECTED' }),
+      }),
+    );
+    expect(mockTelnyxFetch).toHaveBeenCalledWith(
+      '/v2/calls/out-cc-1/actions/hangup',
       expect.objectContaining({ method: 'POST' }),
     );
+    expect(
+      mockTelnyxFetch.mock.calls.filter(([path]) => String(path).endsWith('/actions/answer')),
+    ).toHaveLength(0);
+    expect(
+      mockTelnyxFetch.mock.calls.filter(([path]) => String(path).endsWith('/actions/speak')),
+    ).toHaveLength(0);
     // Aucune session vocale, aucun enregistrement d'appel : le retour ne parle pas.
+    expect(CallSessionManager.getInstance().get('cc-1')).toBeUndefined();
+    expect(db.call.create).not.toHaveBeenCalled();
+  });
+
+  it('retour égaré vers un autre restaurant : tentative conclue wrong_destination, jambe rejetée, aucun pipeline', async () => {
+    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
+    mockRecordMonthlyCall.mockResolvedValue(undefined);
+    mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockLookupOrCreate.mockResolvedValue(knownCaller);
+    mockBuildVipPromptExtra.mockReturnValue('');
+
+    const payload = makeInitiatedPayload();
+    const caller = payload.data.payload.from;
+    vi.mocked(db.forwardingVerificationAttempt.findMany)
+      // Aucune tentative ouverte pour le restaurant receveur : le match par restaurant échoue…
+      .mockResolvedValueOnce([] as never)
+      // … puis la recherche globale retrouve la tentative d'un AUTRE restaurant.
+      .mockResolvedValueOnce([
+        {
+          id: 'att-A',
+          restaurantId: 'rest-A',
+          expectedCallerHash: hashPhoneNumber(caller),
+          outboundCallControlId: 'out-cc-A',
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      ] as never);
+    vi.mocked(db.forwardingVerificationAttempt.updateMany).mockResolvedValueOnce({
+      count: 1,
+    } as never);
+
+    const res = await app.inject({ method: 'POST', url: '/voice/telnyx', payload });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ result: 'forwarding_wrong_destination' });
+
+    // Seule la tentative identifiée est écrite, avec le statut dédié.
+    expect(db.forwardingVerificationAttempt.updateMany).toHaveBeenCalledWith({
+      where: { id: 'att-A', status: 'pending' },
+      data: { status: 'wrong_destination', inboundCallLegId: 'leg-1' },
+    });
+    // La jambe entrante est rejetée ; le restaurant receveur n'est jamais marqué vérifié.
+    expect(mockTelnyxFetch).toHaveBeenCalledWith(
+      '/v2/calls/cc-1/actions/reject',
+      expect.objectContaining({ body: JSON.stringify({ cause: 'CALL_REJECTED' }) }),
+    );
+    expect(db.restaurant.updateMany).not.toHaveBeenCalled();
+    // Le retour égaré n'entre pas dans le pipeline vocal du restaurant receveur.
+    expect(CallSessionManager.getInstance().get('cc-1')).toBeUndefined();
+    expect(db.call.create).not.toHaveBeenCalled();
+    expect(mockLookupOrCreate).not.toHaveBeenCalled();
+    expect(mockRecordMonthlyCall).not.toHaveBeenCalled();
+    expect(mockTelnyxFetch).not.toHaveBeenCalledWith(
+      expect.stringContaining('/actions/answer'),
+      expect.anything(),
+    );
+
+    // Le `call.hangup` de la jambe rejetée repasse dans le handler : pas de session, pas
+    // d'écrasement de la tentative déjà conclue.
+    vi.mocked(db.forwardingVerificationAttempt.updateMany).mockClear();
+    const hangup = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: makeHangupPayload({ duration_sec: 0 }),
+    });
+    expect(hangup.statusCode).toBe(200);
+    expect(db.forwardingVerificationAttempt.updateMany).not.toHaveBeenCalled();
     expect(CallSessionManager.getInstance().get('cc-1')).toBeUndefined();
     expect(db.call.create).not.toHaveBeenCalled();
   });

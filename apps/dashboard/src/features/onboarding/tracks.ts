@@ -21,7 +21,14 @@ export const CHANNELS_VIEW = 'canaux';
 /** Écran « Choisissez votre formule », proposé après l'appel test : lui non plus n'est pas une tâche. */
 export const PLAN_VIEW = 'formule';
 
-export type OnboardingView = OnboardingTaskKey | typeof CHANNELS_VIEW | typeof PLAN_VIEW;
+/** Écran « Votre ligne », après le démarrage de l'essai : il ne bloque jamais le parcours. */
+export const LINE_VIEW = 'ligne';
+
+export type OnboardingView =
+  | OnboardingTaskKey
+  | typeof CHANNELS_VIEW
+  | typeof PLAN_VIEW
+  | typeof LINE_VIEW;
 
 export function isChannelsView(view: OnboardingView): view is typeof CHANNELS_VIEW {
   return view === CHANNELS_VIEW;
@@ -31,9 +38,13 @@ export function isPlanView(view: OnboardingView): view is typeof PLAN_VIEW {
   return view === PLAN_VIEW;
 }
 
-/** Une vraie étape d'onboarding, par opposition aux écrans des canaux et de la formule. */
+export function isLineView(view: OnboardingView): view is typeof LINE_VIEW {
+  return view === LINE_VIEW;
+}
+
+/** Une vraie étape d'onboarding, par opposition aux écrans des canaux, de la formule et de la ligne. */
 export function isTaskView(view: OnboardingView): view is OnboardingTaskKey {
-  return !isChannelsView(view) && !isPlanView(view);
+  return !isChannelsView(view) && !isPlanView(view) && !isLineView(view);
 }
 
 export function trackOf(key: OnboardingTaskKey): OnboardingTrack {
@@ -47,6 +58,7 @@ export function trackOf(key: OnboardingTaskKey): OnboardingTrack {
 export function resolveOnboardingView(value: string | null): OnboardingView | undefined {
   if (value === CHANNELS_VIEW) return CHANNELS_VIEW;
   if (value === PLAN_VIEW) return PLAN_VIEW;
+  if (value === LINE_VIEW) return LINE_VIEW;
   return resolveOnboardingTask(value);
 }
 

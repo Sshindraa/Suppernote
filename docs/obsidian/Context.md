@@ -23,7 +23,7 @@
 - [ ] Expériences : migration et qualification Stripe/CGV/TVA/notifications en staging ; garder `EXPERIENCE_BOOKING_ENABLED=false`.
 - [ ] Onboarding v2 #404–#411 : numéro attribué manuellement ; valider formule, équipe/rôles, auto-attribution Telnyx et compte Stripe après audit 1.6. Paiement après onboarding ; qualifier transfert Clerk réel en staging.
 - [ ] Appel en direct onboarding : compléter un appel de bout en bout avec réservation simulée (écho, latence, disponibilité, confirmation), puis déployer `microphone=(self)` (nginx prod) avant la mise en ligne.
-- [ ] Renvoi d'appel : statut déclaratif livré (carte 1/3) ; reste la vérification par appel réel (carte 2/3) et les relances J+1/J+3/J+7 (3/3).
+- [ ] Renvoi d'appel : relances J+1/J+3/J+7 livrées côté API (worker de cycle de vie + garde anti-collision `forwarding-day1|3|7`) ; la vérification par appel réel (carte 2/3) est en reprise `t_91c2d516`.
 - [ ] Croissance : ICP-01/METRIC-01 prêts localement (§10.23), essais exclus. France entière ; présélection publique, contacts et envois autorisés par Hamza. Entretiens et SEO en parallèle ; deux pilotes, recette avant activation.
 
 ### En attente (externe)

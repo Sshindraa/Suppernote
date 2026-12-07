@@ -18,6 +18,12 @@ describe('onboardingJobId', () => {
     expect(onboardingJobId('welcome', 'rest-1')).toBe('welcome-rest-1');
     expect(onboardingJobId('stalled', 'rest-1')).toBe('reengagement-stalled-rest-1');
     expect(onboardingJobId('inactive', 'rest-1')).toBe('reengagement-inactive-rest-1');
+    expect(onboardingJobId('forwarding-day1', 'rest-1')).toBe(
+      'reengagement-forwarding-day1-rest-1',
+    );
+    expect(onboardingJobId('forwarding-day7', 'rest-1')).toBe(
+      'reengagement-forwarding-day7-rest-1',
+    );
   });
 });
 

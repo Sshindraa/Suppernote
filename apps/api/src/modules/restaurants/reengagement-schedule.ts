@@ -1,7 +1,10 @@
 import type { Queue } from 'bullmq';
 import { parisDayKey } from '../../shared/email/lifecycle-guard';
+import { FORWARDING_REMINDERS, type ForwardingReminderJobType } from './forwarding-reminders';
 
-export type OnboardingJobType = 'welcome' | 'stalled' | 'inactive';
+export { FORWARDING_REMINDERS, type ForwardingReminderJobType };
+
+export type OnboardingJobType = 'welcome' | 'stalled' | 'inactive' | ForwardingReminderJobType;
 
 /** Identifiant stable : un seul job par restaurant et par type de message. */
 export function onboardingJobId(type: OnboardingJobType, restaurantId: string): string {

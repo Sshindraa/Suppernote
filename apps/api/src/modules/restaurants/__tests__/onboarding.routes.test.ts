@@ -276,6 +276,43 @@ describe('restaurant.routes - onboarding', () => {
     );
   });
 
+  it('réarme les trois relances de renvoi quand l’essai a démarré sans renvoi vérifié', async () => {
+    const app = await getApp();
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      ...baseRestaurant,
+      openingHours: {},
+      personality: null,
+    } as unknown as Awaited<ReturnType<typeof db.restaurant.update>>);
+    vi.mocked(db.restaurant.update).mockResolvedValue({
+      ...baseRestaurant,
+      openingHours: {},
+      personality: null,
+      onboardingTasks: {},
+      onboardingCompletedAt: new Date('2026-12-01T10:00:00.000Z'),
+      forwardingConfiguredAt: null,
+      forwardingVerifiedAt: null,
+    } as unknown as Awaited<ReturnType<typeof db.restaurant.update>>);
+
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/restaurant/onboarding',
+      headers: { authorization: 'Bearer test' },
+      payload: { action: 'complete', task: 'restaurant' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    for (const type of ['forwarding-day1', 'forwarding-day3', 'forwarding-day7']) {
+      expect(queues.onboarding.add).toHaveBeenCalledWith(
+        `reengagement-${type}-test-rest-1`,
+        { restaurantId: 'test-rest-1', type },
+        expect.objectContaining({
+          jobId: `reengagement-${type}-test-rest-1`,
+          delay: expect.any(Number),
+        }),
+      );
+    }
+  });
+
   describe('GET /restaurants/check-slug', () => {
     it('renvoie 400 si le paramètre slug est absent', async () => {
       const app = await getApp();

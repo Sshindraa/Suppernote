@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../../db/client';
-import { processReengagement } from '../reengagement.worker';
+import {
+  forwardingReminderDue,
+  forwardingStepOf,
+  processReengagement,
+} from '../reengagement.worker';
 
 const sendEmail = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock('../../../email', () => ({ sendEmail }));
@@ -59,6 +63,10 @@ function restaurant(
     phoneNumber: '+33451221999',
     firstCallAt: null,
     onboardingLastSeenAt: null,
+    forwardingConfiguredAt: null,
+    forwardingVerifiedAt: null,
+    onboardingCompletedAt: null,
+    onboardingActivatedAt: null,
     onboardingTasks: Object.fromEntries(completed.map((key) => [key, { status: 'completed' }])),
     ...overrides,
   } as never;
@@ -167,7 +175,11 @@ describe('processReengagement', () => {
   });
 
   it('inactive : parcours terminé sans appel test validé, le numéro est dans l’e-mail', async () => {
-    vi.mocked(db.restaurant.findUnique).mockResolvedValue(restaurant(ALL));
+    // Depuis la carte 3/3a, `inactive` n'est envoyé que si le renvoi est vérifié ; sinon la
+    // relance de renvoi prend le relais (`forwarding-track-owns`).
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant(ALL, { forwardingVerifiedAt: new Date() }),
+    );
 
     expect(await processReengagement({ restaurantId: 'rest-1', type: 'inactive' }, '43')).toBe(
       'sent',
@@ -179,7 +191,7 @@ describe('processReengagement', () => {
 
   it('inactive : ne relance pas si l’appel test a déjà été validé', async () => {
     vi.mocked(db.restaurant.findUnique).mockResolvedValue(
-      restaurant(ALL, { firstCallAt: new Date() }),
+      restaurant(ALL, { firstCallAt: new Date(), forwardingVerifiedAt: new Date() }),
     );
 
     expect(await processReengagement({ restaurantId: 'rest-1', type: 'inactive' }, '43')).toBe(
@@ -189,7 +201,9 @@ describe('processReengagement', () => {
   });
 
   it('inactive : un parcours resté incomplet reçoit la relance de ce qui reste', async () => {
-    vi.mocked(db.restaurant.findUnique).mockResolvedValue(restaurant([...ROOM, 'knowledge']));
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([...ROOM, 'knowledge'], { forwardingVerifiedAt: new Date() }),
+    );
 
     expect(await processReengagement({ restaurantId: 'rest-1', type: 'inactive' }, '43')).toBe(
       'sent',
@@ -354,5 +368,292 @@ describe('processReengagement', () => {
         now,
       });
     });
+  });
+});
+
+const NOW = new Date('2026-12-07T10:00:00.000Z');
+const daysAgo = (days: number): Date => new Date(NOW.getTime() - days * 86_400_000);
+const hoursAgo = (hours: number): Date => new Date(NOW.getTime() - hours * 3_600_000);
+
+describe('relances du renvoi d’appel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    claimLifecycleEmailSlot.mockResolvedValue(true);
+    hasBillingLifecycleConflict.mockResolvedValue(false);
+    resolveAccountOwnerEmail.mockResolvedValue(null);
+    process.env.DASHBOARD_URL = 'https://suppernote.com';
+  });
+
+  it('ne relance jamais un renvoi vérifié, même après le palier J+3', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([], {
+        forwardingConfiguredAt: daysAgo(5),
+        forwardingVerifiedAt: daysAgo(2),
+        onboardingCompletedAt: daysAgo(4),
+      }),
+    );
+
+    const outcome = await processReengagement(
+      { restaurantId: 'rest-1', type: 'forwarding-day3' },
+      'forwarding-day3-rest-1',
+      NOW,
+    );
+
+    expect(outcome).toBe('skipped-verified');
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(claimLifecycleEmailSlot).not.toHaveBeenCalled();
+  });
+
+  it('déclaratif à J+1 passé : relance courte avec le code de renvoi et le lien', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([], {
+        forwardingConfiguredAt: daysAgo(1),
+        onboardingCompletedAt: hoursAgo(36),
+        phoneNumber: '+33612345678',
+      }),
+    );
+
+    const outcome = await processReengagement(
+      { restaurantId: 'rest-1', type: 'forwarding-day1' },
+      'forwarding-day1-rest-1',
+      NOW,
+    );
+
+    expect(outcome).toBe('sent');
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const sent = sendEmail.mock.calls[0][0];
+    expect(sent.html).toContain('*21*+33612345678#');
+    expect(sent.html).toContain('?step=phone');
+    expect(sent.usage).toEqual(
+      expect.objectContaining({
+        restaurantId: 'rest-1',
+        sourceType: 'onboarding_forwarding_reminder',
+        sourceId: 'rest-1:forwarding-day1:forwarding-day1-rest-1',
+        metadata: {
+          messageType: 'onboarding_forwarding_reminder',
+          forwardingStep: 'day1',
+        },
+      }),
+    );
+    expect(claimLifecycleEmailSlot).toHaveBeenCalledWith(
+      expect.objectContaining({ restaurantId: 'rest-1', kind: 'forwarding-day1' }),
+    );
+  });
+
+  it('renvoi jamais demandé à J+3 : envoie quand même, sous la garde forwarding-day3', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([], { onboardingCompletedAt: daysAgo(4) }),
+    );
+
+    const outcome = await processReengagement(
+      { restaurantId: 'rest-1', type: 'forwarding-day3' },
+      'forwarding-day3-rest-1',
+      NOW,
+    );
+
+    expect(outcome).toBe('sent');
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(claimLifecycleEmailSlot).toHaveBeenCalledWith(
+      expect.objectContaining({ restaurantId: 'rest-1', kind: 'forwarding-day3' }),
+    );
+  });
+
+  it('J+7 : dernier palier, sous la garde forwarding-day7', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([], { onboardingActivatedAt: daysAgo(8) }),
+    );
+
+    const outcome = await processReengagement(
+      { restaurantId: 'rest-1', type: 'forwarding-day7' },
+      'forwarding-day7-rest-1',
+      NOW,
+    );
+
+    expect(outcome).toBe('sent');
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(claimLifecycleEmailSlot).toHaveBeenCalledWith(
+      expect.objectContaining({ restaurantId: 'rest-1', kind: 'forwarding-day7' }),
+    );
+  });
+
+  it('palier pas encore dû : aucun envoi', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([], { onboardingCompletedAt: hoursAgo(12) }),
+    );
+
+    const outcome = await processReengagement(
+      { restaurantId: 'rest-1', type: 'forwarding-day1' },
+      'forwarding-day1-rest-1',
+      NOW,
+    );
+
+    expect(outcome).toBe('not-due');
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('sans ancre d’essai : aucun envoi', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(restaurant([]));
+
+    const outcome = await processReengagement(
+      { restaurantId: 'rest-1', type: 'forwarding-day1' },
+      'forwarding-day1-rest-1',
+      NOW,
+    );
+
+    expect(outcome).toBe('no-anchor');
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('créneau du jour pris : reporte au lendemain 09:00 avec le même type', async () => {
+    claimLifecycleEmailSlot.mockResolvedValueOnce(false);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([], { onboardingCompletedAt: daysAgo(2) }),
+    );
+
+    const outcome = await processReengagement(
+      { restaurantId: 'rest-1', type: 'forwarding-day1' },
+      'forwarding-day1-rest-1',
+      NOW,
+    );
+
+    expect(outcome).toBe('deferred-collision');
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(scheduleDeferredOnboardingJob).toHaveBeenCalledWith(expect.anything(), {
+      restaurantId: 'rest-1',
+      type: 'forwarding-day1',
+      at: new Date('2026-12-08T08:00:00.000Z'),
+      now: NOW,
+    });
+  });
+
+  it('avis de fin d’essai le jour même : reporte sans consommer le créneau', async () => {
+    hasBillingLifecycleConflict.mockResolvedValueOnce(true);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([], { onboardingCompletedAt: daysAgo(4) }),
+    );
+
+    const outcome = await processReengagement(
+      { restaurantId: 'rest-1', type: 'forwarding-day3' },
+      'forwarding-day3-rest-1',
+      NOW,
+    );
+
+    expect(outcome).toBe('deferred-collision');
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(claimLifecycleEmailSlot).not.toHaveBeenCalled();
+    expect(scheduleDeferredOnboardingJob).toHaveBeenCalledWith(expect.anything(), {
+      restaurantId: 'rest-1',
+      type: 'forwarding-day3',
+      at: new Date('2026-12-08T08:00:00.000Z'),
+      now: NOW,
+    });
+  });
+
+  it('numéro Suppernote inutilisable : aucun envoi', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([], { onboardingCompletedAt: daysAgo(2), phoneNumber: '+000chez-sokar' }),
+    );
+
+    const outcome = await processReengagement(
+      { restaurantId: 'rest-1', type: 'forwarding-day1' },
+      'forwarding-day1-rest-1',
+      NOW,
+    );
+
+    expect(outcome).toBe('waiting-number');
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('inactive : supplanté par la piste renvoi tant que le renvoi n’est pas vérifié', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(restaurant(ALL));
+
+    const outcome = await processReengagement(
+      { restaurantId: 'rest-1', type: 'inactive' },
+      '43',
+      NOW,
+    );
+
+    expect(outcome).toBe('forwarding-track-owns');
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('inactive : renvoi vérifié sans appel test, part comme avant', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant(ALL, { forwardingVerifiedAt: daysAgo(1) }),
+    );
+
+    const outcome = await processReengagement(
+      { restaurantId: 'rest-1', type: 'inactive' },
+      '43',
+      NOW,
+    );
+
+    expect(outcome).toBe('sent');
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(claimLifecycleEmailSlot).toHaveBeenCalledWith(
+      expect.objectContaining({ restaurantId: 'rest-1', kind: 'reengagement-inactive' }),
+    );
+  });
+});
+
+describe('forwardingReminderDue', () => {
+  const anchorAt = new Date('2026-12-01T10:00:00.000Z');
+
+  it('est dû à N jours pile', () => {
+    expect(
+      forwardingReminderDue({
+        anchorAt,
+        step: 'day1',
+        now: new Date('2026-12-02T10:00:00.000Z'),
+      }),
+    ).toBe(true);
+    expect(
+      forwardingReminderDue({
+        anchorAt,
+        step: 'day3',
+        now: new Date('2026-12-04T10:00:00.000Z'),
+      }),
+    ).toBe(true);
+    expect(
+      forwardingReminderDue({
+        anchorAt,
+        step: 'day7',
+        now: new Date('2026-12-08T10:00:00.000Z'),
+      }),
+    ).toBe(true);
+  });
+
+  it('n’est pas dû une minute avant le palier', () => {
+    expect(
+      forwardingReminderDue({
+        anchorAt,
+        step: 'day3',
+        now: new Date('2026-12-04T09:59:00.000Z'),
+      }),
+    ).toBe(false);
+  });
+
+  it('un job en retard reste dû', () => {
+    expect(
+      forwardingReminderDue({
+        anchorAt,
+        step: 'day1',
+        now: new Date('2026-12-07T10:00:00.000Z'),
+      }),
+    ).toBe(true);
+  });
+});
+
+describe('forwardingStepOf', () => {
+  it('reconnaît les trois relances de renvoi', () => {
+    expect(forwardingStepOf('forwarding-day1')).toBe('day1');
+    expect(forwardingStepOf('forwarding-day3')).toBe('day3');
+    expect(forwardingStepOf('forwarding-day7')).toBe('day7');
+  });
+
+  it('ignore les autres messages du cycle de vie', () => {
+    expect(forwardingStepOf('welcome')).toBeNull();
+    expect(forwardingStepOf('stalled')).toBeNull();
+    expect(forwardingStepOf('inactive')).toBeNull();
   });
 });

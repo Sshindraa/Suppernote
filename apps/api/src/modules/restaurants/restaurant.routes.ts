@@ -61,7 +61,7 @@ import {
   loadFloorSummary,
   QuickFloorSetupSchema,
 } from './onboarding-floor.service';
-import { scheduleOnboardingJob } from './reengagement-schedule';
+import { scheduleOnboardingJob, FORWARDING_REMINDERS } from './reengagement-schedule';
 import { invalidateRestaurantContextCache } from './restaurant.service';
 import { requestGreetingWarm } from '../../shared/queue/greeting-warm';
 import { computeConnectScore } from '../connect/connect-score.service';
@@ -551,20 +551,44 @@ export async function restaurantRoutes(app: FastifyInstance) {
     // `scheduleOnboardingJob` supprime d'abord le job existant : BullMQ ignorerait un `add` sur un
     // jobId déjà présent. Si onboardé mais pas de firstCall → rappel J+7 « testez votre assistant »,
     // sinon → rappel J+3 « il vous reste X étapes ».
-    const reengagementType: 'stalled' | 'inactive' | null = updatedState.onboardingDone
-      ? updated.firstCallAt
-        ? null
-        : 'inactive'
-      : updatedState.onboardingDone === false
-        ? 'stalled'
-        : null;
-    if (reengagementType) {
-      const delayDays = reengagementType === 'inactive' ? 7 : 3;
-      await scheduleOnboardingJob(app.queues.onboarding, {
-        restaurantId,
-        type: reengagementType,
-        delayMs: delayDays * 24 * 60 * 60 * 1000,
+    // Puis les trois relances du renvoi d'appel, tant que le renvoi n'est pas vérifié. Enfilage
+    // best-effort : une file indisponible ne doit jamais faire échouer le PATCH, l'état
+    // d'onboarding est déjà enregistré.
+    try {
+      const reengagementType: 'stalled' | 'inactive' | null = updatedState.onboardingDone
+        ? updated.firstCallAt
+          ? null
+          : 'inactive'
+        : updatedState.onboardingDone === false
+          ? 'stalled'
+          : null;
+      if (reengagementType) {
+        const delayDays = reengagementType === 'inactive' ? 7 : 3;
+        await scheduleOnboardingJob(app.queues.onboarding, {
+          restaurantId,
+          type: reengagementType,
+          delayMs: delayDays * 24 * 60 * 60 * 1000,
+        });
+      }
+
+      // Ancre « démarrage d'essai » : fin du parcours, sinon mise en service. Un palier déjà
+      // dépassé part tout de suite (delay 0) ; le worker revérifie statut et échéance à l'envoi.
+      const anchorAt = updated.onboardingCompletedAt ?? updated.onboardingActivatedAt;
+      const forwardingStatus = computeForwardingStatus({
+        configuredAt: updated.forwardingConfiguredAt ?? null,
+        verifiedAt: updated.forwardingVerifiedAt ?? null,
       });
+      if (anchorAt && forwardingStatus !== 'verifie') {
+        for (const reminder of FORWARDING_REMINDERS) {
+          await scheduleOnboardingJob(app.queues.onboarding, {
+            restaurantId,
+            type: reminder.type,
+            delayMs: Math.max(0, anchorAt.getTime() + reminder.days * 86_400_000 - Date.now()),
+          });
+        }
+      }
+    } catch (err) {
+      app.log.warn({ err, restaurantId }, 'Failed to schedule onboarding emails');
     }
 
     return reply.send(onboardingPayload(updated, updatedState));

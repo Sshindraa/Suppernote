@@ -214,3 +214,71 @@ export function buildReminderEmail(args: {
     }),
   };
 }
+
+export type ForwardingReminderStep = 'day1' | 'day3' | 'day7';
+
+/** Code à composer sur la ligne du restaurant pour renvoyer ses appels (`*21*<numéro>#`). */
+function forwardingCode(assistantPhoneNumber: string): string {
+  return `*21*${assistantPhoneNumber}#`;
+}
+
+/**
+ * Relances du renvoi d'appel : elles ne partent que tant que le renvoi n'est pas vérifié. Le geste
+ * attendu est le même aux trois paliers — composer le code de renvoi sur la ligne du restaurant —
+ * seule la pression monte : factuel à J+1, conséquence à J+3, dernier rappel à J+7.
+ */
+export function buildForwardingReminderEmail(args: {
+  step: ForwardingReminderStep;
+  restaurantName: string;
+  assistantPhoneNumber: string;
+  dashboardUrl: string;
+}): ReminderEmail {
+  const name = escapeHtml(args.restaurantName);
+  const base = args.dashboardUrl.replace(/\/+$/, '');
+  const number = escapeHtml(formatFrenchPhoneNumber(args.assistantPhoneNumber));
+  const code = escapeHtml(forwardingCode(args.assistantPhoneNumber));
+  const cta = { label: 'Vérifier mon renvoi', href: `${base}/onboarding?step=phone` };
+
+  if (args.step === 'day1') {
+    return {
+      subject: `${args.restaurantName} : votre ligne n'est pas encore renvoyée`,
+      html: layout({
+        restaurantName: args.restaurantName,
+        title: `${name}, votre ligne n'est pas encore renvoyée`,
+        paragraphs: [
+          `Votre numéro Suppernote est actif : <strong>${number}</strong>. Pour que l’assistant réponde à votre place, renvoyez les appels de votre ligne actuelle vers ce numéro.`,
+          `Depuis votre téléphone fixe, composez <strong>${code}</strong>. Le renvoi reste actif tant que vous ne le coupez pas.`,
+        ],
+        cta,
+      }),
+    };
+  }
+
+  if (args.step === 'day3') {
+    return {
+      subject: `${args.restaurantName} : sans renvoi, l'assistant ne peut pas décrocher`,
+      html: layout({
+        restaurantName: args.restaurantName,
+        title: `${name}, l’assistant ne peut pas encore décrocher`,
+        paragraphs: [
+          `Le renvoi n’est toujours pas actif. Composez <strong>${code}</strong> depuis votre ligne : les appels arriveront sur votre numéro Suppernote, <strong>${number}</strong>.`,
+          'Tant que ce geste n’est pas fait, les appels continuent de sonner chez vous ou sur votre répondeur. L’assistant ne les reçoit pas, et les réservations prises au téléphone sont perdues.',
+        ],
+        cta,
+      }),
+    };
+  }
+
+  return {
+    subject: `${args.restaurantName} : dernier rappel pour votre renvoi d'appel`,
+    html: layout({
+      restaurantName: args.restaurantName,
+      title: `${name}, dernier rappel pour votre renvoi`,
+      paragraphs: [
+        `Le renvoi n’est toujours pas actif : l’assistant ne peut pas décrocher les appels de votre restaurant. Composez <strong>${code}</strong> depuis votre ligne pour les renvoyer vers <strong>${number}</strong>.`,
+        'C’est notre dernier e-mail à ce sujet : notre équipe va vous appeler pour faire le point et activer le renvoi avec vous.',
+      ],
+      cta,
+    }),
+  };
+}

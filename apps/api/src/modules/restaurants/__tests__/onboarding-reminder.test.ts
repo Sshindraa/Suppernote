@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { computeOnboardingState, type OnboardingTask } from '../onboarding.service';
 import {
+  buildForwardingReminderEmail,
   buildReminderEmail,
   buildWelcomeEmail,
   formatFrenchPhoneNumber,
   resolveReminderAction,
+  type ForwardingReminderStep,
 } from '../onboarding-reminder';
 
 const ROOM: OnboardingTask[] = ['restaurant', 'hours', 'floor'];
@@ -223,6 +225,66 @@ describe('buildWelcomeEmail', () => {
   it('échappe le nom du restaurant dans le corps HTML', () => {
     const email = welcome('<img src=x onerror=alert(1)> & Fils');
 
+    expect(email.html).not.toContain('<img');
+    expect(email.html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; Fils');
+  });
+});
+
+describe('buildForwardingReminderEmail', () => {
+  const build = (step: ForwardingReminderStep, restaurantName = 'Chez Suppernote') =>
+    buildForwardingReminderEmail({
+      step,
+      restaurantName,
+      assistantPhoneNumber: '+33612345678',
+      dashboardUrl: URL_BASE,
+    });
+
+  it('trois objets distincts', () => {
+    const subjects = [build('day1').subject, build('day3').subject, build('day7').subject];
+    expect(new Set(subjects).size).toBe(3);
+  });
+
+  it('J+1 : court et factuel, rappelle le code de renvoi', () => {
+    const email = build('day1');
+    expect(email.subject).toBe("Chez Suppernote : votre ligne n'est pas encore renvoyée");
+    expect(email.html).toContain('*21*+33612345678#');
+    expect(email.html).toContain('06 12 34 56 78');
+    expect(email.html).toContain('href="https://suppernote.com/onboarding?step=phone"');
+    expect(email.html).not.toContain('réservations');
+  });
+
+  it('J+3 : dit que sans le geste l’assistant ne peut pas décrocher', () => {
+    const email = build('day3');
+    expect(email.html).toContain('l’assistant ne peut pas encore décrocher');
+    expect(email.html).toContain('réservations prises au téléphone sont perdues');
+    expect(email.html).toContain('*21*+33612345678#');
+  });
+
+  it('J+7 : dernier rappel, annonce l’appel de l’équipe Suppernote', () => {
+    const email = build('day7');
+    expect(email.subject).toContain('dernier rappel');
+    expect(email.html).toContain('notre équipe va vous appeler');
+    expect(email.html).toContain('?step=phone');
+  });
+
+  it('code de renvoi et lien direct présents aux trois paliers', () => {
+    for (const step of ['day1', 'day3', 'day7'] as const) {
+      const email = build(step);
+      expect(email.html).toContain('*21*+33612345678#');
+      expect(email.html).toContain('?step=phone');
+    }
+  });
+
+  it('reste au vouvoiement, sans offre ni prix', () => {
+    for (const step of ['day1', 'day3', 'day7'] as const) {
+      const text = `${build(step).subject} ${build(step).html}`;
+      expect(text).not.toMatch(/\btu\b|\btoi\b|\bton\b|\bta\b/i);
+      expect(text).not.toMatch(/gratuit|illimité|meilleur|garanti|\boffre\b|\bprix\b|€/i);
+    }
+  });
+
+  it('échappe le nom du restaurant dans le corps HTML', () => {
+    const email = build('day3', '<img src=x onerror=alert(1)> & Fils');
     expect(email.html).not.toContain('<img');
     expect(email.html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; Fils');
   });

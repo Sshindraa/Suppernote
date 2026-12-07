@@ -5,10 +5,11 @@ import { redisQueue } from '../redis/client';
 /**
  * Garde anti-collision des e-mails du cycle de vie.
  *
- * Invariant : jamais deux messages parmi `welcome`, `reengagement-stalled`, `reengagement-inactive`
- * et l'avis `billing trial-ending` sur le même jour calendaire Europe/Paris pour un même
- * restaurant. La porte atomique est une clé Redis `SET NX` : le premier message du jour la crée,
- * les suivants la trouvent occupée et sont reportés au lendemain 09:00 Europe/Paris.
+ * Invariant : jamais deux messages parmi `welcome`, `reengagement-stalled`, `reengagement-inactive`,
+ * les relances de renvoi `forwarding-day1|day3|day7` et l'avis `billing trial-ending` sur le même
+ * jour calendaire Europe/Paris pour un même restaurant. La porte atomique est une clé Redis
+ * `SET NX` : le premier message du jour la crée, les suivants la trouvent occupée et sont reportés
+ * au lendemain 09:00 Europe/Paris.
  *
  * Précédence : l'avis de fin d'essai est contractuel. Il réserve le créneau mais part toujours,
  * même si un autre message l'a déjà pris. En pratique il ne précède jamais la bienvenue : le J0 a
@@ -19,6 +20,9 @@ export type LifecycleEmailKind =
   | 'welcome'
   | 'reengagement-stalled'
   | 'reengagement-inactive'
+  | 'forwarding-day1'
+  | 'forwarding-day3'
+  | 'forwarding-day7'
   | 'billing-trial-ending';
 
 export const LIFECYCLE_EMAIL_SLOT_TTL_SECONDS = 48 * 60 * 60;

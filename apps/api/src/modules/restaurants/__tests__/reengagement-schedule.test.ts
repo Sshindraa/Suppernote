@@ -29,6 +29,7 @@ describe('scheduleOnboardingJob', () => {
 
     expect(queue.getJob).toHaveBeenCalledWith('reengagement-stalled-rest-1');
     expect(remove).toHaveBeenCalledTimes(1);
+    expect(remove.mock.invocationCallOrder[0]).toBeLessThan(queue.add.mock.invocationCallOrder[0]);
     expect(queue.add).toHaveBeenCalledWith(
       'reengagement-stalled-rest-1',
       { restaurantId: 'rest-1', type: 'stalled' },

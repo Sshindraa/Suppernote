@@ -7,6 +7,7 @@ import {
   ProvisioningService,
   ProvisioningTestCallNotPendingError,
 } from './provisioning.service';
+import { getExpiredCallAdminRows } from '../voice/expired-call-alert.service';
 
 const AssignPhoneSchema = z.object({
   phoneNumber: z.string().regex(/^\+[1-9]\d{9,14}$/, 'Numéro E.164 requis (ex: +33612345678)'),
@@ -79,6 +80,21 @@ export async function provisioningRoutes(app: FastifyInstance) {
         return reply
           .status(500)
           .send({ error: 'Erreur lors du chargement des statuts de provisioning' });
+      }
+    },
+  );
+
+  // Restaurants facturés toujours suspendus après la grâce téléphonique de sept jours.
+  app.get(
+    '/admin/provisioning/expired-calls',
+    { preHandler: requirePlatformOperator() },
+    async (_req: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const restaurants = await getExpiredCallAdminRows();
+        return reply.send({ ok: true, restaurants });
+      } catch (err: unknown) {
+        app.log.error({ err }, 'Failed to list expired-call billing alerts');
+        return reply.status(500).send({ error: 'Erreur lors du chargement des appels expirés' });
       }
     },
   );

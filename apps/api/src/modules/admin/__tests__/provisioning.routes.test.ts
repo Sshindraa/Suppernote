@@ -14,6 +14,11 @@ vi.mock('../../../shared/telnyx/client', () => ({
   },
   placeOutboundCall: vi.fn().mockResolvedValue({ callControlId: 'test-call-control-123' }),
 }));
+vi.mock('../../voice/expired-call-alert.service', () => ({
+  getExpiredCallAdminRows: vi.fn(),
+}));
+
+import { getExpiredCallAdminRows } from '../../voice/expired-call-alert.service';
 
 describe('admin provisioning routes', () => {
   afterAll(async () => {
@@ -46,6 +51,37 @@ describe('admin provisioning routes', () => {
     expect(body.numbers).toEqual([
       expect.objectContaining({ id: 'tnx-1', phoneNumber: '+33451221999' }),
     ]);
+  });
+
+  it('GET /admin/provisioning/expired-calls expose l’expiration et les transferts de grâce', async () => {
+    vi.mocked(getExpiredCallAdminRows).mockResolvedValue([
+      {
+        restaurantId: 'rest-expired',
+        restaurantName: 'Le Bistrot',
+        expiredAt: '2026-11-29T12:00:00.000Z',
+        transfersDuringGrace: 3,
+      },
+    ]);
+
+    const app = await getApp();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/admin/provisioning/expired-calls',
+      headers: AUTH,
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      ok: true,
+      restaurants: [
+        {
+          restaurantId: 'rest-expired',
+          restaurantName: 'Le Bistrot',
+          expiredAt: '2026-11-29T12:00:00.000Z',
+          transfersDuringGrace: 3,
+        },
+      ],
+    });
   });
 
   it('GET /admin/provisioning/available-numbers ne remplace jamais un compte Telnyx vide par de faux numéros', async () => {

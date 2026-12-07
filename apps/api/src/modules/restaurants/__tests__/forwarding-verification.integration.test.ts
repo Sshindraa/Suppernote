@@ -259,6 +259,7 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
     mockVoiceEnabled.mockResolvedValue(false);
     mockPlaceOutboundCall.mockResolvedValue({ callControlId: 'out-cc-1' });
     vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([] as never);
+    vi.mocked(db.restaurant.findFirst).mockResolvedValue(null as never);
     vi.mocked(db.forwardingVerificationAttempt.create).mockResolvedValue({} as never);
     vi.mocked(db.forwardingVerificationAttempt.update).mockResolvedValue({} as never);
     vi.mocked(db.forwardingVerificationAttempt.updateMany).mockResolvedValue({ count: 1 } as never);
@@ -313,13 +314,17 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
       data: expect.objectContaining({
         id: body.attemptId,
         restaurantId: RESTAURANT_ID,
-        fromNumber: VERIFICATION_LINE,
-        dialedNumber: PUBLIC_PHONE,
         // L'appelant attendu est notre propre ligne, conservée sous forme d'empreinte seulement.
         expectedCallerHash: hashPhoneNumber(VERIFICATION_LINE),
         expiresAt: expect.any(Date),
       }),
     });
+    // La tentative persistée ne contient plus aucun numéro en clair.
+    const persisted = JSON.stringify(
+      vi.mocked(db.forwardingVerificationAttempt.create).mock.calls[0][0],
+    );
+    expect(persisted).not.toContain(PUBLIC_PHONE);
+    expect(persisted).not.toContain(VERIFICATION_LINE);
     expect(db.forwardingVerificationAttempt.update).toHaveBeenCalledWith({
       where: { id: body.attemptId },
       data: { outboundCallControlId: 'out-cc-1' },
@@ -418,6 +423,72 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
     expect(res.json()).toMatchObject({ code: 'PUBLIC_PHONE_REQUIRED' });
     expect(mockPlaceOutboundCall).not.toHaveBeenCalled();
     expect(db.forwardingVerificationAttempt.create).not.toHaveBeenCalled();
+  });
+
+  it('refuse un numéro public égal à la ligne Suppernote du restaurant, sans composer', async () => {
+    mockRestaurant({ phoneE164: SUPPERNOTE_PHONE });
+    vi.mocked(db.restaurant.findFirst).mockResolvedValue({ id: 'test-rest-2' } as never);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/restaurant/line/verify',
+      headers: AUTH,
+    });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({
+      code: 'PUBLIC_PHONE_IS_SUPPERNOTE_LINE',
+      status: 'public_phone_is_suppernote_line',
+    });
+    expect(mockPlaceOutboundCall).not.toHaveBeenCalled();
+    expect(db.forwardingVerificationAttempt.create).not.toHaveBeenCalled();
+    // Le premier garde-fou gagne : la recherche « autre site » n'est même pas tentée.
+    expect(db.restaurant.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('refuse un numéro public qui est la ligne Suppernote d’un autre site, sans composer', async () => {
+    mockRestaurant();
+    vi.mocked(db.restaurant.findFirst).mockResolvedValue({ id: 'test-rest-2' } as never);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/restaurant/line/verify',
+      headers: AUTH,
+    });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({
+      code: 'PUBLIC_PHONE_BELONGS_TO_ANOTHER_SITE',
+      status: 'public_phone_belongs_to_another_site',
+    });
+    expect(db.restaurant.findFirst).toHaveBeenCalledWith({
+      where: { id: { not: RESTAURANT_ID }, phoneNumber: PUBLIC_PHONE },
+      select: { id: true },
+    });
+    expect(mockPlaceOutboundCall).not.toHaveBeenCalled();
+    expect(db.forwardingVerificationAttempt.create).not.toHaveBeenCalled();
+  });
+
+  it('refuse de recomposer quand le renvoi est déjà vérifié, sans composer', async () => {
+    mockRestaurant({ forwardingVerifiedAt: new Date('2026-12-07T11:00:00.000Z') });
+    // Même avec trois tentatives sur 24 h, `already_verified` est évalué avant le plafond.
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
+      { id: 'att-1', status: 'no_return', createdAt: new Date(), expiresAt: new Date() },
+      { id: 'att-2', status: 'no_return', createdAt: new Date(), expiresAt: new Date() },
+      { id: 'att-3', status: 'no_return', createdAt: new Date(), expiresAt: new Date() },
+    ] as never);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/restaurant/line/verify',
+      headers: AUTH,
+    });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'ALREADY_VERIFIED', status: 'already_verified' });
+    expect(mockPlaceOutboundCall).not.toHaveBeenCalled();
+    expect(db.forwardingVerificationAttempt.create).not.toHaveBeenCalled();
+    expect(db.forwardingVerificationAttempt.findMany).not.toHaveBeenCalled();
   });
 
   it('n’appelle jamais au-delà de trois tentatives sur 24 h', async () => {
@@ -826,5 +897,92 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
       managerCallSuggested: false,
     });
     expect(line.json().verification.diagnostic.message).toContain('autre établissement');
+  });
+
+  it('redacte le numéro présent dans le message d’erreur fournisseur avant journalisation', async () => {
+    mockRestaurant();
+    mockPlaceOutboundCall.mockRejectedValueOnce(
+      new Error(`Telnyx refused the call to ${PUBLIC_PHONE}: invalid destination`),
+    );
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/restaurant/line/verify',
+      headers: AUTH,
+    });
+
+    expect(res.statusCode).toBe(502);
+    const logs = loggedText();
+    expect(logs).toContain('[PHONE]');
+    expect(logs).not.toContain(PUBLIC_PHONE);
+    expect(logs).not.toContain(PUBLIC_PHONE.replace(/\D/g, ''));
+  });
+
+  it('expose verification.status de la dernière tentative suppernote, pas du secours gérant', async () => {
+    mockRestaurant();
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
+      {
+        id: 'mgr-1',
+        origin: 'manager',
+        status: 'pending',
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 4 * 60 * 1000),
+      },
+      {
+        id: 'att-1',
+        origin: 'suppernote',
+        status: 'verified',
+        createdAt: new Date(Date.now() - 60_000),
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    ] as never);
+
+    const line = await app.inject({ method: 'GET', url: '/restaurant/line', headers: AUTH });
+
+    expect(line.statusCode).toBe(200);
+    expect(line.json().verification.status).toBe('verified');
+  });
+
+  it.each([
+    ['failed', { status: 'failed', expiresAt: new Date(Date.now() + 60_000) }],
+    [
+      'wrong_destination',
+      { status: 'wrong_destination', expiresAt: new Date(Date.now() + 60_000) },
+    ],
+    ['pending', { status: 'pending', expiresAt: new Date(Date.now() + 60_000) }],
+    ['no_return', { status: 'pending', expiresAt: new Date(Date.now() - 1_000) }],
+  ])('expose verification.status = %s', async (expected, row) => {
+    mockRestaurant();
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
+      {
+        id: 'att-1',
+        origin: 'suppernote',
+        createdAt: new Date(Date.now() - 5_000),
+        ...row,
+      },
+    ] as never);
+
+    const line = await app.inject({ method: 'GET', url: '/restaurant/line', headers: AUTH });
+
+    expect(line.statusCode).toBe(200);
+    expect(line.json().verification.status).toBe(expected);
+  });
+
+  it('expose verification.status = null quand aucune tentative suppernote n’existe', async () => {
+    mockRestaurant();
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
+      {
+        id: 'mgr-1',
+        origin: 'manager',
+        status: 'pending',
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 4 * 60 * 1000),
+      },
+    ] as never);
+
+    const line = await app.inject({ method: 'GET', url: '/restaurant/line', headers: AUTH });
+
+    expect(line.statusCode).toBe(200);
+    expect(line.json().verification.status).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import { telnyxFetch } from '../../shared/telnyx/http-agent';
 import { placeOutboundCall } from '../../shared/telnyx/client';
 import { recordUsageEvent, UsageEventConflictError } from '../usage/usage.service';
 import { resolveUsageTariff } from '../usage/usage-tariff.service';
+import { redactPii } from '../voice/stream/pii-redact';
 import {
   diagnoseForwardingAttempt,
   isCarrierRejection,
@@ -23,9 +24,9 @@ import {
  *    vérification Suppernote (`TELNYX_VERIFICATION_FROM_NUMBER`).
  * 2. Le renvoi du restaurant doit ramener l'appel sur son numéro Suppernote, donc dans notre
  *    pipeline (`call.initiated`).
- * 3. Le retour est reconnu par la fenêtre de 120 s et par le numéro appelant (la jambe sortante),
- *    puis on raccroche : aucune réponse, aucune synthèse vocale, aucune session vocale, aucune
- *    donnée client. Seul `forwardingVerifiedAt` est écrit.
+ * 3. Le retour est reconnu par la fenêtre de 120 s et par l'empreinte de l'appelant attendu
+ *    (notre ligne de vérification), puis on raccroche : aucune réponse, aucune synthèse vocale,
+ *    aucune session vocale, aucune donnée client. Seul `forwardingVerifiedAt` est écrit.
  *
  * Cette carte ajoute les secours et la lecture :
  * - secours « le gérant appelle » : après deux échecs de ligne, le restaurateur compose lui-même
@@ -63,6 +64,9 @@ export type ForwardingAttemptOrigin = 'suppernote' | 'manager';
 export type ForwardingVerificationStatus =
   | 'call_placed'
   | 'already_pending'
+  | 'already_verified'
+  | 'public_phone_is_suppernote_line'
+  | 'public_phone_belongs_to_another_site'
   | 'rate_limited'
   | 'missing_public_number'
   | 'not_configured'
@@ -103,6 +107,8 @@ export interface ForwardingVerificationView {
 }
 
 export interface ForwardingVerificationCounters {
+  /** Statut de la dernière tentative d'origine `suppernote`, `null` quand il n'y en a aucune. */
+  status: ForwardingAttemptStatus | null;
   attemptsUsed24h: number;
   maxAttemptsPerDay: number;
   inProgress: boolean;
@@ -137,6 +143,11 @@ function comparableDigits(value: string | null | undefined): string {
   const compact = value.trim().replace(/[\s().-]/g, '');
   const international = compact.startsWith('00') ? `+${compact.slice(2)}` : compact;
   return international.replace(/\D/g, '');
+}
+
+/** Message d'erreur fournisseur expurgé avant journalisation : jamais de numéro en clair. */
+function redactedErrorMessage(error: unknown): string {
+  return redactPii(error instanceof Error ? error.message : String(error));
 }
 
 /**
@@ -312,11 +323,14 @@ export async function readForwardingVerificationCounters(
   const suppernoteAttempts = rows.filter((row) => attemptOrigin(row) === 'suppernote');
   const managerAttempts = rows.filter((row) => attemptOrigin(row) === 'manager');
   const last = rows[0];
+  // Dernière tentative d'origine `suppernote` : c'est elle que l'UI affiche comme état du renvoi.
+  const latestSuppernote = suppernoteAttempts[0];
   const activeManager = managerAttempts.find(
     (row) => row.status === 'pending' && row.expiresAt.getTime() > now.getTime(),
   );
   const diagnostic = diagnosticFor(suppernoteAttempts, now);
   return {
+    status: latestSuppernote ? attemptStatus(latestSuppernote, now) : null,
     attemptsUsed24h: recent.length,
     maxAttemptsPerDay: FORWARDING_VERIFICATION_MAX_ATTEMPTS,
     inProgress: rows.some(
@@ -400,7 +414,7 @@ export async function recordForwardingAttemptUsage(input: {
       {
         attemptId: input.attemptId,
         restaurantId: input.restaurantId,
-        err: error instanceof Error ? error.message : String(error),
+        err: redactedErrorMessage(error),
       },
       'Forwarding verification usage could not be recorded',
     );
@@ -420,6 +434,7 @@ export async function requestForwardingVerification(
   const restaurant = await db.restaurant.findUniqueOrThrow({
     where: { id: restaurantId },
     select: {
+      phoneNumber: true,
       phoneE164: true,
       forwardingConfiguredAt: true,
       forwardingVerifiedAt: true,
@@ -434,6 +449,40 @@ export async function requestForwardingVerification(
       'Forwarding verification skipped: no usable public phone number on the restaurant',
     );
     return { ...view, status: 'missing_public_number' };
+  }
+
+  // Numéro public identique à notre propre ligne : l'appel entrerait dans le pipeline Suppernote
+  // au lieu de traverser le renvoi. Refus explicite, aucun appel sortant.
+  if (samePhoneNumber(target, restaurant.phoneNumber)) {
+    logger.warn(
+      { restaurantId },
+      'Forwarding verification skipped: public phone is the Suppernote line of the restaurant',
+    );
+    return { ...view, status: 'public_phone_is_suppernote_line' };
+  }
+
+  // tenant-scoping: global — un autre établissement peut détenir ce numéro comme ligne Suppernote ;
+  // il faut le vérifier avant de composer, au-delà du restaurant courant (aucune donnée lue en
+  // dehors de l'existence du numéro).
+  const otherSiteWithLine = await db.restaurant.findFirst({
+    where: { id: { not: restaurantId }, phoneNumber: target },
+    select: { id: true },
+  });
+  if (otherSiteWithLine) {
+    logger.warn(
+      { restaurantId, otherRestaurantId: otherSiteWithLine.id },
+      'Forwarding verification skipped: public phone belongs to the Suppernote line of another site',
+    );
+    return { ...view, status: 'public_phone_belongs_to_another_site' };
+  }
+
+  // Le renvoi est déjà prouvé : recomposer ne prouverait rien et créerait une tentative inutile.
+  if (restaurant.forwardingVerifiedAt) {
+    logger.info(
+      { restaurantId },
+      'Forwarding verification skipped: forwarding is already verified',
+    );
+    return { ...view, status: 'already_verified' };
   }
 
   const fromNumber = process.env.TELNYX_VERIFICATION_FROM_NUMBER?.trim() ?? '';
@@ -502,8 +551,6 @@ export async function requestForwardingVerification(
         id: attemptId,
         restaurantId,
         origin: 'suppernote',
-        fromNumber,
-        dialedNumber: target,
         // L'appelant attendu est notre propre ligne de vérification, conservée sous forme
         // d'empreinte : la reconnaissance du retour ne dépend d'aucun numéro en clair.
         expectedCallerHash: hashPhoneNumber(fromNumber),
@@ -515,7 +562,7 @@ export async function requestForwardingVerification(
       {
         restaurantId,
         attemptId,
-        err: error instanceof Error ? error.message : String(error),
+        err: redactedErrorMessage(error),
       },
       'Forwarding verification attempt could not be persisted',
     );
@@ -561,7 +608,7 @@ export async function requestForwardingVerification(
       {
         restaurantId,
         attemptId,
-        err: error instanceof Error ? error.message : String(error),
+        err: redactedErrorMessage(error),
       },
       'Forwarding verification outbound call failed',
     );
@@ -600,7 +647,7 @@ export async function requestForwardingVerification(
       {
         restaurantId,
         attemptId,
-        err: error instanceof Error ? error.message : String(error),
+        err: redactedErrorMessage(error),
       },
       'Forwarding verification call control id could not be persisted',
     );
@@ -725,10 +772,7 @@ export async function requestManagerForwardingCall(
         id: attemptId,
         restaurantId,
         origin: 'manager',
-        // `fromNumber` = la ligne Suppernote qui doit recevoir l'appel ; le mobile du gérant n'est
-        // conservé que sous forme d'empreinte, jamais en clair.
-        fromNumber: restaurant.phoneNumber,
-        dialedNumber: restaurant.phoneE164 ?? restaurant.phoneNumber,
+        // Aucun numéro en clair : le mobile du gérant n'est conservé que sous forme d'empreinte.
         expectedCallerHash,
         expiresAt,
       },
@@ -738,7 +782,7 @@ export async function requestManagerForwardingCall(
       {
         restaurantId,
         attemptId,
-        err: error instanceof Error ? error.message : String(error),
+        err: redactedErrorMessage(error),
       },
       'Forwarding manager call attempt could not be persisted',
     );
@@ -998,7 +1042,7 @@ export async function hangUpAfterForwardingVerification(input: {
     logger.error(
       {
         attemptId: input.match.attemptId,
-        err: error instanceof Error ? error.message : String(error),
+        err: redactedErrorMessage(error),
       },
       'Forwarding verification: inbound leg reject failed',
     );
@@ -1010,7 +1054,7 @@ export async function hangUpAfterForwardingVerification(input: {
     logger.error(
       {
         attemptId: input.match.attemptId,
-        err: error instanceof Error ? error.message : String(error),
+        err: redactedErrorMessage(error),
       },
       'Forwarding verification: outbound leg hangup failed',
     );
@@ -1031,7 +1075,7 @@ export async function rejectMisroutedForwardingVerificationReturn(input: {
     logger.error(
       {
         attemptId: input.attemptId,
-        err: error instanceof Error ? error.message : String(error),
+        err: redactedErrorMessage(error),
       },
       'Forwarding verification: misrouted inbound leg reject failed',
     );

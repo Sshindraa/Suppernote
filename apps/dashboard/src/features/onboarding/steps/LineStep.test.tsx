@@ -339,9 +339,12 @@ describe('Vérifier ma ligne', () => {
     vi.setSystemTime(new Date(2026, 11, 7, 18, 0, 0));
     serve();
     api.post.mockRejectedValue(
-      new ApiError('Trop de tentatives', 429, 'FORWARDING_VERIFICATION_LIMIT_REACHED', {
-        retryAt: new Date(2026, 11, 8, 14, 5, 0).toISOString(),
-      }),
+      new ApiError(
+        'Trop de tentatives',
+        429,
+        'FORWARDING_VERIFICATION_LIMIT_REACHED',
+        new Date(2026, 11, 8, 14, 5, 0).toISOString(),
+      ),
     );
     renderStep();
 

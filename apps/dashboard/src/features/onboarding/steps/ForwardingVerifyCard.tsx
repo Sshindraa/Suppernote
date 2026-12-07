@@ -82,9 +82,7 @@ function apiCode(error: unknown): string | null {
 }
 
 function apiRetryAt(error: unknown): string | null {
-  if (!(error instanceof ApiError)) return null;
-  const value = error.data.retryAt;
-  return typeof value === 'string' ? value : null;
+  return error instanceof ApiError ? error.retryAt : null;
 }
 
 function errorMessage(error: unknown, fallback: string): string {

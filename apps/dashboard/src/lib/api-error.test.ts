@@ -188,6 +188,14 @@ describe('toApiError', () => {
     });
   });
 
+  it('conserve les champs utiles de la réponse (retryAt) sans les journaliser', () => {
+    const error = toApiError(429, {
+      code: 'FORWARDING_VERIFICATION_LIMIT_REACHED',
+      retryAt: '2026-12-08T13:05:00.000Z',
+    });
+    expect(error.data.retryAt).toBe('2026-12-08T13:05:00.000Z');
+  });
+
   it('ne signale comme blocage que les fonctions fermées ou hors formule', () => {
     expect(featureLockFromError(toApiError(500, {}))).toBeNull();
     expect(featureLockFromError(new Error('boom'))).toBeNull();

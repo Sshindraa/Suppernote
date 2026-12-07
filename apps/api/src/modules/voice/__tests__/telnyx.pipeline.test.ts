@@ -94,6 +94,7 @@ import { getBillingStatus } from '../../billing/billing.service';
 import { sendExpiredCallOpsAlert, resetExpiredCallOpsAlert } from '../expired-call-alert.service';
 import { redisCache } from '../../../shared/redis/client';
 import { CallSessionManager } from '../stream/manager';
+import { logger } from '../../../shared/logger/pino';
 
 const mockLoadContext = vi.mocked(RestaurantService.loadContext);
 const mockRecordMonthlyCall = vi.mocked(RestaurantService.recordMonthlyCall);
@@ -1008,6 +1009,100 @@ describe('POST /voice/telnyx — call.initiated', () => {
     // The .catch() on db.call.create must swallow P2002.
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ result: 'ok' });
+  });
+
+  // ── Retour de vérification du renvoi (#824) ───────────────────────────────
+  // Régression : `detectForwardingVerificationReturn` lisait `.filter` sur une valeur
+  // `undefined` et faisait répondre 500 à *chaque* webhook `call.initiated`.
+
+  it('sans vérification en cours : 2xx, aucun throw, aucun log ERROR', async () => {
+    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
+    mockRecordMonthlyCall.mockResolvedValue(undefined);
+    mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockLookupOrCreate.mockResolvedValue(knownCaller);
+    mockBuildVipPromptExtra.mockReturnValue('');
+    // Aucune tentative ouverte : on ne pose aucun mock, on prend le défaut du double Prisma
+    // (liste vide, comme en base). C'est exactement le cas qui répondait 500 en CI.
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: makeInitiatedPayload(),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ result: 'ok' });
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('données de tentative malformées : 2xx, erreur journalisée, aucun throw', async () => {
+    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
+    mockRecordMonthlyCall.mockResolvedValue(undefined);
+    mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockLookupOrCreate.mockResolvedValue(knownCaller);
+    mockBuildVipPromptExtra.mockReturnValue('');
+    // Un client Prisma incomplet peut rendre `undefined` au lieu d'une liste : le handler
+    // webhook doit le journaliser et continuer, jamais jeter.
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValueOnce(undefined as never);
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: makeInitiatedPayload(),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ result: 'ok' });
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ restaurantId: 'rest-1' }),
+      expect.stringContaining('returned no list'),
+    );
+    errorSpy.mockRestore();
+  });
+
+  it('tentative de vérification en cours : détection inchangée, raccroche sans session', async () => {
+    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
+    mockRecordMonthlyCall.mockResolvedValue(undefined);
+    mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockLookupOrCreate.mockResolvedValue(knownCaller);
+    mockBuildVipPromptExtra.mockReturnValue('');
+
+    const payload = makeInitiatedPayload();
+    // L'appelant attendu est celui de la jambe sortante : on réutilise le numéro du payload
+    // plutôt que d'écrire un E.164 en dur.
+    const caller = payload.data.payload.from;
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValueOnce([
+      {
+        id: 'att-1',
+        origin: 'suppernote',
+        fromNumber: caller,
+        expectedCallerHash: null,
+        outboundCallControlId: null,
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    ] as never);
+    vi.mocked(db.forwardingVerificationAttempt.updateMany).mockResolvedValueOnce({
+      count: 1,
+    } as never);
+    vi.mocked(db.restaurant.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await app.inject({ method: 'POST', url: '/voice/telnyx', payload });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ result: 'forwarding_verified' });
+    expect(db.forwardingVerificationAttempt.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'att-1', status: 'pending' } }),
+    );
+    expect(mockTelnyxFetch).toHaveBeenCalledWith(
+      '/v2/calls/cc-1/actions/hangup',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    // Aucune session vocale, aucun enregistrement d'appel : le retour ne parle pas.
+    expect(CallSessionManager.getInstance().get('cc-1')).toBeUndefined();
+    expect(db.call.create).not.toHaveBeenCalled();
   });
 });
 

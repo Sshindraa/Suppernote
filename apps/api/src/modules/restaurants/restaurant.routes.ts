@@ -23,6 +23,7 @@ import { placeOutboundCall } from '../../shared/telnyx/client';
 import {
   readForwardingVerificationCounters,
   requestForwardingVerification,
+  requestManagerForwardingCall,
 } from './forwarding-verification.service';
 import { logger } from '../../shared/logger/pino';
 import { env } from '../../env';
@@ -675,6 +676,41 @@ export async function restaurantRoutes(app: FastifyInstance) {
 
   app.post('/restaurant/line/verify', { preHandler: requireOrg() }, postRestaurantLineVerify);
   app.post('/api/restaurant/line/verify', { preHandler: requireOrg() }, postRestaurantLineVerify);
+
+  /**
+   * Secours « le gérant appelle » : après deux échecs de ligne, le restaurateur compose lui-même
+   * son numéro public depuis son mobile. Un appel entrant dont l'appelant est son mobile dans les
+   * 5 minutes vaut vérification. Aucun appel sortant n'est émis : rien à facturer.
+   */
+  const postRestaurantManagerCall = async (req: FastifyRequest, reply: FastifyReply) => {
+    const result = await requestManagerForwardingCall(req.restaurantId);
+    switch (result.status) {
+      case 'missing_manager_phone':
+        return reply.status(409).send({ code: 'MANAGER_PHONE_REQUIRED', ...result });
+      case 'not_available':
+        return reply.status(409).send({ code: 'MANAGER_CALL_NOT_AVAILABLE', ...result });
+      case 'rate_limited':
+        return reply.status(429).send({ code: 'MANAGER_CALL_LIMIT_REACHED', ...result });
+      case 'persistence_error':
+        return reply.status(502).send({ code: 'MANAGER_CALL_UNAVAILABLE', ...result });
+      case 'already_verified':
+        // Le renvoi est déjà prouvé : rien à demander au gérant, et ce n'est pas une erreur.
+        return reply.send(result);
+      default:
+        return reply.send(result);
+    }
+  };
+
+  app.post(
+    '/restaurant/line/verify/manager-call',
+    { preHandler: requireOrg() },
+    postRestaurantManagerCall,
+  );
+  app.post(
+    '/api/restaurant/line/verify/manager-call',
+    { preHandler: requireOrg() },
+    postRestaurantManagerCall,
+  );
 
   const getOnboardingFloor = async (req: FastifyRequest, reply: FastifyReply) => {
     const restaurantId = req.restaurantId;

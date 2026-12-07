@@ -151,8 +151,9 @@ function redactedErrorMessage(error: unknown): string {
 }
 
 /**
- * Empreinte stable d'un numéro, utilisée à la place du numéro du gérant : la tentative ne doit
- * jamais contenir de mobile en clair. `null` quand il n'y a aucun chiffre exploitable.
+ * Empreinte stable d'un numéro, utilisée à la place de tout numéro en clair (ligne de vérification
+ * Suppernote ou mobile du gérant) : la tentative ne doit jamais contenir de numéro complet.
+ * `null` quand il n'y a aucun chiffre exploitable.
  */
 export function hashPhoneNumber(value: string | null | undefined): string | null {
   const digits = comparableDigits(value);

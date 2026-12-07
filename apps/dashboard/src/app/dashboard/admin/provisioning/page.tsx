@@ -59,6 +59,9 @@ interface ProvisioningStatusView {
   provisioningStatus: string;
   telnyxPhoneNumberId: string | null;
   forwardingConfiguredAt: string | null;
+  /** Statut à trois états dérivé côté API : une déclaration n'est jamais « vérifiée ». */
+  forwardingStatus: 'non_demande' | 'declare' | 'verifie';
+  forwardingVerifiedAt: string | null;
   testCallValidatedAt: string | null;
   firstCallAt: string | null;
   floorCompletedAt: string | null;
@@ -164,6 +167,7 @@ export default function AdminProvisioningPage() {
   }, [fetchRestaurants]);
 
   const selectedStatus = restaurants.find((r) => r.restaurantId === selectedId);
+  const forwardingStatus = selectedStatus?.forwardingStatus ?? 'non_demande';
   const completionRequirements = selectedStatus
     ? [
         {
@@ -790,15 +794,25 @@ export default function AdminProvisioningPage() {
                       </span>
                       Renvoi d&apos;appel (Opérateur)
                     </div>
-                    {selectedStatus.steps.forwarding.completed ? (
+                    {forwardingStatus === 'verifie' ? (
                       <span className="text-xs font-semibold text-success flex items-center gap-1 bg-success/10 px-2 py-0.5 rounded-md">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Activé
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Vérifié par appel
+                      </span>
+                    ) : forwardingStatus === 'declare' ? (
+                      <span className="text-xs font-semibold text-foreground border border-foreground/20 bg-foreground/5 px-2 py-0.5 rounded-md">
+                        Déclaré (à vérifier)
                       </span>
                     ) : (
                       <span className="text-xs font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded-md">
                         À communiquer
                       </span>
                     )}
+                    {forwardingStatus === 'verifie' && selectedStatus.forwardingVerifiedAt ? (
+                      <span className="text-[11px] text-muted-foreground">
+                        Constaté le{' '}
+                        {new Date(selectedStatus.forwardingVerifiedAt).toLocaleDateString('fr-FR')}
+                      </span>
+                    ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     Code USSD à composer sur le téléphone du restaurant pour router les appels vers

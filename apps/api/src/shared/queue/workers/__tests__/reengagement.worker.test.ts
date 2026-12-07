@@ -23,9 +23,20 @@ vi.mock('../../../email/lifecycle-guard', async (importOriginal) => ({
   hasBillingLifecycleConflict,
 }));
 
-const scheduleOnboardingJob = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const scheduleDeferredOnboardingJob = vi.hoisted(() => vi.fn().mockResolvedValue('deferred-job'));
 vi.mock('../../../../modules/restaurants/reengagement-schedule', () => ({
-  scheduleOnboardingJob,
+  scheduleDeferredOnboardingJob,
+}));
+
+const loggerError = vi.hoisted(() => vi.fn());
+vi.mock('../../../logger/pino', () => ({
+  logger: {
+    error: loggerError,
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+    child: vi.fn(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() })),
+  },
 }));
 
 type Task =
@@ -272,11 +283,31 @@ describe('processReengagement', () => {
 
       expect(outcome).toBe('deferred-collision');
       expect(sendEmail).not.toHaveBeenCalled();
-      expect(scheduleOnboardingJob).toHaveBeenCalledWith(expect.anything(), {
+      expect(scheduleDeferredOnboardingJob).toHaveBeenCalledWith(expect.anything(), {
         restaurantId: 'rest-1',
         type: 'welcome',
-        delayMs: 22 * 60 * 60 * 1000,
+        at: new Date('2026-12-08T08:00:00.000Z'),
+        now,
       });
+    });
+
+    it('ne perd pas le message quand la reprogrammation échoue : erreur tracée puis relancée', async () => {
+      claimLifecycleEmailSlot.mockResolvedValueOnce(false);
+      vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+        restaurant([], { managerEmail: 'gerant@example.com' }),
+      );
+      scheduleDeferredOnboardingJob.mockRejectedValueOnce(new Error('Redis down'));
+      const now = new Date('2026-12-07T10:00:00.000Z');
+
+      await expect(
+        processReengagement({ restaurantId: 'rest-1', type: 'welcome' }, 'welcome-rest-1', now),
+      ).rejects.toThrow('Redis down');
+
+      expect(sendEmail).not.toHaveBeenCalled();
+      expect(loggerError).toHaveBeenCalledWith(
+        expect.objectContaining({ restaurantId: 'rest-1', type: 'welcome' }),
+        'onboarding lifecycle e-mail deferral failed',
+      );
     });
   });
 
@@ -295,10 +326,11 @@ describe('processReengagement', () => {
       expect(outcome).toBe('deferred-collision');
       expect(sendEmail).not.toHaveBeenCalled();
       expect(claimLifecycleEmailSlot).not.toHaveBeenCalled();
-      expect(scheduleOnboardingJob).toHaveBeenCalledWith(expect.anything(), {
+      expect(scheduleDeferredOnboardingJob).toHaveBeenCalledWith(expect.anything(), {
         restaurantId: 'rest-1',
         type: 'stalled',
-        delayMs: 22 * 60 * 60 * 1000,
+        at: new Date('2026-12-08T08:00:00.000Z'),
+        now,
       });
     });
 
@@ -315,10 +347,11 @@ describe('processReengagement', () => {
 
       expect(outcome).toBe('deferred-collision');
       expect(sendEmail).not.toHaveBeenCalled();
-      expect(scheduleOnboardingJob).toHaveBeenCalledWith(expect.anything(), {
+      expect(scheduleDeferredOnboardingJob).toHaveBeenCalledWith(expect.anything(), {
         restaurantId: 'rest-1',
         type: 'stalled',
-        delayMs: 22 * 60 * 60 * 1000,
+        at: new Date('2026-12-08T08:00:00.000Z'),
+        now,
       });
     });
   });

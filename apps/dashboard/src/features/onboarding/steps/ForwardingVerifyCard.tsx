@@ -308,7 +308,7 @@ export function ForwardingVerifyCard({
   const retryLabel = formatRetryAt(limitRetryAt);
   const remainingLabel = attemptsLabel(remaining, maxAttempts);
   const waiting = pending !== 'idle';
-  const showFallback = Boolean(diagnostic) || managerSuggested;
+  const showFallback = Boolean(diagnostic) || managerSuggested || limitRetryAt !== null;
   const countdown = managerDeadline === null ? null : countdownLabel(managerDeadline - now);
 
   return (

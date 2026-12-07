@@ -4,6 +4,7 @@ import { db } from '../../shared/db/client';
 import { queues } from '../../shared/queue/queues';
 import { requireOrg } from '../../plugins/clerk';
 import { lockAccountMemberships } from '../restaurants/site-context';
+import { scheduleOnboardingJob } from '../restaurants/reengagement-schedule';
 
 export async function authSyncRoutes(app: FastifyInstance) {
   /**
@@ -126,6 +127,24 @@ export async function authSyncRoutes(app: FastifyInstance) {
         },
       });
     });
+
+    // Planifier le cycle de vie de l'inscription. Enfilage best-effort : une file indisponible ne
+    // doit jamais faire échouer la création du restaurant. La bienvenue part tout de suite, la
+    // relance « stalled » à J+3 ; le PATCH d'onboarding réarmera ensuite le bon type.
+    try {
+      await scheduleOnboardingJob(queues.onboarding, {
+        restaurantId: restaurant.id,
+        type: 'welcome',
+        delayMs: 0,
+      });
+      await scheduleOnboardingJob(queues.onboarding, {
+        restaurantId: restaurant.id,
+        type: 'stalled',
+        delayMs: 3 * 24 * 60 * 60 * 1000,
+      });
+    } catch (err) {
+      req.log.warn({ err }, 'Failed to schedule onboarding emails');
+    }
 
     // Planifier le rapport du soir
     try {

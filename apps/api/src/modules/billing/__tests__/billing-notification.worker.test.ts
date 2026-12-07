@@ -13,6 +13,9 @@ vi.mock('../billing.service', () => billingMocks);
 const resolveAccountOwnerEmail = vi.hoisted(() => vi.fn().mockResolvedValue(null));
 vi.mock('../../restaurants/account-email.service', () => ({ resolveAccountOwnerEmail }));
 
+const claimLifecycleEmailSlot = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+vi.mock('../../../shared/email/lifecycle-guard', () => ({ claimLifecycleEmailSlot }));
+
 import { processBillingNotification } from '../billing-notification.worker';
 
 const trialJob = {
@@ -33,6 +36,7 @@ const suspendedJob = {
 describe('processBillingNotification', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    claimLifecycleEmailSlot.mockResolvedValue(true);
     process.env.DASHBOARD_URL = 'https://suppernote.com';
     vi.mocked(db.restaurant.findUnique).mockResolvedValue({
       id: 'rest-1',
@@ -60,6 +64,18 @@ describe('processBillingNotification', () => {
     expect(sent.usage).toEqual(
       expect.objectContaining({ sourceType: 'billing_notification', restaurantId: 'rest-1' }),
     );
+    expect(claimLifecycleEmailSlot).toHaveBeenCalledWith({
+      restaurantId: 'rest-1',
+      kind: 'billing-trial-ending',
+    });
+  });
+
+  it('part même quand le créneau du jour est déjà pris : un avis contractuel ne se supprime pas', async () => {
+    billingMocks.getBillingStatus.mockResolvedValue({ subscriptionStatus: 'trialing' });
+    claimLifecycleEmailSlot.mockResolvedValueOnce(false);
+
+    expect(await processBillingNotification(trialJob, 'job-3')).toBe('sent');
+    expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
   it('n’envoie rien quand la carte est déjà enregistrée', async () => {

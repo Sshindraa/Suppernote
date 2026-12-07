@@ -2,6 +2,7 @@ import { Worker } from 'bullmq';
 import { redisQueue } from '../../shared/redis/client';
 import { db } from '../../shared/db/client';
 import { sendEmail } from '../../shared/email';
+import { claimLifecycleEmailSlot } from '../../shared/email/lifecycle-guard';
 import { setupWorkerListeners, jobLogger } from '../../shared/queue/workers/helper';
 import type { MessagingUsageContext } from '../usage/messaging-usage.service';
 import { resolveAccountOwnerEmail } from '../restaurants/account-email.service';
@@ -80,6 +81,16 @@ export async function processBillingNotification(
           recap,
           dashboardUrl,
         });
+
+  // Avis contractuel : il réserve le jour mais part toujours, même si le créneau est déjà pris.
+  // Une panne Redis ne doit pas retenir cet e-mail.
+  if (data.kind === 'trial-ending') {
+    try {
+      await claimLifecycleEmailSlot({ restaurantId: restaurant.id, kind: 'billing-trial-ending' });
+    } catch {
+      // Best-effort : la trace de collision n'est pas une condition d'envoi.
+    }
+  }
 
   const usageContext: MessagingUsageContext = {
     restaurantId: restaurant.id,

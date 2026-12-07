@@ -56,6 +56,7 @@ import {
   loadFloorSummary,
   QuickFloorSetupSchema,
 } from './onboarding-floor.service';
+import { scheduleOnboardingJob } from './reengagement-schedule';
 import { invalidateRestaurantContextCache } from './restaurant.service';
 import { requestGreetingWarm } from '../../shared/queue/greeting-warm';
 import { computeConnectScore } from '../connect/connect-score.service';
@@ -525,9 +526,10 @@ export async function restaurantRoutes(app: FastifyInstance) {
       }).catch((err) => app.log.error({ err, restaurantId }, 'trackOnboardingEvent failed'));
     }
 
-    // ─── Re-engagement : replace le timer à chaque interaction
-    // Si onboardé mais pas de firstCall → rappel J+7 "testez votre assistant"
-    // Sinon → rappel J+3 "il vous reste X étapes"
+    // ─── Re-engagement : réarme le timer à chaque interaction.
+    // `scheduleOnboardingJob` supprime d'abord le job existant : BullMQ ignorerait un `add` sur un
+    // jobId déjà présent. Si onboardé mais pas de firstCall → rappel J+7 « testez votre assistant »,
+    // sinon → rappel J+3 « il vous reste X étapes ».
     const reengagementType: 'stalled' | 'inactive' | null = updatedState.onboardingDone
       ? updated.firstCallAt
         ? null
@@ -537,12 +539,11 @@ export async function restaurantRoutes(app: FastifyInstance) {
         : null;
     if (reengagementType) {
       const delayDays = reengagementType === 'inactive' ? 7 : 3;
-      const jobName = `reengagement-${reengagementType}`;
-      await app.queues.onboarding.add(
-        `${jobName}-${restaurantId}`,
-        { restaurantId, type: reengagementType },
-        { delay: delayDays * 24 * 60 * 60 * 1000, jobId: `${jobName}-${restaurantId}` },
-      );
+      await scheduleOnboardingJob(app.queues.onboarding, {
+        restaurantId,
+        type: reengagementType,
+        delayMs: delayDays * 24 * 60 * 60 * 1000,
+      });
     }
 
     return reply.send(onboardingPayload(updated, updatedState));

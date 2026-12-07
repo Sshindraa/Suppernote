@@ -1256,6 +1256,7 @@ vi.mock('../shared/redis/client', () => {
     },
     redisQueue: {
       on: vi.fn(),
+      set: vi.fn().mockResolvedValue('OK'),
     },
     getCachedContext: vi.fn().mockResolvedValue(null),
     setCachedContext: vi.fn().mockResolvedValue(undefined),
@@ -1270,6 +1271,7 @@ vi.mock('../shared/queue/queues', () => ({
     },
     onboarding: {
       add: vi.fn(),
+      getJob: vi.fn().mockResolvedValue(null),
     },
     reconciliation: {
       upsertJobScheduler: vi.fn(),

@@ -15,6 +15,19 @@ vi.mock('../../../../modules/restaurants/account-email.service', () => ({
   resolveAccountOwnerEmail,
 }));
 
+const claimLifecycleEmailSlot = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+const hasBillingLifecycleConflict = vi.hoisted(() => vi.fn().mockResolvedValue(false));
+vi.mock('../../../email/lifecycle-guard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../email/lifecycle-guard')>()),
+  claimLifecycleEmailSlot,
+  hasBillingLifecycleConflict,
+}));
+
+const scheduleOnboardingJob = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock('../../../../modules/restaurants/reengagement-schedule', () => ({
+  scheduleOnboardingJob,
+}));
+
 type Task =
   | 'restaurant'
   | 'hours'
@@ -46,6 +59,8 @@ const ALL: Task[] = [...ROOM, 'knowledge', 'phone', 'connect-identity', 'connect
 describe('processReengagement', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    claimLifecycleEmailSlot.mockResolvedValue(true);
+    hasBillingLifecycleConflict.mockResolvedValue(false);
     process.env.DASHBOARD_URL = 'https://suppernote.com';
   });
 
@@ -180,5 +195,131 @@ describe('processReengagement', () => {
       'restaurant-not-found',
     );
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  describe('bienvenue', () => {
+    it('envoie une seule fois la bienvenue au propriétaire du compte', async () => {
+      resolveAccountOwnerEmail.mockResolvedValueOnce('proprietaire@example.com');
+      vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+        restaurant([], {
+          managerEmail: '',
+          accountId: 'acc-1',
+          onboardingLastSeenAt: new Date(),
+        }),
+      );
+
+      const outcome = await processReengagement(
+        { restaurantId: 'rest-1', type: 'welcome' },
+        'welcome-rest-1',
+      );
+
+      expect(outcome).toBe('sent');
+      expect(sendEmail).toHaveBeenCalledTimes(1);
+      const sent = sendEmail.mock.calls[0][0];
+      expect(sent.to).toBe('proprietaire@example.com');
+      expect(sent.subject).toBe('Chez Suppernote : bienvenue sur Suppernote');
+      expect(sent.html).toContain('Configurer mon restaurant');
+      expect(sent.usage).toEqual(
+        expect.objectContaining({
+          restaurantId: 'rest-1',
+          sourceType: 'welcome',
+          sourceId: 'rest-1:welcome',
+          metadata: { messageType: 'welcome' },
+        }),
+      );
+      expect(claimLifecycleEmailSlot).toHaveBeenCalledWith(
+        expect.objectContaining({ restaurantId: 'rest-1', kind: 'welcome' }),
+      );
+    });
+
+    it('préfère managerEmail quand il est renseigné (restaurant de test QA)', async () => {
+      vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+        restaurant([], { managerEmail: 'qa@example.com', accountId: 'acc-1' }),
+      );
+
+      expect(
+        await processReengagement({ restaurantId: 'rest-1', type: 'welcome' }, 'welcome-rest-1'),
+      ).toBe('sent');
+      expect(resolveAccountOwnerEmail).not.toHaveBeenCalled();
+      expect(sendEmail.mock.calls[0][0].to).toBe('qa@example.com');
+    });
+
+    it('ne consomme pas le créneau sans destinataire', async () => {
+      resolveAccountOwnerEmail.mockResolvedValueOnce(null);
+      vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+        restaurant([], { managerEmail: '', accountId: 'acc-1' }),
+      );
+
+      expect(
+        await processReengagement({ restaurantId: 'rest-1', type: 'welcome' }, 'welcome-rest-1'),
+      ).toBe('no-email');
+      expect(claimLifecycleEmailSlot).not.toHaveBeenCalled();
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it('reporte au lendemain 09:00 Paris quand un autre message occupe le jour', async () => {
+      claimLifecycleEmailSlot.mockResolvedValueOnce(false);
+      vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+        restaurant([], { managerEmail: 'gerant@example.com' }),
+      );
+      const now = new Date('2026-12-07T10:00:00.000Z');
+
+      const outcome = await processReengagement(
+        { restaurantId: 'rest-1', type: 'welcome' },
+        'welcome-rest-1',
+        now,
+      );
+
+      expect(outcome).toBe('deferred-collision');
+      expect(sendEmail).not.toHaveBeenCalled();
+      expect(scheduleOnboardingJob).toHaveBeenCalledWith(expect.anything(), {
+        restaurantId: 'rest-1',
+        type: 'welcome',
+        delayMs: 22 * 60 * 60 * 1000,
+      });
+    });
+  });
+
+  describe('anti-collision des relances', () => {
+    it('reporte une relance quand un avis de fin d’essai occupe déjà le jour', async () => {
+      hasBillingLifecycleConflict.mockResolvedValueOnce(true);
+      vi.mocked(db.restaurant.findUnique).mockResolvedValue(restaurant(ROOM));
+      const now = new Date('2026-12-07T10:00:00.000Z');
+
+      const outcome = await processReengagement(
+        { restaurantId: 'rest-1', type: 'stalled' },
+        '42',
+        now,
+      );
+
+      expect(outcome).toBe('deferred-collision');
+      expect(sendEmail).not.toHaveBeenCalled();
+      expect(claimLifecycleEmailSlot).not.toHaveBeenCalled();
+      expect(scheduleOnboardingJob).toHaveBeenCalledWith(expect.anything(), {
+        restaurantId: 'rest-1',
+        type: 'stalled',
+        delayMs: 22 * 60 * 60 * 1000,
+      });
+    });
+
+    it('reporte une relance quand le créneau du jour est déjà pris', async () => {
+      claimLifecycleEmailSlot.mockResolvedValueOnce(false);
+      vi.mocked(db.restaurant.findUnique).mockResolvedValue(restaurant(ROOM));
+      const now = new Date('2026-12-07T10:00:00.000Z');
+
+      const outcome = await processReengagement(
+        { restaurantId: 'rest-1', type: 'stalled' },
+        '42',
+        now,
+      );
+
+      expect(outcome).toBe('deferred-collision');
+      expect(sendEmail).not.toHaveBeenCalled();
+      expect(scheduleOnboardingJob).toHaveBeenCalledWith(expect.anything(), {
+        restaurantId: 'rest-1',
+        type: 'stalled',
+        delayMs: 22 * 60 * 60 * 1000,
+      });
+    });
   });
 });

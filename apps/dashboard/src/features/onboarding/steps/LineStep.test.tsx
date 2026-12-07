@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ApiError } from '@/lib/api-error';
+import { toNationalDisplay } from '../phone-format';
 import { LineStep } from './LineStep';
 
 const api = vi.hoisted(() => ({
@@ -14,6 +16,25 @@ vi.mock('../onboarding-provider', () => ({
   useOnboarding: () => ({ setRestaurantDraft: vi.fn() }),
 }));
 
+type Verification = {
+  attemptsUsed24h: number;
+  maxAttemptsPerDay: number;
+  inProgress: boolean;
+  lastAttemptAt: string | null;
+  diagnostic: {
+    cause: 'call_not_forwarded' | 'call_answered_elsewhere' | 'line_unreachable';
+    message: string;
+    action: string;
+    managerCallSuggested: boolean;
+  } | null;
+  managerCall: {
+    suggested: boolean;
+    inProgress: boolean;
+    expiresAt: string | null;
+    lastRequestedAt: string | null;
+  };
+};
+
 type LinePayload = {
   suppernotePhone: string | null;
   publicPhone: string | null;
@@ -22,7 +43,25 @@ type LinePayload = {
   forwardingStatus: 'non_demande' | 'declare' | 'verifie';
   forwardingConfiguredAt: string | null;
   forwardingVerifiedAt: string | null;
+  verification?: Verification;
 };
+
+function verification(overrides: Partial<Verification> = {}): Verification {
+  return {
+    attemptsUsed24h: 0,
+    maxAttemptsPerDay: 3,
+    inProgress: false,
+    lastAttemptAt: null,
+    diagnostic: null,
+    managerCall: {
+      suggested: false,
+      inProgress: false,
+      expiresAt: null,
+      lastRequestedAt: null,
+    },
+    ...overrides,
+  };
+}
 
 const LINE: LinePayload = {
   suppernotePhone: '+33973034388',
@@ -32,6 +71,7 @@ const LINE: LinePayload = {
   forwardingStatus: 'non_demande',
   forwardingConfiguredAt: null,
   forwardingVerifiedAt: null,
+  verification: verification(),
 };
 
 const writeText = vi.fn().mockResolvedValue(undefined);
@@ -130,5 +170,286 @@ describe('LineStep', () => {
     expect(await screen.findByText('Réseau indisponible')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Réessayer/ }));
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+  });
+});
+
+const DIAGNOSTIC = {
+  cause: 'call_not_forwarded' as const,
+  message:
+    'L’appel est parti mais n’est jamais revenu sur votre ligne Suppernote : le renvoi n’est pas actif, ou il est conditionnel.',
+  action:
+    'Activez le renvoi inconditionnel vers votre numéro Suppernote, puis relancez la vérification.',
+  managerCallSuggested: false,
+};
+
+describe('Vérifier ma ligne', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('affiche le bouton, les essais automatiques restants et aucun statut vert', async () => {
+    serve({ verification: verification({ attemptsUsed24h: 1 }) });
+    renderStep();
+
+    const region = await screen.findByRole('region', { name: 'Vérifier ma ligne' });
+    expect(within(region).getByRole('button', { name: /Vérifier ma ligne/ })).toBeEnabled();
+    expect(within(region).getByText('2 essais automatiques restants sur 3.')).toBeVisible();
+    expect(document.querySelector('[data-status-level="done"]')).toBeNull();
+    expect(region).not.toHaveTextContent(/ligne prête/i);
+  });
+
+  it('passe en attente au clic, désactive le bouton et n’affiche pas « vérifiée »', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T18:00:00.000Z'));
+    serve();
+    api.post.mockResolvedValue({
+      status: 'call_placed',
+      expiresAt: new Date(Date.now() + 120_000).toISOString(),
+    });
+    renderStep();
+
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /Vérifier ma ligne/ }));
+    await act(async () => {});
+
+    expect(screen.getByText(/Appel en cours/)).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Vérifier ma ligne' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /Vérification en cours/ })).toBeDisabled();
+    expect(screen.queryByText('Votre ligne est vérifiée par un appel')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-status-level="done"]')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Vérifier ma ligne' })).not.toHaveTextContent(
+      /configuré|ligne prête/i,
+    );
+  });
+
+  it('bascule le bandeau en vérifié sans rechargement quand le retour arrive', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T18:00:00.000Z'));
+    serve();
+    api.post.mockResolvedValue({
+      status: 'call_placed',
+      expiresAt: new Date(Date.now() + 120_000).toISOString(),
+    });
+    renderStep();
+
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /Vérifier ma ligne/ }));
+    await act(async () => {});
+    expect(screen.getByText(/Appel en cours/)).toBeVisible();
+    api.get.mockResolvedValue({
+      ...LINE,
+      forwardingStatus: 'verifie',
+      forwardingVerifiedAt: '2026-12-07T18:00:30.000Z',
+      verification: verification(),
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+
+    expect(screen.getByText('Votre ligne est vérifiée par un appel')).toBeVisible();
+    expect(screen.getByText(/Constatée le/)).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Vérifier ma ligne' })).not.toBeInTheDocument();
+  });
+
+  it('affiche le diagnostic de l’API, le code support et le secours après un échec', async () => {
+    serve({
+      forwardingStatus: 'declare',
+      verification: verification({ attemptsUsed24h: 1, diagnostic: DIAGNOSTIC }),
+    });
+    renderStep();
+
+    const region = await screen.findByRole('region', { name: 'Vérifier ma ligne' });
+    expect(within(region).getByText(DIAGNOSTIC.message)).toBeVisible();
+    expect(within(region).getByText(DIAGNOSTIC.action)).toBeVisible();
+    expect(within(region).getByText('call_not_forwarded')).toBeVisible();
+    expect(within(region).getByRole('button', { name: /Réessayer/ })).toBeEnabled();
+    expect(within(region).getByText('2 essais automatiques restants sur 3.')).toBeVisible();
+    expect(screen.getByLabelText('Appelez votre numéro depuis votre mobile')).toBeVisible();
+    expect(screen.getByText(/Depuis le mobile du gérant/)).toBeVisible();
+    expect(region).not.toHaveTextContent(/votre ligne est vérifiée/i);
+    expect(region).not.toHaveTextContent(/ligne prête/i);
+  });
+
+  it('lit le diagnostic au premier retour conclu et arrête le polling', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T18:00:00.000Z'));
+    serve();
+    api.post.mockResolvedValue({
+      status: 'call_placed',
+      expiresAt: new Date(Date.now() + 120_000).toISOString(),
+    });
+    renderStep();
+
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /Vérifier ma ligne/ }));
+    await act(async () => {});
+    expect(screen.getByText(/Appel en cours/)).toBeVisible();
+    api.get.mockResolvedValue({
+      ...LINE,
+      forwardingStatus: 'declare',
+      verification: verification({ attemptsUsed24h: 1, diagnostic: DIAGNOSTIC }),
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+
+    expect(screen.getByText(DIAGNOSTIC.message)).toBeVisible();
+    const calls = api.get.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(api.get).toHaveBeenCalledTimes(calls);
+  });
+
+  it('le secours affiche le numéro public et un compte à rebours', async () => {
+    serve({
+      forwardingStatus: 'declare',
+      verification: verification({
+        attemptsUsed24h: 2,
+        diagnostic: { ...DIAGNOSTIC, managerCallSuggested: true },
+        managerCall: {
+          suggested: true,
+          inProgress: false,
+          expiresAt: null,
+          lastRequestedAt: null,
+        },
+      }),
+    });
+    api.post.mockResolvedValue({
+      status: 'manager_call_requested',
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    });
+    renderStep();
+
+    fireEvent.click(await screen.findByRole('button', { name: /J’appelle maintenant/ }));
+
+    expect(await screen.findByText('Temps restant : 05:00')).toBeVisible();
+    const region = screen.getByRole('region', { name: 'Vérifier ma ligne' });
+    expect(within(region).getByText(toNationalDisplay(LINE.publicPhone ?? ''))).toBeVisible();
+    expect(api.post).toHaveBeenCalledWith('restaurant/line/verify/manager-call');
+  });
+
+  it('affiche le prochain essai possible quand le plafond est atteint', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 7, 18, 0, 0));
+    serve();
+    api.post.mockRejectedValue(
+      new ApiError('Trop de tentatives', 429, 'FORWARDING_VERIFICATION_LIMIT_REACHED', {
+        retryAt: new Date(2026, 11, 8, 14, 5, 0).toISOString(),
+      }),
+    );
+    renderStep();
+
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /Vérifier ma ligne/ }));
+    await act(async () => {});
+
+    expect(screen.getByText(/Nouvel essai possible demain à 14 h 05/)).toBeVisible();
+  });
+
+  it('arrête le polling à l’expiration, sans boucle infinie', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T18:00:00.000Z'));
+    serve();
+    api.post.mockResolvedValue({
+      status: 'call_placed',
+      expiresAt: new Date(Date.now()).toISOString(),
+    });
+    renderStep();
+
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /Vérifier ma ligne/ }));
+    await act(async () => {});
+    expect(screen.getByText(/Appel en cours/)).toBeVisible();
+    api.get.mockClear();
+
+    for (let index = 0; index < 4; index += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4_000);
+      });
+    }
+    const calls = api.get.mock.calls.length;
+    expect(calls).toBeGreaterThan(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+
+    expect(api.get).toHaveBeenCalledTimes(calls);
+    expect(screen.getByText(/La vérification s’est arrêtée sans retour/)).toBeVisible();
+  });
+
+  it('affiche « Aucun appel reçu » quand le secours expire sans appel', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T18:00:00.000Z'));
+    const suggested = verification({
+      attemptsUsed24h: 2,
+      diagnostic: { ...DIAGNOSTIC, managerCallSuggested: true },
+      managerCall: {
+        suggested: true,
+        inProgress: false,
+        expiresAt: null,
+        lastRequestedAt: null,
+      },
+    });
+    serve({ forwardingStatus: 'declare', verification: suggested });
+    api.post.mockResolvedValue({
+      status: 'manager_call_requested',
+      expiresAt: new Date(Date.now()).toISOString(),
+    });
+    renderStep();
+
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /J’appelle maintenant/ }));
+    await act(async () => {});
+    expect(screen.getByText('Temps restant : 00:00')).toBeVisible();
+    api.get.mockResolvedValue({
+      ...LINE,
+      forwardingStatus: 'declare',
+      verification: verification({
+        attemptsUsed24h: 3,
+        diagnostic: { ...DIAGNOSTIC, managerCallSuggested: true },
+        managerCall: {
+          suggested: true,
+          inProgress: false,
+          expiresAt: null,
+          lastRequestedAt: null,
+        },
+      }),
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+
+    expect(screen.getByText(/Aucun appel reçu/)).toBeVisible();
+    expect(
+      screen.getByText(/Vérifiez que vous appelez bien depuis le mobile du gérant/),
+    ).toBeVisible();
+  });
+
+  it('renvoie vers le champ numéro quand l’API exige le numéro public', async () => {
+    serve({ publicPhone: null });
+    api.post.mockRejectedValue(new ApiError('Numéro requis', 409, 'PUBLIC_PHONE_REQUIRED'));
+    renderStep();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Vérifier ma ligne/ }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Renseignez d’abord le numéro de votre restaurant.');
+    await waitFor(() => expect(document.getElementById('line-public-phone')).toHaveFocus());
+  });
+
+  it('désactive le bouton quand les essais automatiques sont épuisés', async () => {
+    serve({ verification: verification({ attemptsUsed24h: 3 }) });
+    renderStep();
+
+    expect(await screen.findByRole('button', { name: /Vérifier ma ligne/ })).toBeDisabled();
+    expect(screen.getByText(/Plus d’essai automatique disponible/)).toBeVisible();
   });
 });

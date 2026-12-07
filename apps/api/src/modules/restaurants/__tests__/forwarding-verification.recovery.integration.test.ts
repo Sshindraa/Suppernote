@@ -93,11 +93,7 @@ import { isVoicePipelineEnabled } from '../../../shared/configcat';
 import { placeOutboundCall } from '../../../shared/telnyx/client';
 import { telnyxFetch } from '../../../shared/telnyx/http-agent';
 import { logger as testLogger } from '../../../shared/logger/pino';
-import {
-  hashPhoneNumber,
-  MANAGER_CALL_WINDOW_MS,
-  estimatedForwardingCostEur,
-} from '../forwarding-verification.service';
+import { hashPhoneNumber, MANAGER_CALL_WINDOW_MS } from '../forwarding-verification.service';
 
 const AUTH = { authorization: 'Bearer test' };
 const RESTAURANT_ID = 'test-rest-1';
@@ -318,7 +314,8 @@ describe('renvoi — secours gérant, diagnostics et coût', () => {
     expect(persisted).not.toContain(MANAGER_PHONE);
     expect(persisted).not.toContain(MANAGER_PHONE.replace(/\D/g, ''));
 
-    // Le secours est gratuit : la tentative existe quand même dans le journal d'usage.
+    // Le secours est gratuit : la tentative existe quand même dans le journal d'usage, à zéro et
+    // sans tarif inventé (aucun tarif fournisseur en base → UNPRICED).
     expect(db.usageEvent.create).toHaveBeenCalledTimes(1);
     const usage = vi.mocked(db.usageEvent.create).mock.calls[0][0] as unknown as {
       data: Record<string, { toString(): string } | string | number | unknown>;
@@ -327,11 +324,16 @@ describe('renvoi — secours gérant, diagnostics et coût', () => {
       restaurantId: RESTAURANT_ID,
       category: 'TELEPHONY_SECONDS',
       provider: 'telnyx',
-      unit: 'second',
-      sourceType: 'forwarding_verification_attempt',
+      unit: 'seconds',
+      sourceType: 'forwarding_verification',
       sourceId: body.attemptId,
       sourceEventKey: `forwarding-verification:${body.attemptId}`,
-      metadata: { origin: 'manager', verification: true },
+      metadata: {
+        origin: 'manager',
+        verification: true,
+        costStatus: 'UNPRICED',
+        quantitySource: 'observed',
+      },
     });
     expect(String(usage.data.quantity)).toBe('0');
     expect(String(usage.data.estimatedCost)).toBe('0');
@@ -427,11 +429,18 @@ describe('renvoi — secours gérant, diagnostics et coût', () => {
     expect(res.json()).toEqual({ result: 'no_return' });
 
     const update = vi.mocked(db.forwardingVerificationAttempt.updateMany).mock.calls[0][0] as {
-      data: { durationSeconds: number; outboundHangupCause: string; status?: string };
+      data: {
+        durationSeconds: number;
+        outboundHangupCause: string;
+        estimatedCostEur: number | null;
+        status?: string;
+      };
     };
     expect(update.data).toMatchObject({
       outboundHangupCause: 'timeout',
       status: 'no_return',
+      // Aucun tarif fournisseur en base : la tentative ne porte pas de montant (jamais un 0).
+      estimatedCostEur: null,
     });
     expect(update.data.durationSeconds).toBeGreaterThanOrEqual(11);
     expect(update.data.durationSeconds).toBeLessThanOrEqual(13);
@@ -443,17 +452,21 @@ describe('renvoi — secours gérant, diagnostics et coût', () => {
     expect(usage.data).toMatchObject({
       restaurantId: RESTAURANT_ID,
       category: 'TELEPHONY_SECONDS',
-      unit: 'second',
-      sourceType: 'forwarding_verification_attempt',
+      provider: 'telnyx',
+      unit: 'seconds',
+      sourceType: 'forwarding_verification',
       sourceId: 'fwd-1',
       sourceEventKey: 'forwarding-verification:fwd-1',
-      metadata: { origin: 'suppernote', verification: true },
+      metadata: {
+        origin: 'suppernote',
+        verification: true,
+        costStatus: 'UNPRICED',
+        quantitySource: 'observed',
+      },
     });
     expect(String(usage.data.quantity)).toBe(String(update.data.durationSeconds));
-    expect(Number(String(usage.data.estimatedCost))).toBe(
-      estimatedForwardingCostEur('suppernote', update.data.durationSeconds),
-    );
-    expect(Number(String(usage.data.estimatedCost))).toBeGreaterThan(0);
+    // Le tarif vient du ledger, pas d'une constante : sans ligne `usage_tariffs`, le montant est 0.
+    expect(String(usage.data.estimatedCost)).toBe('0');
   });
 
   it('expose le diagnostic « aucun appel possible » et propose le secours dans GET /restaurant/line', async () => {

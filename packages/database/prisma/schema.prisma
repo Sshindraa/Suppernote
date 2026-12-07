@@ -224,7 +224,8 @@ model ForwardingVerificationAttempt {
   /// Le transporteur a refusé l'appel : occupé, dérangement, standard, numéro invalide.
   carrierRejected       Boolean   @default(false) @map("carrier_rejected")
   durationSeconds       Int?      @map("duration_seconds")
-  /// Coût estimé de la tentative ; la même valeur est écrite dans le journal d'usage.
+  /// Copie du montant tarifé dans le journal d'usage (`usage_events.metadata.costStatus = PRICED`) ;
+  /// `null` quand aucun tarif fournisseur ne couvre la durée — jamais un 0 inventé.
   estimatedCostEur      Decimal?  @map("estimated_cost_eur") @db.Decimal(18, 6)
   createdAt             DateTime  @default(now()) @map("created_at")
   restaurant            Restaurant @relation(fields: [restaurantId], references: [id])

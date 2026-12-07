@@ -48,6 +48,7 @@ import {
   handleForwardingVerificationLegEvent,
   hangUpAfterForwardingVerification,
   isForwardingVerificationCall,
+  resolveForwardingLegDuration,
 } from '../restaurants/forwarding-verification.service';
 import { db } from '../../shared/db/client';
 import { redisCache } from '../../shared/redis/client';
@@ -361,11 +362,22 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
     // Jambe sortante d'une vérification de renvoi : elle ne doit jamais entrer dans le pipeline
     // vocal (ni réponse, ni TTS, ni session). Si elle est décrochée, on raccroche aussitôt.
     if (isForwardingVerificationCall(clientState)) {
+      // Durée facturée lue sur le webhook (`end_time - start_time`, sinon `duration_sec`) : elle
+      // alimente le journal d'usage tel quel, sans tarif ni minimum inventé.
+      const legDuration = resolveForwardingLegDuration({
+        start_time: payload.start_time,
+        end_time: payload.end_time,
+        duration_sec: payload.duration_sec,
+      });
       try {
         const outcome = await handleForwardingVerificationLegEvent(
           eventType,
           payload.call_control_id,
-          { hangupCause: payload.hangup_cause ?? null },
+          {
+            hangupCause: payload.hangup_cause ?? null,
+            billedDurationSec: legDuration.billedDurationSec,
+            durationSource: legDuration.durationSource,
+          },
         );
         return reply.send({ result: outcome });
       } catch (err) {

@@ -167,6 +167,57 @@ function outboundAnsweredPayload() {
   };
 }
 
+/** Webhook `call.hangup` de la jambe sortante, avec la durée brute fournie par Telnyx. */
+function outboundHangupPayload(attemptId: string, payload: Record<string, unknown> = {}) {
+  const clientState = Buffer.from(
+    JSON.stringify({
+      kind: 'forwarding_verification',
+      restaurantId: RESTAURANT_ID,
+      attemptId,
+    }),
+  ).toString('base64');
+  return {
+    data: {
+      event_type: 'call.hangup',
+      payload: {
+        call_control_id: 'out-cc-1',
+        call_leg_id: 'out-leg-1',
+        from: VERIFICATION_LINE,
+        to: PUBLIC_PHONE,
+        direction: 'outgoing',
+        hangup_cause: 'normal_clearing',
+        client_state: clientState,
+        ...payload,
+      },
+    },
+  };
+}
+
+type UsageLedgerRow = Record<string, unknown> & { id: string; sourceEventKey: string };
+
+/**
+ * Journal d'usage en mémoire : `findUnique` puis `create` reproduisent la clé unique réelle, ce
+ * qui rend l'idempotence observable sans Postgres.
+ */
+function mockUsageLedger(): UsageLedgerRow[] {
+  const rows: UsageLedgerRow[] = [];
+  vi.mocked(db.usageEvent.findUnique).mockImplementation(
+    (async (args: { where: { sourceEventKey: string } }) =>
+      rows.find((row) => row.sourceEventKey === args.where.sourceEventKey) ?? null) as never,
+  );
+  vi.mocked(db.usageEvent.create).mockImplementation((async (args: {
+    data: Record<string, unknown>;
+  }) => {
+    const row = {
+      ...args.data,
+      id: `usage-${rows.length + 1}`,
+    } as unknown as UsageLedgerRow;
+    rows.push(row);
+    return row;
+  }) as never);
+  return rows;
+}
+
 function loggedText(): string {
   const sink = testLogger as unknown as Record<
     'info' | 'warn' | 'error',
@@ -196,6 +247,9 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
     vi.mocked(db.forwardingVerificationAttempt.update).mockResolvedValue({} as never);
     vi.mocked(db.forwardingVerificationAttempt.updateMany).mockResolvedValue({ count: 1 } as never);
     vi.mocked(db.restaurant.updateMany).mockResolvedValue({ count: 1 } as never);
+    vi.mocked(db.usageEvent.findUnique).mockReset();
+    vi.mocked(db.usageEvent.create).mockReset();
+    vi.mocked(db.usageTariff.findFirst).mockResolvedValue(null as never);
     app = await getApp();
   });
 
@@ -432,5 +486,194 @@ describe('vérification du renvoi — appel sortant, retour et raccrochage', () 
     expect(logs).not.toContain(VERIFICATION_LINE);
     expect(logs).not.toContain(PUBLIC_PHONE.replace(/\D/g, ''));
     expect(logs).not.toContain(VERIFICATION_LINE.replace(/\D/g, ''));
+  });
+
+  it('trace la durée facturée du webhook, tarife par le ledger et reste idempotent au rejeu', async () => {
+    mockRestaurant();
+    const usageRows = mockUsageLedger();
+
+    const placed = await app.inject({
+      method: 'POST',
+      url: '/restaurant/line/verify',
+      headers: AUTH,
+    });
+    expect(placed.statusCode).toBe(200);
+    const attemptId = placed.json().attemptId as string;
+
+    // La jambe sortante est retrouvée par son `call_control_id` ; la fenêtre de retour est ouverte.
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
+      {
+        id: attemptId,
+        restaurantId: RESTAURANT_ID,
+        origin: 'suppernote',
+        status: 'pending',
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    ] as never);
+
+    const start = new Date('2026-12-07T15:00:00.000Z');
+    const end = new Date(start.getTime() + 90_000);
+    const hangup = outboundHangupPayload(attemptId, {
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+    });
+
+    const res = await app.inject({ method: 'POST', url: '/voice/telnyx', payload: hangup });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ result: 'ignored' });
+
+    // Une seule ligne d'usage, aux dimensions exactes du pipeline voix et sans tarif en dur.
+    expect(usageRows).toHaveLength(1);
+    const [usage] = usageRows;
+    expect(usage).toMatchObject({
+      restaurantId: RESTAURANT_ID,
+      category: 'TELEPHONY_SECONDS',
+      provider: 'telnyx',
+      unit: 'seconds',
+      sourceType: 'forwarding_verification',
+      sourceId: attemptId,
+      sourceEventKey: `forwarding-verification:${attemptId}`,
+      metadata: {
+        origin: 'suppernote',
+        verification: true,
+        // Aucune ligne `usage_tariffs` en base : l'état honnête est UNPRICED, montant 0.
+        costStatus: 'UNPRICED',
+        quantitySource: 'telnyx_webhook',
+      },
+    });
+    expect(String(usage.quantity)).toBe('90');
+    expect(String(usage.estimatedCost)).toBe('0');
+
+    // La tentative porte la durée facturée, jamais un coût inventé.
+    const attemptUpdate = vi
+      .mocked(db.forwardingVerificationAttempt.updateMany)
+      .mock.calls.at(-1)?.[0] as {
+      where: { id: string; status: string };
+      data: { durationSeconds?: number; estimatedCostEur?: number | null };
+    };
+    expect(attemptUpdate.where).toEqual({ id: attemptId, status: 'pending' });
+    expect(attemptUpdate.data).toMatchObject({ durationSeconds: 90, estimatedCostEur: null });
+
+    // Rejeu à l'identique : la même ligne, aucune exception, aucune seconde écriture.
+    const replay = await app.inject({ method: 'POST', url: '/voice/telnyx', payload: hangup });
+    expect(replay.statusCode).toBe(200);
+    expect(usageRows).toHaveLength(1);
+    expect(db.usageEvent.create).toHaveBeenCalledTimes(1);
+
+    // Rejeu avec une durée différente : conflit absorbé, le ledger garde la première écriture.
+    const conflict = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: outboundHangupPayload(attemptId, {
+        start_time: start.toISOString(),
+        end_time: new Date(end.getTime() + 5_000).toISOString(),
+      }),
+    });
+    expect(conflict.statusCode).toBe(200);
+    expect(usageRows).toHaveLength(1);
+  });
+
+  it('copie le montant du ledger sur la tentative quand un tarif fournisseur la couvre', async () => {
+    mockRestaurant();
+    const usageRows = mockUsageLedger();
+    vi.mocked(db.usageTariff.findFirst).mockResolvedValue({
+      id: 'tariff-telnyx-fr',
+      category: 'TELEPHONY_SECONDS',
+      provider: 'telnyx',
+      unit: 'seconds',
+      currency: 'EUR',
+      pricePerUnit: '0.0002',
+      version: 1,
+      source: 'telnyx-invoice',
+      effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+      effectiveTo: null,
+    } as never);
+
+    const placed = await app.inject({
+      method: 'POST',
+      url: '/restaurant/line/verify',
+      headers: AUTH,
+    });
+    const attemptId = placed.json().attemptId as string;
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
+      {
+        id: attemptId,
+        restaurantId: RESTAURANT_ID,
+        origin: 'suppernote',
+        status: 'pending',
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    ] as never);
+
+    const start = new Date('2026-12-07T15:00:00.000Z');
+    const res = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: outboundHangupPayload(attemptId, {
+        start_time: start.toISOString(),
+        end_time: new Date(start.getTime() + 90_000).toISOString(),
+      }),
+    });
+    expect(res.statusCode).toBe(200);
+
+    expect(usageRows).toHaveLength(1);
+    const [usage] = usageRows;
+    expect(String(usage.quantity)).toBe('90');
+    expect(String(usage.estimatedCost)).toBe('0.018');
+    expect(usage.metadata).toMatchObject({
+      costStatus: 'PRICED',
+      quantitySource: 'telnyx_webhook',
+      tariffId: 'tariff-telnyx-fr',
+    });
+
+    const attemptUpdate = vi
+      .mocked(db.forwardingVerificationAttempt.updateMany)
+      .mock.calls.at(-1)?.[0] as {
+      data: { durationSeconds?: number; estimatedCostEur?: number | null };
+    };
+    expect(attemptUpdate.data.durationSeconds).toBe(90);
+    expect(attemptUpdate.data.estimatedCostEur).toBe(0.018);
+  });
+
+  it('sans durée dans le webhook, retombe sur le temps écoulé observé', async () => {
+    mockRestaurant();
+    const usageRows = mockUsageLedger();
+
+    const placed = await app.inject({
+      method: 'POST',
+      url: '/restaurant/line/verify',
+      headers: AUTH,
+    });
+    const attemptId = placed.json().attemptId as string;
+    vi.mocked(db.forwardingVerificationAttempt.findMany).mockResolvedValue([
+      {
+        id: attemptId,
+        restaurantId: RESTAURANT_ID,
+        origin: 'suppernote',
+        status: 'pending',
+        createdAt: new Date(Date.now() - 12_000),
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    ] as never);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: outboundHangupPayload(attemptId),
+    });
+    expect(res.statusCode).toBe(200);
+
+    expect(usageRows).toHaveLength(1);
+    const [usage] = usageRows;
+    expect(usage.metadata).toMatchObject({
+      costStatus: 'UNPRICED',
+      // Aucune constante de repli : la seule durée disponible est le temps écoulé observé.
+      quantitySource: 'observed',
+    });
+    const quantity = Number(String(usage.quantity));
+    expect(quantity).toBeGreaterThanOrEqual(12);
+    expect(quantity).toBeLessThanOrEqual(13);
   });
 });

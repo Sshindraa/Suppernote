@@ -4,7 +4,8 @@ import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
 import { telnyxFetch } from '../../shared/telnyx/http-agent';
 import { placeOutboundCall } from '../../shared/telnyx/client';
-import { recordUsageEvent } from '../usage/usage.service';
+import { recordUsageEvent, UsageEventConflictError } from '../usage/usage.service';
+import { resolveUsageTariff } from '../usage/usage-tariff.service';
 import {
   diagnoseForwardingAttempt,
   isCarrierRejection,
@@ -31,7 +32,8 @@ import {
  *   dans les 5 minutes vaut vérification (gratuit, et ça traverse les serveurs vocaux) ;
  * - diagnostics à trois causes, calculés à partir de faits observables (voir
  *   `forwarding-verification.diagnostics.ts`) ;
- * - audit de coût : chaque tentative laisse une ligne dans le journal d'usage, sans numéro en clair.
+ * - audit de coût : chaque tentative laisse une ligne dans le journal d'usage, tarifée par le
+ *   ledger (`usage_tariffs`, jamais un tarif codé en dur), sans numéro en clair.
  *
  * La jambe sortante porte en `client_state` le marqueur `FORWARDING_VERIFICATION_KIND` et
  * l'identifiant de la tentative : ses propres webhooks ne passent jamais par le pipeline vocal.
@@ -51,12 +53,6 @@ export const MANAGER_CALL_WINDOW_MS = 5 * 60 * 1000;
 
 /** Secours gérant : trois demandes par restaurant et par fenêtre de 24 h. */
 export const MANAGER_CALL_MAX_ATTEMPTS = 3;
-
-/**
- * Tarif sortant Telnyx vers la France, borne haute volontaire (€/minute). Sert uniquement à
- * l'estimation écrite dans le journal d'usage ; la facture réelle reste la source de vérité.
- */
-export const FORWARDING_VERIFICATION_EUR_PER_MINUTE = 0.02;
 
 const ATTEMPT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const E164 = /^\+[1-9]\d{9,14}$/;
@@ -152,14 +148,43 @@ export function hashPhoneNumber(value: string | null | undefined): string | null
   return createHash('sha256').update(digits).digest('hex');
 }
 
-/** Coût estimé d'une tentative : le secours gérant est un appel entrant, donc gratuit pour nous. */
-export function estimatedForwardingCostEur(
-  origin: ForwardingAttemptOrigin,
-  durationSeconds: number,
-): number {
-  if (origin !== 'suppernote') return 0;
-  const minutes = Math.max(0, durationSeconds) / 60;
-  return Math.round(minutes * FORWARDING_VERIFICATION_EUR_PER_MINUTE * 1_000_000) / 1_000_000;
+/**
+ * Source de la durée facturée d'une tentative : bornes du webhook Telnyx, ou temps écoulé observé
+ * quand le webhook n'apporte aucune durée (jamais un tarif ni un minimum inventé).
+ */
+export type ForwardingDurationSource = 'telnyx_webhook' | 'observed';
+
+export interface ForwardingLegDuration {
+  /** Durée facturée en secondes entières ; `null` quand Telnyx n'en fournit aucune. */
+  readonly billedDurationSec: number | null;
+  readonly durationSource: ForwardingDurationSource;
+}
+
+/**
+ * Durée facturée d'une jambe sortante : `end_time - start_time` du webhook `call.hangup` quand
+ * les deux bornes sont fournies, sinon `duration_sec`. Arrondi au supérieur, sans minimum
+ * inventé : la facture de l'opérateur reste la source de vérité.
+ */
+export function resolveForwardingLegDuration(payload: {
+  start_time?: string | null;
+  end_time?: string | null;
+  duration_sec?: number | null;
+}): ForwardingLegDuration {
+  const start = payload.start_time ? Date.parse(payload.start_time) : Number.NaN;
+  const end = payload.end_time ? Date.parse(payload.end_time) : Number.NaN;
+  if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+    return {
+      billedDurationSec: Math.ceil((end - start) / 1000),
+      durationSource: 'telnyx_webhook',
+    };
+  }
+  if (typeof payload.duration_sec === 'number' && Number.isFinite(payload.duration_sec)) {
+    return {
+      billedDurationSec: Math.max(0, Math.ceil(payload.duration_sec)),
+      durationSource: 'telnyx_webhook',
+    };
+  }
+  return { billedDurationSec: null, durationSource: 'observed' };
 }
 
 interface AttemptRowForReading {
@@ -293,36 +318,68 @@ export async function readForwardingVerificationCounters(
 }
 
 /**
- * Écrit la ligne d'usage de la tentative : durée, coût estimé, aucune donnée personnelle.
+ * Écrit la ligne d'usage de la tentative : durée facturée, tarif lu dans le ledger, aucune donnée
+ * personnelle. Le tarif n'est jamais codé en dur : `resolveUsageTariff` rend `UNPRICED` / 0 quand
+ * aucun tarif fournisseur ne couvre l'événement (`usage_tariffs` est alimentée depuis les factures).
+ *
  * Idempotent par construction (`sourceEventKey` = identifiant de tentative) : un rejeu Telnyx
- * retrouve la même ligne au lieu d'en ajouter une seconde. Un échec d'écriture ne doit jamais
- * casser la vérification.
+ * retrouve la même ligne au lieu d'en ajouter une seconde. Un rejeu avec une durée différente lève
+ * `UsageEventConflictError` : on ne réécrit pas le ledger, on loggue une ligne et on rend `null`
+ * pour laisser la première écriture en place. Aucun échec ne doit casser la vérification.
+ *
+ * Rend le montant à copier sur la tentative : `null` quand la ligne n'est pas tarifée (jamais un 0
+ * inventé) ou quand le rejeu a été ignoré.
  */
 export async function recordForwardingAttemptUsage(input: {
   attemptId: string;
   restaurantId: string;
   origin: ForwardingAttemptOrigin;
   durationSeconds: number;
+  durationSource: ForwardingDurationSource;
   occurredAt: Date;
-}): Promise<void> {
-  const durationSeconds = Math.max(0, Math.round(input.durationSeconds));
-  const estimatedCostEur = estimatedForwardingCostEur(input.origin, durationSeconds);
+}): Promise<{ estimatedCostEur: number | null } | null> {
+  const quantity = Math.max(0, Math.ceil(input.durationSeconds));
   try {
+    const resolution = await resolveUsageTariff({
+      category: 'TELEPHONY_SECONDS',
+      provider: 'telnyx',
+      unit: 'seconds',
+      occurredAt: input.occurredAt,
+      quantity,
+    });
     await recordUsageEvent({
       restaurantId: input.restaurantId,
       category: 'TELEPHONY_SECONDS',
       provider: 'telnyx',
-      quantity: durationSeconds,
-      unit: 'second',
-      estimatedCostEur,
-      sourceType: 'forwarding_verification_attempt',
+      quantity,
+      // L'unité du pipeline voix : une autre unité ne matcherait aucune ligne de tarif.
+      unit: 'seconds',
+      estimatedCostEur: resolution.estimatedCostEur,
+      sourceType: 'forwarding_verification',
       sourceId: input.attemptId,
       sourceEventKey: `forwarding-verification:${input.attemptId}`,
       occurredAt: input.occurredAt,
-      // Aucun numéro : uniquement l'origine de la tentative et son coût.
-      metadata: { origin: input.origin, verification: true },
+      // Aucun numéro : uniquement l'origine, le statut de tarification et la source de la durée.
+      metadata: {
+        origin: input.origin,
+        verification: true,
+        costStatus: resolution.costStatus,
+        quantitySource: input.durationSource,
+        ...(resolution.tariffId ? { tariffId: resolution.tariffId } : {}),
+      },
     });
+    return {
+      estimatedCostEur:
+        resolution.costStatus === 'PRICED' ? Number(resolution.estimatedCostEur) : null,
+    };
   } catch (error) {
+    if (error instanceof UsageEventConflictError) {
+      logger.warn(
+        { attemptId: input.attemptId, restaurantId: input.restaurantId },
+        'Forwarding verification usage replay ignored: same event key with different duration',
+      );
+      return null;
+    }
     logger.error(
       {
         attemptId: input.attemptId,
@@ -331,6 +388,7 @@ export async function recordForwardingAttemptUsage(input: {
       },
       'Forwarding verification usage could not be recorded',
     );
+    return { estimatedCostEur: null };
   }
 }
 
@@ -453,6 +511,14 @@ export async function requestForwardingVerification(
   } catch (error) {
     // L'appel n'est pas parti : la tentative ne doit ni bloquer un nouvel essai ni être comptée
     // comme un retour attendu. `carrierRejected` porte la cause « aucun appel possible ».
+    const usage = await recordForwardingAttemptUsage({
+      attemptId,
+      restaurantId,
+      origin: 'suppernote',
+      durationSeconds: 0,
+      durationSource: 'observed',
+      occurredAt: now,
+    });
     await db.forwardingVerificationAttempt
       .updateMany({
         where: { id: attemptId, status: 'pending' },
@@ -461,17 +527,10 @@ export async function requestForwardingVerification(
           carrierRejected: true,
           outboundHangupCause: 'provider_error',
           durationSeconds: 0,
-          estimatedCostEur: 0,
+          estimatedCostEur: usage?.estimatedCostEur ?? null,
         },
       })
       .catch(() => undefined);
-    await recordForwardingAttemptUsage({
-      attemptId,
-      restaurantId,
-      origin: 'suppernote',
-      durationSeconds: 0,
-      occurredAt: now,
-    });
     logger.error(
       {
         restaurantId,
@@ -666,6 +725,7 @@ export async function requestManagerForwardingCall(
     restaurantId,
     origin: 'manager',
     durationSeconds: 0,
+    durationSource: 'observed',
     occurredAt: now,
   });
 
@@ -837,7 +897,13 @@ export function isForwardingVerificationCall(state: Record<string, unknown> | nu
 export async function handleForwardingVerificationLegEvent(
   eventType: string,
   callControlId: string,
-  options: { hangupCause?: string | null; now?: Date } = {},
+  options: {
+    hangupCause?: string | null;
+    /** Durée facturée fournie par le webhook `call.hangup` ; `null` si Telnyx n'en donne pas. */
+    billedDurationSec?: number | null;
+    durationSource?: ForwardingDurationSource;
+    now?: Date;
+  } = {},
 ): Promise<'ignored' | 'hung_up' | 'no_return'> {
   const now = options.now ?? new Date();
   if (eventType === 'call.answered') {
@@ -850,15 +916,24 @@ export async function handleForwardingVerificationLegEvent(
     return 'hung_up';
   }
   if (eventType === 'call.hangup') {
-    return recordOutboundHangup(callControlId, options.hangupCause ?? null, now);
+    return recordOutboundHangup(callControlId, {
+      hangupCause: options.hangupCause ?? null,
+      billedDurationSec: options.billedDurationSec ?? null,
+      durationSource: options.durationSource ?? 'observed',
+      now,
+    });
   }
   return 'ignored';
 }
 
 async function recordOutboundHangup(
   callControlId: string,
-  hangupCause: string | null,
-  now: Date,
+  input: {
+    hangupCause: string | null;
+    billedDurationSec: number | null;
+    durationSource: ForwardingDurationSource;
+    now: Date;
+  },
 ): Promise<'ignored' | 'no_return'> {
   // `findFirst` n'est pas exposé par le double de test : `findMany` + premier élément suffit.
   const found = await db.forwardingVerificationAttempt.findMany({
@@ -875,34 +950,43 @@ async function recordOutboundHangup(
   const attempt = (found as unknown as Array<AttemptRowForReading & { restaurantId: string }>)[0];
   if (!attempt) return 'ignored';
 
-  const durationSeconds = Math.max(
+  // Durée réellement facturée : les bornes Telnyx priment, le temps écoulé n'est qu'un repli
+  // observable — jamais un minimum ni un tarif inventé.
+  const elapsedSeconds = Math.max(
     0,
-    Math.round((now.getTime() - attempt.createdAt.getTime()) / 1000),
+    Math.ceil((input.now.getTime() - attempt.createdAt.getTime()) / 1000),
   );
-  const carrierRejected = isCarrierRejection(hangupCause);
-  const windowClosed = attempt.expiresAt.getTime() <= now.getTime();
+  const billedDurationSec =
+    typeof input.billedDurationSec === 'number'
+      ? Math.max(0, Math.ceil(input.billedDurationSec))
+      : elapsedSeconds;
+  const carrierRejected = isCarrierRejection(input.hangupCause);
+  const windowClosed = attempt.expiresAt.getTime() <= input.now.getTime();
+
+  const usage = await recordForwardingAttemptUsage({
+    attemptId: attempt.id,
+    restaurantId: attempt.restaurantId,
+    origin: attemptOrigin(attempt),
+    durationSeconds: billedDurationSec,
+    durationSource: input.durationSource,
+    occurredAt: input.now,
+  });
 
   if (attempt.status === 'pending') {
     // tenant-scoping: global — `attempt.id` vient de la jambe sortante retrouvée par son id Telnyx.
     await db.forwardingVerificationAttempt.updateMany({
       where: { id: attempt.id, status: 'pending' },
       data: {
-        outboundHangupCause: hangupCause,
+        outboundHangupCause: input.hangupCause,
         carrierRejected,
-        durationSeconds,
-        estimatedCostEur: estimatedForwardingCostEur(attemptOrigin(attempt), durationSeconds),
+        // Un rejeu conflictuel ne réécrit ni la durée ni le montant de la première écriture.
+        ...(usage
+          ? { durationSeconds: billedDurationSec, estimatedCostEur: usage.estimatedCostEur }
+          : {}),
         ...(windowClosed ? { status: 'no_return' } : {}),
       },
     });
   }
-
-  await recordForwardingAttemptUsage({
-    attemptId: attempt.id,
-    restaurantId: attempt.restaurantId,
-    origin: attemptOrigin(attempt),
-    durationSeconds,
-    occurredAt: now,
-  });
 
   return windowClosed ? 'no_return' : 'ignored';
 }

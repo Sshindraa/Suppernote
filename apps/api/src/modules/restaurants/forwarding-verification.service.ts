@@ -720,6 +720,17 @@ export async function detectForwardingVerificationReturn(input: {
       expiresAt: true,
     },
   });
+  // Ceinture et bretelles : Prisma rend toujours une liste, mais un client incomplet (ou un
+  // double de test) peut rendre `undefined`. On distingue « pas de tentative » (liste vide,
+  // silence) de « données malformées » (loggué, ignoré) — dans les deux cas on rend `null` :
+  // le handler webhook `/voice/telnyx` ne doit jamais jeter ici.
+  if (!Array.isArray(candidates)) {
+    logger.error(
+      { restaurantId: input.restaurantId, candidatesType: typeof candidates },
+      'Forwarding verification lookup returned no list — ignoring verification return',
+    );
+    return null;
+  }
   const callerHash = hashPhoneNumber(input.callerPhone);
   const match = candidates
     .filter((attempt) => {

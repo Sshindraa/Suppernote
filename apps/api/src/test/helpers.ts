@@ -976,7 +976,9 @@ vi.mock('../shared/db/client', () => {
     },
     forwardingVerificationAttempt: {
       create: vi.fn(),
-      findMany: vi.fn(),
+      // Prisma rend toujours une liste : sans ce défaut, un webhook qui interroge les
+      // tentatives en cours recevait `undefined` et jetait sur `.filter`.
+      findMany: vi.fn().mockResolvedValue([]),
       findUnique: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),

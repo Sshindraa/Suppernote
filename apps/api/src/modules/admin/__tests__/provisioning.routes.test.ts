@@ -302,10 +302,12 @@ describe('admin provisioning routes', () => {
     const mockRestaurant = {
       id: 'test-rest-1',
       name: 'Chez Suppernote Test',
-      phoneNumber: '+33451221528',
+      phoneNumber: '+33639980001',
       provisioningStatus: 'WEBHOOK_READY',
       telnyxPhoneNumberId: 'tnx-999',
       forwardingConfiguredAt: null,
+      forwardingVerifiedAt: null,
+      lineType: null,
       testCallValidatedAt: null,
       firstCallAt: null,
       onboardingTasks: {},
@@ -337,7 +339,11 @@ describe('admin provisioning routes', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       ok: true,
-      status: { steps: { forwarding: { completed: true } } },
+      status: {
+        forwardingStatus: 'declare',
+        forwardingVerifiedAt: null,
+        steps: { forwarding: { completed: true } },
+      },
     });
     expect(db.restaurant.update).toHaveBeenCalledWith(
       expect.objectContaining({

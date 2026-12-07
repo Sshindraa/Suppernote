@@ -213,6 +213,8 @@ describe('ProvisioningService.getProvisioningStatus : état du lien', () => {
     provisioningStatus: 'PHONE_ASSIGNED',
     telnyxPhoneNumberId: 'tnx-1',
     forwardingConfiguredAt: null,
+    forwardingVerifiedAt: null,
+    lineType: null,
     testCallValidatedAt: null,
     firstCallAt: null,
   };
@@ -248,5 +250,82 @@ describe('ProvisioningService.getProvisioningStatus : état du lien', () => {
 
     const status = await ProvisioningService.getProvisioningStatus('rest-1');
     expect(status.steps.assignment.voiceAppLink).toBeNull();
+  });
+
+  it('expose un statut de renvoi dérivé sans modifier le sens de l’étape admin', async () => {
+    const configuredAt = new Date('2026-12-07T10:00:00.000Z');
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      ...base,
+      forwardingConfiguredAt: configuredAt,
+      forwardingVerifiedAt: null,
+      lineType: 'standard_pro_heberge',
+    } as unknown as Row);
+
+    const status = await ProvisioningService.getProvisioningStatus('rest-1');
+
+    expect(status.forwardingStatus).toBe('declare');
+    expect(status.forwardingVerifiedAt).toBeNull();
+    expect(status.lineType).toBe('standard_pro_heberge');
+    expect(status.steps.forwarding).toMatchObject({ completed: true });
+  });
+});
+
+describe('ProvisioningService.declareForwarding', () => {
+  const base = {
+    id: 'rest-1',
+    phoneNumber: '+33639980001',
+    phoneE164: '+33199000002',
+    forwardingConfiguredAt: null,
+    forwardingVerifiedAt: null,
+    provisioningStatus: 'PENDING',
+  };
+
+  it('déclare sans gate de provisioning et ne renseigne jamais la vérification', async () => {
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue(base as unknown as Row);
+    vi.mocked(db.restaurant.updateMany).mockResolvedValue({ count: 1 } as never);
+
+    await expect(ProvisioningService.declareForwarding('rest-1')).resolves.toBeUndefined();
+
+    expect(db.restaurant.updateMany).toHaveBeenCalledWith({
+      where: { id: 'rest-1', forwardingConfiguredAt: null },
+      data: { forwardingConfiguredAt: expect.any(Date) },
+    });
+    expect(vi.mocked(db.restaurant.updateMany).mock.calls[0]?.[0].data).not.toHaveProperty(
+      'forwardingVerifiedAt',
+    );
+  });
+
+  it('refuse une déclaration si le numéro Suppernote est absent ou invalide', async () => {
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      ...base,
+      phoneNumber: '+000rest-1',
+    } as unknown as Row);
+
+    await expect(ProvisioningService.declareForwarding('rest-1')).rejects.toMatchObject({
+      code: 'NO_PHONE_ASSIGNED',
+    });
+    expect(db.restaurant.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('refuse une déclaration sans numéro public', async () => {
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      ...base,
+      phoneE164: null,
+    } as unknown as Row);
+
+    await expect(ProvisioningService.declareForwarding('rest-1')).rejects.toMatchObject({
+      code: 'PUBLIC_PHONE_REQUIRED',
+    });
+    expect(db.restaurant.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('ne réécrit pas la date lorsqu’une déclaration existe déjà', async () => {
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      ...base,
+      forwardingConfiguredAt: new Date('2026-12-07T10:00:00.000Z'),
+    } as unknown as Row);
+
+    await expect(ProvisioningService.declareForwarding('rest-1')).resolves.toBeUndefined();
+    expect(db.restaurant.updateMany).not.toHaveBeenCalled();
   });
 });

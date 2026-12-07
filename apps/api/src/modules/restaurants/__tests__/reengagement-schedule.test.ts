@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { onboardingJobId, scheduleOnboardingJob } from '../reengagement-schedule';
+import {
+  deferredOnboardingJobId,
+  onboardingJobId,
+  scheduleDeferredOnboardingJob,
+  scheduleOnboardingJob,
+} from '../reengagement-schedule';
 
 function queueWith(existing: { remove: () => Promise<void> } | null) {
   return {
@@ -50,6 +55,40 @@ describe('scheduleOnboardingJob', () => {
       'welcome-rest-1',
       { restaurantId: 'rest-1', type: 'welcome' },
       { delay: 0, jobId: 'welcome-rest-1' },
+    );
+  });
+});
+
+describe('report au lendemain', () => {
+  it('donne au report un identifiant distinct, stable par jour cible', () => {
+    const at = new Date('2026-12-08T08:00:00.000Z'); // 09:00 Europe/Paris
+    expect(deferredOnboardingJobId('welcome', 'rest-1', at)).toBe(
+      'welcome-rest-1-deferred-2026-12-08',
+    );
+    expect(deferredOnboardingJobId('stalled', 'rest-1', at)).toBe(
+      'reengagement-stalled-rest-1-deferred-2026-12-08',
+    );
+    expect(deferredOnboardingJobId('welcome', 'rest-1', at)).not.toBe(
+      onboardingJobId('welcome', 'rest-1'),
+    );
+  });
+
+  it('ajoute le report sans supprimer le job courant (aucun getJob)', async () => {
+    const queue = { add: vi.fn().mockResolvedValue({}) };
+    const at = new Date('2026-12-08T08:00:00.000Z');
+
+    const jobId = await scheduleDeferredOnboardingJob(queue, {
+      restaurantId: 'rest-1',
+      type: 'welcome',
+      at,
+      now: new Date('2026-12-07T10:00:00.000Z'),
+    });
+
+    expect(jobId).toBe('welcome-rest-1-deferred-2026-12-08');
+    expect(queue.add).toHaveBeenCalledWith(
+      'welcome-rest-1-deferred-2026-12-08',
+      { restaurantId: 'rest-1', type: 'welcome' },
+      { delay: 22 * 60 * 60 * 1000, jobId: 'welcome-rest-1-deferred-2026-12-08' },
     );
   });
 });

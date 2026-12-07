@@ -34,23 +34,18 @@ export class ApiError extends Error {
   readonly code: string | null;
   readonly kind: ApiErrorKind;
   /**
-   * Corps JSON de la réponse, pour les champs utiles au parcours (`retryAt`, `expiresAt`…).
-   * Jamais journalisé : il peut contenir un numéro de téléphone.
+   * Prochain créneau utile quand l'API limite les tentatives. Seul champ du corps conservé :
+   * un objet brut pourrait contenir un numéro de téléphone et finir dans Sentry.
    */
-  readonly data: Record<string, unknown>;
+  readonly retryAt: string | null;
 
-  constructor(
-    message: string,
-    status: number,
-    code: string | null,
-    data: Record<string, unknown> = {},
-  ) {
+  constructor(message: string, status: number, code: string | null, retryAt: string | null = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.kind = classifyApiError(status, code);
-    this.data = data;
+    this.retryAt = retryAt;
   }
 }
 
@@ -264,7 +259,8 @@ export function toApiError(status: number, data: Record<string, unknown>): ApiEr
         (item) => item && typeof item === 'object',
       )
     : [];
-  return new ApiError(describeApiError({ status, code, message, details }), status, code, data);
+  const retryAt = typeof data.retryAt === 'string' && data.retryAt ? data.retryAt : null;
+  return new ApiError(describeApiError({ status, code, message, details }), status, code, retryAt);
 }
 
 export interface FeatureLock {

@@ -162,7 +162,6 @@ function managerAttempt(overrides: Record<string, unknown> = {}) {
   return {
     id: 'mgr-1',
     origin: 'manager',
-    fromNumber: SUPPERNOTE_PHONE,
     expectedCallerHash: hashPhoneNumber(MANAGER_PHONE),
     outboundCallControlId: null,
     expiresAt: new Date(Date.now() + 4 * 60 * 1000),
@@ -302,8 +301,6 @@ describe('renvoi — secours gérant, diagnostics et coût', () => {
         id: body.attemptId,
         restaurantId: RESTAURANT_ID,
         origin: 'manager',
-        fromNumber: SUPPERNOTE_PHONE,
-        dialedNumber: PUBLIC_PHONE,
         expectedCallerHash: hashPhoneNumber(MANAGER_PHONE),
         expiresAt: expect.any(Date),
       }),

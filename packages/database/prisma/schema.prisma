@@ -201,12 +201,8 @@ model ForwardingVerificationAttempt {
   /// `suppernote` : notre ligne de vérification compose le numéro public. `manager` : le gérant
   /// compose lui-même son numéro depuis son mobile (secours), la fenêtre est alors de 5 minutes.
   origin                String    @default("suppernote") @map("origin")
-  /// Numéro émetteur de la jambe sortante (ligne de vérification Suppernote), E.164.
-  /// Pour l'origine `manager`, c'est la ligne Suppernote qui doit recevoir l'appel.
-  fromNumber            String    @map("from_number")
-  /// Numéro réellement appelé : le numéro public du restaurant au moment de la tentative, E.164.
-  dialedNumber          String    @map("dialed_number")
-  /// Origine `manager` uniquement : empreinte SHA-256 du mobile du gérant, jamais le numéro en clair.
+  /// Empreinte SHA-256 du numéro attendu à l'appel, jamais le numéro en clair : ligne de
+  /// vérification Suppernote pour l'origine `suppernote`, mobile du gérant pour `manager`.
   expectedCallerHash    String?   @map("expected_caller_hash")
   /// `call_control_id` Telnyx de la jambe sortante, nécessaire pour la raccrocher après détection.
   outboundCallControlId String?   @unique @map("outbound_call_control_id")

@@ -3,6 +3,17 @@ import { getApp, closeApp } from '../../../test/helpers';
 import { db } from '../../../shared/db/client';
 import { queues } from '../../../shared/queue/queues';
 import { clerkClient } from '@clerk/fastify';
+import {
+  reserveLine,
+  activateReservedLine,
+  alertPhonePoolEmpty,
+} from '../../provisioning/phone-pool.service';
+
+vi.mock('../../provisioning/phone-pool.service', () => ({
+  reserveLine: vi.fn(),
+  activateReservedLine: vi.fn(),
+  alertPhonePoolEmpty: vi.fn(),
+}));
 
 vi.mock('@clerk/fastify', () => ({
   clerkClient: {
@@ -15,6 +26,9 @@ vi.mock('@clerk/fastify', () => ({
 describe('auth.routes - POST /api/auth/sync', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(reserveLine).mockResolvedValue({ line: null, reason: null, skipped: true });
+    vi.mocked(activateReservedLine).mockResolvedValue(undefined);
+    vi.mocked(alertPhonePoolEmpty).mockResolvedValue(undefined);
   });
 
   afterAll(async () => {
@@ -120,6 +134,34 @@ describe('auth.routes - POST /api/auth/sync', () => {
       { restaurantId: 'test-rest-1', type: 'stalled' },
       { delay: 3 * 24 * 60 * 60 * 1000, jobId: 'reengagement-stalled-test-rest-1' },
     );
+  });
+
+  it('répond 201 et alerte après le commit quand le pool est vide', async () => {
+    const app = await getApp();
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(null);
+    vi.mocked(clerkClient.organizations.getOrganization).mockResolvedValue({
+      createdBy: 'test-user-1',
+      name: 'Le Bistrot vide',
+      slug: 'le-bistrot-vide',
+    } as never);
+    vi.mocked(db.restaurant.create).mockResolvedValue({
+      id: 'test-rest-1',
+      phoneNumber: '+000le-bistrot-vide',
+      provisioningStatus: 'LINE_PENDING',
+    } as never);
+    vi.mocked(reserveLine).mockResolvedValue({ line: null, reason: 'POOL_EMPTY', skipped: false });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sync',
+      headers: { authorization: 'Bearer test' },
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json().restaurant.phoneNumber).toBe('+000le-bistrot-vide');
+    expect(response.json().restaurant.provisioningStatus).toBe('LINE_PENDING');
+    expect(alertPhonePoolEmpty).toHaveBeenCalledOnce();
+    expect(activateReservedLine).not.toHaveBeenCalled();
   });
 
   it('n’enfile le cycle de vie qu’à la création : un second sync ne renvoie rien', async () => {
@@ -261,6 +303,7 @@ describe('auth.routes - POST /api/auth/sync', () => {
     } as unknown as Awaited<ReturnType<typeof clerkClient.organizations.getOrganization>>);
     const created = { id: 'test-rest-1', accountId: 'account-created-in-transaction' };
     // Un client distinct détecte une écriture faite par erreur hors de la transaction.
+    const order: string[] = [];
     const tx = {
       $executeRaw: vi.fn(),
       restaurantAccount: {
@@ -270,8 +313,26 @@ describe('auth.routes - POST /api/auth/sync', () => {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: 'owner-in-transaction' }),
       },
-      restaurant: { create: vi.fn().mockResolvedValue(created) },
+      restaurant: {
+        create: vi.fn().mockImplementation(async () => {
+          order.push('restaurant');
+          return created;
+        }),
+      },
     };
+    vi.mocked(reserveLine).mockImplementation(async (transaction, restaurantId) => {
+      expect(transaction).toBe(tx);
+      expect(restaurantId).toBe(created.id);
+      order.push('reserve');
+      return {
+        line: { phoneNumber: '+33999000020', telnyxPhoneNumberId: 'telnyx-20' },
+        reason: null,
+        skipped: false,
+      };
+    });
+    vi.mocked(activateReservedLine).mockImplementation(async () => {
+      order.push('activate');
+    });
     vi.mocked(db.$transaction).mockImplementationOnce(async (callback: unknown) =>
       (callback as (client: typeof tx) => Promise<unknown>)(tx),
     );
@@ -290,6 +351,9 @@ describe('auth.routes - POST /api/auth/sync', () => {
     expect(tx.restaurant.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ accountId: created.accountId, isPrimary: true }),
     });
+    expect(reserveLine).toHaveBeenCalledOnce();
+    expect(activateReservedLine).toHaveBeenCalledWith(created.id);
+    expect(order).toEqual(['restaurant', 'reserve', 'activate']);
     expect(db.restaurantAccount.upsert).not.toHaveBeenCalled();
     expect(db.restaurantAccountMembership.create).not.toHaveBeenCalled();
     expect(db.restaurant.create).not.toHaveBeenCalled();

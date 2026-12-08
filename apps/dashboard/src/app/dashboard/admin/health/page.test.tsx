@@ -155,6 +155,26 @@ describe('AdminHealthPage', () => {
     expect(screen.queryByText('READY')).toBeNull();
   });
 
+  it('nomme « Ligne en attente » un restaurant sans numéro plutôt qu’un statut générique', async () => {
+    apiMocks.get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.includes('/health')
+          ? {
+              ok: true,
+              health: {
+                ...healthResponse.health,
+                phone: { ...healthResponse.health.phone, provisioningStatus: 'LINE_PENDING' },
+              },
+            }
+          : restaurantsResponse,
+      ),
+    );
+    render(<AdminHealthPage />);
+
+    expect(await screen.findByText('Ligne en attente')).toBeInTheDocument();
+    expect(screen.queryByText('Étape en cours')).toBeNull();
+  });
+
   it('n’affiche plus l’ancienne santé pendant qu’une nouvelle est en cours de chargement', async () => {
     let calls = 0;
     apiMocks.get.mockImplementation((path: string) => {

@@ -8,7 +8,12 @@ import {
   CreateReservationSchema,
   ReservationQuerySchema,
 } from './reservation.schema';
-import { ERROR_CODE_MESSAGES, RESERVATION_STATUS_VALUES, normalizePhone } from '@suppernote/shared';
+import {
+  ERROR_CODE_MESSAGES,
+  RESERVATION_STATUS_VALUES,
+  isValidE164Phone,
+  normalizePhone,
+} from '@suppernote/shared';
 import { db } from '../../shared/db/client';
 import {
   ReservationService as AgenticReservationService,
@@ -29,6 +34,7 @@ import {
 import { PrismaIdempotencyStore } from '../agentic-reservations/core/prisma-store';
 import {
   buildPolicySnapshot,
+  MAX_PARTY_SIZE_HARD_LIMIT,
   PolicyValidationError,
 } from '../agentic-reservations/core/policies.service';
 import { CapacityAwareAvailabilityService } from '../floor-plan/availability-capacity-aware.service';
@@ -55,7 +61,7 @@ import { getReservationAddition } from '../pos/pos-check-spend';
 const UpdateReservationSchema = z.object({
   status: z.enum(RESERVATION_STATUS_VALUES).optional(),
   customerName: z.string().min(1).max(200).optional(),
-  partySize: z.number().int().min(1).max(20).optional(),
+  partySize: z.number().int().min(1).max(MAX_PARTY_SIZE_HARD_LIMIT).optional(),
 });
 
 const StaffModificationSchema = UpdateReservationSchema.omit({ status: true }).extend({
@@ -66,14 +72,15 @@ const StaffModificationSchema = UpdateReservationSchema.omit({ status: true }).e
 const StaffCreationSchema = z
   .object({
     startsAt: z.string().datetime({ offset: true }),
-    partySize: z.number().int().min(1).max(20),
+    // Équipe seulement : les canaux publics gardent leur plafond (20, ou maxPartySize du restaurant).
+    partySize: z.number().int().min(1).max(MAX_PARTY_SIZE_HARD_LIMIT),
     customerName: z.string().trim().min(1).max(200),
     customerPhone: z
       .string()
       .max(40)
       .regex(/^[+\d\s.()-]+$/)
       .transform(normalizePhone)
-      .pipe(z.string().regex(/^\+?[0-9]{10,15}$/)),
+      .pipe(z.string().refine(isValidE164Phone, 'Numéro de téléphone invalide')),
     customerEmail: z.string().trim().email().max(254).optional(),
     specialRequests: z.string().max(500).optional(),
     overbook: z.boolean().optional(),
@@ -184,7 +191,7 @@ export async function reservationRoutes(app: FastifyInstance) {
 
   app.get('/reservations/staff-availability', { preHandler: requireOrg() }, async (req, reply) => {
     const query = AvailabilityQuerySchema.extend({
-      partySize: z.coerce.number().int().min(1).max(20),
+      partySize: z.coerce.number().int().min(1).max(MAX_PARTY_SIZE_HARD_LIMIT),
     }).parse(req.query);
     const result = await new CapacityAwareAvailabilityService(db).getAvailability({
       restaurantId: req.restaurantId!,
@@ -212,7 +219,8 @@ export async function reservationRoutes(app: FastifyInstance) {
         .send({ error: 'Les règles de réservation de ce restaurant ne sont pas configurées.' });
     const policy = buildPolicySnapshot({
       policyVersion: '2026-06-20',
-      maxPartySize: settings.maxPartySize,
+      // Équipe : plafond fixe de groupe, pas celui des canaux publics.
+      maxPartySize: MAX_PARTY_SIZE_HARD_LIMIT,
       minLeadTimeMinutes: 0,
       requireManualValidation: settings.requireManualValidation,
       quoteTtlSeconds: settings.quoteTtlSeconds,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { computeOnboardingState, type OnboardingTask } from '../onboarding.service';
 import {
   buildReminderEmail,
+  buildWelcomeEmail,
   formatFrenchPhoneNumber,
   resolveReminderAction,
 } from '../onboarding-reminder';
@@ -160,6 +161,68 @@ describe('buildReminderEmail', () => {
       { kind: 'room', step: 'restaurant' },
       { restaurantName: '<img src=x onerror=alert(1)> & Fils' },
     )!;
+    expect(email.html).not.toContain('<img');
+    expect(email.html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; Fils');
+  });
+});
+
+describe('buildWelcomeEmail', () => {
+  const welcome = (restaurantName = 'Chez Suppernote') =>
+    buildWelcomeEmail({ restaurantName, dashboardUrl: URL_BASE });
+
+  it('annonce l’espace créé avec l’objet et le titre validés', () => {
+    const email = welcome();
+
+    expect(email.subject).toBe('Chez Suppernote : bienvenue sur Suppernote');
+    expect(email.html).toContain(
+      '<h1 style="font-size:22px;margin:0 0 12px">Chez Suppernote, votre espace est créé</h1>',
+    );
+    expect(email.html).toContain(
+      'Il reste trois étapes pour que l’assistant réponde à votre place : vos coordonnées, vos horaires, puis votre salle et vos règles de réservation. Comptez une dizaine de minutes.',
+    );
+    expect(email.html).toContain(
+      'Une fois votre salle réglée, votre essai de 14 jours démarre : sans carte bancaire, et vous pouvez l’arrêter quand vous voulez.',
+    );
+  });
+
+  it('garde un objet lisible : 70 caractères maximum pour un nom courant', () => {
+    const email = welcome('Le Bistrot du Marché');
+
+    expect(email.subject).toBe('Le Bistrot du Marché : bienvenue sur Suppernote');
+    expect(email.subject.length).toBeLessThanOrEqual(70);
+  });
+
+  it('ne contient qu’un seul bouton, vers la reprise de l’installation', () => {
+    const email = welcome();
+
+    expect(email.html.match(/<a href=/g)).toHaveLength(1);
+    expect(email.html).toContain('href="https://suppernote.com/onboarding"');
+    expect(email.html).toContain('Configurer mon restaurant');
+    expect(email.html).not.toContain('href="https://suppernote.com/dashboard"');
+  });
+
+  it('n’ajoute ni pixel, ni image de tracking, ni lien dans le pied de page', () => {
+    const email = welcome();
+    const footer = email.html.slice(email.html.indexOf('<p style="margin-top:24px'));
+
+    expect(email.html).not.toMatch(/<img|width=["']?1["']?|height=["']?1["']?|pixel|track/i);
+    expect(footer).not.toContain('<a ');
+    expect(footer).not.toContain('href=');
+  });
+
+  it('reste au vouvoiement et n’ajoute aucune autre promesse', () => {
+    const email = welcome();
+    const text = `${email.subject} ${email.html}`;
+
+    expect(text).toMatch(/\bvous\b/i);
+    expect(text).not.toMatch(/\btu\b|\btoi\b|\bton\b|\bta\b/i);
+    expect(text).not.toMatch(/gratuit|illimité|meilleur|garanti|sans engagement/i);
+    expect(text.match(/carte bancaire/gi)).toHaveLength(1);
+  });
+
+  it('échappe le nom du restaurant dans le corps HTML', () => {
+    const email = welcome('<img src=x onerror=alert(1)> & Fils');
+
     expect(email.html).not.toContain('<img');
     expect(email.html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; Fils');
   });

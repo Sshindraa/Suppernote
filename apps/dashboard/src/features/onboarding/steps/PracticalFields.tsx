@@ -223,6 +223,7 @@ export function PracticalFields({
   showMissing,
   onChange,
   onToggleDietary,
+  hideDietary = false,
 }: {
   info: PracticalInfo;
   dietary: string[];
@@ -231,6 +232,7 @@ export function PracticalFields({
   showMissing: boolean;
   onChange: <K extends keyof PracticalInfo>(key: K, value: PracticalInfo[K] | undefined) => void;
   onToggleDietary: (item: string) => void;
+  hideDietary?: boolean;
 }) {
   const gap = 'gap-3';
   return (
@@ -327,28 +329,30 @@ export function PracticalFields({
         </Tile>
       </div>
 
-      <Tile icon={Salad} label="Options alimentaires proposées" answered={dietary.length > 0}>
-        <div
-          role="group"
-          aria-label="Options alimentaires proposées"
-          className="flex flex-wrap gap-1.5"
-        >
-          {DIETARY_PRESETS.map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={dietary.includes(item)}
-              onClick={() => onToggleDietary(item)}
-              className={cn(
-                'h-9 rounded-lg border border-border bg-background px-3 text-sm font-medium capitalize text-muted-foreground transition-all duration-200 hover:border-foreground/40 hover:bg-accent hover:text-foreground',
-                dietary.includes(item) && 'border-foreground bg-foreground text-background',
-              )}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-      </Tile>
+      {!hideDietary && (
+        <Tile icon={Salad} label="Options alimentaires proposées" answered={dietary.length > 0}>
+          <div
+            role="group"
+            aria-label="Options alimentaires proposées"
+            className="flex flex-wrap gap-1.5"
+          >
+            {DIETARY_PRESETS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                aria-pressed={dietary.includes(item)}
+                onClick={() => onToggleDietary(item)}
+                className={cn(
+                  'h-9 rounded-lg border border-border bg-background px-3 text-sm font-medium capitalize text-muted-foreground transition-all duration-200 hover:border-foreground/40 hover:bg-accent hover:text-foreground',
+                  dietary.includes(item) && 'border-foreground bg-foreground text-background',
+                )}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </Tile>
+      )}
 
       <div className={cn('grid sm:grid-cols-2', gap)}>
         <label className="block space-y-1.5">

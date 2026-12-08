@@ -335,7 +335,16 @@ export interface ReservationMissingSms {
  */
 export const CONFIRMATION_SMS_EXPECTED: Prisma.ReservationWhereInput = {
   OR: [
-    { channel: { in: ['PHONE', 'ADMIN'] }, restaurant: { smsConfirmEnabled: true } },
+    { channel: 'PHONE', restaurant: { smsConfirmEnabled: true } },
+    // Équipe : un numéro hors France ne reçoit pas de SMS (isForeignTeamConfirmationSms).
+    {
+      channel: 'ADMIN',
+      restaurant: { smsConfirmEnabled: true },
+      OR: [
+        { customerPhone: { startsWith: '+33' } },
+        { NOT: { customerPhone: { startsWith: '+' } } },
+      ],
+    },
     { channel: 'WEB', isTest: false, OR: [{ customerEmail: null }, { customerEmail: '' }] },
   ],
 };

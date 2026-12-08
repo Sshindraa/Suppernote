@@ -109,7 +109,6 @@ export function GiftCardCrowdfundingCreate({
         event: 'crowdfunding_create_completed',
         restaurantId,
         restaurantSlug: slug,
-        code: res.code,
         source,
       });
     } catch (err: unknown) {

@@ -42,6 +42,7 @@ import { TeamCard } from '@/features/team/team-card';
 import { CardGuaranteeSettingsCard } from '@/features/card-guarantee/card-guarantee-settings-card';
 import { useSiteSelection } from '@/features/sites/site-context';
 import { TrialRecap, TrialTrack } from '@/features/billing/trial';
+import { RestaurantProfileCard } from './restaurant-profile-card';
 
 // Aucun quota d'appels n'existe dans l'offre : les formules ne se distinguent pas par un plafond
 // (une ancienne mention « 1 500 appels / mois » n'était implémentée nulle part).
@@ -621,6 +622,8 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      <RestaurantProfileCard key={orgId} />
+
       <OpeningHoursSettingsCard
         restaurant={restaurant}
         onSaved={(changes) =>
@@ -735,7 +738,7 @@ export default function SettingsPage() {
             <div>
               <p className="text-xl font-bold capitalize">{planInfo.label}</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {planInfo.calls} · Pas de commission · Support email
+                {planInfo.calls} · Pas de commission sur les réservations · Support email
               </p>
               {billingStatus && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
@@ -769,12 +772,19 @@ export default function SettingsPage() {
               )}
               {billingStatus?.suspended && (
                 <p role="alert" className="mt-3 max-w-xl text-sm text-destructive">
-                  Votre abonnement est terminé : Suppernote ne répond plus aux appels.{' '}
+                  Votre abonnement est terminé : Suppernote ne prend plus les réservations par
+                  téléphone. Pendant les 7 jours suivant la fin de votre abonnement, les appels
+                  renvoyés vers Suppernote sont transférés vers votre ligne de restaurant. Si le
+                  transfert échoue ou après ces 7 jours, vos clients entendent un court message
+                  indiquant que la prise de réservation par téléphone est momentanément indisponible
+                  et leur demandant de rappeler un peu plus tard. Vos réservations déjà prises, vos
+                  réglages, votre salle et votre fichier client sont conservés.{' '}
                   {canManageBilling
-                    ? 'Choisissez une formule pour le réactiver.'
+                    ? 'Choisissez une formule pour réactiver immédiatement l’assistant.'
                     : 'Le propriétaire du compte doit choisir une formule pour le réactiver.'}{' '}
-                  Si votre ligne est encore renvoyée vers Suppernote, désactivez ce renvoi chez
-                  votre opérateur pour que vos clients vous joignent directement.
+                  Votre ligne est-elle encore renvoyée vers Suppernote ? Si vous ne souhaitez pas
+                  continuer, désactivez le renvoi chez votre opérateur pour que vos clients vous
+                  joignent directement.
                 </p>
               )}
               {billingStatus?.subscriptionStatus === 'past_due' && (

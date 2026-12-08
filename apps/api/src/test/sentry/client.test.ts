@@ -159,4 +159,19 @@ describe('sentry client', () => {
     const event500 = { contexts: { response: { status_code: 500 } } };
     expect(options.beforeSend!(event500)).toEqual(event500);
   });
+
+  it('cleans gift card URLs in errors, transactions and breadcrumbs', () => {
+    process.env.SENTRY_DSN = 'https://test@sentry.io/1';
+    initSentry();
+    const options = mockInit.mock.calls[0][0]!;
+    const event = { request: { url: 'https://example.test/public/gift-cards/FAKE123/pdf' } };
+    const breadcrumb = { data: { url: '/gift-card/FAKE123' } };
+    expect(JSON.stringify(options.beforeSend!({ ...event, type: undefined }, {}))).not.toContain(
+      'FAKE123',
+    );
+    expect(
+      JSON.stringify(options.beforeSendTransaction!({ ...event, type: 'transaction' }, {})),
+    ).not.toContain('FAKE123');
+    expect(JSON.stringify(options.beforeBreadcrumb!(breadcrumb, {}))).not.toContain('FAKE123');
+  });
 });

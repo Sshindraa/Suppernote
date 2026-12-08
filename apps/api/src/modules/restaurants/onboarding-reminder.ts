@@ -116,6 +116,31 @@ function layout(args: {
     `;
 }
 
+/**
+ * Premier e-mail du cycle de vie, envoyé à la création du restaurant. Il ne dépend d'aucun état
+ * d'onboarding : le compte vient d'être créé, les trois étapes restent à faire.
+ */
+export function buildWelcomeEmail(args: {
+  restaurantName: string;
+  dashboardUrl: string;
+}): ReminderEmail {
+  const name = escapeHtml(args.restaurantName);
+  const base = args.dashboardUrl.replace(/\/+$/, '');
+
+  return {
+    subject: `${args.restaurantName} : bienvenue sur Suppernote`,
+    html: layout({
+      restaurantName: args.restaurantName,
+      title: `${name}, votre espace est créé`,
+      paragraphs: [
+        'Il reste trois étapes pour que l’assistant réponde à votre place : vos coordonnées, vos horaires, puis votre salle et vos règles de réservation. Comptez une dizaine de minutes.',
+        'Une fois votre salle réglée, votre essai de 14 jours démarre : sans carte bancaire, et vous pouvez l’arrêter quand vous voulez.',
+      ],
+      cta: { label: 'Configurer mon restaurant', href: `${base}/onboarding` },
+    }),
+  };
+}
+
 /** `null` quand il n'y a rien à envoyer : parcours terminé, ou en attente de notre numéro. */
 export function buildReminderEmail(args: {
   kind: ReminderKind;

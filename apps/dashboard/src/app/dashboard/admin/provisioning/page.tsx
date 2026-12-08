@@ -178,7 +178,11 @@ export default function AdminProvisioningPage() {
         { key: 'webhook', label: 'webhook vérifié', ready: selectedStatus.steps.webhook.completed },
         {
           key: 'forwarding',
-          label: 'renvoi opérateur confirmé',
+          // `steps.forwarding.completed` ne veut dire que « déclaré » (forwardingConfiguredAt),
+          // jamais « vérifié » : le critère se lit donc « déclaré » et ne promet pas de confirmation.
+          label: 'renvoi d’appel déclaré',
+          // Une déclaration suffit à `completeProvisioning` côté API : le critère ne bloque pas,
+          // l'absence de vérification est dite par la note sous le bouton.
           ready: selectedStatus.steps.forwarding.completed,
         },
         {
@@ -594,13 +598,22 @@ export default function AdminProvisioningPage() {
                   Finaliser le pilote
                 </Button>
               </div>
-              {!canComplete && (
-                <p
-                  id="provisioning-completion-requirements"
-                  className="text-xs text-muted-foreground md:ml-auto md:max-w-sm md:text-right"
-                >
-                  Finalisation disponible après : {missingCompletionRequirements.join(', ')}.
-                </p>
+              {(!canComplete || forwardingStatus === 'declare') && (
+                <div className="space-y-1 md:ml-auto md:max-w-sm md:text-right">
+                  {!canComplete && (
+                    <p
+                      id="provisioning-completion-requirements"
+                      className="text-xs text-muted-foreground"
+                    >
+                      Finalisation disponible après : {missingCompletionRequirements.join(', ')}.
+                    </p>
+                  )}
+                  {forwardingStatus === 'declare' && (
+                    <p className="text-xs text-muted-foreground">
+                      Renvoi d’appel déclaré (à vérifier) : aucun appel ne l’a encore constaté.
+                    </p>
+                  )}
+                </div>
               )}
             </div>
 

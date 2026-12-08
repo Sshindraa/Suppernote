@@ -7,13 +7,31 @@
 
 ## État d'implémentation
 
-| Action                                 | Statut  | Preuve technique                                                                                                              |
-| -------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Aha moment avec appel démo             | `LIVRÉ` | `POST /restaurant/onboarding/demo-call` dans `apps/api/src/modules/restaurants/restaurant.routes.ts` et `DemoCallPlayer.tsx`. |
-| Montrer ce que les réponses débloquent | `LIVRÉ` | Trois scénarios sélectionnables : réservation, annulation et question menu ; rendu audio Cartesia ou transcript de repli.     |
-| Message du fondateur après la valeur   | `LIVRÉ` | `KnowledgeStep.tsx` affiche le message après `onPlayed`, pas à l'inscription Clerk.                                           |
-| Progressive disclosure                 | `LIVRÉ` | `systemPromptExtra` est masqué derrière « Affiner le comportement (optionnel) ».                                              |
-| Écran préalable au renvoi d'appel      | `LIVRÉ` | `PhoneStep.tsx` explique le flux, le numéro attribué et la reprise de contrôle avant confirmation.                            |
+| Action                                 | Statut  | Preuve technique                                                                                                                    |
+| -------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Aha moment avec appel démo             | `LIVRÉ` | `POST /restaurant/onboarding/demo-call` dans `apps/api/src/modules/restaurants/restaurant.routes.ts` et `DemoCallPlayer.tsx`.       |
+| Montrer ce que les réponses débloquent | `LIVRÉ` | Trois scénarios sélectionnables : réservation, annulation et question menu ; rendu audio Cartesia ou transcript de repli.           |
+| Message du fondateur après la valeur   | `LIVRÉ` | `KnowledgeStep.tsx` affiche le message après `onPlayed`, pas à l'inscription Clerk.                                                 |
+| Progressive disclosure                 | `LIVRÉ` | `systemPromptExtra` est masqué derrière « Affiner le comportement (optionnel) ».                                                    |
+| Écran préalable au renvoi d'appel      | `LIVRÉ` | `PhoneStep.tsx` explique le flux, le numéro attribué et la reprise de contrôle avant confirmation.                                  |
+| E-mails du cycle de vie (J0 → J14)     | `LIVRÉ` | Bienvenue à l'inscription, relances J+3/J+7 réarmées à chaque PATCH, un seul message par jour Paris. Voir le calendrier ci-dessous. |
+
+## Calendrier des e-mails du cycle de vie (J0 → J14)
+
+| Moment | E-mail                                                              | Déclencheur                                                                                                             | Destinataire                                                                            |
+| ------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| J0     | Bienvenue : trois étapes et l'essai de 14 jours                     | `POST /api/auth/sync` crée le restaurant et enfile `welcome-<restaurantId>` sans délai                                  | `managerEmail` s'il est renseigné, sinon l'adresse de connexion du propriétaire (Clerk) |
+| J+3    | Relance de la salle ou des canaux restants                          | Job `reengagement-stalled-<restaurantId>` planifié à l'inscription, puis réarmé à chaque `PATCH /restaurant/onboarding` | Même destinataire ; l'état d'onboarding est recalculé au moment de l'envoi              |
+| J+7    | Relance « inactive » : l'assistant n'a pas encore reçu d'appel test | Job `reengagement-inactive-<restaurantId>` planifié quand le PATCH termine l'onboarding sans `firstCallAt`              | Même destinataire                                                                       |
+| J11    | Avis de fin d'essai (J-3 avant la fin des 14 jours)                 | Webhook Stripe `trial_will_end` vers la file `billing-notifications`                                                    | Même destinataire                                                                       |
+
+Règle de collision : un seul e-mail de cycle de vie part par jour calendaire Europe/Paris et par
+restaurant. `lifecycle-email:<restaurantId>:<YYYY-MM-DD>` est posée en `SET NX EX 172800` ; une
+relance qui trouve le créneau occupé est reportée au lendemain 09:00 Europe/Paris avec le même
+`jobId`. La bienvenue part au J0, avant tout autre message du cycle de vie. L'avis de fin d'essai
+est contractuel : il réserve le créneau mais part toujours, même si un autre message l'a déjà pris.
+Aucun de ces e-mails ne contient de pixel ni de suivi d'ouverture ; chaque envoi accepté laisse une
+ligne `usage_events` (`welcome` ou `onboarding_reengagement`).
 
 ## Parcours technique actuel
 

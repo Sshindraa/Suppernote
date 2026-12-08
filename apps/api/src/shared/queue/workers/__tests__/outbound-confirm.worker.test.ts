@@ -254,6 +254,31 @@ describe('outbound-confirm.worker', () => {
     );
   });
 
+  it('n’envoie pas le SMS de confirmation d’une création équipe vers un numéro étranger', async () => {
+    const { deps, db } = makeDependencies();
+    const current = await db.reservation.findUnique();
+    db.reservation.findUnique.mockResolvedValue({
+      ...current,
+      channel: 'ADMIN',
+      customerPhone: '+442079460123',
+    });
+
+    await processOutboundConfirmJob(makeJob(), deps);
+
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(deps.db.reservationAuditLog.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('envoie le SMS de confirmation d’une création équipe vers un numéro français', async () => {
+    const { deps, db } = makeDependencies();
+    const current = await db.reservation.findUnique();
+    db.reservation.findUnique.mockResolvedValue({ ...current, channel: 'ADMIN' });
+
+    await processOutboundConfirmJob(makeJob(), deps);
+
+    expect(sendSms).toHaveBeenCalledTimes(1);
+  });
+
   it('ne renvoie pas un SMS pour une réservation annulée', async () => {
     const { deps } = makeDependencies({ id: 'res-1', status: 'CANCELLED', state: 'CANCELLED' });
 

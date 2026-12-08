@@ -13,6 +13,19 @@ export function isWebConfirmationSmsFallback(reservation: {
   return reservation.channel === 'WEB' && !reservation.customerEmail && !reservation.isTest;
 }
 
+/**
+ * Création équipe avec un numéro hors France : pas de SMS de confirmation. L'envoi passe par le
+ * fournisseur global, sans filtre pays, et son coût dépend du pays. Seul « +33 » est français ici ;
+ * un numéro sans « + » est une saisie nationale, gardée.
+ */
+export function isForeignTeamConfirmationSms(reservation: {
+  channel: string;
+  customerPhone: string | null;
+}): boolean {
+  const phone = reservation.customerPhone ?? '';
+  return reservation.channel === 'ADMIN' && phone.startsWith('+') && !phone.startsWith('+33');
+}
+
 export async function enqueueReservationConfirmation(
   tx: Prisma.TransactionClient,
   reservation: {

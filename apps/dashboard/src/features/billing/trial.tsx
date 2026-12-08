@@ -508,15 +508,22 @@ export function BillingNotice({ canManageBilling }: { canManageBilling: boolean 
             <PhoneOff size={18} aria-hidden="true" />
           </span>
           <div>
-            <p className="font-semibold text-foreground">Votre assistant ne répond plus</p>
+            <p className="font-semibold text-foreground">
+              Votre assistant ne prend plus les réservations par téléphone
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Votre abonnement est terminé. Vos réglages, votre salle et votre fichier client sont
-              conservés : choisissez une formule et l’assistant reprend immédiatement.
+              Votre abonnement est terminé. Suppernote ne prend plus les réservations par téléphone.
+              Pendant les 7 jours suivant la fin de votre abonnement, les appels renvoyés vers
+              Suppernote sont transférés vers votre ligne de restaurant. Si le transfert échoue ou
+              après ces 7 jours, vos clients entendent un court message indiquant que la prise de
+              réservation par téléphone est momentanément indisponible et leur demandant de rappeler
+              un peu plus tard. Vos réservations déjà prises, vos réglages, votre salle et votre
+              fichier client sont conservés.
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              Votre ligne est encore renvoyée vers Suppernote ? Vos clients entendent un court
-              message leur demandant de rappeler. Désactivez ce renvoi chez votre opérateur pour
-              qu’ils vous joignent directement.
+              Votre ligne est-elle encore renvoyée vers Suppernote ? Si vous ne souhaitez pas
+              continuer, désactivez le renvoi chez votre opérateur pour que vos clients vous
+              joignent directement.
             </p>
           </div>
         </div>

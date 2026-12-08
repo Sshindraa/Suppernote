@@ -21,8 +21,9 @@
 - [ ] Notifications : #484 qualifiée staging, off en prod ; WEB/outbox/WhatsApp locaux. Annulation/modification #485–#487 actives en prod (17/11), règle par défaut : 2 h avant (#770). Après délai : contact, aucun frais auto.
 - [ ] Cartes cadeaux : finir le compte Stripe sandbox démo (encaissements/versements) et qualifier les notifications avant ouverture commerciale.
 - [ ] Expériences : migration et qualification Stripe/CGV/TVA/notifications en staging ; garder `EXPERIENCE_BOOKING_ENABLED=false`.
-- [ ] Onboarding v2 #404–#411 : numéro attribué manuellement ; valider formule, équipe/rôles, auto-attribution Telnyx et compte Stripe après audit 1.6. Paiement après onboarding ; qualifier transfert Clerk réel en staging.
+- [ ] Onboarding v2 #404–#411 : attribution automatique depuis un pool Telnyx réservée (migration et branchement API additifs, non déployés ; aucune écriture prod). Reste : recette staging après merge, ajouter `TELNYX_CONNECTION_ID` via la carte ops dédiée après confirmation de Hamza, valider le transfert Clerk réel. Paiement après onboarding ; compte Stripe après audit 1.6.
 - [ ] Appel en direct onboarding : compléter un appel de bout en bout avec réservation simulée (écho, latence, disponibilité, confirmation), puis déployer `microphone=(self)` (nginx prod) avant la mise en ligne.
+- [ ] Renvoi d'appel : statut déclaratif livré (carte 1/3) ; reste la vérification par appel réel (carte 2/3) et les relances J+1/J+3/J+7 (3/3).
 - [ ] Croissance : ICP-01/METRIC-01 prêts localement (§10.23), essais exclus. France entière ; présélection publique, contacts et envois autorisés par Hamza. Entretiens et SEO en parallèle ; deux pilotes, recette avant activation.
 
 ### En attente (externe)

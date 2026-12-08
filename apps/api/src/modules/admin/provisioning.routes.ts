@@ -7,6 +7,7 @@ import {
   ProvisioningService,
   ProvisioningTestCallNotPendingError,
 } from './provisioning.service';
+import { getExpiredCallAdminRows } from '../voice/expired-call-alert.service';
 
 const AssignPhoneSchema = z.object({
   phoneNumber: z.string().regex(/^\+[1-9]\d{9,14}$/, 'Numéro E.164 requis (ex: +33612345678)'),
@@ -47,6 +48,42 @@ export async function provisioningRoutes(app: FastifyInstance) {
     },
   );
 
+  // tenant-scoping: global — inventaire de plateforme du pool réservé Suppernote, pas une vue par restaurant.
+  app.get(
+    '/admin/provisioning/number-pool',
+    { preHandler: requirePlatformOperator() },
+    async (_req: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const [free, assigned, quarantine, numbers] = await Promise.all([
+          // tenant-scoping: global — stock FREE de la plateforme.
+          db.telnyxNumber.count({ where: { status: 'FREE' } }),
+          // tenant-scoping: global — stock ASSIGNED de la plateforme.
+          db.telnyxNumber.count({ where: { status: 'ASSIGNED' } }),
+          // tenant-scoping: global — stock QUARANTINE de la plateforme.
+          db.telnyxNumber.count({ where: { status: 'QUARANTINE' } }),
+          db.telnyxNumber.findMany({
+            select: {
+              phoneNumber: true,
+              status: true,
+              restaurantId: true,
+              quarantineReason: true,
+            },
+            orderBy: { createdAt: 'desc' },
+          }),
+        ]);
+
+        return reply.send({
+          ok: true,
+          counts: { free, assigned, quarantine },
+          numbers,
+        });
+      } catch (err: unknown) {
+        app.log.error({ err }, 'Failed to load Suppernote number pool');
+        return reply.status(500).send({ error: 'Erreur lors du chargement du pool de numéros.' });
+      }
+    },
+  );
+
   // Liste globale de tous les restaurants avec leur statut de provisioning
   app.get(
     '/admin/provisioning/restaurants',
@@ -79,6 +116,21 @@ export async function provisioningRoutes(app: FastifyInstance) {
         return reply
           .status(500)
           .send({ error: 'Erreur lors du chargement des statuts de provisioning' });
+      }
+    },
+  );
+
+  // Restaurants facturés toujours suspendus après la grâce téléphonique de sept jours.
+  app.get(
+    '/admin/provisioning/expired-calls',
+    { preHandler: requirePlatformOperator() },
+    async (_req: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const restaurants = await getExpiredCallAdminRows();
+        return reply.send({ ok: true, restaurants });
+      } catch (err: unknown) {
+        app.log.error({ err }, 'Failed to list expired-call billing alerts');
+        return reply.status(500).send({ error: 'Erreur lors du chargement des appels expirés' });
       }
     },
   );

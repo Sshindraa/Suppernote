@@ -119,6 +119,9 @@ describe('MCP human-facing messages', () => {
   });
 
   it('transforme les erreurs techniques en prochaine étape compréhensible', () => {
+    expect(formatMcpErrorMessage('create_reservation', 'CALL_RESTAURANT_REQUIRED')).toBe(
+      'Veuillez appeler le restaurant pour effectuer votre réservation.',
+    );
     expect(formatMcpErrorMessage('create_reservation', 'IDEMPOTENCY_CONFLICT')).toBe(
       'Cette réservation n’a pas été répétée, car les informations ne correspondent pas au premier essai.',
     );

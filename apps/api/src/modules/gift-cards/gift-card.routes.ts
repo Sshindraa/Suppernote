@@ -5,7 +5,7 @@ import type Stripe from 'stripe';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Prisma, GiftCard, GiftCardRedemption } from '@prisma/client';
-import { getDemoSlugAlias } from '@suppernote/shared';
+import { getDemoSlugAlias, redactGiftCardEvent } from '@suppernote/shared';
 import { db } from '../../shared/db/client';
 import { requireOrg } from '../../plugins/clerk';
 import {
@@ -15,6 +15,10 @@ import {
 import { GiftCardService } from './gift-card.service';
 import { GiftCardSlotsService } from './gift-card-slots.service';
 import { GiftCardBookService } from './gift-card-book.service';
+import {
+  NoShowBookingBlockedError,
+  NoShowHistoryUnavailableError,
+} from '../agentic-reservations/core/no-show-policy';
 import { recommendGiftCardAmount } from './gift-card-recommender';
 import {
   constructWebhookEvent,
@@ -833,11 +837,33 @@ export async function giftCardRoutes(app: FastifyInstance): Promise<void> {
     const code = (req.params as { code: string }).code;
     const body = BookSlotSchema.parse(req.body);
 
-    const result = await bookService.book({
-      code,
-      slotIndex: body.slotIndex,
-      customer: body.customer,
-    });
+    let result;
+    try {
+      result = await bookService.book({
+        code,
+        slotIndex: body.slotIndex,
+        customer: body.customer,
+      });
+    } catch (error) {
+      if (error instanceof NoShowBookingBlockedError) {
+        return reply.status(409).send({
+          code: 'CALL_RESTAURANT_REQUIRED',
+          error: 'Veuillez appeler le restaurant pour effectuer votre réservation.',
+        });
+      }
+      if (error instanceof NoShowHistoryUnavailableError) {
+        logger.error('Gift card reservation history verification unavailable');
+        return reply.status(500).send({
+          error: 'Error',
+          message:
+            process.env.NODE_ENV === 'production'
+              ? 'Une erreur interne est survenue.'
+              : error.message,
+          statusCode: 500,
+        });
+      }
+      throw error;
+    }
 
     return reply.send({
       reservationId: result.reservationId,
@@ -960,9 +986,13 @@ export async function giftCardRoutes(app: FastifyInstance): Promise<void> {
       reply.header('Content-Disposition', `attachment; filename="carte-cadeau-${card.code}.pdf"`);
       return reply.send(pdfBuffer);
     } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : String(err);
+      const details = redactGiftCardEvent({
+        url: req.url,
+        err: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack : undefined,
+      });
       logger.error(
-        { err: errMsg, stack: err instanceof Error ? err.stack : undefined, code },
+        { err: details.err, stack: details.stack },
         '[gift-card-routes] PDF generation failed',
       );
       return reply.status(500).send({ error: 'Impossible de générer le PDF' });

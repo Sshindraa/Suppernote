@@ -48,7 +48,9 @@ function serve(restaurants: ReturnType<typeof status>[]) {
   mocks.get.mockImplementation(async (path: string) =>
     path === 'admin/provisioning/available-numbers'
       ? { ok: true, numbers: [] }
-      : { ok: true, count: restaurants.length, restaurants },
+      : path === 'admin/provisioning/expired-calls'
+        ? { ok: true, restaurants: [] }
+        : { ok: true, count: restaurants.length, restaurants },
   );
 }
 
@@ -150,8 +152,9 @@ describe('page Provisioning : En attente de numéro', () => {
       expect(within(cockpit()).getByRole('heading', { name: 'Chez Émile' })).toBeVisible(),
     );
     expect(within(cockpit()).queryByText('Premier de la liste')).not.toBeInTheDocument();
-    // Choisir un restaurant ne recharge pas la liste : 2 appels au chargement, aucun de plus.
-    expect(mocks.get).toHaveBeenCalledTimes(2);
+    // Choisir un restaurant ne recharge pas la liste : 3 appels au chargement
+    // (restaurants, numéros disponibles, restaurants expirés après grâce).
+    expect(mocks.get).toHaveBeenCalledTimes(3);
     expect(screen.queryByText('Chargement des restaurants en attente…')).not.toBeInTheDocument();
   });
 
@@ -229,7 +232,9 @@ describe('page Provisioning : lien avec l’application voix et inventaire Telny
     mocks.get.mockImplementation(async (path: string) =>
       path === 'admin/provisioning/available-numbers'
         ? { ok: true, numbers: numbers.items ?? [], source: numbers.source }
-        : { ok: true, count: restaurants.length, restaurants },
+        : path === 'admin/provisioning/expired-calls'
+          ? { ok: true, restaurants: [] }
+          : { ok: true, count: restaurants.length, restaurants },
     );
   }
 

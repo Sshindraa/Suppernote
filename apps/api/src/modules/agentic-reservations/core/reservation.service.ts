@@ -66,6 +66,11 @@ import {
 import { DEFAULT_TRANSACTION_OPTIONS } from '../../../shared/db/transaction-options';
 import { CustomerService } from '../../customers/customer.service';
 import {
+  inspectNoShowCustomer,
+  NoShowBookingBlockedError,
+  NoShowHistoryUnavailableError,
+} from './no-show-policy';
+import {
   deactivateMarketingConversions,
   recordMarketingAttributionClick,
   recordMarketingConversion,
@@ -205,10 +210,14 @@ export class ReservationService {
     idempotency: { scope: string; key: string; payloadHash: string; ttlSeconds: number },
   ): Promise<CreateReservationResult> {
     const observationSource = inferReservationObservationSource(input.actor, input.channel);
+    const enforceNoShow =
+      !input.isTest &&
+      ['WEB', 'MCP', 'API', 'OPENAI_RESERVE'].includes(input.channel) &&
+      input.policy.noShow.kind !== 'fee';
 
     // Un rejeu avec un hold consommé doit retrouver la réservation avant la
     // validation du token, qui n'est actif que pour la première création.
-    if (input.holdToken) {
+    if (input.holdToken || enforceNoShow) {
       const lookup = await this.idempotency.lookup(
         idempotency.scope,
         idempotency.key,
@@ -270,6 +279,31 @@ export class ReservationService {
 
     const isTest = input.isTest === true;
     let customerId: string | null = null;
+    let matchedByEmail = false;
+
+    if (enforceNoShow) {
+      try {
+        const history = await inspectNoShowCustomer({
+          restaurantId: input.restaurantId,
+          phone: input.customerPhone,
+          email: input.customerEmail,
+        });
+        customerId = history.customerId;
+        matchedByEmail = Boolean(customerId && !history.matchedByPhone);
+        if (
+          input.policy.noShow.kind === 'block' &&
+          history.noShows > input.policy.noShow.warningThreshold
+        ) {
+          throw new NoShowBookingBlockedError();
+        }
+      } catch (error) {
+        if (input.policy.noShow.kind === 'block') {
+          if (error instanceof NoShowBookingBlockedError) throw error;
+          throw new NoShowHistoryUnavailableError();
+        }
+        logger.warn({ restaurantId: input.restaurantId }, 'No-show history unavailable');
+      }
+    }
 
     // 3. Réserver l'idempotence (Postgres first, Redis cache)
     const reserveResult = await this.idempotency.reserve({
@@ -302,22 +336,18 @@ export class ReservationService {
     }
 
     try {
-      if (!isTest) {
-        customerId = (
-          await CustomerService.lookupOrCreate(
-            input.restaurantId,
-            input.customerPhone,
-            input.customerName,
-            { keepExistingName: true },
-          )
-        ).id;
+      if (!isTest && !matchedByEmail) {
+        const customer = await CustomerService.lookupOrCreate(
+          input.restaurantId,
+          input.customerPhone,
+          input.customerName,
+          { keepExistingName: true },
+        );
+        customerId ??= customer.id;
       }
-    } catch (error) {
+    } catch {
       logger.warn(
-        {
-          err: error instanceof Error ? error.message : String(error),
-          restaurantId: input.restaurantId,
-        },
+        { restaurantId: input.restaurantId },
         '[AgenticReservationService] Customer CRM dual-write unavailable',
       );
     }

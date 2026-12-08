@@ -15,7 +15,7 @@ import {
   resizeImage,
 } from '../ui';
 import { groupWeek } from '../hours';
-import type { StepProps } from '../types';
+import type { OnboardingRestaurant, StepProps } from '../types';
 import { IMAGE_RESIZE_MAX_DIMENSION } from '@/constants/ui';
 
 function suggestSlug(name: string) {
@@ -38,7 +38,15 @@ const DAY_LABELS: Record<string, string> = {
   sun: 'Dim',
 };
 
-export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
+export function ConnectIdentityStep({
+  onComplete,
+  onNavigate,
+  settingsRestaurant,
+  onSettingsSaved,
+}: StepProps & {
+  settingsRestaurant?: OnboardingRestaurant;
+  onSettingsSaved?: (fields: Partial<OnboardingRestaurant>) => void;
+}) {
   const { patch, post, get, orgId } = useApi();
   const {
     state,
@@ -48,9 +56,13 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
     placeImportDraft,
     setRestaurantDraft,
   } = useOnboarding();
-  const restaurant = state!.restaurant;
-  const name = restaurant.name || placeImportDraft?.displayName || placeImportDraft?.name || '';
-  const draft = identityDraft?.restaurantId === restaurant.id ? identityDraft : null;
+  const restaurant = settingsRestaurant ?? state!.restaurant;
+  const settings = Boolean(settingsRestaurant);
+  const name =
+    restaurant.name ||
+    (!settings && (placeImportDraft?.displayName || placeImportDraft?.name)) ||
+    '';
+  const draft = !settings && identityDraft?.restaurantId === restaurant.id ? identityDraft : null;
   const [slug, setSlug] = useState(draft?.slug ?? restaurant.slug ?? suggestSlug(name));
   const [description, setDescription] = useState(
     draft?.description === 'Découvrez Notre restaurant.' && !restaurant.description
@@ -63,19 +75,30 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
   const [location, setLocation] = useState({
     formattedAddress:
       draft?.pageFields?.formattedAddress ??
-      placeImportDraft?.formattedAddress ??
+      (!settings ? placeImportDraft?.formattedAddress : undefined) ??
       restaurant.formattedAddress ??
       '',
     postalCode:
-      draft?.pageFields?.postalCode ?? placeImportDraft?.postalCode ?? restaurant.postalCode ?? '',
-    city: draft?.pageFields?.city ?? placeImportDraft?.city ?? restaurant.city ?? '',
-    country: draft?.pageFields?.country ?? placeImportDraft?.country ?? restaurant.country ?? 'FR',
+      draft?.pageFields?.postalCode ??
+      (!settings ? placeImportDraft?.postalCode : undefined) ??
+      restaurant.postalCode ??
+      '',
+    city:
+      draft?.pageFields?.city ??
+      (!settings ? placeImportDraft?.city : undefined) ??
+      restaurant.city ??
+      '',
+    country:
+      draft?.pageFields?.country ??
+      (!settings ? placeImportDraft?.country : undefined) ??
+      restaurant.country ??
+      'FR',
     lat:
       draft?.pageFields?.lat ??
-      (placeImportDraft ? (placeImportDraft.lat ?? null) : (restaurant.lat ?? null)),
+      (!settings && placeImportDraft ? (placeImportDraft.lat ?? null) : (restaurant.lat ?? null)),
     lng:
       draft?.pageFields?.lng ??
-      (placeImportDraft ? (placeImportDraft.lng ?? null) : (restaurant.lng ?? null)),
+      (!settings && placeImportDraft ? (placeImportDraft.lng ?? null) : (restaurant.lng ?? null)),
   });
   const [cuisineType, setCuisineType] = useState(
     draft?.pageFields?.cuisineType ?? restaurant.cuisineType ?? [],
@@ -94,6 +117,7 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [imageError, setImageError] = useState('');
+  const [saved, setSaved] = useState(false);
   const [slugCheck, setSlugCheck] = useState<{ slug: string; available: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const slugInput = useRef<HTMLInputElement>(null);
@@ -104,7 +128,7 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
 
   // Le brouillon Google est restauré après le premier rendu ; conserver les modifications manuelles.
   useEffect(() => {
-    if (!placeImportDraft || locationEdited.current) return;
+    if (settings || !placeImportDraft || locationEdited.current) return;
     setLocation({
       formattedAddress: placeImportDraft.formattedAddress,
       postalCode: placeImportDraft.postalCode,
@@ -113,12 +137,13 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
       lat: placeImportDraft.lat ?? null,
       lng: placeImportDraft.lng ?? null,
     });
-  }, [placeImportDraft]);
+  }, [placeImportDraft, settings]);
 
   useEffect(() => {
     if (!slugEdited.current && !slug && name) setSlug(suggestSlug(name));
   }, [name, slug]);
   useEffect(() => {
+    if (settings) return;
     setIdentityDraft({
       restaurantId: restaurant.id,
       slug,
@@ -137,10 +162,11 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
     dietary,
     ambiance,
     setIdentityDraft,
+    settings,
   ]);
 
   useEffect(() => {
-    if (!validSlug) return;
+    if (settings || !validSlug) return;
     let cancelled = false;
     const timeout = setTimeout(async () => {
       try {
@@ -156,7 +182,15 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
       cancelled = true;
       clearTimeout(timeout);
     };
-  }, [slug, validSlug, get]);
+  }, [slug, validSlug, get, settings]);
+
+  const managedFeatures = ['terrasse', 'privatisation'];
+  const effectiveAmbiance = settingsRestaurant
+    ? [
+        ...ambiance.filter((item) => !managedFeatures.includes(item)),
+        ...(settingsRestaurant.ambiance ?? []).filter((item) => managedFeatures.includes(item)),
+      ]
+    : ambiance;
 
   function changeLocation(
     key: 'formattedAddress' | 'postalCode' | 'city' | 'country',
@@ -192,7 +226,8 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
     event.preventDefault();
     if (saving || uploading) return;
     setError('');
-    if (!validSlug) {
+    setSaved(false);
+    if (!settings && !validSlug) {
       setError('Vérifiez le lien de votre page.');
       slugInput.current?.focus();
       return;
@@ -208,8 +243,9 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
     }
     setSaving(true);
     try {
-      const availability =
-        slugCheck?.slug === slug
+      const availability = settings
+        ? { available: true }
+        : slugCheck?.slug === slug
           ? slugCheck
           : await get<{ available: boolean }>(
               `restaurants/check-slug?slug=${encodeURIComponent(slug)}`,
@@ -264,8 +300,22 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
         cuisineType,
         priceRange,
         dietary,
-        ambiance,
+        ambiance: effectiveAmbiance,
       };
+      if (settings) {
+        const changed = Object.fromEntries(
+          Object.entries(pageFields).filter(
+            ([key, value]) =>
+              key !== 'slug' &&
+              JSON.stringify(value) !==
+                JSON.stringify(restaurant[key as keyof OnboardingRestaurant]),
+          ),
+        );
+        await patch(`restaurants/${orgId}/connect`, changed);
+        onSettingsSaved?.(changed);
+        setSaved(true);
+        return;
+      }
       await patch(`restaurants/${orgId}/connect`, pageFields);
       setRestaurantDraft?.({ ...pageFields, name });
       const updated = await updateTask('complete', 'connect-identity');
@@ -320,6 +370,12 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
     <form
       id="connect-identity-form"
       onSubmit={handleSubmit}
+      onChange={() => {
+        if (settings) setSaved(false);
+      }}
+      onClick={() => {
+        if (settings) setSaved(false);
+      }}
       noValidate
       className="grid items-start gap-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] xl:gap-12"
     >
@@ -364,7 +420,7 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
                     ? 'Changer la photo'
                     : 'Ajouter une photo'}
               </Button>
-              {coverImageUrl && (
+              {coverImageUrl && !settings && (
                 <Button
                   type="button"
                   variant="link"
@@ -501,31 +557,33 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
           )}
         </div>
 
-        <div className="space-y-2">
-          <label htmlFor="connect-slug" className="text-sm font-medium">
-            Votre lien de réservation
-          </label>
-          <div className="flex items-center gap-1 rounded-2xl bg-card px-4 focus-within:ring-2 focus-within:ring-ring">
-            <span className="shrink-0 text-xs text-muted-foreground">
-              suppernote.com/restaurant/
-            </span>
-            <Input
-              id="connect-slug"
-              ref={slugInput}
-              value={slug}
-              onChange={(event) => {
-                slugEdited.current = true;
-                setSlug(event.target.value.toLowerCase().trim());
-              }}
-              className="min-w-0 border-0 bg-transparent px-0 shadow-none transition-all duration-200 focus-visible:ring-0"
-            />
+        {!settings && (
+          <div className="space-y-2">
+            <label htmlFor="connect-slug" className="text-sm font-medium">
+              Votre lien de réservation
+            </label>
+            <div className="flex items-center gap-1 rounded-2xl bg-card px-4 focus-within:ring-2 focus-within:ring-ring">
+              <span className="shrink-0 text-xs text-muted-foreground">
+                suppernote.com/restaurant/
+              </span>
+              <Input
+                id="connect-slug"
+                ref={slugInput}
+                value={slug}
+                onChange={(event) => {
+                  slugEdited.current = true;
+                  setSlug(event.target.value.toLowerCase().trim());
+                }}
+                className="min-w-0 border-0 bg-transparent px-0 shadow-none transition-all duration-200 focus-visible:ring-0"
+              />
+            </div>
+            {slugCheck?.slug === slug && !slugCheck.available && (
+              <p role="status" className="text-xs text-destructive">
+                Ce lien est déjà utilisé.
+              </p>
+            )}
           </div>
-          {slugCheck?.slug === slug && !slugCheck.available && (
-            <p role="status" className="text-xs text-destructive">
-              Ce lien est déjà utilisé.
-            </p>
-          )}
-        </div>
+        )}
 
         <details className="group rounded-2xl bg-card p-4 sm:p-5">
           <summary className="cursor-pointer text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -599,7 +657,9 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
             )}
             {tags(
               'Ambiance et atouts',
-              [...new Set([...FEATURES_PRESETS, ...ambiance])],
+              [...new Set([...FEATURES_PRESETS, ...ambiance])].filter(
+                (value) => !settings || !['terrasse', 'privatisation'].includes(value),
+              ),
               ambiance,
               setAmbiance,
             )}
@@ -723,9 +783,9 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
                   {restaurant.phoneE164}
                 </p>
               )}
-              {(ambiance.length > 0 || dietary.length > 0) && (
+              {(effectiveAmbiance.length > 0 || dietary.length > 0) && (
                 <div className="flex flex-wrap gap-2">
-                  {[...new Set([...ambiance, ...dietary])].map((value) => (
+                  {[...new Set([...effectiveAmbiance, ...dietary])].map((value) => (
                     <span key={value} className="rounded-full bg-muted px-3 py-1 text-xs">
                       {value}
                     </span>
@@ -754,11 +814,28 @@ export function ConnectIdentityStep({ onComplete, onNavigate }: StepProps) {
           </div>
         </div>
       </aside>
-      <ConnectStepAction
-        formId="connect-identity-form"
-        saving={saving || uploading}
-        label="Vérifier avant publication"
-      />
+      {settings ? (
+        <div className="flex items-center gap-3">
+          <Button
+            type="submit"
+            disabled={saving || uploading}
+            className="transition-all duration-200"
+          >
+            {saving || uploading ? 'Enregistrement…' : 'Enregistrer la fiche'}
+          </Button>
+          {saved && (
+            <span role="status" className="text-sm text-primary">
+              Fiche enregistrée.
+            </span>
+          )}
+        </div>
+      ) : (
+        <ConnectStepAction
+          formId="connect-identity-form"
+          saving={saving || uploading}
+          label="Vérifier avant publication"
+        />
+      )}
     </form>
   );
 }

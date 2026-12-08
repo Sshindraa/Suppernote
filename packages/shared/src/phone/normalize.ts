@@ -14,3 +14,11 @@ export function normalizePhone(raw: string): string {
   if (digits.startsWith('0') && digits.length === 10) return '+33' + digits.slice(1);
   return digits;
 }
+
+/**
+ * Numéro E.164 valide, format seulement (pas de table par pays) : un +33 garde ses 9 chiffres
+ * nationaux, les autres indicatifs ont 8 à 15 chiffres au total. Sans « + », jamais valide.
+ */
+export function isValidE164Phone(value: string): boolean {
+  return /^\+(33[1-9][0-9]{8}|(?!33)[1-9][0-9]{7,14})$/.test(value);
+}

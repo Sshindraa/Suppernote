@@ -15,6 +15,7 @@ vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 vi.mock('@/components/LanguageSwitcher', () => ({ LanguageSwitcher: () => null }));
 vi.mock('@/features/onboarding/onboarding-guard', () => ({ OnboardingLockBanner: () => null }));
 vi.mock('@/features/sites/site-management-card', () => ({ SiteManagementCard: () => null }));
+vi.mock('./restaurant-profile-card', () => ({ RestaurantProfileCard: () => null }));
 vi.mock('@/features/team/team-card', () => ({ TeamCard: () => null }));
 vi.mock('@/features/billing/trial', () => ({ TrialRecap: () => null, TrialTrack: () => null }));
 vi.mock('@/features/sites/site-context', () => ({
@@ -62,6 +63,12 @@ describe('SettingsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.patch.mockResolvedValue({});
+  });
+
+  it('limite l’absence de commission aux réservations', async () => {
+    loadSucceeds();
+    render(<SettingsPage />);
+    expect(await screen.findByText(/Pas de commission sur les réservations/)).toBeInTheDocument();
   });
 
   it('n’affiche aucun formulaire quand le chargement échoue : « Enregistrer » écraserait les vrais réglages', async () => {
@@ -243,7 +250,15 @@ describe('SettingsPage', () => {
     });
     render(<SettingsPage />);
 
-    expect(await screen.findByText(/Suppernote ne répond plus aux appels/)).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Suppernote ne prend plus les réservations par téléphone');
+    expect(alert).toHaveTextContent('transférés vers votre ligne de restaurant');
+    expect(alert).toHaveTextContent('après ces 7 jours');
+    expect(alert).toHaveTextContent(
+      'Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés.',
+    );
+    expect(alert).toHaveTextContent('court message');
+    expect(alert).toHaveTextContent('désactivez le renvoi chez votre opérateur');
     expect(screen.queryByText(/assistant téléphonique/)).not.toBeInTheDocument();
   });
 

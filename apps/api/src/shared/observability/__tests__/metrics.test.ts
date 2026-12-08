@@ -6,6 +6,7 @@ import {
   recordMcpToolCall,
   piiLeaksTotal,
   openaiReserveFeedRequestsTotal,
+  voiceSuspendedCallsTotal,
 } from '../metrics';
 import { observeReservationMutation } from '../reservation-contract';
 
@@ -30,6 +31,16 @@ describe('Prometheus metrics', () => {
     const payload = await renderMetrics();
     // Métriques par défaut prom-client (collectDefaultMetrics)
     expect(payload).toContain('process_cpu_user_seconds_total');
+  });
+
+  it('expose les appels expirés par résultat sans identifiant métier', async () => {
+    voiceSuspendedCallsTotal.inc({ outcome: 'answered' });
+    voiceSuspendedCallsTotal.inc({ outcome: 'answer_failed' });
+
+    const payload = await renderMetrics();
+    expect(payload).toMatch(/suppernote_voice_suspended_calls_total\{outcome="answered"\} 1/);
+    expect(payload).toMatch(/suppernote_voice_suspended_calls_total\{outcome="answer_failed"\} 1/);
+    expect(payload).not.toContain('restaurant-should-not-be-a-label');
   });
 
   it('expose suppernote_openai_reserve_feed_requests_total avec labels status', async () => {

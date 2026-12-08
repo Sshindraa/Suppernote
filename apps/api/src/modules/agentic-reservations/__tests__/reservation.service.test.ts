@@ -19,6 +19,14 @@ import * as confirmationOutbox from '../../../shared/outbox/reservation-confirma
 import { CustomerService } from '../../customers/customer.service';
 import * as marketingAttribution from '../../marketing/marketing-attribution.service';
 import { GiftCardService } from '../../gift-cards/gift-card.service.js';
+import * as noShow from '../core/no-show-policy';
+
+vi.mock('../core/no-show-policy', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../core/no-show-policy')>()),
+  inspectNoShowCustomer: vi
+    .fn()
+    .mockResolvedValue({ customerId: null, noShows: 0, matchedByPhone: false }),
+}));
 
 type HoldRow = {
   id: string;
@@ -360,6 +368,178 @@ const policy = buildPolicySnapshot({
 });
 
 describe('reservation.service', () => {
+  it('garde le même refus lors du rejeu d’une réservation bloquée', async () => {
+    vi.mocked(noShow.inspectNoShowCustomer)
+      .mockResolvedValueOnce({ customerId: 'client-1', noShows: 3, matchedByPhone: true })
+      .mockResolvedValueOnce({ customerId: 'client-1', noShows: 3, matchedByPhone: true });
+    const fakes = makeFakes(false);
+    const startsAt = new Date(Date.now() + 3_600_000);
+    const input = {
+      restaurantId: 'r-1',
+      partySize: 2,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 3_600_000),
+      customerName: 'Alice',
+      customerPhone: '+33612345678',
+      channel: 'MCP' as const,
+      actor: 'agent',
+      policy: { ...policy, noShow: { ...policy.noShow, kind: 'block' as const } },
+    };
+    const key = { scope: 'scope', key: 'key', payloadHash: 'hash', ttlSeconds: 300 };
+    await expect(fakes.reservationsService.createReservation(input, key)).rejects.toBeInstanceOf(
+      noShow.NoShowBookingBlockedError,
+    );
+    await expect(fakes.reservationsService.createReservation(input, key)).rejects.toBeInstanceOf(
+      noShow.NoShowBookingBlockedError,
+    );
+  });
+  it('ne révèle pas les coordonnées si la vérification est indisponible', async () => {
+    vi.mocked(noShow.inspectNoShowCustomer).mockRejectedValueOnce(
+      new Error('Données privées : Alice +33612345678 alice@example.org'),
+    );
+    const fakes = makeFakes(false);
+    const startsAt = new Date(Date.now() + 3_600_000);
+    const result = fakes.reservationsService.createReservation(
+      {
+        restaurantId: 'r-1',
+        partySize: 2,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        customerName: 'Alice',
+        customerPhone: '+33612345678',
+        channel: 'MCP',
+        actor: 'agent',
+        policy: { ...policy, noShow: { ...policy.noShow, kind: 'block' } },
+      },
+      { scope: 'scope', key: 'key', payloadHash: 'hash', ttlSeconds: 300 },
+    );
+    await expect(result).rejects.toThrow('Impossible de vérifier la réservation.');
+    await expect(result).rejects.not.toThrow(/Alice|33612345678|alice@example/);
+  });
+  it.each([
+    { channel: 'PHONE' as const, kind: 'block' as const },
+    { channel: 'ADMIN' as const, kind: 'block' as const },
+    { channel: 'MCP' as const, kind: 'fee' as const },
+  ])(
+    'ne contrôle pas le no-show pour $channel avec la politique $kind',
+    async ({ channel, kind }) => {
+      vi.mocked(noShow.inspectNoShowCustomer).mockClear();
+      const intent = vi
+        .spyOn(confirmationOutbox, 'enqueueReservationConfirmation')
+        .mockResolvedValue(false);
+      try {
+        const fakes = makeFakes(false);
+        const startsAt = new Date(Date.now() + 3_600_000);
+        await fakes.reservationsService.createReservation(
+          {
+            restaurantId: 'r-1',
+            partySize: 2,
+            startsAt,
+            endsAt: new Date(startsAt.getTime() + 3_600_000),
+            customerName: 'Alice',
+            customerPhone: '+33612345678',
+            channel,
+            actor: 'agent',
+            policy: { ...policy, noShow: { ...policy.noShow, kind } },
+          },
+          { scope: 'scope', key: 'key', payloadHash: 'hash', ttlSeconds: 300 },
+        );
+        expect(noShow.inspectNoShowCustomer).not.toHaveBeenCalled();
+      } finally {
+        intent.mockRestore();
+      }
+    },
+  );
+  it.each([
+    { channel: 'MCP' as const, actor: 'agent' },
+    { channel: 'API' as const, actor: 'agent' },
+    { channel: 'OPENAI_RESERVE' as const, actor: 'agent' },
+    { channel: 'WEB' as const, actor: 'agent' },
+    { channel: 'WEB' as const, actor: 'gift-card:web' },
+  ])(
+    'refuse $channel au-delà du seuil sans exposer de données personnelles',
+    async ({ channel, actor }) => {
+      vi.mocked(noShow.inspectNoShowCustomer).mockResolvedValueOnce({
+        customerId: 'client-1',
+        noShows: 3,
+        matchedByPhone: true,
+      });
+      const fakes = makeFakes(false);
+      const startsAt = new Date(Date.now() + 3_600_000);
+      const input = {
+        restaurantId: 'r-1',
+        partySize: 2,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        customerName: 'Alice',
+        customerPhone: '+33612345678',
+        channel,
+        actor,
+        policy: { ...policy, noShow: { ...policy.noShow, kind: 'block' as const } },
+      };
+      try {
+        await fakes.reservationsService.createReservation(input, {
+          scope: 'scope',
+          key: 'key',
+          payloadHash: 'hash',
+          ttlSeconds: 300,
+        });
+        throw new Error('Une réservation bloquée a été acceptée');
+      } catch (error) {
+        expect(error).toBeInstanceOf(noShow.NoShowBookingBlockedError);
+        expect(String(error)).not.toContain('Alice');
+        expect(String(error)).not.toContain('+33612345678');
+        expect(fakes.createdReservationData).toHaveLength(0);
+      }
+    },
+  );
+
+  it.each([
+    { channel: 'MCP' as const, kind: 'block' as const, noShows: 2 },
+    { channel: 'WEB' as const, kind: 'block' as const, noShows: 2 },
+    { channel: 'WEB' as const, kind: 'warning' as const, noShows: 3 },
+  ])(
+    'accepte $kind avec $noShows absences et rattache la fiche client',
+    async ({ channel, kind, noShows }) => {
+      vi.mocked(noShow.inspectNoShowCustomer).mockResolvedValueOnce({
+        customerId: 'client-1',
+        noShows,
+        matchedByPhone: true,
+      });
+      const intent = vi
+        .spyOn(confirmationOutbox, 'enqueueReservationConfirmation')
+        .mockResolvedValue(false);
+      const record = vi.spyOn(CustomerService, 'recordReservationEvent').mockResolvedValue();
+      const lookup = vi
+        .spyOn(CustomerService, 'lookupOrCreate')
+        .mockResolvedValue({ id: 'client-1' } as never);
+      try {
+        const fakes = makeFakes(false);
+        const startsAt = new Date(Date.now() + 3_600_000);
+        await fakes.reservationsService.createReservation(
+          {
+            restaurantId: 'r-1',
+            partySize: 2,
+            startsAt,
+            endsAt: new Date(startsAt.getTime() + 3_600_000),
+            customerName: 'Alice',
+            customerPhone: '+33612345678',
+            channel,
+            actor: 'agent',
+            policy: { ...policy, noShow: { ...policy.noShow, kind } },
+          },
+          { scope: 'scope', key: 'key', payloadHash: 'hash', ttlSeconds: 300 },
+        );
+        expect(fakes.createdReservationData[0]).toMatchObject({ customerId: 'client-1' });
+        expect(lookup).toHaveBeenCalledOnce();
+      } finally {
+        intent.mockRestore();
+        record.mockRestore();
+        lookup.mockRestore();
+      }
+    },
+  );
+
   it('creates a staff reservation without a table when no active tables exist', async () => {
     const intent = vi
       .spyOn(confirmationOutbox, 'enqueueReservationConfirmation')
@@ -1080,6 +1260,7 @@ describe('reservation.service', () => {
   });
 
   it('crée une réservation test sans client CRM, attribution ni carte cadeau', async () => {
+    vi.mocked(noShow.inspectNoShowCustomer).mockClear();
     const intent = vi
       .spyOn(confirmationOutbox, 'enqueueReservationConfirmation')
       .mockResolvedValue(true);
@@ -1110,7 +1291,7 @@ describe('reservation.service', () => {
           customerName: 'Jean Test',
           customerPhone: '+33600000000',
           channel: 'WEB',
-          policy,
+          policy: { ...policy, noShow: { ...policy.noShow, kind: 'block' } },
           actor: 'connect:web',
           isTest: true,
           marketingAttributionToken: 'x'.repeat(40),
@@ -1131,6 +1312,7 @@ describe('reservation.service', () => {
       expect(fakes.createdReservationData[0]).toMatchObject({ isTest: true });
       expect(fakes.createdReservationData[0]).not.toHaveProperty('customerId');
       expect(lookupOrCreate).not.toHaveBeenCalled();
+      expect(noShow.inspectNoShowCustomer).not.toHaveBeenCalled();
       expect(recordEvent).not.toHaveBeenCalled();
       expect(attribution).not.toHaveBeenCalled();
       expect(conversion).not.toHaveBeenCalled();

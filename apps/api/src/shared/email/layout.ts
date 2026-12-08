@@ -136,7 +136,7 @@ export function emailStatPanel(
     })
     .join('');
 
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${EMAIL_COLORS.SOFT};border:1px solid ${EMAIL_COLORS.LINE};border-radius:16px"><tr>${cells}</tr></table>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="stat-panel" style="background:${EMAIL_COLORS.SOFT};border:1px solid ${EMAIL_COLORS.LINE};border-radius:16px"><tr>${cells}</tr></table>`;
 }
 
 export function emailKeyValueTable(
@@ -209,6 +209,21 @@ export function emailLayout(args: {
     : '';
   const footer = emailFooter(args.footer, logoUrl);
 
+  const responsiveStyle = `<style>
+@media screen and (max-width: 479px) {
+  .stat-panel { width: 100% !important; }
+  .stat-panel td {
+    display: block !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    border-left: none !important;
+    border-top: 1px solid ${EMAIL_COLORS.LINE} !important;
+    padding: 16px 18px !important;
+  }
+  .stat-panel td:first-child { border-top: none !important; }
+}
+</style>`;
+
   return `<!doctype html>
 <html lang="fr">
 <!-- suppernote-email-layout:v1 -->
@@ -218,6 +233,7 @@ export function emailLayout(args: {
   <meta name="color-scheme" content="light">
   <meta name="supported-color-schemes" content="light">
   <title>${escapeHtml(args.title)}</title>
+  ${responsiveStyle}
 </head>
 <body style="margin:0;padding:0;background:${EMAIL_COLORS.PAGE};font-family:${EMAIL_FONT};font-size:16px">
   ${preheader}

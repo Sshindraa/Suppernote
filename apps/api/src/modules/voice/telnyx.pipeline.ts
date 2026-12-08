@@ -43,6 +43,15 @@ import {
 } from './suspended-call';
 import { resetExpiredCallOpsAlert, sendExpiredCallOpsAlert } from './expired-call-alert.service';
 import { getExpiredCallTransferDecision } from './expired-call.service';
+import {
+  detectForwardingVerificationReturn,
+  detectMisroutedForwardingVerificationReturn,
+  handleForwardingVerificationLegEvent,
+  hangUpAfterForwardingVerification,
+  isForwardingVerificationCall,
+  rejectMisroutedForwardingVerificationReturn,
+  resolveForwardingLegDuration,
+} from '../restaurants/forwarding-verification.service';
 import { db } from '../../shared/db/client';
 import { redisCache } from '../../shared/redis/client';
 import { isAtCallCapacity } from './call-capacity';
@@ -72,6 +81,8 @@ interface TelnyxCallPayload {
       direction: string;
       client_state?: string;
       duration_sec?: number;
+      /** Cause de raccrochage Telnyx (code seul : `user_busy`, `timeout`, `normal_clearing`…). */
+      hangup_cause?: string | null;
       start_time?: string;
       end_time?: string;
       recording_id?: string;
@@ -350,6 +361,36 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
       }
     }
 
+    // Jambe sortante d'une vérification de renvoi : elle ne doit jamais entrer dans le pipeline
+    // vocal (ni réponse, ni TTS, ni session). Si elle est décrochée, on raccroche aussitôt.
+    if (isForwardingVerificationCall(clientState)) {
+      // Durée facturée lue sur le webhook (`end_time - start_time`, sinon `duration_sec`) : elle
+      // alimente le journal d'usage tel quel, sans tarif ni minimum inventé.
+      const legDuration = resolveForwardingLegDuration({
+        start_time: payload.start_time,
+        end_time: payload.end_time,
+        duration_sec: payload.duration_sec,
+      });
+      try {
+        const outcome = await handleForwardingVerificationLegEvent(
+          eventType,
+          payload.call_control_id,
+          {
+            hangupCause: payload.hangup_cause ?? null,
+            billedDurationSec: legDuration.billedDurationSec,
+            durationSource: legDuration.durationSource,
+          },
+        );
+        return reply.send({ result: outcome });
+      } catch (err) {
+        app.log.error(
+          { err: err instanceof Error ? err.message : String(err), eventType },
+          'Forwarding verification leg action failed',
+        );
+        return reply.send({ result: 'failed' });
+      }
+    }
+
     switch (eventType) {
       case 'call.recording.saved': {
         const recordingId = payload.recording_id;
@@ -397,6 +438,37 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
           if ((err as { code?: string } | null)?.code === 'P2025')
             return reply.send({ result: 'ok' });
           throw err;
+        }
+
+        // Retour d'un appel de vérification du renvoi : la preuve est déjà enregistrée, on raccroche
+        // avant toute autre lecture (aucune donnée client, aucune session vocale, aucun TTS).
+        const forwardingReturn = await detectForwardingVerificationReturn({
+          restaurantId: ctx.id,
+          callerPhone: payload.from,
+          inboundCallLegId: payload.call_leg_id,
+        });
+        if (forwardingReturn) {
+          await hangUpAfterForwardingVerification({
+            inboundCallControlId: payload.call_control_id,
+            match: forwardingReturn,
+          });
+          return reply.send({ result: 'forwarding_verified' });
+        }
+
+        // Retour égaré : l'appel de vérification d'un autre restaurant est revenu sur cette ligne.
+        // On rejette la jambe avant toute autre lecture (aucune donnée client, aucune session,
+        // aucune ligne `calls`) et on conclut la tentative de l'autre restaurant.
+        const misroutedReturn = await detectMisroutedForwardingVerificationReturn({
+          receivingRestaurantId: ctx.id,
+          callerPhone: payload.from,
+          inboundCallLegId: payload.call_leg_id,
+        });
+        if (misroutedReturn) {
+          await rejectMisroutedForwardingVerificationReturn({
+            inboundCallControlId: payload.call_control_id,
+            attemptId: misroutedReturn.attemptId,
+          });
+          return reply.send({ result: 'forwarding_wrong_destination' });
         }
 
         const [voiceEnabled, billingStatus, site] = await Promise.all([

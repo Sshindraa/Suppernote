@@ -237,9 +237,15 @@ describe('PhoneStep', () => {
   });
 
   it('explique l’attente d’attribution sans afficher de code incomplet', () => {
-    (onboardingMocks.state!.restaurant as Record<string, unknown>).phoneAssigned = false;
+    const restaurant = onboardingMocks.state!.restaurant as Record<string, unknown>;
+    restaurant.phoneAssigned = false;
+    // Ce que l’API renvoie pour une inscription LINE_PENDING : placeholder +000… et aucun numéro.
+    restaurant.phoneNumber = '+0000000000';
+    restaurant.provisioningStatus = 'LINE_PENDING';
     render(<PhoneStep onComplete={vi.fn()} />);
     expect(screen.getByText('Votre numéro Suppernote est en préparation')).toBeInTheDocument();
+    expect(screen.getByText('Numéro en attente')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\+000/);
     expect(screen.queryByRole('button', { name: 'Copier le code' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'J’ai composé le code' })).toBeDisabled();
   });

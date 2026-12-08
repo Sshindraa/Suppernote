@@ -103,6 +103,18 @@ export async function authSyncRoutes(app: FastifyInstance) {
         });
         await lockAccountMemberships(tx, account.id);
 
+        // Deux synchros simultanés de la même organisation (premier chargement du dashboard :
+        // SyncOrganization et le provider d'onboarding appellent /api/auth/sync en parallèle) sont
+        // sérialisés par le verrou ci-dessus. Le second arrive donc sur un établissement que le
+        // premier vient de créer : c'est un doublon idempotent, pas une erreur. Sans cette relecture
+        // il cassait plus bas sur la garde « Account already has memberships » et répondait 500.
+        // La clé primaire de Restaurant est l'identifiant d'organisation Clerk, donc cette ligne est
+        // par construction celle de ce compte.
+        // tenant-scoping: global — relecture par clé primaire de l'organisation validée par
+        // requireOrg, pas d'un identifiant fourni par le client.
+        const racedRestaurant = await tx.restaurant.findUnique({ where: { id: orgId } });
+        if (racedRestaurant) return { restaurant: racedRestaurant, reservation: null };
+
         if (req.userId) {
           const existingMembership = await tx.restaurantAccountMembership.findFirst({
             where: { accountId: account.id },
@@ -139,6 +151,13 @@ export async function authSyncRoutes(app: FastifyInstance) {
         return { restaurant: createdRestaurant, reservation };
       },
     );
+
+    // Doublon d'un sync concurrent : l'établissement existait déjà, aucune ligne n'a été réservée et
+    // rien n'a été enfilé. On répond comme le sync idempotent d'un établissement déjà présent.
+    if (!reservation) {
+      req.log.info({ orgId }, 'Concurrent sync absorbed: restaurant already created');
+      return reply.send({ synced: true, restaurant });
+    }
 
     if (reservation.reason === 'POOL_EMPTY') {
       await alertPhonePoolEmpty();

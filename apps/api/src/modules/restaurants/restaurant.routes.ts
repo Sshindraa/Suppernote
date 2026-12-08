@@ -7,12 +7,17 @@ import {
   canonicalDemoSlug,
   getDemoSlugAlias,
   isOfficialDemoSlug,
+  computeForwardingStatus,
+  FORWARDING_CANCEL_CODE,
+  isRestaurantLineType,
+  RESTAURANT_LINE_TYPES,
   normalizePhone,
   isClosedByClosure,
   parseClosures,
 } from '@suppernote/shared';
 import { requireOrg, requirePlatformOperator } from '../../plugins/clerk';
 import { publicReadMax } from '../../plugins/rate-limit';
+import { ForwardingDeclarationError, ProvisioningService } from '../admin/provisioning.service';
 import { trackOnboardingEvent, type OnboardingAnalyticsEvent } from '../analytics/events.service';
 import { placeOutboundCall } from '../../shared/telnyx/client';
 import { logger } from '../../shared/logger/pino';
@@ -43,6 +48,11 @@ import {
   zonedTimeToUtc,
 } from '../floor-plan/availability-capacity-aware.service';
 import { ACTIVE_RESERVATION_STATES } from '../../shared/reservations/capacity';
+import {
+  reserveLine,
+  activateReservedLine,
+  alertPhonePoolEmpty,
+} from '../provisioning/phone-pool.service';
 import {
   hasAnsweredPracticalInfo,
   mergePracticalInfo,
@@ -189,7 +199,23 @@ const CapacitySpecialsSchema = z
 // `phoneNumber` envoyé est ignoré.
 const UpdateRestaurantSchema = RestaurantProfileSchema.omit({ phoneNumber: true })
   .extend({
-    phoneE164: z.string().trim().max(32).optional().nullable(),
+    phoneE164: z
+      .string()
+      .trim()
+      .max(32)
+      .optional()
+      .nullable()
+      .transform((value, context) => {
+        if (value === undefined) return undefined;
+        if (value === null || value === '') return null;
+        const normalizedPhone = normalizePhone(value);
+        if (!/^\+[1-9]\d{9,14}$/.test(normalizedPhone)) {
+          context.addIssue({ code: 'custom', message: 'Numéro public E.164 invalide.' });
+          return z.NEVER;
+        }
+        return normalizedPhone;
+      }),
+    lineType: z.enum(RESTAURANT_LINE_TYPES).nullable().optional(),
     googlePlaceId: z.string().trim().max(200).optional().nullable(),
     capacitySpecials: CapacitySpecialsSchema.optional(),
     closures: ClosuresSchema,
@@ -576,6 +602,52 @@ export async function restaurantRoutes(app: FastifyInstance) {
   app.patch('/restaurant/onboarding', { preHandler: requireOrg() }, patchOnboarding);
   app.patch('/api/restaurant/onboarding', { preHandler: requireOrg() }, patchOnboarding);
 
+  const getRestaurantLine = async (req: FastifyRequest, reply: FastifyReply) => {
+    const restaurant = await app.db.restaurant.findUniqueOrThrow({
+      where: { id: req.restaurantId },
+      select: {
+        phoneNumber: true,
+        phoneE164: true,
+        lineType: true,
+        forwardingConfiguredAt: true,
+        forwardingVerifiedAt: true,
+      },
+    });
+    return reply.send({
+      suppernotePhone: restaurant.phoneNumber,
+      publicPhone: restaurant.phoneE164,
+      lineType: isRestaurantLineType(restaurant.lineType) ? restaurant.lineType : null,
+      forwardingCancelCode: FORWARDING_CANCEL_CODE,
+      forwardingStatus: computeForwardingStatus({
+        configuredAt: restaurant.forwardingConfiguredAt,
+        verifiedAt: restaurant.forwardingVerifiedAt,
+      }),
+      forwardingConfiguredAt: restaurant.forwardingConfiguredAt?.toISOString() ?? null,
+      forwardingVerifiedAt: restaurant.forwardingVerifiedAt?.toISOString() ?? null,
+    });
+  };
+
+  const postRestaurantForwarding = async (req: FastifyRequest, reply: FastifyReply) => {
+    try {
+      await ProvisioningService.declareForwarding(req.restaurantId);
+    } catch (error) {
+      if (error instanceof ForwardingDeclarationError) {
+        return reply.status(error.statusCode).send({ code: error.code });
+      }
+      throw error;
+    }
+    return getRestaurantLine(req, reply);
+  };
+
+  app.get('/restaurant/line', { preHandler: requireOrg() }, getRestaurantLine);
+  app.get('/api/restaurant/line', { preHandler: requireOrg() }, getRestaurantLine);
+  app.post('/restaurant/line/forwarding', { preHandler: requireOrg() }, postRestaurantForwarding);
+  app.post(
+    '/api/restaurant/line/forwarding',
+    { preHandler: requireOrg() },
+    postRestaurantForwarding,
+  );
+
   const getOnboardingFloor = async (req: FastifyRequest, reply: FastifyReply) => {
     const restaurantId = req.restaurantId;
     const [tables, stats] = await Promise.all([
@@ -701,23 +773,34 @@ export async function restaurantRoutes(app: FastifyInstance) {
     }
 
     try {
-      const restaurant = await app.db.restaurant.create({
-        data: {
-          accountId: req.accountId,
-          isPrimary: false,
-          siteStatus: 'ACTIVE',
-          name: input.name,
-          // Numéro Suppernote provisoire, comme à l'inscription : un opérateur attribue le vrai numéro
-          // (provisioning). La ligne saisie par le restaurateur est sa ligne publique.
-          phoneNumber: `+000site-${randomUUID()}`,
-          phoneE164: normalizePhone(input.phoneNumber),
-          managerPhone: input.managerPhone,
-          managerEmail: input.managerEmail,
-          openingHours: input.openingHours as Prisma.InputJsonValue,
-          plan: currentSite.plan,
-          provisioningStatus: 'PENDING',
+      const { restaurant, reservation } = await app.db.$transaction(
+        async (tx: Prisma.TransactionClient) => {
+          const createdRestaurant = await tx.restaurant.create({
+            data: {
+              accountId: req.accountId,
+              isPrimary: false,
+              siteStatus: 'ACTIVE',
+              name: input.name,
+              // Placeholder conservé si aucune ligne du pool n'est prête ; phoneE164 reste la ligne publique saisie.
+              phoneNumber: `+000site-${randomUUID()}`,
+              phoneE164: normalizePhone(input.phoneNumber),
+              managerPhone: input.managerPhone,
+              managerEmail: input.managerEmail,
+              openingHours: input.openingHours as Prisma.InputJsonValue,
+              plan: currentSite.plan,
+              provisioningStatus: 'PENDING',
+            },
+          });
+          const reservation = await reserveLine(tx, createdRestaurant.id);
+          return { restaurant: createdRestaurant, reservation };
         },
-      });
+      );
+
+      if (reservation.reason === 'POOL_EMPTY') {
+        await alertPhonePoolEmpty();
+      } else if (reservation.line) {
+        await activateReservedLine(restaurant.id);
+      }
 
       try {
         await app.queues.eveningReport.upsertJobScheduler(

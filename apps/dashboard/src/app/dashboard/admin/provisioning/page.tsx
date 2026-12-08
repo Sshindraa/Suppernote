@@ -59,6 +59,9 @@ interface ProvisioningStatusView {
   provisioningStatus: string;
   telnyxPhoneNumberId: string | null;
   forwardingConfiguredAt: string | null;
+  /** Statut à trois états dérivé côté API : une déclaration n'est jamais « vérifiée ». */
+  forwardingStatus: 'non_demande' | 'declare' | 'verifie';
+  forwardingVerifiedAt: string | null;
   testCallValidatedAt: string | null;
   firstCallAt: string | null;
   floorCompletedAt: string | null;
@@ -87,11 +90,19 @@ interface ProvisioningStatusView {
   };
 }
 
+interface ExpiredCallAlertView {
+  restaurantId: string;
+  restaurantName: string;
+  expiredAt: string;
+  transfersDuringGrace: number;
+}
+
 export default function AdminProvisioningPage() {
   const { get, post } = useApi();
 
   const [loadingList, setLoadingList] = useState(true);
   const [restaurants, setRestaurants] = useState<ProvisioningStatusView[]>([]);
+  const [expiredCallAlerts, setExpiredCallAlerts] = useState<ExpiredCallAlertView[]>([]);
   const [availableNumbers, setAvailableNumbers] = useState<TelnyxNumberItem[]>([]);
   const [numbersSource, setNumbersSource] = useState<NumbersSource>('telnyx');
   const [searchTerm, setSearchTerm] = useState('');
@@ -121,16 +132,21 @@ export default function AdminProvisioningPage() {
     setActionError(null);
     setListError(null);
     try {
-      const [resList, resNumbers] = await Promise.all([
+      const [resList, resNumbers, resExpiredCalls] = await Promise.all([
         get<{ ok: boolean; restaurants: ProvisioningStatusView[] }>(
           'admin/provisioning/restaurants',
         ),
         get<{ ok: boolean; numbers: TelnyxNumberItem[]; source?: NumbersSource }>(
           'admin/provisioning/available-numbers',
         ),
+        // Panneau indicatif : son échec ne doit pas empêcher le provisioning.
+        get<{ ok: boolean; restaurants: ExpiredCallAlertView[] }>(
+          'admin/provisioning/expired-calls',
+        ).catch(() => null),
       ]);
       setRestaurants(resList.restaurants ?? []);
       setAvailableNumbers(resNumbers.numbers ?? []);
+      setExpiredCallAlerts(resExpiredCalls?.restaurants ?? []);
       setNumbersSource(resNumbers.source ?? 'telnyx');
 
       // Premier restaurant par défaut, sans écraser un choix déjà fait.
@@ -151,6 +167,7 @@ export default function AdminProvisioningPage() {
   }, [fetchRestaurants]);
 
   const selectedStatus = restaurants.find((r) => r.restaurantId === selectedId);
+  const forwardingStatus = selectedStatus?.forwardingStatus ?? 'non_demande';
   const completionRequirements = selectedStatus
     ? [
         {
@@ -414,6 +431,50 @@ export default function AdminProvisioningPage() {
           </div>
         )}
       </div>
+
+      <section
+        aria-labelledby="expired-call-alerts-title"
+        className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-5 space-y-4"
+      >
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
+          <div>
+            <h2 id="expired-call-alerts-title" className="font-semibold text-foreground">
+              Restaurants expirés — suivi des appels
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Ces restaurants ont dépassé la grâce téléphonique de sept jours et ne peuvent plus
+              recevoir de transfert automatique.
+            </p>
+          </div>
+        </div>
+        {expiredCallAlerts.length === 0 ? (
+          <p className="rounded-lg bg-background/70 p-3 text-sm text-muted-foreground">
+            Aucun restaurant expiré à relancer.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border rounded-lg border border-border bg-background/70">
+            {expiredCallAlerts.map((alert) => (
+              <li
+                key={alert.restaurantId}
+                className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+              >
+                <span className="font-medium text-foreground">{alert.restaurantName}</span>
+                <span className="text-muted-foreground">
+                  Expiré le{' '}
+                  {new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(
+                    new Date(alert.expiredAt),
+                  )}
+                  {' · '}
+                  {alert.transfersDuringGrace} transfert
+                  {alert.transfersDuringGrace === 1 ? '' : 's'}
+                  {' pendant la grâce'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <PendingNumbersSection
         restaurants={restaurants}
@@ -733,15 +794,25 @@ export default function AdminProvisioningPage() {
                       </span>
                       Renvoi d&apos;appel (Opérateur)
                     </div>
-                    {selectedStatus.steps.forwarding.completed ? (
+                    {forwardingStatus === 'verifie' ? (
                       <span className="text-xs font-semibold text-success flex items-center gap-1 bg-success/10 px-2 py-0.5 rounded-md">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Activé
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Vérifié par appel
+                      </span>
+                    ) : forwardingStatus === 'declare' ? (
+                      <span className="text-xs font-semibold text-foreground border border-foreground/20 bg-foreground/5 px-2 py-0.5 rounded-md">
+                        Déclaré (à vérifier)
                       </span>
                     ) : (
                       <span className="text-xs font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded-md">
                         À communiquer
                       </span>
                     )}
+                    {forwardingStatus === 'verifie' && selectedStatus.forwardingVerifiedAt ? (
+                      <span className="text-[11px] text-muted-foreground">
+                        Constaté le{' '}
+                        {new Date(selectedStatus.forwardingVerifiedAt).toLocaleDateString('fr-FR')}
+                      </span>
+                    ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     Code USSD à composer sur le téléphone du restaurant pour router les appels vers

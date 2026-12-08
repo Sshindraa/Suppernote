@@ -85,6 +85,7 @@ import fastifyWebsocket from '@fastify/websocket';
 import { registerMediaStreamRoutes } from './modules/voice/stream/handler';
 import { registerLiveDemoStreamRoute } from './modules/voice/demo/demo-stream';
 import { startWatchtower, startWorkerHeartbeat } from './shared/health/watchtower';
+import { startLineReconciler } from './modules/provisioning/phone-pool.service';
 import { checkHealth } from './shared/health/checks';
 import { registerJobSchedulers } from './shared/queue/schedulers';
 
@@ -368,6 +369,7 @@ async function start() {
     }
     // Workers arrêtés, ligne téléphonique hors service : alerte par e-mail (watchtower.ts).
     startWatchtower();
+    startLineReconciler();
   } catch (err) {
     logger.error(err);
     logger.warn('Failed to listen on port 4000 — will exit gracefully for PM2 restart');

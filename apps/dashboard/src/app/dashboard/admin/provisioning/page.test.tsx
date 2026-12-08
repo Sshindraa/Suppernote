@@ -16,6 +16,8 @@ type Overrides = Partial<{
   phoneNumber: string;
   hasAssignedPhone: boolean;
   floorCompletedAt: string | null;
+  provisioningStatus: string;
+  lineStatus: { state: 'assigned' | 'pending'; reason: string | null } | null;
 }>;
 
 function status(overrides: Overrides) {
@@ -44,14 +46,29 @@ function status(overrides: Overrides) {
   };
 }
 
-function serve(restaurants: ReturnType<typeof status>[]) {
-  mocks.get.mockImplementation(async (path: string) =>
-    path === 'admin/provisioning/available-numbers'
-      ? { ok: true, numbers: [] }
-      : path === 'admin/provisioning/expired-calls'
-        ? { ok: true, restaurants: [] }
-        : { ok: true, count: restaurants.length, restaurants },
-  );
+type PoolPayload = {
+  counts: { free: number; assigned: number; quarantine: number };
+  numbers: {
+    phoneNumber: string;
+    status: string;
+    restaurantId: string | null;
+    quarantineReason: string | null;
+  }[];
+};
+
+/** Pool sain par défaut : les tests qui ne parlent pas du pool ne doivent pas voir de badge. */
+const HEALTHY_POOL: PoolPayload = {
+  counts: { free: 10, assigned: 4, quarantine: 0 },
+  numbers: [],
+};
+
+function serve(restaurants: ReturnType<typeof status>[], pool: PoolPayload = HEALTHY_POOL) {
+  mocks.get.mockImplementation(async (path: string) => {
+    if (path === 'admin/provisioning/available-numbers') return { ok: true, numbers: [] };
+    if (path === 'admin/provisioning/expired-calls') return { ok: true, restaurants: [] };
+    if (path === 'admin/provisioning/number-pool') return { ok: true, ...pool };
+    return { ok: true, count: restaurants.length, restaurants };
+  });
 }
 
 const section = () => screen.getByRole('region', { name: /En attente de numéro/ });
@@ -152,16 +169,21 @@ describe('page Provisioning : En attente de numéro', () => {
       expect(within(cockpit()).getByRole('heading', { name: 'Chez Émile' })).toBeVisible(),
     );
     expect(within(cockpit()).queryByText('Premier de la liste')).not.toBeInTheDocument();
-    // Choisir un restaurant ne recharge pas la liste : 3 appels au chargement
-    // (restaurants, numéros disponibles, restaurants expirés après grâce).
-    expect(mocks.get).toHaveBeenCalledTimes(3);
+    // Choisir un restaurant ne recharge pas la liste : 4 appels au chargement
+    // (restaurants, numéros disponibles, restaurants expirés après grâce, pool de numéros).
+    expect(mocks.get).toHaveBeenCalledTimes(4);
     expect(screen.queryByText('Chargement des restaurants en attente…')).not.toBeInTheDocument();
   });
 
   it('montre le chargement puis, en cas de panne, une erreur avec un nouvel essai', async () => {
     let release: (value: unknown) => void = () => undefined;
-    mocks.get.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
-    mocks.get.mockImplementationOnce(async () => ({ ok: true, numbers: [] }));
+    const pending = new Promise((resolve) => (release = resolve));
+    mocks.get.mockImplementation(async (path: string) => {
+      if (path === 'admin/provisioning/number-pool') return { ok: true, ...HEALTHY_POOL };
+      if (path === 'admin/provisioning/available-numbers') return { ok: true, numbers: [] };
+      if (path === 'admin/provisioning/expired-calls') return { ok: true, restaurants: [] };
+      return pending;
+    });
     render(<AdminProvisioningPage />);
 
     expect(screen.getByText('Chargement des restaurants en attente…')).toBeVisible();
@@ -229,13 +251,13 @@ describe('page Provisioning : lien avec l’application voix et inventaire Telny
     restaurants: ReturnType<typeof status>[],
     numbers: { source: 'telnyx' | 'dev-fallback' | 'unavailable'; items?: unknown[] },
   ) {
-    mocks.get.mockImplementation(async (path: string) =>
-      path === 'admin/provisioning/available-numbers'
-        ? { ok: true, numbers: numbers.items ?? [], source: numbers.source }
-        : path === 'admin/provisioning/expired-calls'
-          ? { ok: true, restaurants: [] }
-          : { ok: true, count: restaurants.length, restaurants },
-    );
+    mocks.get.mockImplementation(async (path: string) => {
+      if (path === 'admin/provisioning/available-numbers')
+        return { ok: true, numbers: numbers.items ?? [], source: numbers.source };
+      if (path === 'admin/provisioning/expired-calls') return { ok: true, restaurants: [] };
+      if (path === 'admin/provisioning/number-pool') return { ok: true, ...HEALTHY_POOL };
+      return { ok: true, count: restaurants.length, restaurants };
+    });
   }
 
   it('avertit quand le numéro attribué n’est pas relié à l’application voix', async () => {
@@ -337,5 +359,188 @@ describe('page Provisioning : lien avec l’application voix et inventaire Telny
         telnyxPhoneNumberId: 'tx-1',
       }),
     );
+  });
+});
+
+describe('page Provisioning : inventaire du pool de numéros', () => {
+  const poolSection = () => screen.getByRole('region', { name: 'Pool de numéros' });
+
+  it('affiche les compteurs du pool et le badge d’alerte dès deux numéros libres', async () => {
+    serve([status({ restaurantId: 'a', hasAssignedPhone: true })], {
+      counts: { free: 2, assigned: 3, quarantine: 1 },
+      numbers: [],
+    });
+    render(<AdminProvisioningPage />);
+
+    const pool = await screen.findByRole('region', { name: 'Pool de numéros' });
+    expect(within(pool).getByText('Libres')).toBeVisible();
+    expect(within(pool).getByText('2')).toBeVisible();
+    expect(within(pool).getByText('Attribués')).toBeVisible();
+    expect(within(pool).getByText('3')).toBeVisible();
+    expect(within(pool).getByText('En quarantaine')).toBeVisible();
+    expect(within(pool).getByText('1')).toBeVisible();
+    expect(
+      within(pool).getByText('Réapprovisionnez le pool avant la prochaine inscription'),
+    ).toBeVisible();
+  });
+
+  it('n’alerte pas quand le pool est suffisant', async () => {
+    serve([status({ restaurantId: 'a', hasAssignedPhone: true })], {
+      counts: { free: 10, assigned: 4, quarantine: 0 },
+      numbers: [],
+    });
+    render(<AdminProvisioningPage />);
+
+    const pool = await screen.findByRole('region', { name: 'Pool de numéros' });
+    expect(await within(pool).findByText('10')).toBeVisible();
+    expect(within(pool).queryByText(/Réapprovisionnez le pool/)).not.toBeInTheDocument();
+  });
+
+  it('dit explicitement qu’aucun numéro n’est en réserve quand le pool est vide', async () => {
+    serve([status({ restaurantId: 'a' })], {
+      counts: { free: 0, assigned: 0, quarantine: 0 },
+      numbers: [],
+    });
+    render(<AdminProvisioningPage />);
+
+    const pool = await screen.findByRole('region', { name: 'Pool de numéros' });
+    expect(
+      await within(pool).findByText(
+        'Aucun numéro en réserve : chaque nouvelle inscription sera créée sans ligne.',
+      ),
+    ).toBeVisible();
+    expect(within(pool).getAllByText('0')).toHaveLength(3);
+    expect(within(pool).getByText(/Réapprovisionnez le pool/)).toBeVisible();
+  });
+
+  it('liste les numéros en format national avec leur statut, leur restaurant et leur raison', async () => {
+    serve(
+      [
+        status({
+          restaurantId: 'a',
+          restaurantName: 'Chez Émile',
+          hasAssignedPhone: true,
+        }),
+      ],
+      {
+        counts: { free: 1, assigned: 1, quarantine: 1 },
+        numbers: [
+          {
+            phoneNumber: '+33912345601',
+            status: 'FREE',
+            restaurantId: null,
+            quarantineReason: null,
+          },
+          {
+            phoneNumber: '+33912345602',
+            status: 'ASSIGNED',
+            restaurantId: 'a',
+            quarantineReason: null,
+          },
+          {
+            phoneNumber: '+33912345603',
+            status: 'QUARANTINE',
+            restaurantId: null,
+            quarantineReason: 'Numéro résilié chez Telnyx',
+          },
+        ],
+      },
+    );
+    render(<AdminProvisioningPage />);
+
+    const pool = await screen.findByRole('region', { name: 'Pool de numéros' });
+    fireEvent.click(await within(pool).findByRole('button', { name: 'Voir les numéros' }));
+
+    const rows = within(pool).getAllByRole('row');
+    expect(rows).toHaveLength(4);
+    expect(rows[1]).toHaveTextContent('09 12 34 56 01');
+    expect(rows[1]).toHaveTextContent('Libre');
+    expect(rows[2]).toHaveTextContent('09 12 34 56 02');
+    expect(rows[2]).toHaveTextContent('Attribué');
+    expect(rows[2]).toHaveTextContent('Chez Émile');
+    expect(rows[3]).toHaveTextContent('En quarantaine');
+    expect(rows[3]).toHaveTextContent('Numéro résilié chez Telnyx');
+  });
+
+  it('une panne du pool affiche une erreur et un nouvel essai sans casser la liste des restaurants', async () => {
+    let failPool = true;
+    mocks.get.mockImplementation(async (path: string) => {
+      if (path === 'admin/provisioning/number-pool') {
+        if (failPool) throw new Error('Service indisponible');
+        return { ok: true, counts: { free: 8, assigned: 1, quarantine: 0 }, numbers: [] };
+      }
+      if (path === 'admin/provisioning/available-numbers') return { ok: true, numbers: [] };
+      if (path === 'admin/provisioning/expired-calls') return { ok: true, restaurants: [] };
+      return {
+        ok: true,
+        count: 1,
+        restaurants: [status({ restaurantId: 'a', restaurantName: 'Chez Émile' })],
+      };
+    });
+    render(<AdminProvisioningPage />);
+
+    const pool = await screen.findByRole('region', { name: 'Pool de numéros' });
+    expect(await within(pool).findByRole('alert')).toHaveTextContent(
+      'Impossible de charger le pool de numéros. Service indisponible',
+    );
+    // La liste des restaurants reste utilisable malgré la panne du pool.
+    expect(await screen.findByRole('button', { name: /Chez Émile/ })).toBeVisible();
+
+    failPool = false;
+    fireEvent.click(within(pool).getByRole('button', { name: 'Réessayer' }));
+    expect(await within(pool).findByText('8')).toBeVisible();
+    expect(within(pool).queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('page Provisioning : raison d’une ligne en attente', () => {
+  function pending(restaurantId: string, restaurantName: string, reason: string) {
+    return status({
+      restaurantId,
+      restaurantName,
+      phoneNumber: '+0000000000',
+      provisioningStatus: 'LINE_PENDING',
+      lineStatus: { state: 'pending', reason },
+    });
+  }
+
+  it('affiche « Ligne en attente » et le sous-libellé exact de chaque raison', async () => {
+    serve([
+      pending('a', 'Chez Émile', 'POOL_EMPTY'),
+      pending('b', 'Chez Léa', 'LINE_NOT_READY'),
+      pending('c', 'Chez Nino', 'LINE_CHECK_UNAVAILABLE'),
+      status({ restaurantId: 'd', restaurantName: 'Chez Paul', hasAssignedPhone: true }),
+    ]);
+    render(<AdminProvisioningPage />);
+
+    const emile = await screen.findByRole('button', { name: /Chez Émile/ });
+    expect(emile).toHaveTextContent('Ligne en attente');
+    expect(emile).toHaveTextContent('Aucun numéro libre');
+
+    const lea = screen.getByRole('button', { name: /Chez Léa/ });
+    expect(lea).toHaveTextContent('Ligne en attente');
+    expect(lea).toHaveTextContent('Numéro à vérifier dans Telnyx');
+
+    const nino = screen.getByRole('button', { name: /Chez Nino/ });
+    expect(nino).toHaveTextContent('Ligne en attente');
+    expect(nino).toHaveTextContent(
+      'Vérification Telnyx indisponible, nouvelle tentative automatique',
+    );
+
+    // Un restaurant déjà servi par un numéro ne porte jamais le libellé d’attente.
+    expect(screen.getByRole('button', { name: /Chez Paul/ })).not.toHaveTextContent(
+      'Ligne en attente',
+    );
+    // Le libellé générique ne masque plus l’attente de ligne.
+    expect(emile).not.toHaveTextContent('En cours');
+  });
+
+  it('aucun texte ne promet un numéro ni un délai', async () => {
+    serve([pending('a', 'Chez Émile', 'POOL_EMPTY')]);
+    render(<AdminProvisioningPage />);
+
+    await screen.findByRole('button', { name: /Chez Émile/ });
+    const page = document.body.textContent ?? '';
+    expect(page).not.toMatch(/bientôt|prochainement|sous \d+ (heure|jour)|dans \d+ (heure|jour)/i);
   });
 });

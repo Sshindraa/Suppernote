@@ -264,12 +264,12 @@ describe('evening-report.worker', () => {
     expect(email.subject).toBe(
       "Chez Suppernote : 12 appels décrochés aujourd'hui, 7 tables réservées",
     );
-    expect(email.html).toContain("<h2>12 appels décrochés aujourd'hui, 7 tables réservées</h2>");
-    expect(email.html).toContain('<strong>Appels décrochés</strong>');
-    expect(email.html).toContain('<strong>Réservations confirmées</strong>');
-    expect(email.html).toContain('<strong>Annulations</strong>');
-    expect(email.html).toContain('<strong>CA estimé</strong>');
-    expect(email.html).toContain('<strong>Couverts</strong>');
+    expect(email.html).toContain('12 appels décrochés aujourd&#39;hui, 7 tables réservées');
+    expect(email.html).toContain('Appels décrochés</td>');
+    expect(email.html).toContain('Réservations confirmées</td>');
+    expect(email.html).toContain('Annulations</td>');
+    expect(email.html).toContain('CA estimé</td>');
+    expect(email.html).toContain('Couverts</td>');
     expect(email.html).toContain('400,00');
     expect(email.html).toContain('21');
     expect(email.html).not.toContain('TheFork');
@@ -339,9 +339,7 @@ describe('evening-report.worker', () => {
     expect(mocks.sendEmail.mock.calls[0]?.[0].subject).toBe(
       "Chez Suppernote : 1 appel décroché aujourd'hui",
     );
-    expect(mocks.sendEmail.mock.calls[0]?.[0].html).toContain(
-      "<h2>1 appel décroché aujourd'hui</h2>",
-    );
+    expect(mocks.sendEmail.mock.calls[0]?.[0].html).toContain('1 appel décroché aujourd&#39;hui');
     expect(mocks.sendEmail.mock.calls[0]?.[0].subject).not.toContain('0 table');
   });
 

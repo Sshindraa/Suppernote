@@ -1,4 +1,12 @@
 import { THEFORK_COMMISSION_PER_PAX } from '@suppernote/config';
+import {
+  emailButton,
+  emailHero,
+  emailKeyValueTable,
+  emailLayout,
+  emailStatPanel,
+  escapeHtml,
+} from '../../shared/email/layout';
 import { estimateOnlineCommissions } from './commission-estimate';
 
 export interface ReportData {
@@ -33,53 +41,56 @@ export function buildReportSummary(answeredCalls: number, reserved: number): str
   return `${calls}, ${reservations}`;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function reportRow(label: string, value: string): string {
-  return `
-        <tr>
-          <td style="padding: 12px; border-bottom: 1px solid #e5e5e5;">
-            <strong>${label}</strong>
-          </td>
-          <td style="padding: 12px; border-bottom: 1px solid #e5e5e5; text-align: right;">
-            ${value}
-          </td>
-        </tr>`;
-}
-
 export function buildReportEmail(data: ReportData): string {
-  const restaurantName = escapeHtml(normalizeRestaurantName(data.restaurantName));
+  const restaurantName = normalizeRestaurantName(data.restaurantName);
+  const summary = buildReportSummary(data.answeredCalls, data.reserved);
+  const subject = `${restaurantName} : ${summary}`;
+  const dashboardUrl = (process.env.DASHBOARD_URL ?? 'https://suppernote.com').replace(/\/+$/, '');
+  const logoUrl = `${dashboardUrl}/apple-touch-icon.png`;
   const revenueRow =
     data.estimatedRevenue > 0
-      ? reportRow(
-          'CA estimé',
-          `${data.estimatedRevenue.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`,
-        )
+      ? [
+          {
+            label: 'CA estimé',
+            value: `${data.estimatedRevenue.toLocaleString('fr-FR', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })} €`,
+          },
+        ]
+      : [];
+  const rows = [
+    { label: 'Appels décrochés', value: String(data.answeredCalls) },
+    { label: 'Réservations confirmées', value: String(data.reserved) },
+    { label: 'Annulations', value: String(data.cancelled) },
+    ...revenueRow,
+    { label: 'Couverts', value: String(data.totalCouverts) },
+  ];
+  const bigFigure =
+    data.answeredCalls > 0
+      ? emailStatPanel([{ value: String(data.answeredCalls), label: 'appels décrochés' }])
       : '';
 
-  return `
-    <div style="font-family: system-ui, sans-serif; max-width: 480px; margin: 0 auto;">
-      <h2>${buildReportSummary(data.answeredCalls, data.reserved)}</h2>
-      <p><strong>${restaurantName}</strong></p>
-      <table style="width: 100%; border-collapse: collapse;">
-        ${reportRow('Appels décrochés', String(data.answeredCalls))}
-        ${reportRow('Réservations confirmées', String(data.reserved))}
-        ${reportRow('Annulations', String(data.cancelled))}
-        ${revenueRow}
-        ${reportRow('Couverts', String(data.totalCouverts))}
-      </table>
-      <p style="color: #737373; font-size: 12px; margin-top: 24px;">
-        Cet email est envoyé automatiquement par Suppernote.
-      </p>
-    </div>
-  `;
+  return emailLayout({
+    title: subject,
+    preheader: summary,
+    hero: emailHero({
+      logoUrl,
+      badge: 'Rapport du soir',
+      eyebrow: restaurantName,
+      title: summary,
+    }),
+    body: [
+      bigFigure,
+      emailKeyValueTable(rows),
+      emailButton({
+        label: 'Ouvrir mon tableau de bord',
+        href: `${dashboardUrl}/dashboard/analytics`,
+      }),
+    ].join(''),
+    footer: { type: 'account', restaurantName },
+    logoUrl,
+  });
 }
 
 /** Keeps the pre-commercial email layout while the new flag is disabled. */

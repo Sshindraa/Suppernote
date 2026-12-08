@@ -167,6 +167,9 @@ model Restaurant {
   marketingOptOuts     MarketingOptOut[]
   telnyxNumber         TelnyxNumber?
 
+  /// Tentatives de vérification du renvoi d'appel (appel sortant → retour dans le pipeline).
+  forwardingVerifications ForwardingVerificationAttempt[]
+
   @@index([city, publishedAt], map: "restaurants_city_published_at_idx")
   @@index([accountId, siteStatus], map: "restaurants_account_site_status_idx")
   @@map("restaurants")
@@ -187,6 +190,46 @@ model TelnyxNumber {
 
   @@index([status], map: "telnyx_numbers_status_idx")
   @@map("telnyx_numbers")
+}
+
+/// Une tentative de vérification du renvoi d'appel : un appel sortant vers le numéro public
+/// du restaurant (`Restaurant.phoneE164`) et la fenêtre pendant laquelle son retour est attendu
+/// dans le pipeline vocal. Aucune donnée client : on appelle la ligne du restaurant, pas un client.
+model ForwardingVerificationAttempt {
+  id                    String    @id @default(uuid())
+  restaurantId          String    @map("restaurant_id")
+  /// `suppernote` : notre ligne de vérification compose le numéro public. `manager` : le gérant
+  /// compose lui-même son numéro depuis son mobile (secours), la fenêtre est alors de 5 minutes.
+  origin                String    @default("suppernote") @map("origin")
+  /// Empreinte SHA-256 du numéro attendu à l'appel, jamais le numéro en clair : ligne de
+  /// vérification Suppernote pour l'origine `suppernote`, mobile du gérant pour `manager`.
+  expectedCallerHash    String?   @map("expected_caller_hash")
+  /// `call_control_id` Telnyx de la jambe sortante, nécessaire pour la raccrocher après détection.
+  outboundCallControlId String?   @unique @map("outbound_call_control_id")
+  /// `pending` (retour attendu) | `verified` (retour détecté) | `no_return` (fenêtre écoulée).
+  status                String    @default("pending") @map("status")
+  /// Fin de la fenêtre de retour acceptée (120 s après la tentative, 5 min pour le secours gérant).
+  expiresAt             DateTime  @map("expires_at")
+  verifiedAt            DateTime? @map("verified_at")
+  /// `call_leg_id` de la jambe entrante qui a prouvé le renvoi.
+  inboundCallLegId      String?   @map("inbound_call_leg_id")
+  /// La jambe sortante a été décrochée : quelqu'un a répondu, mais pas notre pipeline.
+  outboundAnsweredAt    DateTime? @map("outbound_answered_at")
+  /// Cause de raccrochage Telnyx de la jambe sortante : un code, jamais un numéro.
+  outboundHangupCause   String?   @map("outbound_hangup_cause")
+  /// Le transporteur a refusé l'appel : occupé, dérangement, standard, numéro invalide.
+  carrierRejected       Boolean   @default(false) @map("carrier_rejected")
+  durationSeconds       Int?      @map("duration_seconds")
+  /// Copie du montant tarifé dans le journal d'usage (`usage_events.metadata.costStatus = PRICED`) ;
+  /// `null` quand aucun tarif fournisseur ne couvre la durée — jamais un 0 inventé.
+  estimatedCostEur      Decimal?  @map("estimated_cost_eur") @db.Decimal(18, 6)
+  createdAt             DateTime  @default(now()) @map("created_at")
+  restaurant            Restaurant @relation(fields: [restaurantId], references: [id])
+
+  @@index([restaurantId, createdAt(sort: Desc)], map: "fwd_verification_restaurant_created_idx")
+  @@index([status, expiresAt], map: "fwd_verification_status_expires_idx")
+  @@index([origin, status], map: "fwd_verification_origin_status_idx")
+  @@map("forwarding_verification_attempts")
 }
 
 /// Compte commercial multi-site. Clerk reste la source de vérité de

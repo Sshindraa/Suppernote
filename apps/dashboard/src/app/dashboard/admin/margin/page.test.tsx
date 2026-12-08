@@ -97,7 +97,7 @@ describe('AdminMarginPage', () => {
     render(<AdminMarginPage />);
 
     expect(await screen.findByRole('heading', { name: 'Coût opérationnel' })).toBeInTheDocument();
-    expect(screen.getByText('Chez Suppernote')).toBeInTheDocument();
+    expect(await screen.findByText('Chez Suppernote')).toBeInTheDocument();
     expect(screen.getByText('Tarifé')).toBeInTheDocument();
     expect(screen.getAllByText(/12,50/).length).toBeGreaterThan(0);
     expect(screen.getByText(/286,50/)).toBeInTheDocument();

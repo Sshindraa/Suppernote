@@ -66,10 +66,12 @@ Les deux flags s'appliquent au worker API/BullMQ ; le flag commercial n'a d'effe
 
 **Précédence** : une valeur déjà injectée dans l'environnement du processus (PM2/shell) prévaut ; `apps/api/.env` remplit les variables absentes ; à défaut, le schéma Zod applique les valeurs ci-dessus. `dotenv.config()` n'écrase pas une variable déjà présente. Après une modification de `.env`, redémarrer uniquement le worker concerné pour prendre la nouvelle configuration.
 
-**État vérifié le 7 décembre 2026 (VPS `suppernote`) :**
+**Relevé historique du 7 décembre 2026 (VPS `suppernote`) :**
 
-- Production : les deux entrées sont absentes de `/opt/suppernote/apps/api/.env` ; elles se résolvent donc à `EVENING_REPORTS_ENABLED=true` et `EVENING_REPORT_COMMERCIAL_ENABLED=false`. Ne pas passer le flag commercial à `true` sans GO explicite de Hamza.
+- Production : les deux entrées étaient absentes de `/opt/suppernote/apps/api/.env`. Les valeurs par défaut du code étaient `EVENING_REPORTS_ENABLED=true` et `EVENING_REPORT_COMMERCIAL_ENABLED=false`.
 - Staging : `EVENING_REPORTS_ENABLED=false` est explicite ; `EVENING_REPORT_COMMERCIAL_ENABLED` est absent et se résout à `false`. La cible de QA est `true` pour les deux flags, mais au relevé `RESEND_API_KEY` et `EMAIL_TEST_ALLOWLIST` sont configurés (valeurs secrètes, non relevées ici) : ne pas activer les flags ni redémarrer le worker tant qu'un canal d'e-mail sans sortie externe n'est confirmé. Ne pas ajouter de clé ni de allowlist pour la recette ; prouver la préparation par les journaux et les tests.
+
+**Relevé du 8 décembre 2026 (production, fichier uniquement) :** `/opt/suppernote/apps/api/.env` contient `EVENING_REPORT_COMMERCIAL_ENABLED=true` et ne définit pas `EVENING_REPORTS_ENABLED`. Ce relevé ne prouve ni l’exécution du worker ni la livraison d’un e-mail. Ne modifier aucun flag en production sans accord de Hamza.
 
 ## Base de données locale
 

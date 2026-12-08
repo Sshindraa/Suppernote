@@ -250,7 +250,15 @@ describe('SettingsPage', () => {
     });
     render(<SettingsPage />);
 
-    expect(await screen.findByText(/Suppernote ne répond plus aux appels/)).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Suppernote ne prend plus les réservations par téléphone');
+    expect(alert).toHaveTextContent('transférés vers votre ligne de restaurant');
+    expect(alert).toHaveTextContent('après ces 7 jours');
+    expect(alert).toHaveTextContent(
+      'Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés.',
+    );
+    expect(alert).toHaveTextContent('court message');
+    expect(alert).toHaveTextContent('désactivez le renvoi chez votre opérateur');
     expect(screen.queryByText(/assistant téléphonique/)).not.toBeInTheDocument();
   });
 

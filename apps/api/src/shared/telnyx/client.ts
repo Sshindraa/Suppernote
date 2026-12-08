@@ -213,6 +213,11 @@ export interface OutboundCallOptions {
   clientState?: Record<string, unknown>;
   connectionId?: string;
   timeoutSecs?: number;
+  /**
+   * Numéro émetteur (E.164). Défaut : `TELNYX_FROM_NUMBER`. La vérification du renvoi passe
+   * une ligne dédiée pour que le retour soit identifiable sans ambiguïté.
+   */
+  from?: string;
 }
 
 export interface OutboundCallResult {
@@ -230,7 +235,7 @@ export function buildOutboundCallParams(
   to: string,
   options: OutboundCallOptions,
 ): OutboundCallRequest {
-  const from = process.env.TELNYX_FROM_NUMBER;
+  const from = options.from ?? process.env.TELNYX_FROM_NUMBER;
   if (!from) {
     throw new Error('TELNYX_FROM_NUMBER is required for outbound calls');
   }

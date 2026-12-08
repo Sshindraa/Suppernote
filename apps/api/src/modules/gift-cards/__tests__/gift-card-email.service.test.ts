@@ -8,7 +8,7 @@
  * Le HTML doit contenir les variables interpolées (montant, code,
  * restaurant, etc.) — on assert sur la présence de marqueurs clés.
  */
-import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 
 // setup.ts mocke le service complet avec des no-ops. On le démocke
 // pour exécuter la vraie implémentation.
@@ -22,6 +22,9 @@ vi.mock('../gift-card-email.service', async (importOriginal) => {
     sendContributionConfirmation: actual.sendContributionConfirmation,
     sendCrowdfundingContributionNotification: actual.sendCrowdfundingContributionNotification,
     sendCrowdfundingClosed: actual.sendCrowdfundingClosed,
+    sendExpirationReminder: actual.sendExpirationReminder,
+    sendRefundNotificationSender: actual.sendRefundNotificationSender,
+    sendRefundNotificationRestaurant: actual.sendRefundNotificationRestaurant,
   };
 });
 
@@ -30,6 +33,7 @@ vi.mock('../../../shared/email', () => ({
 }));
 
 import { sendEmail } from '../../../shared/email';
+import { assertEmailDocument } from '../../../shared/email/__tests__/assert-email-document';
 
 type EmailService = typeof import('../gift-card-email.service');
 let sendSenderReceipt: EmailService['sendSenderReceipt'];
@@ -38,8 +42,23 @@ let sendRestaurantSaleNotification: EmailService['sendRestaurantSaleNotification
 let sendContributionConfirmation: EmailService['sendContributionConfirmation'];
 let sendCrowdfundingContributionNotification: EmailService['sendCrowdfundingContributionNotification'];
 let sendCrowdfundingClosed: EmailService['sendCrowdfundingClosed'];
+let sendExpirationReminder: EmailService['sendExpirationReminder'];
+let sendRefundNotificationSender: EmailService['sendRefundNotificationSender'];
+let sendRefundNotificationRestaurant: EmailService['sendRefundNotificationRestaurant'];
+
+const ENV_BACKUP = {
+  CONNECT_URL: process.env.CONNECT_URL,
+  API_URL: process.env.API_URL,
+  DASHBOARD_URL: process.env.DASHBOARD_URL,
+};
 
 beforeAll(async () => {
+  // Des URLs absolues connues : les boutons et liens secondaires du gabarit
+  // refusent les href relatifs.
+  process.env.CONNECT_URL = 'https://suppernote.com';
+  process.env.API_URL = 'https://api.suppernote.com';
+  process.env.DASHBOARD_URL = 'https://suppernote.com';
+
   const mod = await import('../gift-card-email.service');
   sendSenderReceipt = mod.sendSenderReceipt;
   sendRecipientGiftCard = mod.sendRecipientGiftCard;
@@ -47,6 +66,17 @@ beforeAll(async () => {
   sendContributionConfirmation = mod.sendContributionConfirmation;
   sendCrowdfundingContributionNotification = mod.sendCrowdfundingContributionNotification;
   sendCrowdfundingClosed = mod.sendCrowdfundingClosed;
+  sendExpirationReminder = mod.sendExpirationReminder;
+  sendRefundNotificationSender = mod.sendRefundNotificationSender;
+  sendRefundNotificationRestaurant = mod.sendRefundNotificationRestaurant;
+});
+
+afterAll(() => {
+  for (const key of ['CONNECT_URL', 'API_URL', 'DASHBOARD_URL'] as const) {
+    const value = ENV_BACKUP[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
 });
 
 const mockSendEmail = vi.mocked(sendEmail);
@@ -87,6 +117,12 @@ describe('gift-card-email.service', () => {
       expect(call.html).toContain('Bob');
       expect(call.html).toContain('Anniversaire');
       expect(call.html).toContain('Bon anniversaire');
+      expect(() => assertEmailDocument(call.html, 'cadeau-recu-expediteur')).not.toThrow();
+      expect(call.html).toContain('>Reçu</span>');
+      expect(call.html).toContain(
+        'Cet e-mail vous a été envoyé par Chez Suppernote via Suppernote.',
+      );
+      expect(call.html).not.toContain('&rarr;');
     });
 
     it("n'envoie rien si senderEmail est null (skip + warn)", async () => {
@@ -120,6 +156,15 @@ describe('gift-card-email.service', () => {
       expect(call.html).toContain('gc_full_long_id_123'); // Référence complète
       expect(call.html).toContain('100€');
       expect(call.html).toContain('Alice');
+      expect(() => assertEmailDocument(call.html, 'cadeau-recu-destinataire')).not.toThrow();
+      expect(call.html).toContain('>Carte cadeau</span>');
+      expect(call.html).toContain('href="https://suppernote.com/gift-card/SKR-TEST-01"');
+      expect(call.html).toContain('Consulter ma carte');
+      expect(call.html).toContain('Télécharger la carte cadeau (PDF)');
+      expect(call.html).toContain(
+        'Cet e-mail vous a été envoyé par Chez Suppernote via Suppernote.',
+      );
+      expect(call.html.match(/&rarr;/g)).toHaveLength(1);
     });
 
     it("n'envoie rien si recipientEmail est null", async () => {
@@ -163,6 +208,16 @@ describe('gift-card-email.service', () => {
       expect(call.html).toContain('100€');
       expect(call.html).toContain('5€'); // commission
       expect(call.html).toContain('95€'); // net
+      expect(() => assertEmailDocument(call.html, 'cadeau-vente-restaurant')).not.toThrow();
+      expect(call.html).toContain('>Vente</span>');
+      expect(call.html).toContain('href="https://suppernote.com/dashboard/gift-cards"');
+      expect(call.html).toContain('Voir mes cartes cadeaux');
+      expect(call.html).toContain(
+        'Vous recevez cet e-mail parce que vous avez un compte Suppernote pour Chez Suppernote.',
+      );
+      expect(call.html).not.toContain(
+        'Cet e-mail vous a été envoyé par Chez Suppernote via Suppernote.',
+      );
     });
 
     it("n'envoie rien si restaurantEmail est null", async () => {
@@ -200,6 +255,12 @@ describe('gift-card-email.service', () => {
       expect(call.html).toContain('25€');
       expect(call.html).toContain('Charlie');
       expect(call.html).toContain('Cagnotte Bob');
+      expect(() => assertEmailDocument(call.html, 'cadeau-contribution-confirmee')).not.toThrow();
+      expect(call.html).toContain('>Contribution</span>');
+      expect(call.html).not.toContain('&rarr;');
+      expect(call.html).toContain(
+        'Cet e-mail vous a été envoyé par Chez Suppernote via Suppernote.',
+      );
     });
 
     it("skip si l'email est vide", async () => {
@@ -237,6 +298,12 @@ describe('gift-card-email.service', () => {
       expect(call.subject).toBe('Nouvelle contribution — Cagnotte Bob (+30€)');
       expect(call.html).toContain('Alice');
       expect(call.html).toContain('30€');
+      expect(() => assertEmailDocument(call.html, 'cadeau-contribution-createur')).not.toThrow();
+      expect(call.html).toContain('>Contribution</span>');
+      expect(call.html).not.toContain('&rarr;');
+      expect(call.html).toContain(
+        'Cet e-mail vous a été envoyé par Chez Suppernote via Suppernote.',
+      );
     });
   });
 
@@ -265,6 +332,104 @@ describe('gift-card-email.service', () => {
       expect(call.html).toContain('6€'); // commission
       expect(call.html).toContain('114€'); // final
       expect(call.html).toContain('SKR-TEST-02');
+      expect(() => assertEmailDocument(call.html, 'cadeau-cagnotte-prete')).not.toThrow();
+      expect(call.html).toContain('>Cagnotte</span>');
+      expect(call.html).toContain('Consulter ma carte');
+      expect(call.html).toMatch(/&rarr;<\/a>/);
+      expect(call.html).toContain(
+        'Cet e-mail vous a été envoyé par Chez Suppernote via Suppernote.',
+      );
+    });
+  });
+
+  describe('sendExpirationReminder', () => {
+    it('envoie le rappel au destinataire avec le solde et le lien PDF', async () => {
+      await sendExpirationReminder({
+        giftCardId: 'gc-1',
+        code: 'gc_full_long_id_123',
+        shortCode: 'SKR-TEST-01',
+        amount: 100,
+        remainingAmount: 75,
+        restaurantName: 'Chez Suppernote',
+        recipientName: 'Bob',
+        recipientEmail: 'bob@example.com',
+        expiresAt: new Date('2026-12-31'),
+      });
+      const call = mockSendEmail.mock.calls[0]?.[0] as {
+        to: string;
+        subject: string;
+        html: string;
+      };
+      expect(call.to).toBe('bob@example.com');
+      expect(call.subject).toBe('Votre carte cadeau Chez Suppernote expire bientôt');
+      expect(call.html).toContain('75€');
+      expect(call.html).toContain('SKR-TEST-01');
+      expect(() => assertEmailDocument(call.html, 'cadeau-expiration-proche')).not.toThrow();
+      expect(call.html).toContain('>Carte cadeau</span>');
+      expect(call.html).toContain('https://api.suppernote.com/public/gift-cards/SKR-TEST-01/pdf');
+      expect(call.html).toContain('Télécharger la carte');
+      expect(call.html).toContain('Consulter ma carte');
+      expect(call.html.match(/&rarr;/g)).toHaveLength(1);
+    });
+  });
+
+  describe('sendRefundNotificationSender', () => {
+    it("envoie le remboursement à l'expéditeur, sans bouton", async () => {
+      await sendRefundNotificationSender({
+        giftCardId: 'gc-1',
+        shortCode: 'SKR-TEST-01',
+        code: 'gc_full_long_id_123',
+        refundAmount: 50,
+        restaurantName: 'Chez Suppernote',
+        senderName: 'Alice',
+        senderEmail: 'alice@example.com',
+        restaurantEmail: 'manager@example.invalid',
+      });
+      const call = mockSendEmail.mock.calls[0]?.[0] as {
+        to: string;
+        subject: string;
+        html: string;
+      };
+      expect(call.to).toBe('alice@example.com');
+      expect(call.subject).toBe('Remboursement carte cadeau Chez Suppernote');
+      expect(call.html).toContain('50€');
+      expect(call.html).toContain('SKR-TEST-01');
+      expect(() => assertEmailDocument(call.html, 'cadeau-remboursement-expediteur')).not.toThrow();
+      expect(call.html).toContain('>Remboursement</span>');
+      expect(call.html).not.toContain('&rarr;');
+      expect(call.html).toContain(
+        'Cet e-mail vous a été envoyé par Chez Suppernote via Suppernote.',
+      );
+    });
+  });
+
+  describe('sendRefundNotificationRestaurant', () => {
+    it('envoie la carte annulée au restaurateur avec le bouton dashboard', async () => {
+      await sendRefundNotificationRestaurant({
+        giftCardId: 'gc-1',
+        shortCode: 'SKR-TEST-01',
+        code: 'gc_full_long_id_123',
+        refundAmount: 50,
+        restaurantName: 'Chez Suppernote',
+        senderName: 'Alice',
+        senderEmail: 'alice@example.com',
+        restaurantEmail: 'manager@example.invalid',
+      });
+      const call = mockSendEmail.mock.calls[0]?.[0] as {
+        to: string;
+        subject: string;
+        html: string;
+      };
+      expect(call.to).toBe('manager@example.invalid');
+      expect(call.subject).toBe('Carte cadeau annulée — Chez Suppernote');
+      expect(call.html).toContain('50€');
+      expect(call.html).toContain('SKR-TEST-01');
+      expect(() => assertEmailDocument(call.html, 'cadeau-remboursement-restaurant')).not.toThrow();
+      expect(call.html).toContain('>Carte annulée</span>');
+      expect(call.html).toContain('href="https://suppernote.com/dashboard/gift-cards"');
+      expect(call.html).toContain(
+        'Vous recevez cet e-mail parce que vous avez un compte Suppernote pour Chez Suppernote.',
+      );
     });
   });
 

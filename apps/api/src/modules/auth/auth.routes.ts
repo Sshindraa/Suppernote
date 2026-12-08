@@ -10,6 +10,7 @@ import {
   reserveLine,
   activateReservedLine,
   alertPhonePoolEmpty,
+  alertPoolLevel,
 } from '../provisioning/phone-pool.service';
 
 export async function authSyncRoutes(app: FastifyInstance) {
@@ -143,7 +144,19 @@ export async function authSyncRoutes(app: FastifyInstance) {
       await alertPhonePoolEmpty();
     } else if (reservation.line) {
       await activateReservedLine(restaurant.id);
+      // Une ligne vient d'être consommée : le niveau du pool est alerté quel que soit le verdict
+      // Telnyx (activée, en attente de vérification ou mise en quarantaine).
+      await alertPoolLevel();
     }
+
+    // reserveLine et activateReservedLine écrivent le numéro et le statut après la création :
+    // relire la ligne pour que la réponse 201 décrive l'état réel et non l'instantané d'avant
+    // l'attribution.
+    // tenant-scoping: global — relecture par clé primaire de l'établissement créé dans la
+    // transaction ci-dessus ; l'identifiant vient de requireOrg, pas d'un paramètre client.
+    const syncedRestaurant = await db.restaurant.findUniqueOrThrow({
+      where: { id: restaurant.id },
+    });
 
     // Planifier le cycle de vie de l'inscription. Enfilage best-effort : une file indisponible ne
     // doit jamais faire échouer la création du restaurant. La bienvenue part tout de suite, la
@@ -175,6 +188,6 @@ export async function authSyncRoutes(app: FastifyInstance) {
     }
 
     req.log.info({ orgId, orgName }, 'Restaurant created from Clerk organization');
-    return reply.status(201).send({ synced: true, restaurant: restaurant });
+    return reply.status(201).send({ synced: true, restaurant: syncedRestaurant });
   });
 }

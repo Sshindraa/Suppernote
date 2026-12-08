@@ -117,6 +117,19 @@ describe.skipIf(!process.env.RENDER_EMAILS_OUT)('email render harness', () => {
       trialWithoutActivity.html,
     );
 
+    const trialLastDay = billing.buildTrialLastDayEmail({
+      restaurantName: 'Le Bistrot',
+      trialEndsAt,
+      dashboardUrl,
+    });
+    addRenderedEmail(
+      rendered,
+      'essai-j1-dernier-jour',
+      trialLastDay.subject,
+      'billing',
+      trialLastDay.html,
+    );
+
     const trialSuspended = billing.buildServiceSuspendedEmail({
       restaurantName: 'Le Bistrot',
       endedFromTrial: true,
@@ -433,8 +446,8 @@ describe.skipIf(!process.env.RENDER_EMAILS_OUT)('email render harness', () => {
       reportHtml,
     );
 
-    expect(rendered).toHaveLength(24);
-    expect(new Set(rendered.map((email) => email.id)).size).toBe(24);
+    expect(rendered).toHaveLength(25);
+    expect(new Set(rendered.map((email) => email.id)).size).toBe(25);
     expect(mockState.sent).toHaveLength(0);
 
     const outputDirectory = resolve(process.env.RENDER_EMAILS_OUT!);
@@ -455,6 +468,7 @@ describe.skipIf(!process.env.RENDER_EMAILS_OUT)('email render harness', () => {
     expect(rendered.map((email) => email.id)).toEqual([
       'essai-j3-bilan',
       'essai-j3-aucun-appel',
+      'essai-j1-dernier-jour',
       'essai-termine-service-suspendu',
       'abonnement-termine-service-suspendu',
       'onboarding-salle-restaurant',

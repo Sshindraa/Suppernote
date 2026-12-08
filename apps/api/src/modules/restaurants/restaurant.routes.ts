@@ -20,6 +20,12 @@ import { publicReadMax } from '../../plugins/rate-limit';
 import { ForwardingDeclarationError, ProvisioningService } from '../admin/provisioning.service';
 import { trackOnboardingEvent, type OnboardingAnalyticsEvent } from '../analytics/events.service';
 import { placeOutboundCall } from '../../shared/telnyx/client';
+import {
+  readForwardingVerificationCounters,
+  requestForwardingVerification,
+  requestManagerForwardingCall,
+  samePhoneNumber,
+} from './forwarding-verification.service';
 import { logger } from '../../shared/logger/pino';
 import { env } from '../../env';
 import { isPublicConnectPage } from '../connect/connect.types';
@@ -624,6 +630,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
       }),
       forwardingConfiguredAt: restaurant.forwardingConfiguredAt?.toISOString() ?? null,
       forwardingVerifiedAt: restaurant.forwardingVerifiedAt?.toISOString() ?? null,
+      verification: await readForwardingVerificationCounters(req.restaurantId),
     });
   };
 
@@ -646,6 +653,75 @@ export async function restaurantRoutes(app: FastifyInstance) {
     '/api/restaurant/line/forwarding',
     { preHandler: requireOrg() },
     postRestaurantForwarding,
+  );
+
+  /**
+   * « Vérifier ma ligne » : appelle le numéro public du restaurant et attend que l'appel revienne
+   * dans le pipeline. Aucun appel n'est émis si le numéro public manque ou si le plafond
+   * (3 tentatives / 24 h) est atteint.
+   */
+  const postRestaurantLineVerify = async (req: FastifyRequest, reply: FastifyReply) => {
+    const result = await requestForwardingVerification(req.restaurantId);
+    switch (result.status) {
+      case 'missing_public_number':
+        return reply.status(409).send({ code: 'PUBLIC_PHONE_REQUIRED', ...result });
+      case 'public_phone_is_suppernote_line':
+        return reply.status(409).send({ code: 'PUBLIC_PHONE_IS_SUPPERNOTE_LINE', ...result });
+      case 'public_phone_belongs_to_another_site':
+        return reply.status(409).send({ code: 'PUBLIC_PHONE_BELONGS_TO_ANOTHER_SITE', ...result });
+      case 'already_verified':
+        return reply.status(409).send({ code: 'ALREADY_VERIFIED', ...result });
+      case 'not_configured':
+        return reply.status(503).send({ code: 'FORWARDING_VERIFICATION_UNAVAILABLE', ...result });
+      case 'provider_error':
+        return reply
+          .status(502)
+          .send({ code: 'FORWARDING_VERIFICATION_PROVIDER_ERROR', ...result });
+      case 'rate_limited':
+        return reply.status(429).send({ code: 'FORWARDING_VERIFICATION_LIMIT_REACHED', ...result });
+      default:
+        // `call_placed` et `already_pending` sont des succès : dans les deux cas aucun second
+        // appel n'a été composé.
+        return reply.send(result);
+    }
+  };
+
+  app.post('/restaurant/line/verify', { preHandler: requireOrg() }, postRestaurantLineVerify);
+  app.post('/api/restaurant/line/verify', { preHandler: requireOrg() }, postRestaurantLineVerify);
+
+  /**
+   * Secours « le gérant appelle » : après deux échecs de ligne, le restaurateur compose lui-même
+   * son numéro public depuis son mobile. Un appel entrant dont l'appelant est son mobile dans les
+   * 5 minutes vaut vérification. Aucun appel sortant n'est émis : rien à facturer.
+   */
+  const postRestaurantManagerCall = async (req: FastifyRequest, reply: FastifyReply) => {
+    const result = await requestManagerForwardingCall(req.restaurantId);
+    switch (result.status) {
+      case 'missing_manager_phone':
+        return reply.status(409).send({ code: 'MANAGER_PHONE_REQUIRED', ...result });
+      case 'not_available':
+        return reply.status(409).send({ code: 'MANAGER_CALL_NOT_AVAILABLE', ...result });
+      case 'rate_limited':
+        return reply.status(429).send({ code: 'MANAGER_CALL_LIMIT_REACHED', ...result });
+      case 'persistence_error':
+        return reply.status(502).send({ code: 'MANAGER_CALL_UNAVAILABLE', ...result });
+      case 'already_verified':
+        // Le renvoi est déjà prouvé : rien à demander au gérant, et ce n'est pas une erreur.
+        return reply.send(result);
+      default:
+        return reply.send(result);
+    }
+  };
+
+  app.post(
+    '/restaurant/line/verify/manager-call',
+    { preHandler: requireOrg() },
+    postRestaurantManagerCall,
+  );
+  app.post(
+    '/api/restaurant/line/verify/manager-call',
+    { preHandler: requireOrg() },
+    postRestaurantManagerCall,
   );
 
   const getOnboardingFloor = async (req: FastifyRequest, reply: FastifyReply) => {
@@ -1158,8 +1234,22 @@ export async function restaurantRoutes(app: FastifyInstance) {
 
     const current = await app.db.restaurant.findUniqueOrThrow({
       where: { id },
-      select: { phoneNumber: true, name: true, timezone: true },
+      select: {
+        phoneNumber: true,
+        phoneE164: true,
+        forwardingVerifiedAt: true,
+        name: true,
+        timezone: true,
+      },
     });
+
+    // Une preuve de renvoi ne vaut que pour le numéro public sur lequel elle a été obtenue :
+    // tout changement effectif de `phoneE164` l'invalide dans la même écriture. Un PATCH qui
+    // renvoie le même numéro (à la normalisation E.164 près) conserve la preuve.
+    const publicPhoneChanged =
+      restaurantData.phoneE164 !== undefined &&
+      !(restaurantData.phoneE164 === null && (current.phoneE164 ?? null) === null) &&
+      !samePhoneNumber(restaurantData.phoneE164, current.phoneE164);
 
     if (closures) {
       const today = utcToZonedParts(
@@ -1191,6 +1281,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
       where: { id },
       data: {
         ...restaurantData,
+        ...(publicPhoneChanged ? { forwardingVerifiedAt: null } : {}),
         ...(closures
           ? {
               closures: closures

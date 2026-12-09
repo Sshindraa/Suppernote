@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { assertEmailDocument } from '../../../shared/email/__tests__/assert-email-document';
 import {
   buildEmptyDayNudgeEmail,
   buildLegacyReportEmail,
@@ -7,6 +8,10 @@ import {
   type LegacyReportData,
   type ReportData,
 } from '../report.service';
+
+function dashboardUrl(): string {
+  return (process.env.DASHBOARD_URL ?? 'https://suppernote.com').replace(/\/+$/, '');
+}
 
 function makeReport(overrides: Partial<ReportData> = {}): ReportData {
   return {
@@ -32,21 +37,43 @@ describe('buildReportSummary', () => {
 });
 
 describe('buildReportEmail', () => {
-  it('place le résumé exact en première ligne puis les métriques honnêtes', () => {
+  it('place le résumé exact dans le hero puis les métriques honnêtes', () => {
     const html = buildReportEmail(makeReport());
 
-    expect(html).toContain("<h2>12 appels décrochés aujourd'hui, 7 tables réservées</h2>");
-    expect(html.indexOf('<h2>')).toBeLessThan(html.indexOf('<table'));
+    assertEmailDocument(html, 'rapport-du-soir');
+    expect(html).toMatch(/<h1[^>]*>12 appels décrochés aujourd&#39;hui, 7 tables réservées<\/h1>/);
+    expect(html.indexOf('12 appels décrochés aujourd&#39;hui, 7 tables réservées')).toBeLessThan(
+      html.indexOf('Appels décrochés</td>'),
+    );
     expect(html).toContain('Chez Suppernote');
-    expect(html).toContain('<strong>Appels décrochés</strong>');
-    expect(html).toContain('<strong>Réservations confirmées</strong>');
-    expect(html).toContain('<strong>Annulations</strong>');
-    expect(html).toContain('<strong>CA estimé</strong>');
-    expect(html).toContain('<strong>Couverts</strong>');
+    expect(html).toContain('Appels décrochés</td>');
+    expect(html).toContain('Réservations confirmées</td>');
+    expect(html).toContain('Annulations</td>');
+    expect(html).toContain('CA estimé</td>');
+    expect(html).toContain('Couverts</td>');
+    const labelPositions = [
+      'Appels décrochés</td>',
+      'Réservations confirmées</td>',
+      'Annulations</td>',
+      'CA estimé</td>',
+      'Couverts</td>',
+    ].map((label) => html.indexOf(label));
+    expect(labelPositions).toEqual([...labelPositions].sort((left, right) => left - right));
     expect(html).toContain('480,50');
-    expect(html).toContain('21');
+    expect(html).toContain('>21</td>');
     expect(html).not.toContain('TheFork');
     expect(html).not.toContain('commissions');
+  });
+
+  it("porte l'en-tête de marque Suppernote et un seul bouton vers le tableau de bord", () => {
+    const html = buildReportEmail(makeReport());
+
+    expect(html).toContain('Rapport du soir');
+    expect(html).toContain('>Suppernote</span>');
+    expect(html).toMatch(/<img\b[^>]*\balt="Suppernote"[^>]*>/);
+    expect(html).toContain('Ouvrir mon tableau de bord');
+    expect(html.match(/Ouvrir mon tableau de bord/g)).toHaveLength(1);
+    expect(html).toContain(`href="${dashboardUrl()}/dashboard/analytics"`);
   });
 
   it('échappe et normalise le nom du restaurant', () => {
@@ -61,10 +88,16 @@ describe('buildReportEmail', () => {
       makeReport({ answeredCalls: 1, reserved: 0, estimatedRevenue: 0, totalCouverts: 0 }),
     );
 
-    expect(html).toContain("<h2>1 appel décroché aujourd'hui</h2>");
+    expect(html).toContain('1 appel décroché aujourd&#39;hui');
     expect(html).not.toContain('0 table');
-    expect(html).not.toContain('<strong>CA estimé</strong>');
-    expect(html).toContain('<strong>Couverts</strong>');
+    expect(html).not.toContain('CA estimé');
+    expect(html).toContain('Couverts</td>');
+  });
+
+  it('n’affiche pas le grand chiffre quand aucun appel n’a été décroché', () => {
+    const html = buildReportEmail(makeReport({ answeredCalls: 0, reserved: 0 }));
+
+    expect(html).not.toContain('appels décrochés');
   });
 });
 

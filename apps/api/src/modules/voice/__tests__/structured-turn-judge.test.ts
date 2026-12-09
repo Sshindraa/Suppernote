@@ -63,6 +63,7 @@ function turn(overrides: Partial<StructuredTurnOutput> = {}): StructuredTurnOutp
     awaiting: 'none',
     action: 'none',
     message: '',
+    delayMinutes: 0,
     confidence: 'high',
     say: '',
     ...overrides,

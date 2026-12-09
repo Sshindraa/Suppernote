@@ -1,5 +1,6 @@
 'use client';
 
+import { ReportedDelayBadge } from '@/components/reservations/ReportedDelayBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApi } from '@/lib/api';
 import {
@@ -165,6 +166,7 @@ function ReservationCard({
             {customerChange.kind === 'cancelled' ? 'Annulée' : 'Modifiée'} par le client
           </Badge>
         )}
+        <ReportedDelayBadge delay={reservation.reportedDelay} compact />
       </div>
     </div>
   );

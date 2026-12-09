@@ -1,4 +1,13 @@
 import { fitToOneSegment } from '../../../shared/messaging/confirmation-text';
+import {
+  EMAIL_COLORS,
+  EMAIL_FONT,
+  emailButton,
+  emailHero,
+  emailLayout,
+  emailParagraph,
+  escapeHtml,
+} from '../../../shared/email/layout';
 export interface WaitingListPromotionTemplateData {
   restaurantName: string;
   date: string;
@@ -17,12 +26,21 @@ export function buildWaitingListPromotionSms(data: WaitingListPromotionTemplateD
 
 export function buildWaitingListPromotionEmailHtml(data: WaitingListPromotionTemplateData): string {
   const people = data.partySize === 1 ? 'personne' : 'personnes';
-  return `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-      <h1 style="color: #0F172A;">Votre table chez ${data.restaurantName} est confirmée</h1>
-      <p>Bonne nouvelle !</p>
-      <p>Une table s'est libérée chez <strong>${data.restaurantName}</strong>. Votre réservation est confirmée le <strong>${data.date}</strong> à <strong>${data.time}</strong> pour <strong>${data.partySize} ${people}</strong>.</p>
-      <p>Pour modifier ou annuler votre réservation, appelez le restaurant au <strong>${data.restaurantPhone}</strong>.</p>
-    </div>
-  `;
+  const body = [
+    emailParagraph('Bonne nouvelle !'),
+    `<p style="margin:0 0 16px;font-family:${EMAIL_FONT};font-size:16px;line-height:1.6;color:${EMAIL_COLORS.INK}">Une table s'est libérée chez <strong>${escapeHtml(data.restaurantName)}</strong>. Votre réservation est confirmée le <strong>${escapeHtml(data.date)}</strong> à <strong>${escapeHtml(data.time)}</strong> pour <strong>${data.partySize} ${people}</strong>.</p>`,
+    `<p style="margin:0;font-family:${EMAIL_FONT};font-size:16px;line-height:1.6;color:${EMAIL_COLORS.INK}">Pour modifier ou annuler votre réservation, appelez le restaurant au <strong>${escapeHtml(data.restaurantPhone)}</strong>.</p>`,
+    emailButton({ label: 'Appeler le restaurant', href: `tel:${data.restaurantPhone}` }),
+  ].join('');
+
+  return emailLayout({
+    title: `Votre table chez ${data.restaurantName} est confirmée`,
+    hero: emailHero({
+      badge: 'Table confirmée',
+      eyebrow: data.restaurantName,
+      title: `Votre table chez ${data.restaurantName} est confirmée`,
+    }),
+    body,
+    footer: { type: 'customer', restaurantName: data.restaurantName },
+  });
 }

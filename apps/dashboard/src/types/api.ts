@@ -128,8 +128,12 @@ export type ReservationState =
   | 'FAILED'
   | 'EXPIRED';
 
+/** Retard annoncé par le client au téléphone (dernier signalement, arrivée prévue). */
+export type ReportedDelay = { minutes: number; reportedAt: string; expectedAt: string };
+
 export interface Reservation {
   id: string;
+  reportedDelay?: ReportedDelay | null;
   restaurantId: string;
   reservedAt: string;
   partySize: number;
@@ -381,6 +385,7 @@ export interface PlanningReservation {
   seatedAt: string | null;
   /** Addition clôturée en caisse depuis l'installation ; la table reste occupée. */
   paidAt?: string | null;
+  reportedDelay?: ReportedDelay | null;
 }
 
 // ─── ReactivationCampaign ───────────────────────────────────────────────

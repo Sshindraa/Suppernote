@@ -66,6 +66,6 @@ par un problème de voix, une file en échec plus de 15 minutes, ou support pas 
 - [ ] Échantillon de réservations vérifié chaque jour.
 - [ ] SMS de confirmation livrés.
 
-Décision : GO / NO-GO / prolonger de \_\_\_ jours
+Décision : GO / NO-GO / prolonger de … jours
 
-Signé par Hamza, le \_**\_ — Accord du restaurant, le \_\_**
+Signé par Hamza, le … — Accord du restaurant, le …

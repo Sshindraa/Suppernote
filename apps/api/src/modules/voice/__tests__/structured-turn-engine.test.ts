@@ -2844,7 +2844,11 @@ describe('retard annoncé (report_delay)', () => {
       time: '',
     });
     expect(secondPassPrompt(mgr)).toContain('RETARD ENREGISTRÉ');
-    expect(session.structuredTurn?.reportedDelayMinutes).toBe(20);
+    expect(session.structuredTurn?.reportedDelay).toEqual({
+      minutes: 20,
+      customerName: 'Martin',
+      time: '',
+    });
     expect(spoken().join(' ')).toContain('C’est noté');
   });
 
@@ -2864,7 +2868,7 @@ describe('retard annoncé (report_delay)', () => {
     );
     await processTranscriptStreaming(session, 'J’aurai vingt minutes de retard.', mgr);
     expect(secondPassPrompt(mgr)).toContain('RETARD NON ENREGISTRÉ');
-    expect(session.structuredTurn?.reportedDelayMinutes).toBeUndefined();
+    expect(session.structuredTurn?.reportedDelay).toBeUndefined();
   });
 
   it('retard de 120 minutes : rien enregistré, Léa propose le message ou le gérant sans redemander la durée', async () => {
@@ -2880,12 +2884,20 @@ describe('retard annoncé (report_delay)', () => {
     expect(prompt).toContain('changement d');
     expect(prompt).toContain('message');
     expect(prompt).toContain('ne redemande pas la durée');
+    // Le second passage ne peut plus que répondre : ni report_delay ni raccrochage.
+    const secondFormat = JSON.stringify(
+      vi.mocked(mgr.streamStructuredCompletion).mock.calls[1]?.[2],
+    );
+    expect(secondFormat).not.toContain('report_delay');
     expect(spoken().join(' ')).toContain('message');
   });
 
   it('même retard déjà enregistré : rien de nouveau, Léa confirme simplement', async () => {
     const { session, mgr, outputs } = fixture();
-    session.structuredTurn = { ...createStructuredTurnState(), reportedDelayMinutes: 20 };
+    session.structuredTurn = {
+      ...createStructuredTurnState(),
+      reportedDelay: { minutes: 20, customerName: '', time: '' },
+    };
     outputs.push(
       turn({ action: 'report_delay', delayMinutes: 20 }),
       turn({ say: 'C’est bien noté.' }),

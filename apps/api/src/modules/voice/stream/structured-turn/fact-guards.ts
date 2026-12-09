@@ -32,8 +32,8 @@ export interface StructuredTurnState {
    */
   dayAvailability: DayAvailability | null;
   reservationCreated: boolean;
-  /** Durée du dernier retard enregistré dans cet appel : le même ne s'enregistre pas deux fois. */
-  reportedDelayMinutes?: number;
+  /** Dernier retard enregistré dans cet appel (durée, nom et heure donnés) : pas deux fois le même. */
+  reportedDelay?: { minutes: number; customerName: string; time: string };
   /** Début de phrase jugé inachevé par le modèle, recollé au tour suivant. */
   pendingFragment: string | null;
   /**
@@ -817,7 +817,10 @@ export function authorizeStructuredAction(
       ) {
         return { allowed: false, reason: 'delay_out_of_range' };
       }
-      return state.reportedDelayMinutes === output.delayMinutes
+      return state.reportedDelay?.minutes === output.delayMinutes &&
+        state.reportedDelay.customerName.trim().toLowerCase() ===
+          draft.customerName.trim().toLowerCase() &&
+        state.reportedDelay.time === draft.time
         ? { allowed: false, reason: 'already_reported' }
         : { allowed: true };
     case 'none':

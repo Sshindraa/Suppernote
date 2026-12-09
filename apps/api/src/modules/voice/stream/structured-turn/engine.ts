@@ -1314,11 +1314,13 @@ export async function runStructuredTurn(
         noHangUp = true;
         actionResult = `Action end_call non exécutée (${decision.reason}). Ce n'est pas un au revoir : ne prends pas congé, dis à l'appelant avec tes mots que tu n'as pas bien compris et demande-lui de répéter.`;
       } else if (decision.reason === 'delay_out_of_range') {
+        noHangUp = true;
         actionResult =
           first.output.delayMinutes > DELAY_MAX_MINUTES
             ? `Aucun retard enregistré : au-delà de ${DELAY_MAX_MINUTES} minutes, ce n'est plus un retard mais un changement d'horaire. Dis-le simplement et propose de laisser un message au gérant${session.managerPhone?.trim() ? ' ou de le joindre' : ''} ; ne redemande pas la durée.`
             : "Aucun retard enregistré : la durée n'est pas connue. Demande combien de temps de retard l'appelant prévoit.";
       } else if (decision.reason === 'already_reported') {
+        noHangUp = true;
         actionResult =
           "Ce retard est déjà enregistré pour cet appel, rien n'est enregistré une seconde fois : confirme-le simplement à l'appelant.";
       } else {
@@ -1353,7 +1355,17 @@ export async function runStructuredTurn(
             customerName: state.draft.customerName,
             time: state.draft.time,
           });
-          if (outcome.recorded) state.reportedDelayMinutes = first.output.delayMinutes;
+          if (outcome.recorded) {
+            state.reportedDelay = {
+              minutes: first.output.delayMinutes,
+              customerName: state.draft.customerName,
+              time: state.draft.time,
+            };
+          }
+          // Second passage inutilisable : jamais une question de réservation hors contexte.
+          actionFallbackSay = outcome.recorded
+            ? "C'est noté, l'équipe verra votre retard sur la réservation."
+            : "Je n'ai pas pu enregistrer votre retard. Voulez-vous laisser un message au gérant ?";
           actionResult = outcome.fact;
           afterExecutedAction = true;
           break;

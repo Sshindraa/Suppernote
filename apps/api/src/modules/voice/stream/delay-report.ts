@@ -28,7 +28,12 @@ function phoneKey(raw: string | null): string | null {
 }
 
 function nameKey(raw: string | null): string {
-  return (raw ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  return (raw ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -41,7 +46,15 @@ export function matchDelayReservation(
 ): DelayMatch {
   const caller = phoneKey(input.callerPhone);
   const byPhone = caller ? candidates.filter((c) => phoneKey(c.customerPhone) === caller) : [];
-  if (byPhone.length === 1) {
+  const name = nameKey(input.customerName);
+  const time = input.time.trim();
+  // Un nom ou une heure donnés qui contredisent la réservation du numéro : c'est celle d'un autre.
+  const contradicts = (c: DelayCandidate) =>
+    (time !== '' && utcToZonedParts(c.startsAt, input.timeZone).time !== time) ||
+    (name !== '' &&
+      !nameKey(c.customerName).includes(name) &&
+      !name.includes(nameKey(c.customerName)));
+  if (byPhone.length === 1 && !contradicts(byPhone[0])) {
     return {
       reservationId: byPhone[0].id,
       strategy: 'caller_phone',
@@ -49,8 +62,6 @@ export function matchDelayReservation(
     };
   }
 
-  const name = nameKey(input.customerName);
-  const time = input.time.trim();
   if (!name || !time) {
     return { reservationId: null, reason: byPhone.length > 1 ? 'ambiguous' : 'missing_identity' };
   }
@@ -117,6 +128,7 @@ export async function recordReportedDelay(
         startsAt: { gte: new Date(now.getTime() - LOOKBACK_MS), lte: dayEnd },
       },
       select: { id: true, startsAt: true, customerName: true, customerPhone: true },
+      orderBy: { startsAt: 'asc' },
       take: 200,
     });
     const match = matchDelayReservation(

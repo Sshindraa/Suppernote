@@ -34,6 +34,37 @@ const input = (over: Partial<Parameters<typeof matchDelayReservation>[1]> = {}) 
 });
 
 describe('matchDelayReservation', () => {
+  it('le nom ou l’heure donnés contredisent la réservation du numéro → nom et heure', () => {
+    const friend = candidate({
+      id: 'r2',
+      customerName: 'Dupont',
+      customerPhone: '+33700000000',
+      startsAt: new Date('2026-12-09T20:00:00Z'),
+    });
+    const caller = input({ callerPhone: '+33612345678', customerName: 'Dupont', time: '21:00' });
+    expect(matchDelayReservation([candidate(), friend], caller)).toEqual({
+      reservationId: 'r2',
+      strategy: 'name_and_time',
+      startsAt: friend.startsAt,
+    });
+    // Nom seul qui contredit : pas de bascule sur le numéro, l'heure manque.
+    expect(
+      matchDelayReservation(
+        [candidate(), friend],
+        input({ callerPhone: '+33612345678', customerName: 'Dupont' }),
+      ),
+    ).toEqual({ reservationId: null, reason: 'missing_identity' });
+  });
+
+  it('nom partiel ou heure conforme : la réservation du numéro reste retenue', () => {
+    expect(
+      matchDelayReservation(
+        [candidate({ customerName: 'Jean Martin' })],
+        input({ callerPhone: '+33612345678', customerName: 'martin', time: '20:00' }),
+      ),
+    ).toEqual({ reservationId: 'r1', strategy: 'caller_phone', startsAt: AT_20H });
+  });
+
   it('numéro unique → réservation trouvée par le numéro', () => {
     expect(
       matchDelayReservation([candidate(), candidate({ id: 'r2', customerPhone: '+33700000000' })], {

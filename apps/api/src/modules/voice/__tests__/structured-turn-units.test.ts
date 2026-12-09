@@ -1074,14 +1074,25 @@ describe('report_delay : schéma et garde', () => {
     ).toEqual({ allowed: false, reason: 'low_confidence' });
   });
 
-  it('même retard déjà enregistré : refusé ; durée différente : autorisé', () => {
-    const recorded = { ...state(), reportedDelayMinutes: 20 };
-    expect(authorizeStructuredAction(recorded, delay(20), output().draft, ctx)).toEqual({
+  it('même retard pour la même réservation : refusé ; durée ou réservation différente : autorisé', () => {
+    const draft = { ...output().draft, customerName: 'Martin', time: '20:00' };
+    const recorded = {
+      ...state(),
+      reportedDelay: { minutes: 20, customerName: 'Martin', time: '20:00' },
+    };
+    expect(authorizeStructuredAction(recorded, delay(20), draft, ctx)).toEqual({
       allowed: false,
       reason: 'already_reported',
     });
-    expect(authorizeStructuredAction(recorded, delay(30), output().draft, ctx)).toEqual({
-      allowed: true,
-    });
+    expect(authorizeStructuredAction(recorded, delay(30), draft, ctx)).toEqual({ allowed: true });
+    // Correction de l'appelant : « non, celle de Dupont à 21 h ».
+    expect(
+      authorizeStructuredAction(
+        recorded,
+        delay(20),
+        { ...draft, customerName: 'Dupont', time: '21:00' },
+        ctx,
+      ),
+    ).toEqual({ allowed: true });
   });
 });

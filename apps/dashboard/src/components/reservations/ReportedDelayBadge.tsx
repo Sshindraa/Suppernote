@@ -6,7 +6,7 @@ function arrivalLabel(delay: ReportedDelay, timeZone?: string): string {
   const parts = new Intl.DateTimeFormat('fr-FR', {
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    hourCycle: 'h23',
     ...(timeZone ? { timeZone } : {}),
   }).formatToParts(new Date(delay.expectedAt));
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '00';

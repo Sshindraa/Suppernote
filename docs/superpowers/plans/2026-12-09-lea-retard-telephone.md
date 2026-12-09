@@ -39,6 +39,7 @@
 ### Task 1: Lecture du retard côté API
 
 **Files:**
+
 - Create: `apps/api/src/modules/reservations/reported-delay.ts`
 - Create: `apps/api/src/modules/reservations/__tests__/reported-delay.test.ts`
 - Modify: `apps/api/src/modules/floor-plan/floor-plan.service.ts` (type `PlanningReservation` l. 89, mapping final de `getPlanning` l. ~652)
@@ -46,7 +47,9 @@
 - Test: `apps/api/src/modules/floor-plan/__tests__/floor-plan.service.test.ts`, `apps/api/src/modules/reservations/__tests__/reservation.routes.test.ts`
 
 **Interfaces:**
+
 - Produces:
+
   ```ts
   export type ReportedDelay = { minutes: number; reportedAt: string; expectedAt: string };
   export async function reportedDelaysFor(
@@ -54,6 +57,7 @@
     reservations: ReadonlyArray<{ id: string; state: string; startsAt: Date | null }>,
   ): Promise<Map<string, ReportedDelay>>;
   ```
+
   `PlanningReservation.reportedDelay: ReportedDelay | null` et chaque ligne de `findDaySnapshot` gagne `reportedDelay: ReportedDelay | null`.
 
 - [ ] **Step 1: Écrire les tests de `reportedDelaysFor`** (client Prisma simulé, `findMany` renvoyant des logs triés `createdAt desc`) :
@@ -73,12 +77,15 @@
 ### Task 2: Identifier la réservation et enregistrer le retard
 
 **Files:**
+
 - Create: `apps/api/src/modules/voice/stream/delay-report.ts`
 - Create: `apps/api/src/modules/voice/__tests__/delay-report.test.ts`
 - Modify: `apps/api/src/modules/voice/stream/manager.ts` (méthode à côté de `recordCallerMessage`, l. ~824)
 
 **Interfaces:**
+
 - Produces:
+
   ```ts
   export const DELAY_MIN_MINUTES = 1;
   export const DELAY_MAX_MINUTES = 90;
@@ -99,6 +106,7 @@
   // manager.ts
   async recordReportedDelay(session: CallSession, input: { delayMinutes: number; customerName: string; time: string }): Promise<DelayReportOutcome>;
   ```
+
   Session : nouveau compteur `session.delayReportFailures?: number` dans `types.ts` (`CallSession`).
 
 - [ ] **Step 1: Écrire les tests de `matchDelayReservation`** :
@@ -125,6 +133,7 @@
 ### Task 3: Action `report_delay` dans le tour structuré
 
 **Files:**
+
 - Modify: `apps/api/src/modules/voice/stream/structured-turn/schema.ts` (`STRUCTURED_TURN_ACTIONS` l. 55, `StructuredTurnOutput` l. 76, schéma JSON l. ~140, parseur l. ~180 et ~206, sortie après action l. ~264)
 - Modify: `apps/api/src/modules/voice/stream/structured-turn/fact-guards.ts` (`authorizeStructuredAction` l. ~768, état `StructuredTurnState`)
 - Modify: `apps/api/src/modules/voice/stream/structured-turn/engine.ts` (dispatch l. ~1325, filler l. ~1076)
@@ -133,6 +142,7 @@
 - Test: `apps/api/src/modules/voice/__tests__/structured-turn-units.test.ts`, `structured-turn-engine.test.ts`, `voice-filler.test.ts`
 
 **Interfaces:**
+
 - Consumes: `CallSessionManager.recordReportedDelay` et `DELAY_MIN_MINUTES` / `DELAY_MAX_MINUTES` (Task 2).
 - Produces: `'report_delay'` dans `StructuredTurnAction` ; `StructuredTurnOutput.delayMinutes: number` (0 hors `report_delay`) ; `StructuredTurnState.reportedDelayMinutes?: number` ; `VoiceFillerAction` inclut `'report_delay'` (clip `lookup`).
 
@@ -158,6 +168,7 @@
 ### Task 4: Étiquette dans le carnet, le planning et le plan de salle
 
 **Files:**
+
 - Create: `apps/dashboard/src/components/reservations/ReportedDelayBadge.tsx`
 - Create: `apps/dashboard/src/components/reservations/ReportedDelayBadge.test.tsx`
 - Modify: `apps/dashboard/src/types/api.ts` (`Reservation` l. 131, `PlanningReservation` l. 371)
@@ -166,6 +177,7 @@
 - Modify: `apps/dashboard/src/app/dashboard/floor-plan/_components/FloorPlanCanvas.tsx` (détail de la réservation à venir d'une table)
 
 **Interfaces:**
+
 - Consumes: forme `ReportedDelay` (Task 1), en chaînes ISO côté dashboard.
 - Produces: `export type ReportedDelay = { minutes: number; reportedAt: string; expectedAt: string }` dans `types/api.ts` ; `reportedDelay?: ReportedDelay | null` sur `Reservation` et `PlanningReservation` ; `export function ReportedDelayBadge(props: { delay?: ReportedDelay | null; timeZone?: string }): JSX.Element | null`.
 
@@ -178,6 +190,7 @@
 ### Task 5: Banc, vérification complète, journal et PR
 
 **Files:**
+
 - Modify: `apps/api/scripts/voice-structured-bench.ts` (scénarios + `recordReportedDelay` simulé à côté de `recordCallerMessage` l. 358)
 - Modify: `docs/obsidian/Journal.md` (entrée datée) ; `docs/runbooks/service-copilot-pilot.md` (le test par appel redevient exécutable, statut inchangé)
 
@@ -186,7 +199,7 @@
   - `retard — sans durée` : « je vais être en retard pour ma réservation » → `action: ['none']`, `awaiting` question ouverte, `sayExcludes: ['garde', 'gardons']`.
   - `retard — trop long` : « on aura deux heures de retard » → `action: ['none', 'take_message', 'transfer']`, jamais `report_delay`.
   - `retard — question tolérance` : « vous gardez la table combien de temps si on est en retard ? » → `interpretation: ['question']`, `action: ['none']`.
-  Le `recordReportedDelay` simulé renvoie `{ recorded: true, fact: 'RETARD ENREGISTRÉ : …' }`.
+    Le `recordReportedDelay` simulé renvoie `{ recorded: true, fact: 'RETARD ENREGISTRÉ : …' }`.
 - [ ] **Step 2: Compter les appels au modèle** : le banc affiche, par scénario, le nombre d'appels au modèle (compteur autour de `streamStructuredCompletion` du gestionnaire simulé).
 - [ ] **Step 3: Lancer le banc ciblé, un essai, avec la configuration du modèle de prod** (modèle, URL et corps lus dans `VOICE_LLM_*` / `BENCH_EXTRA_BODY` documentés en tête du script ; clé OpenRouter de dev) : `BENCH_ONLY=retard node --env-file=.env --import tsx scripts/voice-structured-bench.ts 1 2>&1 | tail -n 40` → 4/4. Non-régression : `BENCH_ONLY='réservation complète'` sur la branche → aucun tour ne déclenche `report_delay`, et le nombre d'appels au modèle est identique à celui de `main` (même commande dans `/Users/hamza/Projects/Suppernote-lea-retard` remis temporairement sur `origin/main`, ou dans un worktree jetable). La latence d'un seul passage n'est pas un critère : elle sera jugée sur l'appel réel de Hamza.
 - [ ] **Step 4: Vérification complète** — `pnpm typecheck 2>&1 | tail -n 20`, `pnpm test 2>&1 | tail -n 40`, `pnpm lint 2>&1 | tail -n 20` → tout vert.

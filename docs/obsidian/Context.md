@@ -25,6 +25,8 @@
 - [ ] Appel en direct onboarding : compléter un appel de bout en bout avec réservation simulée (écho, latence, disponibilité, confirmation), puis déployer `microphone=(self)` (nginx prod) avant la mise en ligne.
 - [ ] Renvoi d'appel : statut déclaratif livré (carte 1/3) ; reste la vérification par appel réel (carte 2/3) et les relances J+1/J+3/J+7 (3/3).
 - [ ] Croissance : ICP-01/METRIC-01 prêts localement (§10.23), essais exclus. France entière ; présélection publique, contacts et envois autorisés par Hamza. Entretiens et SEO en parallèle ; deux pilotes, recette avant activation.
+- [ ] Évals de contenu : variante « une action par message » **non retenue** (M4 +16,7 pts < +25 ; W2 −13 ; 0/5 bloqueurs ; held-out 4/15 inchangé ; `t_ea81110c`, QA GO `t_4ece0b57`). Prochaine piste P1 : validateur mécanique avant envoi (`docs/TECHNICAL_BACKLOG.md`, EVAL-001). Prompt de production **inchangé** ; toute adoption attend un GO Hamza.
+- [ ] Tracking d'ouverture e-mail — SUSPENDU le 07/12 00:46 (hors chemin critique, volume insuffisant pour une lecture statistique ; priorité `t_018bce98`). WIP local non poussé : `feat/email-open-tracking` (commit `9b1db645`, `EmailOpenEvent` + `GET /api/internal/marketing/email-open-rate`, sans tests ni doc) et `t_f06bb5c0` (bascule séquentielle de l'objet J-3, worktree scratch). En l'état le webhook marketing convertit `email.opened` en `DELIVERED` : aucun taux calculable. Ne rien activer sans décision explicite de Hamza.
 
 ### En attente (externe)
 

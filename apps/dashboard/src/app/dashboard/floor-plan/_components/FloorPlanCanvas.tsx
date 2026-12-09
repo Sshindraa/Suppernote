@@ -1,5 +1,6 @@
 'use client';
 
+import { ReportedDelayBadge } from '@/components/reservations/ReportedDelayBadge';
 import { useServiceCopilotAccess } from '@/lib/use-service-copilot-access';
 
 import {
@@ -2373,6 +2374,7 @@ function TableCard({
                         <span className="truncate">
                           {formatCustomerName(liveReservation.customerName)}
                         </span>
+                        <ReportedDelayBadge delay={liveReservation.reportedDelay} compact />
                       </>
                     }
                   </span>

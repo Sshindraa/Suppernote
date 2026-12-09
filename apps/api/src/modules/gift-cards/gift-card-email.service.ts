@@ -9,17 +9,66 @@
  */
 import { giftCardBeneficiaryUrl } from './gift-card-links.util';
 import { sendEmail } from '../../shared/email';
+import {
+  EMAIL_COLORS,
+  EMAIL_FONT,
+  emailButton,
+  emailHero,
+  emailKeyValueTable,
+  emailLayout,
+  emailMutedParagraph,
+  emailParagraph,
+  emailStatPanel,
+  escapeHtml,
+} from '../../shared/email/layout';
 import { logger } from '../../shared/logger/pino';
 import type { NotificationSendResult } from '../../shared/queue/notification-idempotency';
 import type { MessagingUsageContext } from '../usage/messaging-usage.service';
 
-function escapeHtml(value: string | null | undefined): string {
-  return (value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+/** Corps de texte riche : les valeurs interpolées sont déjà échappées par l'appelant. */
+function bodyParagraph(inner: string): string {
+  return `<p style="margin:0 0 16px;font-family:${EMAIL_FONT};font-size:16px;line-height:1.6;color:${EMAIL_COLORS.INK}">${inner}</p>`;
+}
+
+/** Lien secondaire (PDF, solde) : lien texte 14 px, jamais un bouton. */
+function secondaryLink(href: string, label: string): string {
+  return `<p style="margin:0 0 16px;font-family:${EMAIL_FONT};font-size:14px;line-height:1.6"><a href="${escapeHtml(href)}" style="font-family:${EMAIL_FONT};font-size:14px;color:${EMAIL_COLORS.INK};text-decoration:underline">${escapeHtml(label)}</a></p>`;
+}
+
+/** Bloc code cadeau : le code reste entier et lisible sur mobile (390 px). */
+function giftCardCodeBlock(args: { code: string; reference: string | null }): string {
+  const reference = args.reference
+    ? `<p style="margin:8px 0 0;font-family:${EMAIL_FONT};font-size:14px;line-height:1.5;color:${EMAIL_COLORS.MUTED};word-break:break-all">Référence : ${escapeHtml(args.reference)}</p>`
+    : '';
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background:${EMAIL_COLORS.SOFT};border:1px solid ${EMAIL_COLORS.LINE};border-radius:16px">
+    <tr><td align="center" style="padding:22px 20px">
+      <p style="margin:0;font-family:${EMAIL_FONT};font-size:14px;line-height:1.5;color:${EMAIL_COLORS.MUTED}">Votre code cadeau</p>
+      <p style="margin:10px 0 0;font-family:${EMAIL_FONT};font-size:26px;font-weight:800;line-height:1.25;letter-spacing:2px;word-break:break-all;color:${EMAIL_COLORS.INK}">${escapeHtml(args.code)}</p>
+      ${reference}
+    </td></tr>
+  </table>`;
+}
+
+/** Garde un lien utilisable : pas de href relatif ou exotique dans un e-mail. */
+function httpUrlOrNull(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+function dashboardGiftCardsUrl(): string {
+  const base = (process.env.DASHBOARD_URL || 'https://suppernote.com').replace(/\/+$/, '');
+  return `${base}/dashboard/gift-cards`;
+}
+
+/** Montant unique mis en avant en tête de corps ; unit = libellé métier déjà utilisé. */
+function amountFigure(amount: number, unit: string): string {
+  return emailStatPanel([{ value: `${amount}€`, label: unit }]);
 }
 
 type GiftCardEmailData = {
@@ -69,31 +118,36 @@ export async function sendSenderReceipt(
     return;
   }
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-      <h1 style="color: #0F172A;">Reçu de votre achat</h1>
-      <p>Bonjour ${escapeHtml(data.senderName)},</p>
-      <p>Nous confirmons l'achat de votre carte cadeau chez <strong>${escapeHtml(data.restaurantName)}</strong>.</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Montant</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;"><strong>${data.amount}€</strong></td>
-        </tr>
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Destinataire</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;">${escapeHtml(data.recipientName)}</td>
-        </tr>
-        ${data.occasion ? `<tr><td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Occasion</td><td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;">${escapeHtml(data.occasion)}</td></tr>` : ''}
-      </table>
-      ${data.message ? `<p><em>Message : « ${escapeHtml(data.message)} »</em></p>` : ''}
-      <p>Merci pour votre achat.</p>
-      <p style="color: #64748b; font-size: 12px;">Suppernote — Plateforme de réservation pour restaurants</p>
-    </div>
-  `;
+  const subject = `Reçu de votre carte cadeau — ${data.restaurantName}`;
+  const rows = [
+    { label: 'Montant', value: `${data.amount}€` },
+    { label: 'Destinataire', value: data.recipientName ?? '' },
+    ...(data.occasion ? [{ label: 'Occasion', value: data.occasion }] : []),
+  ];
+  const body = [
+    amountFigure(data.amount, 'carte cadeau'),
+    bodyParagraph(`Bonjour ${escapeHtml(data.senderName ?? '')},`),
+    bodyParagraph(
+      `Nous confirmons l'achat de votre carte cadeau chez <strong>${escapeHtml(data.restaurantName)}</strong>.`,
+    ),
+    emailKeyValueTable(rows),
+    data.message ? bodyParagraph(`<em>Message : « ${escapeHtml(data.message)} »</em>`) : '',
+    emailParagraph('Merci pour votre achat.'),
+  ].join('');
+  const html = emailLayout({
+    title: subject,
+    hero: emailHero({
+      badge: 'Reçu',
+      eyebrow: data.restaurantName,
+      title: 'Reçu de votre achat',
+    }),
+    body,
+    footer: { type: 'customer', restaurantName: data.restaurantName },
+  });
 
   return sendEmail({
     to: data.senderEmail,
-    subject: `Reçu de votre carte cadeau — ${data.restaurantName}`,
+    subject,
     html,
     usage: giftCardEmailUsage(data, 'gift_card_sender_receipt', data.giftCardId, 'gift_card_email'),
   });
@@ -113,27 +167,40 @@ export async function sendRecipientGiftCard(
     return;
   }
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-      <h1 style="color: #0F172A;">Vous avez reçu une carte cadeau ! 🎁</h1>
-      <p>Bonjour ${escapeHtml(data.recipientName)},</p>
-      <p>${escapeHtml(data.senderName ?? "Quelqu'un")} vous offre une carte cadeau de <strong>${data.amount}€</strong> chez <strong>${escapeHtml(data.restaurantName)}</strong>.</p>
-      ${data.message ? `<p><em>« ${escapeHtml(data.message)} »</em></p>` : ''}
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0; text-align: center;">
-        <p style="margin: 0; color: #64748b; font-size: 14px;">Votre code cadeau</p>
-        <p style="margin: 8px 0; font-size: 28px; font-weight: bold; letter-spacing: 3px; color: #0F172A;">${data.shortCode ?? data.code}</p>
-        ${data.shortCode ? `<p style="margin: 4px 0; font-size: 11px; color: #94a3b8;">Référence : ${data.code}</p>` : ''}
-      </div>
-      ${data.pdfUrl ? `<p><a href="${data.pdfUrl}" style="color: #EA580C;">Télécharger la carte cadeau (PDF)</a></p>` : ''}
-      ${giftCardBeneficiaryUrl(data.shortCode ?? data.code) ? `<p><a href="${giftCardBeneficiaryUrl(data.shortCode ?? data.code)}">Consulter votre solde et réserver une table</a></p>` : ''}
-      <p>La réservation ne débite pas votre carte. Présentez ce code au restaurant pour régler votre addition.</p>
-      <p style="color: #64748b; font-size: 12px;">Suppernote — Plateforme de réservation pour restaurants</p>
-    </div>
-  `;
+  const publicCode = data.shortCode ?? data.code;
+  const beneficiaryUrl = giftCardBeneficiaryUrl(publicCode);
+  const pdfUrl = httpUrlOrNull(data.pdfUrl);
+  const subject = `Vous avez reçu une carte cadeau de ${data.amount}€ — ${data.restaurantName}`;
+  const body = [
+    amountFigure(data.amount, 'carte cadeau'),
+    bodyParagraph(`Bonjour ${escapeHtml(data.recipientName ?? '')},`),
+    bodyParagraph(
+      `${escapeHtml(data.senderName ?? "Quelqu'un")} vous offre une carte cadeau de <strong>${data.amount}€</strong> chez <strong>${escapeHtml(data.restaurantName)}</strong>.`,
+    ),
+    data.message ? bodyParagraph(`<em>« ${escapeHtml(data.message)} »</em>`) : '',
+    giftCardCodeBlock({ code: publicCode, reference: data.shortCode ? data.code : null }),
+    emailParagraph(
+      'La réservation ne débite pas votre carte. Présentez ce code au restaurant pour régler votre addition.',
+    ),
+    pdfUrl ? secondaryLink(pdfUrl, 'Télécharger la carte cadeau (PDF)') : '',
+    beneficiaryUrl ? emailButton({ label: 'Consulter ma carte', href: beneficiaryUrl }) : '',
+  ]
+    .filter(Boolean)
+    .join('');
+  const html = emailLayout({
+    title: subject,
+    hero: emailHero({
+      badge: 'Carte cadeau',
+      eyebrow: data.restaurantName,
+      title: 'Vous avez reçu une carte cadeau ! 🎁',
+    }),
+    body,
+    footer: { type: 'customer', restaurantName: data.restaurantName },
+  });
 
   return sendEmail({
     to: data.recipientEmail,
-    subject: `Vous avez reçu une carte cadeau de ${data.amount}€ — ${data.restaurantName}`,
+    subject,
     html,
     usage: giftCardEmailUsage(
       data,
@@ -166,38 +233,35 @@ export async function sendRestaurantSaleNotification(input: {
     return;
   }
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-      <h1 style="color: #0F172A;">Nouvelle vente de carte cadeau</h1>
-      <p>Une carte cadeau a été vendue sur votre restaurant <strong>${escapeHtml(input.restaurantName)}</strong>.</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Montant vendu</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;"><strong>${input.amount}€</strong></td>
-        </tr>
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Commission Suppernote</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;">${input.commissionAmount}€</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Net restaurateur</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;"><strong>${input.amount - input.commissionAmount}€</strong></td>
-        </tr>
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Expéditeur</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;">${escapeHtml(input.senderName)}</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Destinataire</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;">${escapeHtml(input.recipientName)}</td>
-        </tr>
-      </table>
-    </div>
-  `;
+  const subject = `Nouvelle vente de carte cadeau — ${input.amount}€`;
+  const rows = [
+    { label: 'Montant vendu', value: `${input.amount}€` },
+    { label: 'Commission Suppernote', value: `${input.commissionAmount}€` },
+    { label: 'Net restaurateur', value: `${input.amount - input.commissionAmount}€` },
+    { label: 'Expéditeur', value: input.senderName ?? '' },
+    { label: 'Destinataire', value: input.recipientName ?? '' },
+  ];
+  const body = [
+    bodyParagraph(
+      `Une carte cadeau a été vendue sur votre restaurant <strong>${escapeHtml(input.restaurantName)}</strong>.`,
+    ),
+    emailKeyValueTable(rows),
+    emailButton({ label: 'Voir mes cartes cadeaux', href: dashboardGiftCardsUrl() }),
+  ].join('');
+  const html = emailLayout({
+    title: subject,
+    hero: emailHero({
+      badge: 'Vente',
+      eyebrow: input.restaurantName,
+      title: 'Nouvelle vente de carte cadeau',
+    }),
+    body,
+    footer: { type: 'account', restaurantName: input.restaurantName },
+  });
 
   return sendEmail({
     to: input.restaurantEmail,
-    subject: `Nouvelle vente de carte cadeau — ${input.amount}€`,
+    subject,
     html,
     usage: giftCardEmailUsage(
       input,
@@ -230,21 +294,30 @@ export async function sendContributionConfirmation(input: {
     return;
   }
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-      <h1 style="color: #0F172A;">Merci pour votre contribution ! 🎁</h1>
-      <p>Bonjour ${escapeHtml(input.contributorName)},</p>
-      <p>Nous confirmons votre contribution de <strong>${input.amount}€</strong> à la cagnotte
-      « <strong>${escapeHtml(input.title)}</strong> » pour ${escapeHtml(input.recipientName)} chez ${escapeHtml(input.restaurantName)}.</p>
-      <p>Le créateur de la cagnotte décidera quand la clôturer. À ce moment, le montant total
-      collecté sera transformé en carte cadeau utilisable par ${escapeHtml(input.recipientName)}.</p>
-      <p style="color: #64748b; font-size: 12px;">Suppernote — Plateforme de réservation pour restaurants</p>
-    </div>
-  `;
+  const subject = `Confirmation de votre contribution — ${input.title}`;
+  const body = [
+    bodyParagraph(`Bonjour ${escapeHtml(input.contributorName)},`),
+    bodyParagraph(
+      `Nous confirmons votre contribution de <strong>${input.amount}€</strong> à la cagnotte « <strong>${escapeHtml(input.title)}</strong> » pour ${escapeHtml(input.recipientName)} chez ${escapeHtml(input.restaurantName)}.`,
+    ),
+    emailParagraph(
+      `Le créateur de la cagnotte décidera quand la clôturer. À ce moment, le montant total collecté sera transformé en carte cadeau utilisable par ${escapeHtml(input.recipientName)}.`,
+    ),
+  ].join('');
+  const html = emailLayout({
+    title: subject,
+    hero: emailHero({
+      badge: 'Contribution',
+      eyebrow: input.restaurantName,
+      title: 'Merci pour votre contribution ! 🎁',
+    }),
+    body,
+    footer: { type: 'customer', restaurantName: input.restaurantName },
+  });
 
   return sendEmail({
     to: input.to,
-    subject: `Confirmation de votre contribution — ${input.title}`,
+    subject,
     html,
     usage: input.giftCardId
       ? giftCardEmailUsage(
@@ -278,20 +351,30 @@ export async function sendCrowdfundingContributionNotification(input: {
     return;
   }
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-      <h1 style="color: #0F172A;">Nouvelle contribution à votre cagnotte ! 🎉</h1>
-      <p>Bonjour ${escapeHtml(input.creatorName)},</p>
-      <p><strong>${escapeHtml(input.contributorName)}</strong> vient de contribuer <strong>${input.amount}€</strong>
-      à votre cagnotte « <strong>${escapeHtml(input.title)}</strong> » pour ${escapeHtml(input.recipientName)}.</p>
-      <p>Vous pouvez clôturer la cagnotte à tout moment depuis votre dashboard Suppernote.</p>
-      <p style="color: #64748b; font-size: 12px;">Suppernote — Plateforme de réservation pour restaurants</p>
-    </div>
-  `;
+  const subject = `Nouvelle contribution — ${input.title} (+${input.amount}€)`;
+  const body = [
+    bodyParagraph(`Bonjour ${escapeHtml(input.creatorName)},`),
+    bodyParagraph(
+      `<strong>${escapeHtml(input.contributorName)}</strong> vient de contribuer <strong>${input.amount}€</strong> à votre cagnotte « <strong>${escapeHtml(input.title)}</strong> » pour ${escapeHtml(input.recipientName)}.`,
+    ),
+    emailParagraph(
+      'Vous pouvez clôturer la cagnotte à tout moment depuis votre dashboard Suppernote.',
+    ),
+  ].join('');
+  const html = emailLayout({
+    title: subject,
+    hero: emailHero({
+      badge: 'Contribution',
+      eyebrow: input.restaurantName,
+      title: 'Nouvelle contribution à votre cagnotte ! 🎉',
+    }),
+    body,
+    footer: { type: 'customer', restaurantName: input.restaurantName },
+  });
 
   return sendEmail({
     to: input.to,
-    subject: `Nouvelle contribution — ${input.title} (+${input.amount}€)`,
+    subject,
     html,
     usage: input.giftCardId
       ? giftCardEmailUsage(
@@ -328,40 +411,43 @@ export async function sendCrowdfundingClosed(input: {
     return;
   }
 
-  const html = `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-      <h1 style="color: #0F172A;">Votre cagnotte est prête ! 🎁</h1>
-      <p>Bonjour ${escapeHtml(input.recipientName)},</p>
-      <p>La cagnotte « <strong>${escapeHtml(input.title)}</strong> » a été clôturée.</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Total collecté</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;">${input.totalCollected}€</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Commission Suppernote</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;">${input.commissionAmount}€</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Montant de votre carte cadeau</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;"><strong>${input.finalAmount}€</strong></td>
-        </tr>
-      </table>
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0; text-align: center;">
-        <p style="margin: 0; color: #64748b; font-size: 14px;">Votre code cadeau</p>
-        <p style="margin: 8px 0; font-size: 28px; font-weight: bold; letter-spacing: 3px; color: #0F172A;">${input.shortCode ?? input.code}</p>
-        ${input.shortCode ? `<p style="margin: 4px 0; font-size: 11px; color: #94a3b8;">Référence : ${input.code}</p>` : ''}
-      </div>
-      <p><a href="${input.pdfUrl}" style="color: #EA580C;">Télécharger la carte cadeau (PDF)</a></p>
-      ${giftCardBeneficiaryUrl(input.shortCode ?? input.code) ? `<p><a href="${giftCardBeneficiaryUrl(input.shortCode ?? input.code)}">Consulter votre solde et réserver une table</a></p>` : ''}
-      <p>La réservation ne débite pas votre carte. Présentez ce code au restaurant pour régler votre addition.</p>
-      <p style="color: #64748b; font-size: 12px;">Suppernote — Plateforme de réservation pour restaurants</p>
-    </div>
-  `;
+  const publicCode = input.shortCode ?? input.code;
+  const beneficiaryUrl = giftCardBeneficiaryUrl(publicCode);
+  const pdfUrl = httpUrlOrNull(input.pdfUrl);
+  const subject = `Votre cagnotte est prête — ${input.finalAmount}€ chez ${input.restaurantName}`;
+  const rows = [
+    { label: 'Total collecté', value: `${input.totalCollected}€` },
+    { label: 'Commission Suppernote', value: `${input.commissionAmount}€` },
+    { label: 'Montant de votre carte cadeau', value: `${input.finalAmount}€` },
+  ];
+  const body = [
+    amountFigure(input.finalAmount, 'carte cadeau'),
+    bodyParagraph(`Bonjour ${escapeHtml(input.recipientName)},`),
+    bodyParagraph(`La cagnotte « <strong>${escapeHtml(input.title)}</strong> » a été clôturée.`),
+    emailKeyValueTable(rows),
+    giftCardCodeBlock({ code: publicCode, reference: input.shortCode ? input.code : null }),
+    emailParagraph(
+      'La réservation ne débite pas votre carte. Présentez ce code au restaurant pour régler votre addition.',
+    ),
+    pdfUrl ? secondaryLink(pdfUrl, 'Télécharger la carte cadeau (PDF)') : '',
+    beneficiaryUrl ? emailButton({ label: 'Consulter ma carte', href: beneficiaryUrl }) : '',
+  ]
+    .filter(Boolean)
+    .join('');
+  const html = emailLayout({
+    title: subject,
+    hero: emailHero({
+      badge: 'Cagnotte',
+      eyebrow: input.restaurantName,
+      title: 'Votre cagnotte est prête ! 🎁',
+    }),
+    body,
+    footer: { type: 'customer', restaurantName: input.restaurantName },
+  });
 
   return sendEmail({
     to: input.to,
-    subject: `Votre cagnotte est prête — ${input.finalAmount}€ chez ${input.restaurantName}`,
+    subject,
     html,
     usage: input.giftCardId
       ? giftCardEmailUsage(
@@ -410,41 +496,47 @@ export async function sendExpirationReminder(
     year: 'numeric',
   });
   const publicCode = data.shortCode ?? data.code;
-  const pdfUrl = `${process.env.API_URL ?? ''}/public/gift-cards/${publicCode}/pdf`;
-
-  const html = `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-      <h1 style="color: #0F172A;">Votre carte cadeau expire bientôt</h1>
-      <p>Bonjour${data.recipientName ? ` ${escapeHtml(data.recipientName)}` : ''},</p>
-      <p>Nous vous rappelons que votre carte cadeau chez <strong>${escapeHtml(data.restaurantName)}</strong> expire le <strong>${expiryDate}</strong>.</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Solde restant</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;"><strong>${data.remainingAmount}€</strong></td>
-        </tr>
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Code</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;"><strong>${publicCode}</strong></td>
-        </tr>
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Expire le</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;"><strong>${expiryDate}</strong></td>
-        </tr>
-      </table>
-      <p>Utilisez votre code lors de votre prochaine réservation pour profiter de votre carte cadeau.</p>
-      <p style="margin-top: 30px;">
-        <a href="${pdfUrl}" style="display: inline-block; background: #0284C7; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600;">Télécharger la carte</a>
-      </p>
-      <p style="margin-top: 30px; color: #64748B; font-size: 12px;">
-        Si vous ne pouvez pas utiliser votre carte cadeau avant l'expiration, contactez directement le restaurant.
-      </p>
-    </div>
-  `;
+  const pdfUrl = httpUrlOrNull(`${process.env.API_URL ?? ''}/public/gift-cards/${publicCode}/pdf`);
+  const beneficiaryUrl = giftCardBeneficiaryUrl(publicCode);
+  const subject = `Votre carte cadeau ${data.restaurantName} expire bientôt`;
+  const rows = [
+    { label: 'Solde restant', value: `${data.remainingAmount}€` },
+    { label: 'Code', value: publicCode },
+    { label: 'Expire le', value: expiryDate },
+  ];
+  const body = [
+    amountFigure(data.remainingAmount, 'solde restant'),
+    bodyParagraph(`Bonjour${data.recipientName ? ` ${escapeHtml(data.recipientName)}` : ''},`),
+    bodyParagraph(
+      `Nous vous rappelons que votre carte cadeau chez <strong>${escapeHtml(data.restaurantName)}</strong> expire le <strong>${escapeHtml(expiryDate)}</strong>.`,
+    ),
+    emailKeyValueTable(rows),
+    emailParagraph(
+      'Utilisez votre code lors de votre prochaine réservation pour profiter de votre carte cadeau.',
+    ),
+    pdfUrl ? secondaryLink(pdfUrl, 'Télécharger la carte') : '',
+    beneficiaryUrl ? emailButton({ label: 'Consulter ma carte', href: beneficiaryUrl }) : '',
+    emailMutedParagraph(
+      "Si vous ne pouvez pas utiliser votre carte cadeau avant l'expiration, contactez directement le restaurant.",
+    ),
+  ]
+    .filter(Boolean)
+    .join('');
+  const html = emailLayout({
+    title: subject,
+    hero: emailHero({
+      badge: 'Carte cadeau',
+      eyebrow: data.restaurantName,
+      title: 'Votre carte cadeau expire bientôt',
+    }),
+    body,
+    footer: { type: 'customer', restaurantName: data.restaurantName },
+  });
 
   try {
     const result = await sendEmail({
       to: data.recipientEmail,
-      subject: `Votre carte cadeau ${data.restaurantName} expire bientôt`,
+      subject,
       html,
       usage: giftCardEmailUsage(
         data,
@@ -496,29 +588,37 @@ export async function sendRefundNotificationSender(
   }
 
   const publicCode = data.shortCode ?? data.code;
-  const html = `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-      <h1 style="color: #0F172A;">Remboursement de votre carte cadeau</h1>
-      <p>Bonjour${data.senderName ? ` ${escapeHtml(data.senderName)}` : ''},</p>
-      <p>Nous vous confirmons le remboursement de votre carte cadeau chez <strong>${escapeHtml(data.restaurantName)}</strong>.</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Carte</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;"><strong>${publicCode}</strong></td>
-        </tr>
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Montant remboursé</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;"><strong>${data.refundAmount}€</strong></td>
-        </tr>
-      </table>
-      <p>Le remboursement sera effectué sur votre moyen de paiement d'origine sous 5 à 10 jours ouvrés.</p>
-    </div>
-  `;
+  const subject = `Remboursement carte cadeau ${data.restaurantName}`;
+  const rows = [
+    { label: 'Carte', value: publicCode },
+    { label: 'Montant remboursé', value: `${data.refundAmount}€` },
+  ];
+  const body = [
+    amountFigure(data.refundAmount, 'remboursement'),
+    bodyParagraph(`Bonjour${data.senderName ? ` ${escapeHtml(data.senderName)}` : ''},`),
+    bodyParagraph(
+      `Nous vous confirmons le remboursement de votre carte cadeau chez <strong>${escapeHtml(data.restaurantName)}</strong>.`,
+    ),
+    emailKeyValueTable(rows),
+    emailParagraph(
+      "Le remboursement sera effectué sur votre moyen de paiement d'origine sous 5 à 10 jours ouvrés.",
+    ),
+  ].join('');
+  const html = emailLayout({
+    title: subject,
+    hero: emailHero({
+      badge: 'Remboursement',
+      eyebrow: data.restaurantName,
+      title: 'Remboursement de votre carte cadeau',
+    }),
+    body,
+    footer: { type: 'customer', restaurantName: data.restaurantName },
+  });
 
   try {
     const result = await sendEmail({
       to: data.senderEmail,
-      subject: `Remboursement carte cadeau ${data.restaurantName}`,
+      subject,
       html,
       usage: giftCardEmailUsage(
         data,
@@ -557,29 +657,38 @@ export async function sendRefundNotificationRestaurant(
   }
 
   const publicCode = data.shortCode ?? data.code;
-  const html = `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-      <h1 style="color: #0F172A;">Carte cadeau annulée</h1>
-      <p>Bonjour,</p>
-      <p>Une carte cadeau chez <strong>${escapeHtml(data.restaurantName)}</strong> a été annulée et remboursée.</p>
-      <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Carte</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;"><strong>${publicCode}</strong></td>
-        </tr>
-        <tr>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0;">Montant remboursé</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: right;"><strong>${data.refundAmount}€</strong></td>
-        </tr>
-      </table>
-      <p>Le remboursement a été traité via Stripe et sera effectué sur le moyen de paiement d'origine du client.</p>
-    </div>
-  `;
+  const subject = `Carte cadeau annulée — ${data.restaurantName}`;
+  const rows = [
+    { label: 'Carte', value: publicCode },
+    { label: 'Montant remboursé', value: `${data.refundAmount}€` },
+  ];
+  const body = [
+    amountFigure(data.refundAmount, 'remboursement'),
+    bodyParagraph('Bonjour,'),
+    bodyParagraph(
+      `Une carte cadeau chez <strong>${escapeHtml(data.restaurantName)}</strong> a été annulée et remboursée.`,
+    ),
+    emailKeyValueTable(rows),
+    emailParagraph(
+      "Le remboursement a été traité via Stripe et sera effectué sur le moyen de paiement d'origine du client.",
+    ),
+    emailButton({ label: 'Voir mes cartes cadeaux', href: dashboardGiftCardsUrl() }),
+  ].join('');
+  const html = emailLayout({
+    title: subject,
+    hero: emailHero({
+      badge: 'Carte annulée',
+      eyebrow: data.restaurantName,
+      title: 'Carte cadeau annulée',
+    }),
+    body,
+    footer: { type: 'account', restaurantName: data.restaurantName },
+  });
 
   try {
     const result = await sendEmail({
       to: data.restaurantEmail,
-      subject: `Carte cadeau annulée — ${data.restaurantName}`,
+      subject,
       html,
       usage: giftCardEmailUsage(
         data,

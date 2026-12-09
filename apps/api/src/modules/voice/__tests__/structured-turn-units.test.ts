@@ -34,6 +34,7 @@ function output(overrides: Partial<StructuredTurnOutput> = {}): StructuredTurnOu
     awaiting: 'none',
     action: 'none',
     message: '',
+    delayMinutes: 0,
     confidence: 'high',
     say: 'Bien sûr.',
     ...overrides,
@@ -241,14 +242,14 @@ describe('ton de voix (balise d’expression ElevenLabs)', () => {
   });
 });
 
-describe('ordre des champs : say après les gardes, message après say', () => {
+describe('ordre des champs : say après les gardes, message et delayMinutes après say', () => {
   // Mesuré le 19/11 sur le banc du moteur : placer say en premier ne fait partir le premier son qu'une fois
   // `action` lu (un fragment de gain, 217 contre 224 caractères sur 245). Les champs ci-dessous sont donc lus avant.
   it('turnComplete, compréhension, brouillon, awaiting, action et ton précèdent say', () => {
     const schema = buildStructuredTurnJsonSchema(undefined, { understanding: true, tone: true });
     const keys = Object.keys(schema.properties);
-    expect(keys.slice(-2)).toEqual(['say', 'message']);
-    expect(schema.required.slice(-2)).toEqual(['say', 'message']);
+    expect(keys.slice(-3)).toEqual(['say', 'message', 'delayMinutes']);
+    expect(schema.required.slice(-3)).toEqual(['say', 'message', 'delayMinutes']);
     for (const gate of ['turnComplete', 'understanding', 'draft', 'awaiting', 'action', 'tone']) {
       expect(keys.indexOf(gate)).toBeLessThan(keys.indexOf('say'));
     }
@@ -1001,5 +1002,97 @@ describe('état du tour après l’historique (cache du prompt)', () => {
     expect(String(folded[0].content)).not.toContain('placé juste avant les derniers mots');
     expect(String(folded[0].content).endsWith(String(messages.at(-2)?.content))).toBe(true);
     expect(foldTurnContext(folded)).toEqual(folded);
+  });
+});
+
+describe('report_delay : schéma et garde', () => {
+  it('delayMinutes est un entier placé après say, comme message', () => {
+    const schema = buildStructuredTurnJsonSchema() as unknown as {
+      properties: Record<string, { type: string; enum?: string[] }>;
+      required: string[];
+    };
+    expect(schema.properties.delayMinutes).toEqual({ type: 'integer' });
+    expect(schema.properties.action.enum).toContain('report_delay');
+    const keys = Object.keys(schema.properties);
+    expect(keys.indexOf('delayMinutes')).toBeGreaterThan(keys.indexOf('say'));
+    expect(schema.required.indexOf('delayMinutes')).toBeGreaterThan(schema.required.indexOf('say'));
+  });
+
+  it('le parseur exige un delayMinutes entier', () => {
+    const { delayMinutes: _omit, ...withoutDelay } = output();
+    expect(parseStructuredTurnOutput(JSON.stringify(withoutDelay))).toBeNull();
+    expect(
+      parseStructuredTurnOutput(JSON.stringify({ ...output(), delayMinutes: 12.5 })),
+    ).toBeNull();
+    expect(
+      parseStructuredTurnOutput(
+        JSON.stringify(output({ action: 'report_delay', delayMinutes: 20 })),
+      ),
+    ).toMatchObject({
+      action: 'report_delay',
+      delayMinutes: 20,
+    });
+  });
+
+  it('la réponse après action vaut delayMinutes 0', () => {
+    const parsed = parseAfterActionOutput(
+      JSON.stringify({ awaiting: 'none', action: 'none', confidence: 'high', say: 'C’est noté.' }),
+      output().draft,
+    );
+    expect(parsed?.delayMinutes).toBe(0);
+  });
+
+  const state = () => createStructuredTurnState();
+  const ctx = { maxPartySize: 8 };
+  const delay = (delayMinutes: number, over: Partial<StructuredTurnOutput> = {}) =>
+    output({ action: 'report_delay', delayMinutes, say: '', ...over });
+
+  it.each([1, 20, 90])('%i minutes : autorisé', (minutes) => {
+    expect(authorizeStructuredAction(state(), delay(minutes), output().draft, ctx)).toEqual({
+      allowed: true,
+    });
+  });
+
+  it.each([0, 91, 120])('%i minutes : hors bornes', (minutes) => {
+    expect(authorizeStructuredAction(state(), delay(minutes), output().draft, ctx)).toEqual({
+      allowed: false,
+      reason: 'delay_out_of_range',
+    });
+  });
+
+  it('compréhension douteuse ou confiance faible : refusé', () => {
+    expect(
+      authorizeStructuredAction(
+        state(),
+        delay(20, { understanding: 'doubtful' }),
+        output().draft,
+        ctx,
+      ),
+    ).toEqual({ allowed: false, reason: 'doubtful_understanding' });
+    expect(
+      authorizeStructuredAction(state(), delay(20, { confidence: 'low' }), output().draft, ctx),
+    ).toEqual({ allowed: false, reason: 'low_confidence' });
+  });
+
+  it('même retard pour la même réservation : refusé ; durée ou réservation différente : autorisé', () => {
+    const draft = { ...output().draft, customerName: 'Martin', time: '20:00' };
+    const recorded = {
+      ...state(),
+      reportedDelay: { minutes: 20, customerName: 'Martin', time: '20:00' },
+    };
+    expect(authorizeStructuredAction(recorded, delay(20), draft, ctx)).toEqual({
+      allowed: false,
+      reason: 'already_reported',
+    });
+    expect(authorizeStructuredAction(recorded, delay(30), draft, ctx)).toEqual({ allowed: true });
+    // Correction de l'appelant : « non, celle de Dupont à 21 h ».
+    expect(
+      authorizeStructuredAction(
+        recorded,
+        delay(20),
+        { ...draft, customerName: 'Dupont', time: '21:00' },
+        ctx,
+      ),
+    ).toEqual({ allowed: true });
   });
 });

@@ -67,6 +67,7 @@ const eur = new Intl.NumberFormat('fr-FR', {
   currency: 'EUR',
   maximumFractionDigits: 0,
 });
+const MAX_STAFF_PARTY_SIZE = 50;
 
 const reservationState = (reservation: Reservation): ReservationState =>
   reservation.state ?? reservation.status;
@@ -178,6 +179,14 @@ function requestedDay(value: string | null): Date | null {
   return Number.isNaN(day.getTime()) ? null : day;
 }
 
+function normalizeReservationSearch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s/g, '')
+    .toLowerCase();
+}
+
 export default function ReservationsPage() {
   const { get, post, patch, del, orgId } = useApi();
   const isMobile = useIsMobile();
@@ -188,6 +197,11 @@ export default function ReservationsPage() {
   const [activeTab, setActiveTab] = useState<Tab>('reservations');
 
   const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [reservationSearch, setReservationSearch] = useState('');
+  const [searchAllDates, setSearchAllDates] = useState(false);
+  const [allDateReservations, setAllDateReservations] = useState<Reservation[] | null>(null);
+  const [allDateLoading, setAllDateLoading] = useState(false);
+  const [allDateError, setAllDateError] = useState('');
   // Écran de chargement complet seulement au premier affichage ; un changement de date garde la barre
   // de dates à l'écran et remplace seulement la liste.
   const [initialLoading, setInitialLoading] = useState(true);
@@ -261,58 +275,129 @@ export default function ReservationsPage() {
     return () => clearTimeout(timer);
   }, [highlightedId]);
 
-  const serviceCards = useServiceCards(reservations.map((reservation) => reservation.id));
+  const searchTerm = normalizeReservationSearch(reservationSearch);
+  const isAllDatesSearch = searchAllDates && searchTerm.length > 0;
+  const searchSource = isAllDatesSearch
+    ? [...(allDateReservations ?? [])].sort(
+        (a, b) => new Date(b.reservedAt).getTime() - new Date(a.reservedAt).getTime(),
+      )
+    : reservations;
+  const displayedReservations = searchTerm
+    ? searchSource.filter(
+        (reservation) =>
+          normalizeReservationSearch(reservation.customerName).includes(searchTerm) ||
+          normalizeReservationSearch(reservation.customerPhone ?? '').includes(searchTerm),
+      )
+    : searchSource;
+  const serviceCards = useServiceCards(displayedReservations.map((reservation) => reservation.id));
   const customerChanges = useCustomerChanges();
   const customerChangeById = latestChangeByReservation(customerChanges);
-  const countedReservations = reservations.filter(
+  const countedReservations = displayedReservations.filter(
     (reservation) => !['CANCELLED', 'NO_SHOW'].includes(reservationState(reservation)),
   );
-  const hasEstimatedRevenue = reservations.some(
+  const hasEstimatedRevenue = displayedReservations.some(
     (reservation) => reservation.estimatedRevenue != null,
   );
+  const listLoading = isAllDatesSearch ? allDateLoading : reservationsLoading;
+  const listError = isAllDatesSearch ? allDateError : error;
 
   const [promotingId, setPromotingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [entryToRemove, setEntryToRemove] = useState<WaitingListEntry | null>(null);
 
-  const fetchReservations = useCallback(async () => {
-    if (!orgId) return;
-    setReservationsLoading(true);
-    setError('');
-    try {
-      // Sans `date`, l'API renvoie tout l'historique du compte, du plus ancien au plus récent : le service
-      // de ce soir finissait sous des centaines de lignes passées.
-      const data = await getDayReservations(get, dateParam);
-      setReservations(Array.isArray(data) ? data : []);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Impossible de charger les réservations'));
-    } finally {
-      setReservationsLoading(false);
-      setInitialLoading(false);
-    }
-  }, [get, orgId, dateParam]);
+  const fetchReservations = useCallback(
+    async (quiet = false) => {
+      if (!orgId) return;
+      if (!quiet) {
+        setReservationsLoading(true);
+        setError('');
+      }
+      try {
+        // Sans `date`, l'API renvoie tout l'historique du compte, du plus ancien au plus récent : le service
+        // de ce soir finissait sous des centaines de lignes passées.
+        const data = await getDayReservations(get, dateParam);
+        setReservations(Array.isArray(data) ? data : []);
+      } catch (err: unknown) {
+        if (!quiet) setError(getErrorMessage(err, 'Impossible de charger les réservations'));
+      } finally {
+        if (!quiet) setReservationsLoading(false);
+        setInitialLoading(false);
+      }
+    },
+    [get, orgId, dateParam],
+  );
 
   useEffect(() => {
     void fetchReservations();
   }, [fetchReservations]);
 
-  const loadWaitingList = useCallback(async () => {
-    if (!orgId) return;
-    setWaitingListLoading(true);
-    setError('');
-    try {
-      const data = await get<unknown[]>(`restaurants/${orgId}/waiting-list?date=${dateParam}`);
-      setWaitingList(mapWaitingListEntries(Array.isArray(data) ? data : []));
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, "Impossible de charger la file d'attente"));
-    } finally {
-      setWaitingListLoading(false);
-    }
-  }, [orgId, get, dateParam]);
+  const loadWaitingList = useCallback(
+    async (quiet = false) => {
+      if (!orgId) return;
+      if (!quiet) {
+        setWaitingListLoading(true);
+        setError('');
+      }
+      try {
+        const data = await get<unknown[]>(`restaurants/${orgId}/waiting-list?date=${dateParam}`);
+        setWaitingList(mapWaitingListEntries(Array.isArray(data) ? data : []));
+      } catch (err: unknown) {
+        if (!quiet) setError(getErrorMessage(err, "Impossible de charger la file d'attente"));
+      } finally {
+        if (!quiet) setWaitingListLoading(false);
+      }
+    },
+    [orgId, get, dateParam],
+  );
 
   useEffect(() => {
     loadWaitingList();
   }, [loadWaitingList]);
+
+  const loadAllDateReservations = useCallback(async () => {
+    if (!orgId) return;
+    setAllDateLoading(true);
+    setAllDateError('');
+    try {
+      const data = await get<Reservation[]>('reservations');
+      if (!Array.isArray(data)) throw new Error('Réponse de réservations invalide.');
+      setAllDateReservations(data);
+    } catch (err: unknown) {
+      setAllDateError(getErrorMessage(err, 'Impossible de chercher les réservations.'));
+    } finally {
+      setAllDateLoading(false);
+    }
+  }, [get, orgId]);
+
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | null = null;
+    const stopPolling = () => {
+      if (interval) clearInterval(interval);
+      interval = null;
+    };
+    const refreshSilently = () => {
+      void fetchReservations(true);
+      void loadWaitingList(true);
+    };
+    const startPolling = () => {
+      if (!interval) interval = setInterval(refreshSilently, 30_000);
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopPolling();
+      } else {
+        refreshSilently();
+        startPolling();
+      }
+    };
+
+    if (!document.hidden) startPolling();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      stopPolling();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [fetchReservations, loadWaitingList]);
 
   async function updateStatus(id: string, newStatus: Reservation['status']) {
     if (pendingActionId) return;
@@ -541,6 +626,41 @@ export default function ReservationsPage() {
         </Button>
       </div>
 
+      {activeTab === 'reservations' && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Input
+            type="search"
+            aria-label="Rechercher une réservation"
+            placeholder="Nom ou téléphone"
+            value={reservationSearch}
+            onChange={(event) => {
+              setReservationSearch(event.target.value);
+              if (!event.target.value.trim()) setSearchAllDates(false);
+            }}
+            className="w-full sm:max-w-sm"
+          />
+          {reservationSearch.trim() && (
+            <Button
+              type="button"
+              variant="outline"
+              aria-pressed={isAllDatesSearch}
+              disabled={allDateLoading}
+              onClick={() => {
+                if (isAllDatesSearch) {
+                  setSearchAllDates(false);
+                } else {
+                  setSearchAllDates(true);
+                  void loadAllDateReservations();
+                }
+              }}
+              className="transition-all duration-200"
+            >
+              {isAllDatesSearch ? 'Revenir au jour affiché' : 'Chercher sur toutes les dates'}
+            </Button>
+          )}
+        </div>
+      )}
+
       {error && (
         <DataFetchError
           message={error}
@@ -548,18 +668,29 @@ export default function ReservationsPage() {
           retrying={activeTab === 'waiting-list' ? waitingListLoading : reservationsLoading}
         />
       )}
+      {activeTab === 'reservations' && isAllDatesSearch && allDateError && (
+        <DataFetchError
+          message={allDateError}
+          onRetry={loadAllDateReservations}
+          retrying={allDateLoading}
+        />
+      )}
 
       {activeTab === 'reservations' && (
         <>
           <CustomerChangesBanner changes={customerChanges} />
-          {reservationsLoading ? (
+          {listLoading ? (
             <div className="space-y-2" aria-busy="true">
               {[1, 2, 3, 4].map((i) => (
                 <Skeleton key={i} className="h-12 w-full rounded-xl" />
               ))}
             </div>
-          ) : reservations.length === 0 ? (
-            error ? null : (
+          ) : displayedReservations.length === 0 ? (
+            listError ? null : reservationSearch.trim() ? (
+              <p className="text-sm text-muted-foreground">
+                Aucune réservation ne correspond à cette recherche.
+              </p>
+            ) : (
               <p className="text-sm text-muted-foreground">
                 Aucune réservation le {format(selectedDate, 'EEEE d MMMM', { locale: fr })}{' '}
                 <Link
@@ -573,7 +704,7 @@ export default function ReservationsPage() {
           ) : isMobile ? (
             /* ========== MOBILE: Reservation Card List ========== */
             <div className="space-y-2.5">
-              {reservations.map((res) =>
+              {displayedReservations.map((res) =>
                 (() => {
                   const state = reservationState(res);
                   const available = actionsForReservation(res);
@@ -615,10 +746,13 @@ export default function ReservationsPage() {
                       }))}
                       details={[
                         {
-                          label: 'Heure',
+                          label: isAllDatesSearch ? 'Date et heure' : 'Heure',
                           value: (
                             <span className="font-semibold tabular-nums text-foreground">
-                              {format(new Date(res.reservedAt), 'HH:mm')}
+                              {format(
+                                new Date(res.reservedAt),
+                                isAllDatesSearch ? 'dd/MM/yyyy · HH:mm' : 'HH:mm',
+                              )}
                             </span>
                           ),
                         },
@@ -684,7 +818,9 @@ export default function ReservationsPage() {
                 <Table className="[&_th]:px-2 [&_td]:px-2">
                   <TableHeader>
                     <TableRow className="bg-muted/20 hover:bg-muted/20">
-                      <TableHead className="w-[64px]">Heure</TableHead>
+                      <TableHead className={isAllDatesSearch ? 'min-w-[110px]' : 'w-[64px]'}>
+                        {isAllDatesSearch ? 'Date et heure' : 'Heure'}
+                      </TableHead>
                       <TableHead className="min-w-[110px]">Client</TableHead>
                       <TableHead className="w-[70px] text-center">Couverts</TableHead>
                       {hasEstimatedRevenue && (
@@ -696,7 +832,7 @@ export default function ReservationsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {reservations.map((res) => (
+                    {displayedReservations.map((res) => (
                       <TableRow
                         key={res.id}
                         className={cn(
@@ -721,6 +857,11 @@ export default function ReservationsPage() {
                                   dateTime={res.reservedAt}
                                   className="text-sm font-semibold tabular-nums text-foreground"
                                 >
+                                  {isAllDatesSearch && (
+                                    <span className="block text-xs text-muted-foreground">
+                                      {format(new Date(res.reservedAt), 'dd/MM/yyyy')}
+                                    </span>
+                                  )}
                                   {format(new Date(res.reservedAt), 'HH:mm')}
                                 </time>
                               </TableCell>
@@ -1079,9 +1220,9 @@ function CreateReservation({
   const key = useRef<string | null>(initialKey);
   const lastPayload = useRef('');
   const size = Number(partySize);
-  const validSize = Number.isInteger(size) && size >= 1 && size <= 20;
+  const validSize = Number.isInteger(size) && size >= 1 && size <= MAX_STAFF_PARTY_SIZE;
   const normalizedPhone = normalizePhone(phone);
-  const validPhone = /^[+\d\s().-]+$/.test(phone) && /^\+33[1-9]\d{8}$/.test(normalizedPhone);
+  const validPhone = /^[+\d\s().-]+$/.test(phone) && /^\+[1-9]\d{7,14}$/.test(normalizedPhone);
   const validEmail = !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const valid =
     validSize &&
@@ -1306,7 +1447,7 @@ function CreateReservation({
                 className="w-20"
                 type="number"
                 min={1}
-                max={20}
+                max={MAX_STAFF_PARTY_SIZE}
                 step={1}
                 value={partySize}
                 onChange={(event) => {
@@ -1349,7 +1490,9 @@ function CreateReservation({
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Heure</legend>
             {!validSize ? (
-              <p className="text-sm text-muted-foreground">Choisissez de 1 à 20 couverts.</p>
+              <p className="text-sm text-muted-foreground">
+                Choisissez de 1 à {MAX_STAFF_PARTY_SIZE} couverts.
+              </p>
             ) : slotsLoading ? (
               <p role="status" className="text-sm text-muted-foreground">
                 Chargement des créneaux…
@@ -1526,7 +1669,8 @@ function ReservationDetails({
   // Addition rapprochée : lue seulement avec le droit pos.connect, absente sans ticket MATCHED.
   const canSeeAddition = useCapabilities()?.['pos.connect'] === true;
   const addition = useReservationAddition(reservation.id, canSeeAddition);
-  const validPartySize = Number.isInteger(partySize) && partySize >= 1 && partySize <= 20;
+  const validPartySize =
+    Number.isInteger(partySize) && partySize >= 1 && partySize <= MAX_STAFF_PARTY_SIZE;
   const dateChanged =
     date !== format(originalDate, 'yyyy-MM-dd') || time !== format(originalDate, 'HH:mm');
   const changes = [
@@ -1683,7 +1827,7 @@ function ReservationDetails({
               <Input
                 type="number"
                 min={1}
-                max={20}
+                max={MAX_STAFF_PARTY_SIZE}
                 required
                 value={Number.isNaN(partySize) ? '' : partySize}
                 onChange={(e) => setPartySize(e.target.valueAsNumber)}

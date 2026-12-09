@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import type { Reservation, WaitingListEntry } from '@/types/api';
 import { toApiError } from '@/lib/api-error';
 import ReservationsPage from './page';
@@ -188,6 +188,22 @@ describe('ReservationsPage', () => {
         }).format(startsAt),
       ).toBe('19:00');
       expect(mocks.toastSuccess).toHaveBeenCalledWith('Réservation créée.');
+    });
+    it('crée une réservation équipe pour 35 couverts', async () => {
+      mocks.post.mockResolvedValue({ reservationId: 'new-id' });
+      await openForm();
+      fireEvent.change(screen.getByLabelText('Nombre de couverts'), {
+        target: { value: '35' },
+      });
+      await screen.findByRole('button', { name: '19:00' });
+      fireEvent.click(screen.getByRole('button', { name: '19:00' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+      await waitFor(() =>
+        expect(mocks.post).toHaveBeenCalledWith(
+          'reservations/staff',
+          expect.objectContaining({ partySize: 35 }),
+        ),
+      );
     });
     it('conserve la clé après une erreur réseau et la renouvelle après un 409', async () => {
       mocks.post
@@ -464,7 +480,7 @@ describe('ReservationsPage', () => {
     fireEvent.click(await screen.findByText('Alice'));
     fireEvent.click(screen.getByRole('button', { name: 'Modifier' }));
     fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Bob' } });
-    for (const value of ['', '0', '21', '1.5']) {
+    for (const value of ['', '0', '51', '1.5']) {
       fireEvent.change(screen.getByLabelText('Couverts'), { target: { value } });
       expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
       expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();

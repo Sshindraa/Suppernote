@@ -82,6 +82,9 @@ sont des estimations d'ordre de grandeur, pas des engagements.
 
 ### 1. Alerte VIP au gérant : `VIP_PUSH_ENABLED`
 
+> **Retirée le 10/12/2026** (décision de Hamza : pas de coût SMS). Remplacée par un badge VIP gratuit
+> dans le carnet et sur le plan de salle ; une notification sur l'app iPhone pourra venir plus tard.
+
 - **Ce que la fonction fait pour un restaurant.** Quand un client marqué VIP appelle, le gérant reçoit un
   SMS « ⭐ VIP en ligne : <nom> — appel entrant » sur `managerPhone`. Un SMS par restaurant et par fenêtre
   de 15 minutes (`SMS_RATE_LIMIT_SECONDS`, défaut 900).

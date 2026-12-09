@@ -43,22 +43,18 @@ const groups = [
         'Inclus',
         'Par adresse',
       ],
-      [
-        'Suggestions de retard et estimation des tables bientôt disponibles',
-        'Non inclus*',
-        'Copilote, à découvrir en démonstration',
-        'Copilote par adresse',
-      ],
+      ['Gestion des retards', 'Non inclus*', 'Inclus', 'Copilote par adresse'],
+      ['Tables bientôt libres', 'Non inclus*', 'Inclus', 'Copilote par adresse'],
       [
         'Rapprochements avec l’attente et analyse de réorganisation',
         'Non inclus*',
-        'Copilote',
+        'Inclus',
         'Copilote par adresse',
       ],
       [
         'Application après validation, historique et retour arrière sous conditions',
         'Non inclus*',
-        'Copilote',
+        'Inclus',
         'Copilote par adresse',
       ],
     ],
@@ -198,10 +194,10 @@ export default function PricingDetails() {
       </div>
       <p className="mt-4 text-sm text-muted-foreground">
         * Les restaurants qui disposaient déjà du copilote conservent leur accès historique avec
-        Essential. Pour une nouvelle offre, le copilote accompagne Pro. Les fonctions marquées « Non
-        disponible » ne sont pas proposées comme inclusions actuelles. Aucun délai d’ouverture n’est
-        annoncé. Les modalités de support sont précisées lors de la mise en service ; aucun délai de
-        réponse ni disponibilité 7j/7 n’est promis.
+        Essential. Pour une nouvelle offre, le copilote est inclus dans Pro et non inclus dans
+        Essential. Les lignes « Non disponible » ne sont pas proposées comme inclusions actuelles.
+        Aucun délai d’ouverture n’est annoncé. Les modalités de support sont précisées lors de la
+        mise en service ; aucun délai de réponse ni disponibilité 7j/7 n’est promis.
       </p>
       <section className="mt-16" aria-labelledby="pricing-faq">
         <h2

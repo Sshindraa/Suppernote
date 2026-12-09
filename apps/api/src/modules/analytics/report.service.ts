@@ -1,12 +1,12 @@
 import { THEFORK_COMMISSION_PER_PAX } from '@suppernote/config';
+import { escapeHtml } from '../../shared/email/layout';
 import {
-  emailButton,
-  emailHero,
-  emailKeyValueTable,
-  emailLayout,
-  emailStatPanel,
-  escapeHtml,
-} from '../../shared/email/layout';
+  themedButton,
+  themedKeyValueTable,
+  themedLayout,
+  themedParagraph,
+  typo,
+} from './report-email-theme';
 import { estimateOnlineCommissions } from './commission-estimate';
 
 export interface ReportData {
@@ -46,7 +46,6 @@ export function buildReportEmail(data: ReportData): string {
   const summary = buildReportSummary(data.answeredCalls, data.reserved);
   const subject = `${restaurantName} : ${summary}`;
   const dashboardUrl = (process.env.DASHBOARD_URL ?? 'https://suppernote.com').replace(/\/+$/, '');
-  const logoUrl = `${dashboardUrl}/apple-touch-icon.png`;
   const revenueRow =
     data.estimatedRevenue > 0
       ? [
@@ -66,30 +65,17 @@ export function buildReportEmail(data: ReportData): string {
     ...revenueRow,
     { label: 'Couverts', value: String(data.totalCouverts) },
   ];
-  const bigFigure =
-    data.answeredCalls > 0
-      ? emailStatPanel([{ value: String(data.answeredCalls), label: 'appels décrochés' }])
-      : '';
 
-  return emailLayout({
+  return themedLayout({
     title: subject,
-    preheader: summary,
-    hero: emailHero({
-      logoUrl,
-      badge: 'Rapport du soir',
-      eyebrow: restaurantName,
-      title: summary,
-    }),
-    body: [
-      bigFigure,
-      emailKeyValueTable(rows),
-      emailButton({
-        label: 'Ouvrir mon tableau de bord',
-        href: `${dashboardUrl}/dashboard/analytics`,
-      }),
-    ].join(''),
-    footer: { type: 'account', restaurantName },
-    logoUrl,
+    preheader: typo(summary),
+    heading: summary,
+    restaurantName,
+    body:
+      themedKeyValueTable(rows) +
+      themedButton('Ouvrir mon tableau de bord', `${dashboardUrl}/dashboard/analytics`),
+    logoUrl: `${dashboardUrl}/apple-touch-icon.png`,
+    accountFooter: { restaurantName, dashboardUrl },
   });
 }
 
@@ -155,12 +141,16 @@ export function buildLegacyReportEmail(data: LegacyReportData): string {
 }
 
 export function buildEmptyDayNudgeEmail(dashboardSettingsUrl: string): string {
-  return `
-    <div style="font-family: system-ui, sans-serif; max-width: 480px; margin: 0 auto;">
-      <h2>Aucun appel reçu aujourd'hui</h2>
-      <p>Le renvoi d'appel n'est probablement pas encore actif.</p>
-      <p><a href="${escapeHtml(dashboardSettingsUrl)}">Vérifier le renvoi d'appel dans vos réglages</a></p>
-      <p>Pour obtenir de l'aide, répondez à cet e-mail.</p>
-    </div>
-  `;
+  const dashboardUrl = (process.env.DASHBOARD_URL ?? 'https://suppernote.com').replace(/\/+$/, '');
+  const heading = "Aucun appel reçu aujourd'hui";
+  return themedLayout({
+    title: heading,
+    preheader: typo(heading),
+    heading,
+    body:
+      themedParagraph("Le renvoi d'appel n'est probablement pas encore actif.") +
+      themedParagraph("Pour obtenir de l'aide, répondez à cet e-mail.") +
+      themedButton("Vérifier le renvoi d'appel dans vos réglages", dashboardSettingsUrl),
+    logoUrl: `${dashboardUrl}/apple-touch-icon.png`,
+  });
 }

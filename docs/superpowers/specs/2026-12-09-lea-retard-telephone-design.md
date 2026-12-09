@@ -1,6 +1,6 @@
 # Léa enregistre un retard annoncé au téléphone
 
-Date : 2026-12-09 · Statut : proposé, en attente de validation de Hamza · Branche : `feat/lea-retard-telephone`
+Date : 2026-12-09 · Statut : validé par Hamza le 2026-12-09, avec les corrections de relecture (points 1 à 3 et points secondaires) · Branche : `feat/lea-retard-telephone`
 
 ## Pourquoi
 
@@ -72,9 +72,15 @@ service, quelle que soit la formule.
   - Les consignes propres au restaurant (déjà dans le prompt) restent la seule source sur la
     tolérance de retard.
 - `fact-guards.ts`, `authorizeStructuredAction` : `report_delay` autorisé seulement si
-  `5 ≤ delayMinutes ≤ 180`, compréhension non douteuse, confiance non faible (garde existant des
+  `1 ≤ delayMinutes ≤ 90`, compréhension non douteuse, confiance non faible (garde existant des
   actions à effet), une seule fois par appel tant que le retard n'a pas changé.
-- `engine.ts` : `case 'report_delay'` → `mgr.recordReportedDelay(session, { delayMinutes,
+- Durées (relecture, point 2) : un petit retard (« deux minutes ») s'enregistre comme les autres,
+  sans redemander. Au-delà de 90 minutes, ce n'est plus un retard mais un changement d'horaire :
+  le prompt demande de proposer le message ou le gérant, sans `report_delay` et sans redemander la
+  durée ; le garde refuse aussi `report_delay` au-delà de 90 (filet de sécurité). Une durée absente
+  (`0`) est demandée à l'appelant.
+- `engine.ts` : `filler?.expectLongWait('report_delay')` (vraie vérification en base, seul cas
+  où un mot d'attente est justifié) et `case 'report_delay'` → `mgr.recordReportedDelay(session, { delayMinutes,
   customerName: draft.customerName, time: draft.time })`, puis second passage qui formule la
   réponse à partir du résultat (comme `take_message`).
 
@@ -85,11 +91,22 @@ Candidats : réservations du restaurant aujourd'hui (fuseau du restaurant), éta
 
 1. Numéro appelant (`session.from`, `normalizePhone` de `@suppernote/shared`) égal à
    `customerPhone` d'**un seul** candidat → cette réservation.
-2. Sinon, si le brouillon contient un nom : égalité normalisée (casse, accents, espaces) avec
-   **un seul** candidat, restreinte à l'heure du brouillon si elle est connue → cette réservation.
-3. Sinon : résultat « réservation non identifiée » → Léa demande le nom (ou l'heure si plusieurs
-   homonymes). Au second échec, elle propose le message ou le gérant
+   Le numéro peut manquer (numéro masqué) ou ne pas être un téléphone (`demo-navigateur`) : on
+   passe alors à l'étape 2.
+2. Sinon, il faut **le nom ET l'heure, donnés par l'appelant** (brouillon `customerName` et
+   `time`) : égalité normalisée du nom (casse, accents, espaces) et même heure de début, avec
+   **un seul** candidat → cette réservation. Le nom seul ne suffit jamais (relecture, point 3).
+3. Sinon : résultat « réservation non identifiée » → Léa demande ce qui manque (le nom ou l'heure
+   de la réservation). Au second échec, elle propose le message ou le gérant
    (`managerRecoveryOffer`, comportement existant).
+
+Confidentialité (relecture, point 3) : le résultat transmis au second passage ne contient
+l'heure de la réservation que si elle a été retrouvée par le numéro (Léa peut la rappeler, ce qui
+permet au client de corriger une erreur). Retrouvée par nom et heure, le résultat ne contient
+aucune donnée de la réservation au-delà de ce que l'appelant a dit ; Léa n'en annonce rien.
+
+Échec d'enregistrement : le résultat dit que le retard n'a pas pu être transmis ; Léa le dit et
+propose le message ou le gérant. Elle n'annonce jamais « l'équipe est prévenue » sans succès réel.
 
 Enregistrement : `AuditLogService.record({ event: 'reservation_delay_reported', reservationId,
 actor: 'voice:caller', actorHash, correlationId: session.callLegId, metadata: { delayMinutes,
@@ -109,8 +126,13 @@ nom ni numéro.
   `reservation_seated` déjà présente ;
 - `GET /v2/reservations/day` (carnet).
 
-Règle : dernier `reservation_delay_reported` de la réservation ; `null` si la réservation est
-installée (`SEATED`) ou terminée. `expectedAt = startsAt + minutes`.
+Règle : dernier `reservation_delay_reported` de la réservation ; non `null` seulement si l'état
+est `PENDING` ou `CONFIRMED`. `null` si la réservation est installée (`SEATED`), annulée, marquée
+non venue ou terminée.
+
+Heure d'arrivée prévue (relecture, point 1), calculée côté serveur, jamais par Léa :
+`expectedAt = max(startsAt, reportedAt) + minutes`. Appel à 19 h 50 pour 20 h, « 20 minutes » →
+20 h 20 ; appel à 20 h 15 pour 20 h, « 20 minutes » → 20 h 35.
 
 ### 4. Dashboard
 
@@ -120,9 +142,12 @@ salle. Aucune action nouvelle : pour Pro, la carte copilote existante garde « A
 
 ## Vérification
 
-- Tests unitaires : autorisation `report_delay` (bornes, doute, confiance), identification
-  (numéro unique, nom unique, homonymes, aucun candidat, démo), dispatch moteur.
-- Tests API : `reportedDelay` présent, dernier signalement retenu, `null` une fois installé.
+- Tests unitaires : autorisation `report_delay` (1 et 90 acceptés, 0 et 91 refusés, doute,
+  confiance), identification (numéro unique, numéro masqué, nom + heure unique, nom seul refusé,
+  homonymes, aucun candidat, démo), heure absente du résultat quand l'identification vient du nom,
+  dispatch moteur, échec d'enregistrement → résultat d'échec transmis (pas de « prévenu »).
+- Tests API : `reportedDelay` présent, dernier signalement retenu, `expectedAt` avant et après
+  l'heure de réservation, `null` une fois installé, annulé ou non venu.
 - Test dashboard : étiquette affichée / absente.
 - Bench `voice-structured-bench.ts` (`BENCH_ONLY`, un essai, configuration Luna de prod) :
   retard avec numéro reconnu, retard sans durée, retard sans réservation, question sur la tolérance
@@ -134,6 +159,11 @@ salle. Aucune action nouvelle : pour Pro, la carte copilote existante garde « A
 
 - Libellés exacts de l'étiquette et emplacement précis dans chaque vue.
 - Découpage des commits.
+
+## Ordre de fusion
+
+Le carnet (`codex/carnet-service`) d'abord, puis la continuité de conversation
+(`codex/voice-conversation-continuity`), et ce chantier en dernier, remis à jour sur les deux.
 
 ## Points d'attention
 

@@ -63,6 +63,7 @@ describe('MCP server', () => {
         payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
       expect(res.statusCode).toBe(401);
+      expect(res.headers['www-authenticate']).toContain('Bearer realm="suppernote"');
       expect(res.headers['www-authenticate']).toContain(
         `resource_metadata="${getProtectedResourceMetadataUrl()}"`,
       );

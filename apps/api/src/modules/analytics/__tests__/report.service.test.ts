@@ -41,8 +41,8 @@ describe('buildReportEmail', () => {
     const html = buildReportEmail(makeReport());
 
     assertEmailDocument(html, 'rapport-du-soir');
-    expect(html).toMatch(/<h1[^>]*>12 appels décrochés aujourd&#39;hui, 7 tables réservées<\/h1>/);
-    expect(html.indexOf('12 appels décrochés aujourd&#39;hui, 7 tables réservées')).toBeLessThan(
+    expect(html).toMatch(/<h1[^>]*>12 appels décrochés aujourd’hui, 7 tables réservées<\/h1>/);
+    expect(html.indexOf('12 appels décrochés aujourd’hui, 7 tables réservées')).toBeLessThan(
       html.indexOf('Appels décrochés</td>'),
     );
     expect(html).toContain('Chez Suppernote');
@@ -88,7 +88,7 @@ describe('buildReportEmail', () => {
       makeReport({ answeredCalls: 1, reserved: 0, estimatedRevenue: 0, totalCouverts: 0 }),
     );
 
-    expect(html).toContain('1 appel décroché aujourd&#39;hui');
+    expect(html).toContain('1 appel décroché aujourd’hui');
     expect(html).not.toContain('0 table');
     expect(html).not.toContain('CA estimé');
     expect(html).toContain('Couverts</td>');
@@ -120,15 +120,29 @@ describe('buildLegacyReportEmail', () => {
   });
 });
 
+describe('habillage bleu-gris', () => {
+  it('utilise la palette du site, des titres serif et ni capitales espacées ni doublon', () => {
+    const html = buildReportEmail(makeReport());
+
+    expect(html).toContain('#18253a');
+    expect(html).toContain('#e4ebf1');
+    expect(html).toMatch(/<h1[^>]*font-family:Fraunces,Georgia,'Times New Roman',serif/);
+    expect(html).not.toMatch(/text-transform:\s*uppercase|letter-spacing:\s*[1-9]/);
+    expect(html).not.toMatch(/#0e0e0d|#efece6|hsl\(/i);
+    expect(html.match(/>12</g)).toHaveLength(1); // seulement la ligne du tableau, plus de grand encadré
+  });
+});
+
 describe('buildEmptyDayNudgeEmail', () => {
   it('explique le renvoi d’appel et propose les deux voies d’aide sans chiffre', () => {
     const html = buildEmptyDayNudgeEmail('https://dashboard.suppernote.com/dashboard/settings');
 
-    expect(html).toContain("<h2>Aucun appel reçu aujourd'hui</h2>");
-    expect(html).toContain("Le renvoi d'appel n'est probablement pas encore actif");
+    assertEmailDocument(html, 'journée vide');
+    expect(html).toMatch(/<h1[^>]*>Aucun appel reçu aujourd’hui<\/h1>/);
+    expect(html).toContain('Le renvoi d’appel n’est probablement pas encore actif');
     expect(html).toContain('href="https://dashboard.suppernote.com/dashboard/settings"');
     expect(html).toContain('répondez à cet e-mail');
-    const visibleText = html.replace(/<[^>]+>/g, ' ');
+    const visibleText = html.replace(/<[^>]+>/g, ' ').replace(/&#?\w+;/g, ' ');
     expect(visibleText).not.toMatch(/\d/);
   });
 });

@@ -19,6 +19,7 @@ import { db } from '../../../shared/db/client';
 import { logger } from '../../../shared/logger/pino';
 import * as Sentry from '@sentry/node';
 import { telnyxFetch } from '../../../shared/telnyx/http-agent';
+import { recordReportedDelay, type DelayReportOutcome } from './delay-report';
 import { zonedTimeToUtc } from '../../floor-plan/availability-capacity-aware.service';
 import { createConversationState } from './conversation-controller';
 import {
@@ -833,6 +834,14 @@ export class CallSessionManager {
       undefined,
       { kind: 'human_fallback_choice', choice: 'message' },
     );
+  }
+
+  /** Retard annoncé par l'appelant (action `report_delay` du tour structuré). */
+  async recordReportedDelay(
+    session: CallSession,
+    input: { delayMinutes: number; customerName: string; time: string },
+  ): Promise<DelayReportOutcome> {
+    return recordReportedDelay(session, input);
   }
 
   /**

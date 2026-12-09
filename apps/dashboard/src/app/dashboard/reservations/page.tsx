@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { StatusBadge as StatusPill } from '@/components/StatusBadge';
+import { ReportedDelayBadge } from '@/components/reservations/ReportedDelayBadge';
 import { useEffect, useState, useCallback, useRef, type CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -752,6 +753,7 @@ export default function ReservationsPage() {
                         <div className="flex flex-wrap gap-1">
                           <StatusBadge status={state} />
                           {res.overbooked && <StatusPill level="action">Surbooking</StatusPill>}
+                          <ReportedDelayBadge delay={res.reportedDelay} />
                           <CustomerChangeBadge change={customerChangeById.get(res.id)} />
                         </div>
                       }

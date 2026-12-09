@@ -610,8 +610,13 @@ describe('buildSystemPrompt : base sans outil', () => {
     );
     expect(system.content).not.toContain('prioritaire sur la section OUTILS');
     expect(system.content).toContain(
-      'Tu ne peux ni annuler une réservation, ni signaler un retard, ni vendre une carte cadeau',
+      'Tu ne peux ni annuler une réservation, ni vendre une carte cadeau',
     );
+    // Le retard se signale désormais (report_delay), sans jamais promettre de garder la table.
+    expect(system.content).not.toContain('ni signaler un retard');
+    expect(system.content).toContain('report_delay');
+    expect(system.content).toContain('Au-delà de 90 minutes');
+    expect(system.content).toContain('Tu ne promets jamais de garder la table');
   });
 });
 

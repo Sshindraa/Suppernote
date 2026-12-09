@@ -175,6 +175,41 @@ describe('FloorPlanService', () => {
   });
 
   describe('getPlanning — Phase 3 (seatedAt dérivé de l audit log)', () => {
+    it('renvoie reportedDelay pour une réservation confirmée', async () => {
+      mocks.reservation.findMany.mockResolvedValue([
+        {
+          id: 'res-late',
+          state: 'CONFIRMED',
+          tableId: null,
+          partySize: 4,
+          startsAt: new Date('2026-07-17T18:00:00Z'),
+          endsAt: new Date('2026-07-17T19:30:00Z'),
+          customerName: 'Martin',
+        },
+      ]);
+      mocks.reservationAuditLog.findMany.mockImplementation(
+        async (args: { where: { event?: string } }) =>
+          args.where.event === 'reservation_delay_reported'
+            ? [
+                {
+                  reservationId: 'res-late',
+                  event: 'reservation_delay_reported',
+                  createdAt: new Date('2026-07-17T18:15:00Z'),
+                  metadata: { delayMinutes: 20, source: 'voice' },
+                },
+              ]
+            : [],
+      );
+
+      const out = await svc.getPlanning('rest-1', '2026-07-17');
+
+      expect(out[0].reportedDelay).toEqual({
+        minutes: 20,
+        reportedAt: '2026-07-17T18:15:00.000Z',
+        expectedAt: '2026-07-17T18:35:00.000Z',
+      });
+    });
+
     it('mappe seatedAt depuis levent reservation_seated', async () => {
       const seatedAt = new Date('2026-07-17T22:55:48.567Z');
       mocks.reservation.findMany.mockResolvedValue([

@@ -42,6 +42,7 @@ vi.mock('../../../shared/db/client', () => {
     },
     reservationAuditLog: {
       create: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     $queryRaw: vi.fn().mockResolvedValue([{ id: 'locked' }]),
     $transaction: vi.fn(async (fn: (tx: PrismaClient) => Promise<unknown>) => fn(mockDb)),
@@ -361,5 +362,32 @@ describe('ReservationService.create - replay-safe (idempotent on callId)', () =>
     expect(result).toBe(existing);
     // La table n'est pas allouée, le create n'est pas appelé.
     expect(db.reservation.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReservationService.findDaySnapshot — retard annoncé', () => {
+  it('ajoute reportedDelay aux réservations confirmées, null une fois installées', async () => {
+    const startsAt = new Date('2099-06-05T18:00:00Z');
+    vi.mocked(db.reservation.findMany).mockResolvedValueOnce([
+      { id: 'r-late', state: 'CONFIRMED', startsAt, auditLog: [] },
+      { id: 'r-seated', state: 'SEATED', startsAt, auditLog: [] },
+    ] as unknown as Awaited<ReturnType<typeof db.reservation.findMany>>);
+    vi.mocked(db.reservationAuditLog.findMany).mockResolvedValueOnce([
+      {
+        reservationId: 'r-late',
+        event: 'reservation_delay_reported',
+        createdAt: new Date('2099-06-05T17:50:00Z'),
+        metadata: { delayMinutes: 20, source: 'voice' },
+      },
+    ] as unknown as Awaited<ReturnType<typeof db.reservationAuditLog.findMany>>);
+
+    const rows = await ReservationService.findDaySnapshot('rest-1', '2099-06-05');
+
+    expect(rows.find((r) => r.id === 'r-late')?.reportedDelay).toEqual({
+      minutes: 20,
+      reportedAt: '2099-06-05T17:50:00.000Z',
+      expectedAt: '2099-06-05T18:20:00.000Z',
+    });
+    expect(rows.find((r) => r.id === 'r-seated')?.reportedDelay).toBeNull();
   });
 });

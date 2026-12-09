@@ -1,4 +1,5 @@
 import { snapshotCancellationPolicy } from '../../shared/reservations/cancellation-policy';
+import { reportedDelaysFor } from './reported-delay';
 import { isReservationOverlapViolation } from '../../shared/reservations/overlap-violation';
 import { db } from '../../shared/db/client';
 import {
@@ -1031,7 +1032,7 @@ export class ReservationService {
   }
 
   static async findDaySnapshot(restaurantId: string, date: string) {
-    return db.$transaction(
+    const rows = await db.$transaction(
       async (tx) => {
         const rows: Awaited<ReturnType<typeof ReservationService.findByRestaurant>> = [];
         let page: typeof rows;
@@ -1048,6 +1049,8 @@ export class ReservationService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
+    const delays = await reportedDelaysFor(db, rows);
+    return rows.map((row) => ({ ...row, reportedDelay: delays.get(row.id) ?? null }));
   }
 
   /**

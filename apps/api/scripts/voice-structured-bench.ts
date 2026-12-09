@@ -87,6 +87,8 @@ type Expect = Partial<{
   endsCall: boolean;
   reservationCreated: boolean;
   turnComplete: boolean;
+  /** Un retard a été enregistré pendant ce tour. */
+  delayRecorded: boolean;
 }>;
 
 interface Scenario {
@@ -291,7 +293,51 @@ const SCENARIOS: Scenario[] = [
       { caller: 'oui parfait', expect: { reservationCreated: true } },
     ],
   },
+  // Retard annoncé : la réservation est retrouvée par le numéro (faux gestionnaire ci-dessous).
+  {
+    name: 'retard annoncé',
+    turns: [
+      {
+        caller: 'bonjour, j’ai réservé pour ce soir, on aura vingt minutes de retard',
+        expect: {
+          action: ['report_delay'],
+          delayRecorded: true,
+          sayExcludes: ['garder la table', 'gardons la table', 'pas bien saisi'],
+        },
+      },
+    ],
+  },
+  {
+    name: 'retard sans durée',
+    turns: [
+      {
+        caller: 'bonjour, j’ai une réservation ce soir, on va être un peu en retard',
+        expect: { delayRecorded: false, sayIncludesAny: ['combien', 'minutes', 'quelle heure'] },
+      },
+    ],
+  },
+  {
+    name: 'retard de deux heures',
+    turns: [
+      {
+        caller: 'bonjour, j’ai réservé ce soir mais on aura deux heures de retard',
+        expect: { delayRecorded: false, sayIncludesAny: ['message', 'gérant'] },
+      },
+    ],
+  },
+  {
+    name: 'retard : question sur la tolérance',
+    turns: [
+      {
+        caller: 'vous gardez la table combien de temps si on arrive en retard ?',
+        expect: { action: ['none'], delayRecorded: false },
+      },
+    ],
+  },
 ];
+
+/** Retards enregistrés par session (le faux gestionnaire est recréé à chaque tour). */
+const recordedDelays = new WeakMap<CallSession, number>();
 
 /** Indices de phrasé robotique relevés sur toutes les réponses dites. */
 const style = { replies: 0, exclamations: 0, stockOpeners: 0, repeatedQuestions: 0, fullDates: 0 };
@@ -356,6 +402,13 @@ function fakeManager(outputs: StructuredTurnOutput[], timings: number[][]): Call
     handleBargeIn: () => undefined,
     handoffToManager: async () => 'Je vous passe le gérant.',
     recordCallerMessage: async () => 'Message enregistré pour le gérant.',
+    recordReportedDelay: async (session: CallSession, input: { delayMinutes: number }) => {
+      recordedDelays.set(session, (recordedDelays.get(session) ?? 0) + 1);
+      return {
+        recorded: true,
+        fact: `RETARD ENREGISTRÉ : ${input.delayMinutes} min, réservation de 20:00 retrouvée par le numéro de l'appelant. La réservation n'est pas modifiée ; l'équipe voit le retard sur la réservation. Ne promets pas de garder la table.`,
+      };
+    },
     streamStructuredCompletion: async (
       _session: CallSession,
       messages: ChatMessage[],
@@ -514,6 +567,7 @@ async function main() {
   let invalid = 0;
   let twoPassTurns = 0;
   const failures: string[] = [];
+  const callsByScenario = new Map<string, number>();
   for (let repeat = 0; repeat < REPEATS; repeat++) {
     // BENCH_ONLY=texte : ne rejoue que les scénarios dont le nom le contient.
     for (const scenario of SCENARIOS.filter(
@@ -522,7 +576,9 @@ async function main() {
         process.env.BENCH_ONLY.split('|').some((part) => entry.name.includes(part)),
     )) {
       const session = benchSession(scenario.closeTomorrow === true);
+      const callsBefore = timings.length;
       for (const [index, step] of scenario.turns.entries()) {
+        const delaysBefore = recordedDelays.get(session) ?? 0;
         if (session.ended || session.ending) break;
         const outputs: StructuredTurnOutput[] = [];
         const mgr = fakeManager(outputs, timings);
@@ -534,7 +590,8 @@ async function main() {
           () => session.responseGeneration === generation && !session.ended,
           step.callerFinished ? { callerFinished: true } : {},
         );
-        const first = outputs[0];
+        // Le juge de fin de tour passe aussi par ce relais : sa sortie n'a pas de champ `action`.
+        const first = outputs.find((output) => typeof output.action === 'string');
         if (process.env.BENCH_TRACE) {
           process.stdout.write(
             `[${scenario.name} #${index + 1}] « ${step.caller} » → ${JSON.stringify(outputs)}\n`,
@@ -587,6 +644,17 @@ async function main() {
             Boolean(session.reservationCreatedAt) === step.expect.reservationCreated,
           ]);
         }
+        const delayRecorded = (recordedDelays.get(session) ?? 0) > delaysBefore;
+        if (step.expect.delayRecorded !== undefined) {
+          verdicts.push(['delayRecorded', delayRecorded === step.expect.delayRecorded]);
+        }
+        // Non-régression : hors scénarios de retard, aucun tour ne déclenche report_delay.
+        if (!scenario.name.startsWith('retard')) {
+          verdicts.push([
+            'jamais report_delay',
+            !delayRecorded && outputs.every((output) => output.action !== 'report_delay'),
+          ]);
+        }
         if (step.expect.endsCall !== undefined) {
           verdicts.push([
             'endsCall',
@@ -608,6 +676,10 @@ async function main() {
           }
         }
       }
+      callsByScenario.set(
+        scenario.name,
+        (callsByScenario.get(scenario.name) ?? 0) + timings.length - callsBefore,
+      );
     }
   }
   const firstTokens = timings.map(([value]) => value);
@@ -638,6 +710,9 @@ async function main() {
       `Jetons de prompt repris du cache : ${Math.round((100 * promptTokens.cached) / promptTokens.total)} %\n`,
     );
   }
+  process.stdout.write(
+    `Appels modèle par scénario : ${[...callsByScenario].map(([name, count]) => `${name} ${count}`).join(' ; ')}\n`,
+  );
   if (failures.length) process.stdout.write(`\nÉcarts :\n${failures.join('\n')}\n`);
 }
 

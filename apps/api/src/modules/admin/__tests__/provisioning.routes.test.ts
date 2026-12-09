@@ -14,6 +14,11 @@ vi.mock('../../../shared/telnyx/client', () => ({
   },
   placeOutboundCall: vi.fn().mockResolvedValue({ callControlId: 'test-call-control-123' }),
 }));
+vi.mock('../../voice/expired-call-alert.service', () => ({
+  getExpiredCallAdminRows: vi.fn(),
+}));
+
+import { getExpiredCallAdminRows } from '../../voice/expired-call-alert.service';
 
 describe('admin provisioning routes', () => {
   afterAll(async () => {
@@ -48,6 +53,37 @@ describe('admin provisioning routes', () => {
     ]);
   });
 
+  it('GET /admin/provisioning/expired-calls expose l’expiration et les transferts de grâce', async () => {
+    vi.mocked(getExpiredCallAdminRows).mockResolvedValue([
+      {
+        restaurantId: 'rest-expired',
+        restaurantName: 'Le Bistrot',
+        expiredAt: '2026-11-29T12:00:00.000Z',
+        transfersDuringGrace: 3,
+      },
+    ]);
+
+    const app = await getApp();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/admin/provisioning/expired-calls',
+      headers: AUTH,
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      ok: true,
+      restaurants: [
+        {
+          restaurantId: 'rest-expired',
+          restaurantName: 'Le Bistrot',
+          expiredAt: '2026-11-29T12:00:00.000Z',
+          transfersDuringGrace: 3,
+        },
+      ],
+    });
+  });
+
   it('GET /admin/provisioning/available-numbers ne remplace jamais un compte Telnyx vide par de faux numéros', async () => {
     vi.mocked(db.restaurant.findMany).mockResolvedValueOnce([]);
 
@@ -60,6 +96,42 @@ describe('admin provisioning routes', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ ok: true, numbers: [], source: 'telnyx' });
+  });
+
+  it('GET /admin/provisioning/number-pool retourne les compteurs et les lignes du pool', async () => {
+    vi.mocked(db.telnyxNumber.findMany).mockResolvedValue([
+      {
+        phoneNumber: '+33999000020',
+        status: 'FREE',
+        restaurantId: null,
+        quarantineReason: null,
+      },
+    ] as never);
+    vi.mocked(db.telnyxNumber.count)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(0);
+
+    const app = await getApp();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/admin/provisioning/number-pool',
+      headers: AUTH,
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      ok: true,
+      counts: { free: 1, assigned: 2, quarantine: 0 },
+      numbers: [
+        {
+          phoneNumber: '+33999000020',
+          status: 'FREE',
+          restaurantId: null,
+          quarantineReason: null,
+        },
+      ],
+    });
   });
 
   it('GET /admin/provisioning/:restaurantId retourne le statut de provisioning', async () => {

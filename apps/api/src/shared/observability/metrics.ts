@@ -315,6 +315,13 @@ export const voiceCallsRefusedTotal = new Counter({
   registers: [getRegistry()],
 });
 
+export const voiceSuspendedCallsTotal = new Counter({
+  name: 'suppernote_voice_suspended_calls_total',
+  help: 'Incoming billing-suspended calls answered by outcome',
+  labelNames: ['outcome'] as const,
+  registers: [getRegistry()],
+});
+
 export const voiceTtsCacheTotal = new Counter({
   name: 'suppernote_voice_tts_cache_total',
   help: 'Lectures du cache TTS par type (accueil ou réplique) et résultat',

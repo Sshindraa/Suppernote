@@ -55,6 +55,11 @@ import {
 } from '../floor-plan/availability-capacity-aware.service';
 import { ACTIVE_RESERVATION_STATES } from '../../shared/reservations/capacity';
 import {
+  reserveLine,
+  activateReservedLine,
+  alertPhonePoolEmpty,
+} from '../provisioning/phone-pool.service';
+import {
   hasAnsweredPracticalInfo,
   mergePracticalInfo,
   normalizePracticalInfo,
@@ -844,23 +849,34 @@ export async function restaurantRoutes(app: FastifyInstance) {
     }
 
     try {
-      const restaurant = await app.db.restaurant.create({
-        data: {
-          accountId: req.accountId,
-          isPrimary: false,
-          siteStatus: 'ACTIVE',
-          name: input.name,
-          // Numéro Suppernote provisoire, comme à l'inscription : un opérateur attribue le vrai numéro
-          // (provisioning). La ligne saisie par le restaurateur est sa ligne publique.
-          phoneNumber: `+000site-${randomUUID()}`,
-          phoneE164: normalizePhone(input.phoneNumber),
-          managerPhone: input.managerPhone,
-          managerEmail: input.managerEmail,
-          openingHours: input.openingHours as Prisma.InputJsonValue,
-          plan: currentSite.plan,
-          provisioningStatus: 'PENDING',
+      const { restaurant, reservation } = await app.db.$transaction(
+        async (tx: Prisma.TransactionClient) => {
+          const createdRestaurant = await tx.restaurant.create({
+            data: {
+              accountId: req.accountId,
+              isPrimary: false,
+              siteStatus: 'ACTIVE',
+              name: input.name,
+              // Placeholder conservé si aucune ligne du pool n'est prête ; phoneE164 reste la ligne publique saisie.
+              phoneNumber: `+000site-${randomUUID()}`,
+              phoneE164: normalizePhone(input.phoneNumber),
+              managerPhone: input.managerPhone,
+              managerEmail: input.managerEmail,
+              openingHours: input.openingHours as Prisma.InputJsonValue,
+              plan: currentSite.plan,
+              provisioningStatus: 'PENDING',
+            },
+          });
+          const reservation = await reserveLine(tx, createdRestaurant.id);
+          return { restaurant: createdRestaurant, reservation };
         },
-      });
+      );
+
+      if (reservation.reason === 'POOL_EMPTY') {
+        await alertPhonePoolEmpty();
+      } else if (reservation.line) {
+        await activateReservedLine(restaurant.id);
+      }
 
       try {
         await app.queues.eveningReport.upsertJobScheduler(

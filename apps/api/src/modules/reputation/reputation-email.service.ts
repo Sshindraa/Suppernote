@@ -15,6 +15,7 @@ import {
 } from '../../shared/queue/notification-idempotency';
 import { evaluateCapability } from '../entitlements/entitlement.service';
 import { normalizeCustomerEmail } from '../customers/customer-crm.service';
+import { emailButton, emailHero, emailLayout, emailParagraph } from '../../shared/email/layout';
 
 export const REPUTATION_DAILY_EMAIL_LIMIT = 10;
 const DAY = 86_400_000;
@@ -31,15 +32,6 @@ function tokenFor(restaurantId: string, reservationId: string): string {
 
 export function reputationTokenHash(token: string): string {
   return createHash('sha256').update(`sokar:reputation-feedback:${token}`).digest('hex');
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
 
 export function buildReputationEmail(
@@ -61,10 +53,29 @@ export function buildReputationEmail(
   const unsubscribe = new URL('/reputation/unsubscribe', base);
   feedback.hash = token;
   unsubscribe.hash = token;
-  const name = escapeHtml(restaurantName);
+  const subject = `Votre retour sur votre visite au restaurant ${restaurantName.replace(/\s+/g, ' ').trim()}`;
   return {
-    subject: `Votre retour sur votre visite au restaurant ${restaurantName.replace(/\s+/g, ' ').trim()}`,
-    html: `<p>Bonjour,</p><p>Comment s’est passée votre visite au restaurant ${name} ? Votre retour privé aidera son équipe à améliorer votre accueil.</p><p><a href="${escapeHtml(feedback.toString())}">Partager mon retour</a></p><p>Ce retour est transmis uniquement à l’équipe du restaurant.</p><p><a href="${escapeHtml(unsubscribe.toString())}">Ne plus recevoir ces demandes de retour</a></p>`,
+    subject,
+    html: emailLayout({
+      title: subject,
+      hero: emailHero({
+        badge: 'Votre avis',
+        eyebrow: restaurantName,
+        title: 'Comment s’est passée votre visite ?',
+        lead: `Votre retour privé aidera l’équipe de ${restaurantName} à améliorer votre accueil.`,
+      }),
+      body: [
+        emailParagraph('Ce retour est transmis uniquement à l’équipe du restaurant.'),
+        emailButton({ label: 'Partager mon retour', href: feedback.toString() }),
+      ].join(''),
+      // La désinscription reste un lien discret de pied de page, jamais un second bouton.
+      footer: {
+        type: 'customer',
+        restaurantName,
+        unsubscribeUrl: unsubscribe.toString(),
+        unsubscribeLabel: 'Ne plus recevoir ces demandes de retour',
+      },
+    }),
   };
 }
 

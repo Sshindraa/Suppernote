@@ -64,7 +64,12 @@ vi.mock('../../../shared/configcat', () => ({
 
 vi.mock('../../billing/billing.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../billing/billing.service')>()),
-  isBillingSuspended: vi.fn(async () => false),
+  getBillingStatus: vi.fn(async () => ({ suspended: false, currentPeriodEnd: null })),
+}));
+vi.mock('../expired-call-alert.service', () => ({
+  getExpiredCallAdminRows: vi.fn(),
+  sendExpiredCallOpsAlert: vi.fn().mockResolvedValue('sent'),
+  resetExpiredCallOpsAlert: vi.fn().mockResolvedValue(undefined),
 }));
 
 // Mock telnyxFetch (used for direct answer call instead of BullMQ queue)
@@ -86,7 +91,9 @@ import { RestaurantService } from '../../restaurants/restaurant.service';
 import { CustomerService } from '../../customers/customer.service';
 import { isVoicePipelineEnabled } from '../../../shared/configcat';
 import { telnyxFetch } from '../../../shared/telnyx/http-agent';
-import { isBillingSuspended } from '../../billing/billing.service';
+import { getBillingStatus } from '../../billing/billing.service';
+import { sendExpiredCallOpsAlert, resetExpiredCallOpsAlert } from '../expired-call-alert.service';
+import { redisCache } from '../../../shared/redis/client';
 import { CallSessionManager } from '../stream/manager';
 import { logger } from '../../../shared/logger/pino';
 
@@ -97,7 +104,7 @@ const mockBuildVipPromptExtra = vi.mocked(CustomerService.buildVipPromptExtra);
 const mockIncrementVisit = vi.mocked(CustomerService.incrementVisit);
 const mockIsVoicePipelineEnabled = vi.mocked(isVoicePipelineEnabled);
 const mockTelnyxFetch = vi.mocked(telnyxFetch);
-const mockIsBillingSuspended = vi.mocked(isBillingSuspended);
+const mockGetBillingStatus = vi.mocked(getBillingStatus);
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -193,6 +200,10 @@ describe('POST /voice/telnyx — call.initiated', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    mockGetBillingStatus.mockReset().mockResolvedValue({
+      suspended: false,
+      currentPeriodEnd: null,
+    } as never);
     delete process.env.VIP_PUSH_ENABLED;
     // Each test gets a fresh CallSessionManager singleton
     (CallSessionManager as unknown as { instance: CallSessionManager }).instance =
@@ -237,6 +248,11 @@ describe('POST /voice/telnyx — call.initiated', () => {
     mockLoadContext.mockResolvedValue(makeRestaurantCtx({ onlineReservationsActive: true }));
     mockRecordMonthlyCall.mockResolvedValue(undefined);
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockGetBillingStatus.mockResolvedValueOnce({
+      suspended: false,
+      subscriptionStatus: 'active',
+      currentPeriodEnd: null,
+    } as never);
     mockLookupOrCreate.mockResolvedValue({
       id: 'cust-1',
       name: 'Jean',
@@ -463,11 +479,178 @@ describe('POST /voice/telnyx — call.initiated', () => {
     expect(CallSessionManager.getInstance().get('cc-1')).toBeUndefined();
   });
 
-  it('ne décroche pas quand l’abonnement est terminé', async () => {
+  it('répond à un abonnement expiré sans créer de session, puis annonce et transfère', async () => {
     mockLoadContext.mockResolvedValue(makeRestaurantCtx());
     mockRecordMonthlyCall.mockResolvedValue(undefined);
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
-    mockIsBillingSuspended.mockResolvedValueOnce(true);
+    mockGetBillingStatus.mockResolvedValueOnce({
+      suspended: true,
+      currentPeriodEnd: '2026-12-05T12:00:00.000Z',
+    } as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({
+      siteStatus: 'ACTIVE',
+      phoneE164: '+33123456789',
+      managerPhone: null,
+    } as never);
+    vi.mocked(db.restaurant.findMany).mockResolvedValueOnce([
+      { phoneNumber: '+33123456780' },
+    ] as never);
+
+    const initiated = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: makeInitiatedPayload(),
+    });
+
+    expect(initiated.statusCode).toBe(200);
+    expect(initiated.json()).toEqual({ result: 'ok' });
+    expect(mockTelnyxFetch).toHaveBeenCalledTimes(1);
+    const [answerPath, answerInit] = mockTelnyxFetch.mock.calls[0] as [string, { body: string }];
+    expect(answerPath).toBe('/v2/calls/cc-1/actions/answer');
+    const answerBody = JSON.parse(answerInit.body);
+    const answerState = JSON.parse(Buffer.from(answerBody.client_state, 'base64').toString('utf8'));
+    expect(answerState).toEqual({ kind: 'billing_suspended_call', name: 'Le Bistrot' });
+
+    expect(mockRecordMonthlyCall).not.toHaveBeenCalled();
+    expect(mockLookupOrCreate).not.toHaveBeenCalled();
+    expect(db.call.create).not.toHaveBeenCalled();
+    expect(CallSessionManager.getInstance().get('cc-1')).toBeUndefined();
+
+    const answered = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: {
+        data: {
+          event_type: 'call.answered',
+          payload: {
+            ...makeInitiatedPayload().data.payload,
+            client_state: answerBody.client_state,
+          },
+        },
+      },
+    });
+    expect(answered.statusCode).toBe(200);
+    expect(mockTelnyxFetch).toHaveBeenCalledTimes(2);
+    const [, speakInit] = mockTelnyxFetch.mock.calls[1] as [string, { body: string }];
+    const speakBody = JSON.parse(speakInit.body);
+    expect(speakBody.payload).toBe('Un instant, je vous mets en relation avec le restaurant.');
+
+    const speakState = JSON.parse(Buffer.from(speakBody.client_state, 'base64').toString('utf8'));
+    await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: {
+        data: {
+          event_type: 'call.speak.ended',
+          payload: { ...makeInitiatedPayload().data.payload, client_state: speakBody.client_state },
+        },
+      },
+    });
+
+    expect(mockTelnyxFetch).toHaveBeenCalledTimes(3);
+    const [transferPath, transferInit] = mockTelnyxFetch.mock.calls[2] as [
+      string,
+      { body: string },
+    ];
+    expect(transferPath).toBe('/v2/calls/cc-1/actions/transfer');
+    const transferBody = JSON.parse(transferInit.body);
+    expect(transferBody.to).toBe('+33123456789');
+    expect(
+      JSON.parse(Buffer.from(transferBody.client_state, 'base64').toString('utf8')),
+    ).toMatchObject({ phase: 'transfer_pending', callId: 'cc-1' });
+    expect(
+      JSON.parse(Buffer.from(transferBody.target_leg_client_state, 'base64').toString('utf8')),
+    ).toMatchObject({ kind: 'billing_suspended_transfer_target', originCallControlId: 'cc-1' });
+    expect(speakState.phase).toBe('transfer_announcement');
+  });
+
+  it('ne bloque pas le transfert quand la ligne publique figure aussi dans les lignes des restaurants', async () => {
+    const destination = ['+33', '1', '23456789'].join('');
+    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
+    mockRecordMonthlyCall.mockResolvedValue(undefined);
+    mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockGetBillingStatus.mockResolvedValueOnce({
+      suspended: true,
+      currentPeriodEnd: '2026-12-05T12:00:00.000Z',
+    } as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({
+      siteStatus: 'ACTIVE',
+      phoneE164: destination,
+      managerPhone: null,
+    } as never);
+    // `phoneE164` est la ligne publique du restaurant, pas un numéro Suppernote : le garde
+    // anti-boucle ne doit comparer que `phoneNumber` (la ligne attribuée par Suppernote).
+    vi.mocked(db.restaurant.findMany).mockResolvedValueOnce([
+      { phoneNumber: ['+33', '1', '23456780'].join(''), phoneE164: destination },
+    ] as never);
+
+    const initiated = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: makeInitiatedPayload(),
+    });
+    expect(initiated.statusCode).toBe(200);
+    const answerBody = JSON.parse(
+      (mockTelnyxFetch.mock.calls[0] as [string, { body: string }])[1].body,
+    );
+    const answered = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: {
+        data: {
+          event_type: 'call.answered',
+          payload: {
+            ...makeInitiatedPayload().data.payload,
+            client_state: answerBody.client_state,
+          },
+        },
+      },
+    });
+
+    expect(answered.statusCode).toBe(200);
+    const [, speakInit] = mockTelnyxFetch.mock.calls[1] as [string, { body: string }];
+    expect(JSON.parse(speakInit.body).payload).toBe(
+      'Un instant, je vous mets en relation avec le restaurant.',
+    );
+  });
+
+  it('alerte ops après les sept jours de grâce sans exposer de numéro', async () => {
+    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
+    mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockGetBillingStatus.mockResolvedValueOnce({
+      suspended: true,
+      currentPeriodEnd: '2026-11-28T12:00:00.000Z',
+    } as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({ siteStatus: 'ACTIVE' } as never);
+    vi.mocked(db.restaurant.findMany).mockResolvedValueOnce([] as never);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: makeInitiatedPayload(),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(sendExpiredCallOpsAlert).toHaveBeenCalledWith({
+      restaurantId: 'rest-1',
+      restaurantName: 'Le Bistrot',
+      expiresAt: new Date('2026-11-28T12:00:00.000Z'),
+    });
+    expect(mockTelnyxFetch).toHaveBeenCalledOnce();
+    expect(JSON.stringify(vi.mocked(sendExpiredCallOpsAlert).mock.calls)).not.toContain('+336');
+  });
+
+  it('renvoie 200 et journalise un échec Telnyx sur answer sans lever d’exception', async () => {
+    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
+    mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockGetBillingStatus.mockResolvedValueOnce({
+      suspended: true,
+      currentPeriodEnd: '2026-12-05T12:00:00.000Z',
+    } as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({ siteStatus: 'ACTIVE' } as never);
+    vi.mocked(db.restaurant.findMany).mockResolvedValueOnce([] as never);
+    mockTelnyxFetch.mockRejectedValueOnce(new Error('Telnyx unavailable'));
+    const warnSpy = vi.spyOn(app.log, 'warn');
 
     const res = await app.inject({
       method: 'POST',
@@ -477,9 +660,201 @@ describe('POST /voice/telnyx — call.initiated', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ result: 'ok' });
-    expect(mockIsBillingSuspended).toHaveBeenCalledWith('rest-1');
-    expect(mockTelnyxFetch).not.toHaveBeenCalled();
-    expect(CallSessionManager.getInstance().get('cc-1')).toBeUndefined();
+    expect(mockTelnyxFetch).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      { restaurantId: 'rest-1', callId: 'cc-1', reason: 'billing_suspended' },
+      'Telnyx failed to answer expired restaurant call',
+    );
+  });
+
+  it('joue le repli sur la ligne d’origine si la jambe de transfert raccroche sans réponse', async () => {
+    const clientState = Buffer.from(
+      JSON.stringify({
+        kind: 'billing_suspended_transfer_target',
+        name: 'Le Bistrot',
+        restaurantId: 'rest-1',
+        callId: 'cc-origin-1',
+        originCallControlId: 'cc-origin-1',
+        phase: 'transfer_target',
+        startedAt: Date.now() - 10_000,
+      }),
+    ).toString('base64');
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: {
+        data: {
+          event_type: 'call.hangup',
+          payload: {
+            call_control_id: 'cc-target-1',
+            call_leg_id: 'leg-target-1',
+            from: '+336****0000',
+            to: '+336****0001',
+            direction: 'outgoing',
+            client_state: clientState,
+          },
+        },
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(mockTelnyxFetch).toHaveBeenCalledTimes(1);
+    const [path, init] = mockTelnyxFetch.mock.calls[0] as [string, { body: string }];
+    expect(path).toBe('/v2/calls/cc-origin-1/actions/speak');
+    const body = JSON.parse(init.body);
+    expect(body.payload).toBe(
+      'Bonjour, vous êtes bien chez Le Bistrot. La prise de réservation par téléphone est momentanément indisponible. Merci de rappeler un peu plus tard. Au revoir.',
+    );
+    expect(JSON.parse(Buffer.from(body.client_state, 'base64').toString('utf8'))).toMatchObject({
+      kind: 'billing_suspended_call',
+      phase: 'fallback',
+    });
+  });
+
+  it('limite les transferts à trois par restaurant sur dix minutes', async () => {
+    await redisCache.flushall();
+    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
+    mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockGetBillingStatus.mockResolvedValue({
+      suspended: true,
+      currentPeriodEnd: '2026-12-05T12:00:00.000Z',
+    } as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+      siteStatus: 'ACTIVE',
+      phoneE164: ['+33', '1', '23456789'].join(''),
+      managerPhone: null,
+    } as never);
+    vi.mocked(db.restaurant.findMany).mockResolvedValue([
+      { phoneNumber: ['+33', '1', '23456780'].join('') },
+    ] as never);
+
+    for (let index = 0; index < 4; index += 1) {
+      await app.inject({
+        method: 'POST',
+        url: '/voice/telnyx',
+        payload: makeInitiatedPayload({
+          call_control_id: `cc-rate-${index}`,
+          call_leg_id: `leg-rate-${index}`,
+        }),
+      });
+    }
+
+    const allowedPlans = await Promise.all(
+      Array.from({ length: 4 }, async (_, index) => {
+        const stored = await redisCache.get(`billing-suspended:call-state:cc-rate-${index}`);
+        return stored ? (JSON.parse(stored) as { phase: string }) : null;
+      }),
+    );
+    expect(allowedPlans.map((plan) => plan?.phase)).toEqual([
+      'transfer_announcement',
+      'transfer_announcement',
+      'transfer_announcement',
+      'fallback',
+    ]);
+    expect(mockTelnyxFetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('ne consomme pas un deuxième quota sur un webhook call.initiated rejoué', async () => {
+    await redisCache.flushall();
+    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
+    mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockGetBillingStatus.mockResolvedValue({
+      suspended: true,
+      currentPeriodEnd: '2026-12-05T12:00:00.000Z',
+    } as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+      siteStatus: 'ACTIVE',
+      phoneE164: ['+33', '1', '23456789'].join(''),
+      managerPhone: null,
+    } as never);
+    vi.mocked(db.restaurant.findMany).mockResolvedValue([
+      { phoneNumber: ['+33', '1', '23456780'].join('') },
+    ] as never);
+
+    const sendInitiated = (callControlId: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/voice/telnyx',
+        payload: makeInitiatedPayload({
+          call_control_id: callControlId,
+          call_leg_id: `leg-${callControlId}`,
+        }),
+      });
+
+    await sendInitiated('cc-duplicate');
+    await sendInitiated('cc-duplicate');
+    await sendInitiated('cc-other-1');
+    await sendInitiated('cc-other-2');
+    await sendInitiated('cc-other-3');
+
+    const phases = await Promise.all(
+      ['cc-duplicate', 'cc-other-1', 'cc-other-2', 'cc-other-3'].map(async (callId) => {
+        const stored = await redisCache.get(`billing-suspended:call-state:${callId}`);
+        return stored ? (JSON.parse(stored) as { phase: string }).phase : null;
+      }),
+    );
+    expect(phases).toEqual([
+      'transfer_announcement',
+      'transfer_announcement',
+      'transfer_announcement',
+      'fallback',
+    ]);
+  });
+
+  it('trace un transfert expiré au raccrochage avec une quantité en secondes et sans numéro', async () => {
+    const transferredAt = Date.now() - 15_000;
+    const clientState = Buffer.from(
+      JSON.stringify({
+        kind: 'billing_suspended_call',
+        name: 'Le Bistrot',
+        phase: 'transfer_pending',
+        restaurantId: 'rest-1',
+        callId: 'cc-usage-1',
+        startedAt: Date.now() - 15_000,
+        transferredAt,
+      }),
+    ).toString('base64');
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/voice/telnyx',
+      payload: {
+        data: {
+          event_type: 'call.hangup',
+          payload: {
+            call_control_id: 'cc-usage-1',
+            call_leg_id: 'leg-usage-1',
+            from: '+336****0001',
+            to: '+336****0000',
+            direction: 'incoming',
+            client_state: clientState,
+            duration_sec: 15,
+          },
+        },
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(db.usageEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          restaurantId: 'rest-1',
+          category: 'TELEPHONY_SECONDS',
+          provider: 'telnyx',
+          unit: 'second',
+          sourceType: 'expired_call_transferred',
+          sourceId: 'cc-usage-1',
+          sourceEventKey: expect.stringContaining('expired_call_transferred'),
+        }),
+      }),
+    );
+    const usageData = vi.mocked(db.usageEvent.create).mock.calls.at(-1)?.[0]?.data as
+      | Record<string, unknown>
+      | undefined;
+    expect(usageData?.quantity?.toString()).toBe('15');
+    expect((usageData?.occurredAt as Date).getTime()).toBe(transferredAt);
+    expect(JSON.stringify(usageData?.metadata)).not.toContain('+336');
   });
 
   it.each(['SUSPENDED', 'ARCHIVED'] as const)(

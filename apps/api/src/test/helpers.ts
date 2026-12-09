@@ -76,6 +76,16 @@ vi.mock('../plugins/clerk', () => ({
 vi.mock('../shared/db/client', () => {
   const txMock = {
     restaurant: { update: vi.fn() },
+    telnyxNumber: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      upsert: vi.fn(),
+      count: vi.fn(),
+    },
     posConnection: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -487,6 +497,16 @@ vi.mock('../shared/db/client', () => {
       findUnique: vi.fn(),
       findUniqueOrThrow: vi.fn(),
       findMany: vi.fn(),
+      count: vi.fn(),
+    },
+    telnyxNumber: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      upsert: vi.fn(),
       count: vi.fn(),
     },
     reputationFeedbackRequest: {
@@ -1214,7 +1234,8 @@ vi.mock('../shared/redis/client', () => {
       ),
       get: vi.fn(async (key: string) => store.get(key) ?? null),
       getBuffer: vi.fn().mockResolvedValue(null),
-      set: vi.fn(async (key: string, value: string) => {
+      set: vi.fn(async (key: string, value: string, ...options: (string | number)[]) => {
+        if (options.includes('NX') && store.has(key)) return null;
         store.set(key, value);
         return 'OK';
       }),
@@ -1256,6 +1277,21 @@ vi.mock('../shared/redis/client', () => {
           store.delete(key);
           if (oldAccessKey) store.delete(oldAccessKey);
           return 1;
+        }
+        if (_numKeys === 2) {
+          const [reservationKey, , limit] = args;
+          const existingReservation = store.get(reservationKey);
+          if (existingReservation !== undefined) {
+            return existingReservation === '1' ? (counters.get(key) ?? 1) : 0;
+          }
+          const count = (counters.get(key) ?? 0) + 1;
+          counters.set(key, count);
+          if (count > Number(limit)) {
+            store.set(reservationKey, '0');
+            return 0;
+          }
+          store.set(reservationKey, '1');
+          return count;
         }
         const count = (counters.get(key) ?? 0) + 1;
         counters.set(key, count);

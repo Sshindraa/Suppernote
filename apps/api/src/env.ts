@@ -412,6 +412,11 @@ const EnvSchema = z
       .enum(['true', 'false'])
       .default('true')
       .transform((v) => v === 'true'),
+    // Rapport du soir commercial : activer seulement sur GO.
+    EVENING_REPORT_COMMERCIAL_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     // Canaux d'alerte ops (monitoring pilote). Tous optionnels ; si aucun n'est
     // défini, les alertes ne partent que dans les logs + Sentry.
     //   ALERT_EMAIL_TO    : destinataires email des alertes, séparés par des virgules.

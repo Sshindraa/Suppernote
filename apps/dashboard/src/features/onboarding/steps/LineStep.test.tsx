@@ -160,11 +160,15 @@ describe('LineStep', () => {
   });
 
   it('affiche l’écran « en préparation » sans numéro Suppernote attribué', async () => {
+    // Une inscription LINE_PENDING : l’API ne renvoie aucun suppernotePhone.
     serve({ suppernotePhone: null });
     renderStep();
 
     expect(await screen.findByText('Votre numéro Suppernote est en préparation')).toBeVisible();
     expect(screen.queryByLabelText('Instructions Orange')).not.toBeInTheDocument();
+    // Aucun numéro promis, aucun placeholder, aucun délai annoncé.
+    expect(document.body.textContent).not.toMatch(/\+000/);
+    expect(document.body.textContent).not.toMatch(/bientôt|prochainement|dans \d+ (heure|jour)/i);
   });
 
   it('affiche l’erreur API avec un bouton pour réessayer', async () => {

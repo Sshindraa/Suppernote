@@ -47,13 +47,24 @@ Décision du 16 octobre 2026 : un premier abonnement commence par **14 jours off
 - Pendant l'essai, le restaurateur ajoute sa carte depuis le portail (« Gérer l'abonnement »). Le
   dashboard affiche un bandeau les 5 derniers jours.
 - Sans carte au jour 15, Stripe supprime l'abonnement (`customer.subscription.deleted`) : le compte
-  passe `canceled`. **Suspension** : un compte dont l'abonnement a existé puis s'est terminé
-  (`canceled`, `incomplete_expired`, `unpaid`) est suspendu. Aucune session vocale : la ligne du
-  restaurant pouvant encore être renvoyée vers Suppernote, Suppernote décroche, lit « Bonjour, vous êtes bien
-  chez … Nous ne pouvons pas prendre votre appel pour le moment… » puis raccroche
-  (`voice/suspended-call.ts`). Le dashboard affiche « Réactiver mon assistant » ; e-mail de coupure,
-  dashboard et réglages rappellent de désactiver le renvoi. `past_due` ne suspend pas : Stripe
-  retente le paiement.
+  passe `canceled`. Un compte dont l'abonnement a existé puis s'est terminé (`canceled`,
+  `incomplete_expired`, `unpaid`) est suspendu pour les réservations téléphoniques. Pour un site
+  `ACTIVE`, les appels sont décrochés sans créer de session vocale normale ni écrire de client ou de
+  réservation. Pendant les **7 jours suivant `subscriptionCurrentPeriodEnd`**, Suppernote annonce
+  « Un instant, je vous mets en relation avec le restaurant. » puis transfère vers `phoneE164` (ou
+  `managerPhone` si la ligne publique manque). Le transfert est bloqué si la période est absente ou
+  incohérente, la destination invalide ou appartenant à Suppernote, ou si le plafond de 3 transferts
+  par restaurant en 10 minutes est atteint. En cas de blocage ou d'échec du transfert, et après la
+  grâce, le client entend : « Bonjour, vous êtes bien chez {nom du restaurant}. La prise de
+  réservation par téléphone est momentanément indisponible. Merci de rappeler un peu plus tard. Au
+  revoir. » (sans nom : « Bonjour. La prise de réservation par téléphone est momentanément
+  indisponible. Merci de rappeler un peu plus tard. Au revoir. »), puis l'appel est raccroché.
+  L'admin liste les restaurants encore expirés après grâce et le nombre de transferts effectués
+  pendant celle-ci ; un e-mail ops est envoyé au plus une fois par restaurant et par semaine ISO.
+  Une réactivation réarme l'alerte et le plafond. Les sites `SUSPENDED`/`ARCHIVED` par suspension
+  interne restent silencieux (pas de décroché). Le dashboard affiche « Réactiver mon assistant » ;
+  e-mail de coupure, dashboard et réglages rappellent de désactiver le renvoi. `past_due` ne suspend
+  pas : Stripe retente le paiement.
 - Les comptes qui n'ont jamais eu d'abonnement (pilotes, Chez Suppernote, comptes antérieurs à l'essai
   direct) ne sont pas suspendus.
 - Réactivation : un nouveau Checkout depuis `/pricing`, sans nouvel essai. Le webhook repasse le
@@ -65,8 +76,21 @@ Décision du 16 octobre 2026 : un premier abonnement commence par **14 jours off
     réservations, couverts) et lien « Ajouter ma carte ». Sans appel reçu, l'e-mail signale un renvoi
     de ligne probablement absent. Rien n'est envoyé si une carte est déjà enregistrée ou si l'essai
     est déjà converti.
-  - **Coupure** sur `customer.subscription.deleted` : l'assistant ne répond plus, bilan, lien
-    « Réactiver mon assistant » (`/pricing`). Rien n'est envoyé si le compte a été réactivé entre-temps.
+  - **J-1** sur le même événement : le job `trial-last-day` est différé jusqu'à 24 h avant
+    `trial_end` (délai borné à 0–30 jours, `jobId` stable par abonnement). L'e-mail indique que
+    Suppernote ne prendra plus les réservations par téléphone, et que les appels renvoyés vers
+    Suppernote sont transférés sur la ligne du restaurant pendant les 7 jours suivant l'expiration.
+    En cas d'échec du transfert ou après cette grâce, les clients entendent un court message ; le
+    restaurateur peut désactiver le renvoi chez son opérateur. CTA unique « Ajouter une carte » vers
+    les réglages. Le worker ne l'envoie plus si l'essai n'est plus actif ou si une carte est
+    enregistrée.
+  - **J-0** sur `customer.subscription.deleted` : e-mail unique de suspension, avec un seul bouton
+    « Réactiver mon assistant » (`/pricing`). Il précise que Suppernote ne prend plus les réservations
+    par téléphone, que les appels renvoyés sont transférés vers la ligne du restaurant pendant 7 jours
+    (numéro `phoneE164`, repli `managerPhone`) et que le court message de repli est utilisé en cas
+    d'échec ou après la grâce. Il confirme la conservation des réservations déjà prises, réglages,
+    salle et fichier client. Rien n'est envoyé si le compte a été réactivé entre-temps.
+  - Aucune relance automatique après l'expiration au-delà du J-0.
   - Destinataire : `managerEmail`, sinon l'adresse du propriétaire du compte. Aucune adresse dans les
     journaux ; coût suivi en `billing_notification`.
   - Le point de réception Stripe de l'abonnement doit écouter `customer.subscription.trial_will_end`.

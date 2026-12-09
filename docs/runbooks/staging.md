@@ -1,6 +1,6 @@
 # Runbook — Staging
 
-> **Statut : ACTIF — mis à jour le 23 septembre 2026.**
+> **Statut : ACTIF — mis à jour le 7 décembre 2026.**
 > La dernière preuve documentée confirme ElevenLabs et Cartesia fonctionnels en staging ; Telnyx
 > reste absent et bloque un appel réel. Toujours contrôler `/health` (qui expose les dépendances)
 > et les variables présentes sans afficher leur valeur avant un test voice. Voir
@@ -28,11 +28,18 @@
 - La configuration voice est évolutive : `VOICE_DISABLED` doit refléter le but de la campagne.
   ElevenLabs et Cartesia peuvent être activés pour les tests de transcription/synthèse. Sans
   `TELNYX_API_KEY` et configuration Telnyx complète, aucun appel réel ne doit être tenté.
-- Les emails sortants sont désactivés par défaut en staging (`RESEND_API_KEY` vide). Ne copiez
-  pas la clé de production. Les rapports nocturnes doivent rester coupés via
-  `EVENING_REPORTS_ENABLED=false`. Avant d'activer des tests email, prévoir une clé dédiée et une
-  destination de test/allowlist. Un rejeu d'un ancien `evening-report` peut envoyer un rapport du
-  jour courant (le scheduler ne fige pas `dayKey`) ; ne rejouez pas un rapport périmé.
+- Les emails sortants utilisent Resend. Ne copiez jamais la clé de production. Au relevé VPS du
+  7 décembre 2026, `RESEND_API_KEY` **et** `EMAIL_TEST_ALLOWLIST` étaient non vides en staging
+  (valeurs non affichées) : l'environnement ne peut donc pas être considéré comme sans canal e-mail.
+  Vérifier ces deux variables sans afficher leurs valeurs avant toute activation du worker de rapport.
+- Au même relevé, `EVENING_REPORTS_ENABLED=false` était explicite et
+  `EVENING_REPORT_COMMERCIAL_ENABLED` absent (défaut `false`). La configuration QA visée est
+  `EVENING_REPORTS_ENABLED=true` + `EVENING_REPORT_COMMERCIAL_ENABLED=true`, mais ne l'appliquer et
+  ne redémarrer `suppernote-staging-workers` qu'après confirmation qu'aucun e-mail ne peut sortir
+  (clé Resend absente/inopérante ou canal isolé). Ne pas ajouter de `RESEND_API_KEY` ni
+  `EMAIL_TEST_ALLOWLIST` pour cette recette ; le worker doit prouver la préparation par le log.
+  Un rejeu d'un ancien `evening-report` peut envoyer un rapport du jour courant (le scheduler ne
+  fige pas `dayKey`) ; ne rejouez pas un rapport périmé.
 - `CORS_ORIGINS` must be explicit in production.
 - Stripe staging utilise exclusivement des clés et Price IDs de test.
 - `X-Robots-Tag: noindex, nofollow` on all staging vhosts.

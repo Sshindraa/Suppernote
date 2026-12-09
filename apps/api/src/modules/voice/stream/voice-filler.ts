@@ -47,7 +47,7 @@ import type { CallSession } from './types';
 export type VoiceFillerStyle = 'CASUAL' | 'FORMAL' | 'WARM';
 /** `lookup` : vérification de disponibilité. `booking` : enregistrement de la réservation. */
 export type VoiceFillerPurpose = 'lookup' | 'booking';
-export type VoiceFillerAction = 'check_availability' | 'create_reservation';
+export type VoiceFillerAction = 'check_availability' | 'create_reservation' | 'report_delay';
 
 export interface VoiceFillerClip {
   readonly id: string;
@@ -160,7 +160,7 @@ export interface VoiceFillerChoiceInput {
 }
 
 export function voiceFillerPurpose(action: VoiceFillerAction): VoiceFillerPurpose {
-  return action === 'check_availability' ? 'lookup' : 'booking';
+  return action === 'create_reservation' ? 'booking' : 'lookup';
 }
 
 export function chooseVoiceFiller(

@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { reportedDelaysFor, type ReportedDelay } from '../reservations/reported-delay';
 import type {
   PrismaClient,
   Section,
@@ -99,6 +100,8 @@ export type PlanningReservation = {
   seatedAt: Date | null;
   /** Addition clôturée en caisse depuis l'installation. Un fait affiché, jamais une libération. */
   paidAt: Date | null;
+  /** Retard annoncé au téléphone ; seulement en attente ou confirmée. */
+  reportedDelay: ReportedDelay | null;
 };
 
 /**
@@ -649,6 +652,8 @@ export class FloorPlanService {
       }
     }
 
+    const delays = await reportedDelaysFor(this.prisma, reservations);
+
     return reservations.map((r) => {
       const table = r.tableId ? (tableMap.get(r.tableId) ?? null) : null;
       const section = table?.sectionId ? (sectionMap.get(table.sectionId) ?? null) : null;
@@ -664,6 +669,7 @@ export class FloorPlanService {
         state: r.state,
         seatedAt: seatedAtByReservation.get(r.id) ?? null,
         paidAt: paidAtByReservation.get(r.id) ?? null,
+        reportedDelay: delays.get(r.id) ?? null,
       };
     });
   }

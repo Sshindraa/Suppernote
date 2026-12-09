@@ -36,10 +36,14 @@ comme actif dans l’inventaire Telnyx avant chaque campagne de test.
 ### Appel et application
 
 1. Appeler le numéro du restaurant avec une ligne contrôlée.
-2. Dire : « Bonjour, je suis Martin Test Copilot. J’ai une réservation le JJ mois à HH h MM et
-   j’aurai 25 minutes de retard. » Confirmer le nom, la date et l’heure si l’agent le demande.
+2. Dire : « Bonjour, je suis Martin Test Copilot. J’ai une réservation ce soir à HH h MM et
+   j’aurai 25 minutes de retard. » Léa (action `report_delay`) ne retrouve que les réservations du
+   jour, de deux heures avant l’appel à la fin de la journée. Si Martin a été créé avec le numéro de
+   la ligne contrôlée, elle le retrouve par ce numéro ; sinon elle demande le nom et l’heure, jamais
+   le nom seul. Au-delà de 90 minutes, elle n’enregistre rien et propose un message ou le gérant.
 3. Dans Live service, vérifier que la bannière de retard apparaît au-dessus du plan et ouvre le bon
-   dossier : Martin, T4, retard de 25 minutes.
+   dossier : Martin, T4, retard de 25 minutes. Le carnet, le planning et la table T4 du plan
+   affichent aussi l’étiquette « Retard annoncé · vers HH h MM » (« +25 min » sur le plan).
 4. Vérifier que l’analyse affiche explicitement : Martin T4 vers T12, puis Alice liste d’attente vers
    T4. Toute identité ou table différente impose l’arrêt du test.
 5. Préparer les brouillons et vérifier la mention indiquant qu’aucun message n’est envoyé

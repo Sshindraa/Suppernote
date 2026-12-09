@@ -34,9 +34,9 @@ export function ReportedDelayBadge({
         role="img"
         aria-label={label}
         title={label}
-        className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-warning px-1 text-[10px] font-semibold text-warning-foreground"
+        className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-warning px-1.5 text-xs font-semibold text-warning-foreground"
       >
-        <Clock size={10} aria-hidden="true" />
+        <Clock size={12} aria-hidden="true" />
         <span aria-hidden="true">+{delay.minutes} min</span>
       </span>
     );

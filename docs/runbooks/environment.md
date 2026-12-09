@@ -59,9 +59,9 @@
 
 Les deux flags s'appliquent au worker API/BullMQ ; le flag commercial n'a d'effet qu'avec le code qui l'implémente déployé :
 
-| Variable | Défaut | Effet |
-| --- | --- | --- |
-| `EVENING_REPORTS_ENABLED` | `true` | Kill switch global du rapport. `false` empêche le worker de traiter les rapports. |
+| Variable                            | Défaut  | Effet                                                                                                                                                                  |
+| ----------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EVENING_REPORTS_ENABLED`           | `true`  | Kill switch global du rapport. `false` empêche le worker de traiter les rapports.                                                                                      |
 | `EVENING_REPORT_COMMERCIAL_ENABLED` | `false` | `false` conserve le format legacy ; `true` choisit le rapport commercial (chiffres du jour, journée vide, garde d'essai), sous réserve que le flag global soit `true`. |
 
 **Précédence** : une valeur déjà injectée dans l'environnement du processus (PM2/shell) prévaut ; `apps/api/.env` remplit les variables absentes ; à défaut, le schéma Zod applique les valeurs ci-dessus. `dotenv.config()` n'écrase pas une variable déjà présente. Après une modification de `.env`, redémarrer uniquement le worker concerné pour prendre la nouvelle configuration.

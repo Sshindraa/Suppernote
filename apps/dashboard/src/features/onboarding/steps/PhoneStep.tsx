@@ -26,11 +26,18 @@ import { getErrorMessage } from '@/types/api';
 import { useOnboarding } from '../onboarding-provider';
 import { StepHeader, OnboardingAction } from '../ui';
 import { FitToHeight } from '../fit-to-height';
-import { isValidPhoneInput, toNationalDisplay } from '../phone-format';
+import {
+  detectLineType,
+  digitGroups,
+  isValidPhoneInput,
+  lineGuide,
+  toNationalDisplay,
+  type PhoneLineType,
+} from '../phone-format';
 import type { StepProps } from '../types';
 import { ONBOARDING_STEP_DELAY_MS } from '@/constants/ui';
 
-type LineType = 'mobile' | 'fixed' | 'box';
+type LineType = PhoneLineType;
 
 const LINE_TYPES: Array<{ value: LineType; label: string; icon: typeof Phone }> = [
   { value: 'mobile', label: 'Mobile', icon: Smartphone },
@@ -45,60 +52,6 @@ function StepBadge({ n }: { n: number }) {
       {n}
     </span>
   );
-}
-
-/**
- * Le plan de numérotation français indique la ligne : 06/07 mobile, 09 box (VoIP des opérateurs),
- * 01 à 05 géographique (ligne classique, ou numéro conservé sur une box). Hors de France : pas d'avis.
- */
-function detectLineType(e164: string): LineType | null {
-  if (/^\+33[67]\d{8}$/.test(e164)) return 'mobile';
-  if (/^\+339\d{8}$/.test(e164)) return 'box';
-  if (/^\+33[1-5]\d{8}$/.test(e164)) return 'fixed';
-  return null;
-}
-
-/** +33 1 23 45 67 89 → 01 23 45 67 89 : les lignes fixes se composent au format national. */
-function toNational(e164: string) {
-  return e164.startsWith('+33') ? `0${e164.slice(3)}` : e164;
-}
-
-/** +33123456789 → ['+33', '1', '23', '45', '67', '89'] : des blocs faciles à recopier sur un clavier. */
-function digitGroups(number: string) {
-  if (/^\+33\d{9}$/.test(number)) {
-    return ['+33', number[3], ...(number.slice(4).match(/\d{2}/g) ?? [])];
-  }
-  if (/^0\d{9}$/.test(number)) return number.match(/\d{2}/g) ?? [number];
-  return [number];
-}
-
-/** Le geste exact pour activer le renvoi, avec le numéro Suppernote déjà rempli. */
-function lineGuide(type: LineType, assistantPhoneNumber: string) {
-  if (type === 'mobile') {
-    return {
-      title: 'Depuis le téléphone du restaurant, composez ces caractères à la suite, puis appelez.',
-      code: `**21*${assistantPhoneNumber}#`,
-      parts: ['**21*', assistantPhoneNumber, '#'],
-      help: 'Un message de l’opérateur confirme l’activation.',
-      stop: '##21#',
-    };
-  }
-  if (type === 'fixed') {
-    return {
-      title: 'Depuis la ligne fixe du restaurant, composez ces caractères à la suite.',
-      code: `*21*${toNational(assistantPhoneNumber)}#`,
-      parts: ['*21*', toNational(assistantPhoneNumber), '#'],
-      help: 'Si le code n’est pas reconnu, activez le renvoi depuis l’espace client de votre opérateur.',
-      stop: '#21#',
-    };
-  }
-  return {
-    title: 'Activez le renvoi dans l’espace client de votre opérateur.',
-    code: '',
-    parts: ['', assistantPhoneNumber, ''],
-    help: `Rubrique « Renvoi d’appel » de votre abonnement, vers le ${toNationalDisplay(assistantPhoneNumber)}. Le code à composer dépend de l’opérateur.`,
-    stop: '',
-  };
 }
 
 export function PhoneStep({ onComplete }: StepProps) {

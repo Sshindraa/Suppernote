@@ -484,6 +484,8 @@ export interface CallSession {
   systemPrompt: string;
   /** État du tour structuré (canary), absent sur le chemin historique. */
   structuredTurn?: StructuredTurnState;
+  /** Échecs d'identification d'un retard annoncé dans cet appel (au second, message ou gérant). */
+  delayReportFailures?: number;
   /** Horodatage de la dernière réservation réellement créée pendant l'appel. */
   reservationCreatedAt?: number;
   state: CallState;

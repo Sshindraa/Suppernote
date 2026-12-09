@@ -21,7 +21,7 @@ import { useApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PendingNumbersSection } from './PendingNumbersSection';
 import { ForwardingQueue } from './ForwardingQueue';
-import type { ForwardingStatus } from '@suppernote/shared';
+import { NumberPoolSection, type NumberPool } from './NumberPoolSection';
 
 interface TelnyxNumberItem {
   id: string;
@@ -52,6 +52,29 @@ const VOICE_APP_LINK_WARNING: Record<Exclude<VoiceAppLinkState, 'linked'>, strin
     'Telnyx n’est pas configuré sur cette API : aucun lien avec l’application voix.',
 };
 
+/** Libellés opérateur : « en attente » uniquement, aucun numéro ni délai promis. */
+const PROVISIONING_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'En attente de numéro',
+  LINE_PENDING: 'Ligne en attente',
+  PHONE_ASSIGNED: 'Numéro attribué',
+  WEBHOOK_READY: 'Webhook prêt',
+  FORWARDING_CONFIGURED: 'Renvoi configuré',
+  TEST_CALL_VALIDATED: 'Appel test validé',
+  ACTIVE: 'Pilote actif',
+};
+
+/** Sous-libellé : la raison exacte renvoyée par l'API, sans promesse de délai. */
+const LINE_PENDING_REASON_LABELS: Record<string, string> = {
+  POOL_EMPTY: 'Aucun numéro libre',
+  LINE_NOT_READY: 'Numéro à vérifier dans Telnyx',
+  LINE_CHECK_UNAVAILABLE: 'Vérification Telnyx indisponible, nouvelle tentative automatique',
+};
+
+function linePendingReasonLabel(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  return LINE_PENDING_REASON_LABELS[reason] ?? null;
+}
+
 interface ProvisioningStatusView {
   restaurantId: string;
   restaurantName: string;
@@ -59,8 +82,16 @@ interface ProvisioningStatusView {
   phoneNumber: string;
   hasAssignedPhone: boolean;
   provisioningStatus: string;
+  /** Pourquoi la ligne manque : lu dans les tâches d'onboarding, jamais deviné côté dashboard. */
+  lineStatus?: {
+    state: 'assigned' | 'pending';
+    reason: 'POOL_EMPTY' | 'LINE_NOT_READY' | 'LINE_CHECK_UNAVAILABLE' | string | null;
+  } | null;
   telnyxPhoneNumberId: string | null;
   forwardingConfiguredAt: string | null;
+  /** Statut à trois états dérivé côté API : une déclaration n'est jamais « vérifiée ». */
+  forwardingStatus: 'non_demande' | 'declare' | 'verifie';
+  forwardingVerifiedAt: string | null;
   testCallValidatedAt: string | null;
   firstCallAt: string | null;
   floorCompletedAt: string | null;
@@ -89,13 +120,23 @@ interface ProvisioningStatusView {
   };
 }
 
+interface ExpiredCallAlertView {
+  restaurantId: string;
+  restaurantName: string;
+  expiredAt: string;
+  transfersDuringGrace: number;
+}
+
 export default function AdminProvisioningPage() {
   const { get, post } = useApi();
 
   const [loadingList, setLoadingList] = useState(true);
-  const [restaurants, setRestaurants] = useState<
-    Array<ProvisioningStatusView & { forwardingStatus?: ForwardingStatus }>
-  >([]);
+  const [restaurants, setRestaurants] = useState<ProvisioningStatusView[]>([]);
+  const [expiredCallAlerts, setExpiredCallAlerts] = useState<ExpiredCallAlertView[]>([]);
+  // Inventaire du pool : chargé à part, son échec ne casse jamais la liste des restaurants.
+  const [pool, setPool] = useState<NumberPool | null>(null);
+  const [loadingPool, setLoadingPool] = useState(true);
+  const [poolError, setPoolError] = useState<string | null>(null);
   const [availableNumbers, setAvailableNumbers] = useState<TelnyxNumberItem[]>([]);
   const [numbersSource, setNumbersSource] = useState<NumbersSource>('telnyx');
   const [searchTerm, setSearchTerm] = useState('');
@@ -125,16 +166,21 @@ export default function AdminProvisioningPage() {
     setActionError(null);
     setListError(null);
     try {
-      const [resList, resNumbers] = await Promise.all([
+      const [resList, resNumbers, resExpiredCalls] = await Promise.all([
         get<{ ok: boolean; restaurants: ProvisioningStatusView[] }>(
           'admin/provisioning/restaurants',
         ),
         get<{ ok: boolean; numbers: TelnyxNumberItem[]; source?: NumbersSource }>(
           'admin/provisioning/available-numbers',
         ),
+        // Panneau indicatif : son échec ne doit pas empêcher le provisioning.
+        get<{ ok: boolean; restaurants: ExpiredCallAlertView[] }>(
+          'admin/provisioning/expired-calls',
+        ).catch(() => null),
       ]);
       setRestaurants(resList.restaurants ?? []);
       setAvailableNumbers(resNumbers.numbers ?? []);
+      setExpiredCallAlerts(resExpiredCalls?.restaurants ?? []);
       setNumbersSource(resNumbers.source ?? 'telnyx');
 
       // Premier restaurant par défaut, sans écraser un choix déjà fait.
@@ -154,7 +200,35 @@ export default function AdminProvisioningPage() {
     fetchRestaurants();
   }, [fetchRestaurants]);
 
+  const fetchPool = useCallback(async () => {
+    setLoadingPool(true);
+    setPoolError(null);
+    try {
+      const res = await get<{
+        ok: boolean;
+        counts: NumberPool['counts'];
+        numbers: NumberPool['numbers'];
+      }>('admin/provisioning/number-pool');
+      setPool({ counts: res.counts, numbers: res.numbers ?? [] });
+    } catch (err: unknown) {
+      const detail = err instanceof Error && err.message ? ` ${err.message}` : '';
+      setPoolError(`Impossible de charger le pool de numéros.${detail}`);
+    } finally {
+      setLoadingPool(false);
+    }
+  }, [get]);
+
+  useEffect(() => {
+    fetchPool();
+  }, [fetchPool]);
+
+  const refreshAll = useCallback(() => {
+    void fetchRestaurants();
+    void fetchPool();
+  }, [fetchRestaurants, fetchPool]);
+
   const selectedStatus = restaurants.find((r) => r.restaurantId === selectedId);
+  const forwardingStatus = selectedStatus?.forwardingStatus ?? 'non_demande';
   const completionRequirements = selectedStatus
     ? [
         {
@@ -165,7 +239,11 @@ export default function AdminProvisioningPage() {
         { key: 'webhook', label: 'webhook vérifié', ready: selectedStatus.steps.webhook.completed },
         {
           key: 'forwarding',
-          label: 'renvoi opérateur confirmé',
+          // `steps.forwarding.completed` ne veut dire que « déclaré » (forwardingConfiguredAt),
+          // jamais « vérifié » : le critère se lit donc « déclaré » et ne promet pas de confirmation.
+          label: 'renvoi d’appel déclaré',
+          // Une déclaration suffit à `completeProvisioning` côté API : le critère ne bloque pas,
+          // l'absence de vérification est dite par la note sous le bouton.
           ready: selectedStatus.steps.forwarding.completed,
         },
         {
@@ -366,6 +444,12 @@ export default function AdminProvisioningPage() {
       r.phoneNumber.includes(searchTerm),
   );
 
+  // Noms déjà chargés : le pool affiche le restaurant d'un numéro attribué sans appel réseau en plus.
+  const restaurantNames: Record<string, string> = {};
+  for (const restaurant of restaurants) {
+    restaurantNames[restaurant.restaurantId] = restaurant.restaurantName;
+  }
+
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
       {/* Header */}
@@ -385,7 +469,7 @@ export default function AdminProvisioningPage() {
 
         <Button
           variant="outline"
-          onClick={fetchRestaurants}
+          onClick={refreshAll}
           disabled={loadingList}
           className="gap-2 transition-all duration-200"
         >
@@ -418,6 +502,58 @@ export default function AdminProvisioningPage() {
           </div>
         )}
       </div>
+
+      <NumberPoolSection
+        pool={pool}
+        loading={loadingPool}
+        error={poolError}
+        restaurantNames={restaurantNames}
+        onRetry={fetchPool}
+      />
+
+      <section
+        aria-labelledby="expired-call-alerts-title"
+        className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-5 space-y-4"
+      >
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
+          <div>
+            <h2 id="expired-call-alerts-title" className="font-semibold text-foreground">
+              Restaurants expirés — suivi des appels
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Ces restaurants ont dépassé la grâce téléphonique de sept jours et ne peuvent plus
+              recevoir de transfert automatique.
+            </p>
+          </div>
+        </div>
+        {expiredCallAlerts.length === 0 ? (
+          <p className="rounded-lg bg-background/70 p-3 text-sm text-muted-foreground">
+            Aucun restaurant expiré à relancer.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border rounded-lg border border-border bg-background/70">
+            {expiredCallAlerts.map((alert) => (
+              <li
+                key={alert.restaurantId}
+                className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+              >
+                <span className="font-medium text-foreground">{alert.restaurantName}</span>
+                <span className="text-muted-foreground">
+                  Expiré le{' '}
+                  {new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(
+                    new Date(alert.expiredAt),
+                  )}
+                  {' · '}
+                  {alert.transfersDuringGrace} transfert
+                  {alert.transfersDuringGrace === 1 ? '' : 's'}
+                  {' pendant la grâce'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <PendingNumbersSection
         restaurants={restaurants}
@@ -459,6 +595,18 @@ export default function AdminProvisioningPage() {
                 const isSelected = resto.restaurantId === selectedId;
                 const isPlaceholder = resto.phoneNumber.startsWith('+000');
                 const isReady = resto.provisioningStatus === 'ACTIVE';
+                // « Ligne en attente » : l'opérateur voit la raison exacte, aucun numéro promis.
+                const isPendingLine = resto.provisioningStatus === 'LINE_PENDING';
+                const pendingReason = isPendingLine
+                  ? linePendingReasonLabel(resto.lineStatus?.reason)
+                  : null;
+                const statusLabel = isPendingLine
+                  ? PROVISIONING_STATUS_LABELS.LINE_PENDING
+                  : isReady
+                    ? 'Pilote Actif'
+                    : isPlaceholder
+                      ? 'À attribuer'
+                      : 'En cours';
 
                 return (
                   <button
@@ -478,18 +626,22 @@ export default function AdminProvisioningPage() {
                           'text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border',
                           isReady
                             ? 'bg-success/15 border-success/30 text-success'
-                            : isPlaceholder
+                            : isPendingLine || isPlaceholder
                               ? 'bg-warning/15 border-warning/30 text-warning'
                               : 'bg-primary/15 border-primary/30 text-primary',
                         )}
                       >
-                        {isReady ? 'Pilote Actif' : isPlaceholder ? 'À attribuer' : 'En cours'}
+                        {statusLabel}
                       </span>
                     </div>
 
                     <p className="text-xs font-mono text-muted-foreground">
                       {isPlaceholder ? 'Numéro fictif +000...' : resto.phoneNumber}
                     </p>
+
+                    {pendingReason && (
+                      <p className="text-xs text-muted-foreground">{pendingReason}</p>
+                    )}
                   </button>
                 );
               })
@@ -512,9 +664,16 @@ export default function AdminProvisioningPage() {
                 <p className="text-xs font-mono text-muted-foreground">
                   ID: {selectedStatus.restaurantId} &bull; Statut :{' '}
                   <span className="font-semibold text-foreground uppercase">
-                    {selectedStatus.provisioningStatus}
+                    {PROVISIONING_STATUS_LABELS[selectedStatus.provisioningStatus] ??
+                      selectedStatus.provisioningStatus}
                   </span>
                 </p>
+                {selectedStatus.provisioningStatus === 'LINE_PENDING' &&
+                  linePendingReasonLabel(selectedStatus.lineStatus?.reason) && (
+                    <p className="text-xs text-muted-foreground">
+                      {linePendingReasonLabel(selectedStatus.lineStatus?.reason)}
+                    </p>
+                  )}
               </div>
 
               <div className="flex items-center gap-3">
@@ -541,13 +700,22 @@ export default function AdminProvisioningPage() {
                   Finaliser le pilote
                 </Button>
               </div>
-              {!canComplete && (
-                <p
-                  id="provisioning-completion-requirements"
-                  className="text-xs text-muted-foreground md:ml-auto md:max-w-sm md:text-right"
-                >
-                  Finalisation disponible après : {missingCompletionRequirements.join(', ')}.
-                </p>
+              {(!canComplete || forwardingStatus === 'declare') && (
+                <div className="space-y-1 md:ml-auto md:max-w-sm md:text-right">
+                  {!canComplete && (
+                    <p
+                      id="provisioning-completion-requirements"
+                      className="text-xs text-muted-foreground"
+                    >
+                      Finalisation disponible après : {missingCompletionRequirements.join(', ')}.
+                    </p>
+                  )}
+                  {forwardingStatus === 'declare' && (
+                    <p className="text-xs text-muted-foreground">
+                      Renvoi d’appel déclaré (à vérifier) : aucun appel ne l’a encore constaté.
+                    </p>
+                  )}
+                </div>
               )}
             </div>
 
@@ -741,15 +909,25 @@ export default function AdminProvisioningPage() {
                       </span>
                       Renvoi d&apos;appel (Opérateur)
                     </div>
-                    {selectedStatus.steps.forwarding.completed ? (
+                    {forwardingStatus === 'verifie' ? (
                       <span className="text-xs font-semibold text-success flex items-center gap-1 bg-success/10 px-2 py-0.5 rounded-md">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Activé
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Vérifié par appel
+                      </span>
+                    ) : forwardingStatus === 'declare' ? (
+                      <span className="text-xs font-semibold text-foreground border border-foreground/20 bg-foreground/5 px-2 py-0.5 rounded-md">
+                        Déclaré (à vérifier)
                       </span>
                     ) : (
                       <span className="text-xs font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded-md">
                         À communiquer
                       </span>
                     )}
+                    {forwardingStatus === 'verifie' && selectedStatus.forwardingVerifiedAt ? (
+                      <span className="text-[11px] text-muted-foreground">
+                        Constaté le{' '}
+                        {new Date(selectedStatus.forwardingVerifiedAt).toLocaleDateString('fr-FR')}
+                      </span>
+                    ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     Code USSD à composer sur le téléphone du restaurant pour router les appels vers

@@ -1002,6 +1002,47 @@ describe('ReservationsPage — carnet en service', () => {
     expect(shown()).toHaveLength(3);
   });
 
+  it('cherche sur toutes les dates, plus récentes d’abord, avec date et heure', async () => {
+    mocks.get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === 'reservations'
+          ? [
+              makeReservation({
+                id: 'old',
+                customerName: 'Marc Ancien',
+                reservedAt: '2098-01-10T12:00:00.000Z',
+              }),
+              makeReservation({
+                id: 'new',
+                customerName: 'Marc Récent',
+                reservedAt: '2098-03-02T19:30:00.000Z',
+              }),
+              makeReservation({ id: 'other', customerName: 'Zoé Autre' }),
+            ]
+          : [],
+      ),
+    );
+    render(<ReservationsPage />);
+    const search = await screen.findByLabelText('Rechercher par nom ou téléphone');
+    expect(screen.queryByRole('button', { name: 'Chercher sur toutes les dates' })).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'marc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Chercher sur toutes les dates' }));
+
+    await screen.findByText('Marc Récent');
+    expect(mocks.get).toHaveBeenCalledWith('reservations');
+    expect(screen.queryByText('Zoé Autre')).toBeNull();
+    const names = screen.getAllByText(/^Marc /).map((node) => node.textContent);
+    expect(names).toEqual(['Marc Récent', 'Marc Ancien']);
+    expect(screen.getByText(/02\/03\/2098/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revenir au jour affiché' }));
+    expect(screen.queryByText('Marc Récent')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Chercher sur toutes les dates' }),
+    ).toBeInTheDocument();
+  });
+
   it('filtre aussi la file d’attente de la journée', async () => {
     mocks.get.mockImplementation((path: string) =>
       Promise.resolve(

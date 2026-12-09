@@ -114,6 +114,8 @@ const OUTCOME_LABELS: Record<string, string> = {
 
 const PROVISIONING_LABELS: Record<string, string> = {
   PENDING: 'En attente de numéro',
+  // Une inscription sans numéro libre : on dit « en attente », jamais un numéro promis.
+  LINE_PENDING: 'Ligne en attente',
   PHONE_ASSIGNED: 'Numéro attribué',
   WEBHOOK_READY: 'Webhook prêt',
   FORWARDING_CONFIGURED: 'Renvoi configuré',

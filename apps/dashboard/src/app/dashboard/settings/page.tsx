@@ -772,12 +772,19 @@ export default function SettingsPage() {
               )}
               {billingStatus?.suspended && (
                 <p role="alert" className="mt-3 max-w-xl text-sm text-destructive">
-                  Votre abonnement est terminé : Suppernote ne répond plus aux appels.{' '}
+                  Votre abonnement est terminé : Suppernote ne prend plus les réservations par
+                  téléphone. Pendant les 7 jours suivant la fin de votre abonnement, les appels
+                  renvoyés vers Suppernote sont transférés vers votre ligne de restaurant. Si le
+                  transfert échoue ou après ces 7 jours, vos clients entendent un court message
+                  indiquant que la prise de réservation par téléphone est momentanément indisponible
+                  et leur demandant de rappeler un peu plus tard. Vos réservations déjà prises, vos
+                  réglages, votre salle et votre fichier client sont conservés.{' '}
                   {canManageBilling
-                    ? 'Choisissez une formule pour le réactiver.'
+                    ? 'Choisissez une formule pour réactiver immédiatement l’assistant.'
                     : 'Le propriétaire du compte doit choisir une formule pour le réactiver.'}{' '}
-                  Si votre ligne est encore renvoyée vers Suppernote, désactivez ce renvoi chez
-                  votre opérateur pour que vos clients vous joignent directement.
+                  Votre ligne est-elle encore renvoyée vers Suppernote ? Si vous ne souhaitez pas
+                  continuer, désactivez le renvoi chez votre opérateur pour que vos clients vous
+                  joignent directement.
                 </p>
               )}
               {billingStatus?.subscriptionStatus === 'past_due' && (

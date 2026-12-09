@@ -7,12 +7,14 @@ import {
   reserveLine,
   activateReservedLine,
   alertPhonePoolEmpty,
+  alertPoolLevel,
 } from '../../provisioning/phone-pool.service';
 
 vi.mock('../../provisioning/phone-pool.service', () => ({
   reserveLine: vi.fn(),
   activateReservedLine: vi.fn(),
   alertPhonePoolEmpty: vi.fn(),
+  alertPoolLevel: vi.fn(),
 }));
 
 vi.mock('@clerk/fastify', () => ({
@@ -29,6 +31,7 @@ describe('auth.routes - POST /api/auth/sync', () => {
     vi.mocked(reserveLine).mockResolvedValue({ line: null, reason: null, skipped: true });
     vi.mocked(activateReservedLine).mockResolvedValue(undefined);
     vi.mocked(alertPhonePoolEmpty).mockResolvedValue(undefined);
+    vi.mocked(alertPoolLevel).mockResolvedValue(undefined);
   });
 
   afterAll(async () => {
@@ -81,6 +84,11 @@ describe('auth.routes - POST /api/auth/sync', () => {
     vi.mocked(db.restaurant.create).mockResolvedValue(
       created as unknown as Awaited<ReturnType<typeof db.restaurant.create>>,
     );
+    // La route relit la ligne après la réservation : c'est cet état-là qui part en 201.
+    const refreshed = { ...created, provisioningStatus: 'PHONE_ASSIGNED' };
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue(
+      refreshed as unknown as Awaited<ReturnType<typeof db.restaurant.findUniqueOrThrow>>,
+    );
 
     const res = await app.inject({
       method: 'POST',
@@ -91,7 +99,7 @@ describe('auth.routes - POST /api/auth/sync', () => {
     expect(res.statusCode).toBe(201);
     const body = res.json();
     expect(body.synced).toBe(true);
-    expect(body.restaurant).toEqual(created);
+    expect(body.restaurant).toEqual(refreshed);
 
     expect(db.restaurant.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -150,6 +158,12 @@ describe('auth.routes - POST /api/auth/sync', () => {
       provisioningStatus: 'LINE_PENDING',
     } as never);
     vi.mocked(reserveLine).mockResolvedValue({ line: null, reason: 'POOL_EMPTY', skipped: false });
+    // Le pool vide écrit LINE_PENDING dans la transaction : le corps doit refléter cet état.
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      id: 'test-rest-1',
+      phoneNumber: '+000le-bistrot-vide',
+      provisioningStatus: 'LINE_PENDING',
+    } as never);
 
     const response = await app.inject({
       method: 'POST',
@@ -161,7 +175,52 @@ describe('auth.routes - POST /api/auth/sync', () => {
     expect(response.json().restaurant.phoneNumber).toBe('+000le-bistrot-vide');
     expect(response.json().restaurant.provisioningStatus).toBe('LINE_PENDING');
     expect(alertPhonePoolEmpty).toHaveBeenCalledOnce();
+    expect(alertPoolLevel).not.toHaveBeenCalled();
     expect(activateReservedLine).not.toHaveBeenCalled();
+  });
+
+  it('relit l’état après activation et alerte le niveau du pool quel que soit le verdict', async () => {
+    const app = await getApp();
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(null);
+    vi.mocked(clerkClient.organizations.getOrganization).mockResolvedValue({
+      createdBy: 'test-user-1',
+      name: 'Le Bistrot en attente',
+      slug: 'le-bistrot-en-attente',
+    } as never);
+    vi.mocked(db.restaurant.create).mockResolvedValue({
+      id: 'test-rest-1',
+      phoneNumber: '+000le-bistrot-en-attente',
+      telnyxPhoneNumberId: null,
+      provisioningStatus: 'PENDING',
+    } as never);
+    vi.mocked(reserveLine).mockResolvedValue({
+      line: { phoneNumber: '+33999000001', telnyxPhoneNumberId: 'telnyx-1' },
+      reason: null,
+      skipped: false,
+    });
+    // Vérification Telnyx indéterminée : la ligne reste réservée, le restaurant passe
+    // LINE_PENDING en base après le create — la réponse doit décrire cet état-là.
+    const refreshed = {
+      id: 'test-rest-1',
+      phoneNumber: '+000le-bistrot-en-attente',
+      telnyxPhoneNumberId: null,
+      provisioningStatus: 'LINE_PENDING',
+    };
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue(refreshed as never);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sync',
+      headers: { authorization: 'Bearer test' },
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json().restaurant).toEqual(refreshed);
+    expect(db.restaurant.findUniqueOrThrow).toHaveBeenCalledWith({ where: { id: 'test-rest-1' } });
+    expect(activateReservedLine).toHaveBeenCalledWith('test-rest-1');
+    // Le pool vient de perdre une ligne : l'alerte de niveau ne dépend pas du verdict Telnyx.
+    expect(alertPoolLevel).toHaveBeenCalledOnce();
+    expect(alertPhonePoolEmpty).not.toHaveBeenCalled();
   });
 
   it('n’enfile le cycle de vie qu’à la création : un second sync ne renvoie rien', async () => {
@@ -176,6 +235,12 @@ describe('auth.routes - POST /api/auth/sync', () => {
       id: 'test-rest-1',
       name: 'Le Bistrot',
     } as unknown as Awaited<ReturnType<typeof db.restaurant.create>>);
+
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      id: 'test-rest-1',
+      name: 'Le Bistrot',
+      provisioningStatus: 'LINE_PENDING',
+    } as never);
 
     const first = await app.inject({
       method: 'POST',
@@ -202,6 +267,61 @@ describe('auth.routes - POST /api/auth/sync', () => {
     expect(queues.onboarding.getJob).toHaveBeenCalledTimes(getJobCalls);
   });
 
+  it('absorbe un second sync concurrent sur la même organisation : 200, sans rien recréer ni réserver', async () => {
+    const app = await getApp();
+    const raced = {
+      id: 'test-rest-1',
+      accountId: 'test-account-1',
+      name: 'Le Bistrot',
+      provisioningStatus: 'PENDING',
+    };
+    // Garde d'entrée : l'établissement n'existe pas encore. Puis, sous le verrou de compte, la
+    // relecture voit celui que l'autre requête concurrente vient de créer et de committer.
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(null);
+    vi.mocked(clerkClient.organizations.getOrganization).mockResolvedValue({
+      createdBy: 'test-user-1',
+      name: 'Le Bistrot',
+      slug: 'le-bistrot',
+    } as unknown as Awaited<ReturnType<typeof clerkClient.organizations.getOrganization>>);
+    const tx = {
+      $executeRaw: vi.fn(),
+      restaurantAccount: { upsert: vi.fn().mockResolvedValue({ id: 'transaction-account' }) },
+      restaurantAccountMembership: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'transaction-owner' }),
+      },
+      restaurant: {
+        findUnique: vi.fn().mockResolvedValue(raced),
+        create: vi.fn().mockResolvedValue(raced),
+      },
+    };
+    vi.mocked(db.$transaction).mockImplementationOnce(async (callback: unknown) =>
+      (callback as (client: typeof tx) => Promise<unknown>)(tx),
+    );
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sync',
+      headers: { authorization: 'Bearer test' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ synced: true, restaurant: raced });
+    // La relecture a lieu dans la transaction, donc sous le verrou de compte.
+    expect(tx.restaurant.findUnique).toHaveBeenCalledWith({ where: { id: 'test-rest-1' } });
+    // Elle passe avant la garde « Account already has memberships » : le second appel ne casse plus
+    // en 500, ne recrée ni propriétaire ni établissement et ne consomme aucun numéro.
+    expect(tx.restaurantAccountMembership.findFirst).not.toHaveBeenCalled();
+    expect(tx.restaurantAccountMembership.create).not.toHaveBeenCalled();
+    expect(tx.restaurant.create).not.toHaveBeenCalled();
+    expect(reserveLine).not.toHaveBeenCalled();
+    expect(activateReservedLine).not.toHaveBeenCalled();
+    expect(alertPhonePoolEmpty).not.toHaveBeenCalled();
+    expect(alertPoolLevel).not.toHaveBeenCalled();
+    expect(queues.onboarding.add).not.toHaveBeenCalled();
+    expect(queues.eveningReport.upsertJobScheduler).not.toHaveBeenCalled();
+  });
+
   it('crée le restaurant même si l’enfilage des e-mails d’inscription échoue', async () => {
     const app = await getApp();
     vi.mocked(db.restaurant.findUnique).mockResolvedValue(null);
@@ -215,6 +335,10 @@ describe('auth.routes - POST /api/auth/sync', () => {
       name: 'X',
     } as unknown as Awaited<ReturnType<typeof db.restaurant.create>>);
     vi.mocked(queues.onboarding.add).mockRejectedValueOnce(new Error('Redis down'));
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      id: 'test-rest-1',
+      name: 'X',
+    } as never);
 
     const res = await app.inject({
       method: 'POST',
@@ -268,6 +392,10 @@ describe('auth.routes - POST /api/auth/sync', () => {
       name: 'X',
     } as unknown as Awaited<ReturnType<typeof db.restaurant.create>>);
     vi.mocked(queues.eveningReport.upsertJobScheduler).mockRejectedValue(new Error('Redis down'));
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      id: 'test-rest-1',
+      name: 'X',
+    } as never);
 
     const res = await app.inject({
       method: 'POST',
@@ -314,6 +442,7 @@ describe('auth.routes - POST /api/auth/sync', () => {
         create: vi.fn().mockResolvedValue({ id: 'owner-in-transaction' }),
       },
       restaurant: {
+        findUnique: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockImplementation(async () => {
           order.push('restaurant');
           return created;
@@ -336,6 +465,7 @@ describe('auth.routes - POST /api/auth/sync', () => {
     vi.mocked(db.$transaction).mockImplementationOnce(async (callback: unknown) =>
       (callback as (client: typeof tx) => Promise<unknown>)(tx),
     );
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue(created as never);
 
     const res = await app.inject({
       method: 'POST',
@@ -376,7 +506,10 @@ describe('auth.routes - POST /api/auth/sync', () => {
           findFirst: vi.fn().mockResolvedValue(null),
           create: vi.fn().mockResolvedValue({ id: 'transaction-owner' }),
         },
-        restaurant: { create: vi.fn().mockResolvedValue({ id: 'test-rest-1' }) },
+        restaurant: {
+          findUnique: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockResolvedValue({ id: 'test-rest-1' }),
+        },
       };
       const failingWrite =
         failure === 'compte'

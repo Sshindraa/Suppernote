@@ -186,15 +186,37 @@ async function updateRestaurantLineStatus(
   });
 }
 
-async function alertIfPoolLow(): Promise<void> {
+export async function alertPhonePoolEmpty(): Promise<void> {
+  await safeDispatchAlert({
+    kind: 'phone_pool_empty',
+    severity: 'warning',
+    summary: 'Aucun numéro Suppernote libre.',
+    detail: 'Les restaurants restent en attente d’une ligne ; réapprovisionnez le pool Telnyx.',
+  });
+}
+
+/**
+ * Émet l'alerte de niveau du pool (bas ou épuisé) dès que l'inventaire libre atteint le seuil.
+ * Le niveau ne dépend pas de la vérification Telnyx : une ligne réservée puis mise en quarantaine
+ * épuise le pool exactement comme une ligne activée.
+ */
+export async function alertPoolLevel(): Promise<void> {
   try {
     // tenant-scoping: global — seuil calculé sur l'inventaire partagé du pool Suppernote.
     const free = await db.telnyxNumber.count({ where: { status: 'FREE' } });
     if (free > LOW_POOL_THRESHOLD) return;
 
+    // Une seule alerte par niveau et par jour : une rafale d'inscriptions ne doit pas inonder
+    // le canal d'astreinte.
+    const level = free === 0 ? 'empty' : 'low';
     const date = new Date().toISOString().slice(0, 10);
-    const lock = await redisCache.set(`sokar:phone-pool:low:${date}`, '1', 'EX', 86_400, 'NX');
+    const lock = await redisCache.set(`sokar:phone-pool:${level}:${date}`, '1', 'EX', 86_400, 'NX');
     if (lock !== 'OK') return;
+
+    if (free === 0) {
+      await alertPhonePoolEmpty();
+      return;
+    }
 
     await safeDispatchAlert({
       kind: 'phone_pool_low',
@@ -203,17 +225,8 @@ async function alertIfPoolLow(): Promise<void> {
       detail: `Numéros libres : ${free} (seuil : ${LOW_POOL_THRESHOLD}).`,
     });
   } catch {
-    // Le seuil bas est une alerte informative, pas une condition d'inscription.
+    // Le niveau du pool est une alerte informative, pas une condition d'inscription.
   }
-}
-
-export async function alertPhonePoolEmpty(): Promise<void> {
-  await safeDispatchAlert({
-    kind: 'phone_pool_empty',
-    severity: 'warning',
-    summary: 'Aucun numéro Suppernote libre au moment de la création du restaurant.',
-    detail: 'Le restaurant reste en attente d’une ligne ; réapprovisionnez le pool Telnyx.',
-  });
 }
 
 /** Verifies a reserved Telnyx line after the restaurant transaction has committed. */
@@ -269,7 +282,6 @@ export async function activateReservedLine(restaurantId: string): Promise<void> 
         invalidateRestaurantContextCache(restaurant.phoneNumber),
         invalidateRestaurantContextCache(line.phoneNumber),
       ]);
-      await alertIfPoolLow();
       return;
     }
 
@@ -351,6 +363,9 @@ export async function runLineReconcilerOnce(now = new Date()): Promise<void> {
         );
       }
       await notifyActivationFailure('critical', LINE_RECONCILE_QUARANTINE_REASON);
+      // La ligne quitte le pool exploitable : le niveau du pool doit être alerté même quand la
+      // cause est une vérification Telnyx en échec, sans passer par la branche d'inscription.
+      await alertPoolLevel();
       continue;
     }
 

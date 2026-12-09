@@ -9,6 +9,7 @@ import { resolveAccountOwnerEmail } from '../restaurants/account-email.service';
 import {
   buildServiceSuspendedEmail,
   buildTrialEndingEmail,
+  buildTrialLastDayEmail,
   type BillingNotificationKind,
 } from './billing-notification-emails';
 import { getBillingStatus, subscriptionHasPaymentMethod } from './billing.service';
@@ -20,7 +21,7 @@ export interface BillingNotificationJobData {
   subscriptionId: string;
   /** Début de la période résumée (début de l'essai ou de l'abonnement), ISO 8601. */
   since: string;
-  /** Fin de l'essai, ISO 8601 (`trial-ending` seulement). */
+  /** Fin de l'essai, ISO 8601 (`trial-ending` et `trial-last-day`). */
   trialEndsAt?: string;
   /** L'abonnement s'est terminé à la fin de l'essai (`service-suspended` seulement). */
   endedFromTrial?: boolean;
@@ -53,7 +54,7 @@ export async function processBillingNotification(
   if (!restaurant) return 'restaurant-not-found';
 
   const status = await getBillingStatus({ restaurantId: restaurant.id });
-  if (data.kind === 'trial-ending') {
+  if (data.kind === 'trial-ending' || data.kind === 'trial-last-day') {
     if (status.subscriptionStatus !== 'trialing') return 'no-longer-trialing';
     if (await subscriptionHasPaymentMethod(data.subscriptionId)) return 'card-on-file';
   } else if (!status.suspended) {
@@ -67,20 +68,27 @@ export async function processBillingNotification(
 
   const recap = await loadActivityRecap(restaurant.id, new Date(data.since));
   const dashboardUrl = process.env.DASHBOARD_URL ?? 'https://suppernote.com';
+  const trialEndsAt = new Date(data.trialEndsAt ?? Date.now());
   const email =
     data.kind === 'trial-ending'
       ? buildTrialEndingEmail({
           restaurantName: restaurant.name,
-          trialEndsAt: new Date(data.trialEndsAt ?? Date.now()),
+          trialEndsAt,
           recap,
           dashboardUrl,
         })
-      : buildServiceSuspendedEmail({
-          restaurantName: restaurant.name,
-          endedFromTrial: data.endedFromTrial === true,
-          recap,
-          dashboardUrl,
-        });
+      : data.kind === 'trial-last-day'
+        ? buildTrialLastDayEmail({
+            restaurantName: restaurant.name,
+            trialEndsAt,
+            dashboardUrl,
+          })
+        : buildServiceSuspendedEmail({
+            restaurantName: restaurant.name,
+            endedFromTrial: data.endedFromTrial === true,
+            recap,
+            dashboardUrl,
+          });
 
   // Avis contractuel : il réserve le jour mais part toujours, même si le créneau est déjà pris.
   // Une panne Redis ne doit pas retenir cet e-mail.

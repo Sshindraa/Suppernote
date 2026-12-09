@@ -119,7 +119,16 @@ describe('BillingNotice', () => {
       { ...trialing(0), subscriptionStatus: 'canceled', suspended: true, trial: undefined },
       <BillingNotice canManageBilling />,
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('Votre assistant ne répond plus');
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Votre assistant ne prend plus les réservations par téléphone');
+    expect(alert).toHaveTextContent('Suppernote ne prend plus les réservations par téléphone');
+    expect(alert).toHaveTextContent('transférés vers votre ligne de restaurant');
+    expect(alert).toHaveTextContent('après ces 7 jours');
+    expect(alert).toHaveTextContent(
+      'Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés.',
+    );
+    expect(alert).toHaveTextContent('court message');
+    expect(alert).toHaveTextContent('désactivez le renvoi chez votre opérateur');
     expect(screen.getByRole('link', { name: /Réactiver mon assistant/ })).toHaveAttribute(
       'href',
       '/pricing',

@@ -93,6 +93,7 @@ function turn(overrides: Partial<StructuredTurnOutput> = {}): StructuredTurnOutp
     awaiting: 'none',
     action: 'none',
     message: '',
+    delayMinutes: 0,
     confidence: 'high',
     say: '',
     ...overrides,
@@ -173,6 +174,9 @@ function fixture() {
     }),
     handoffToManager: vi.fn().mockResolvedValue('Je vous passe le gérant.'),
     recordCallerMessage: vi.fn().mockResolvedValue('Message enregistré.'),
+    recordReportedDelay: vi
+      .fn()
+      .mockResolvedValue({ recorded: true, fact: 'RETARD ENREGISTRÉ : 20 min.' }),
   } as unknown as CallSessionManager;
   return { session, mgr, outputs };
 }
@@ -520,6 +524,7 @@ describe('tour structuré (canary)', () => {
         awaiting,
         action: 'none',
         message: '',
+        delayMinutes: 0,
         confidence: 'low',
         say,
       }) as StructuredTurnOutput;
@@ -2813,5 +2818,93 @@ describe('tour structuré : say vide, secours et voix hors tour', () => {
 
     const calls = vi.mocked(speakTtsStreamed).mock.calls;
     expect(calls.at(-1)?.[2]).toBe('elevenlabs');
+  });
+});
+
+describe('retard annoncé (report_delay)', () => {
+  const secondPassPrompt = (mgr: CallSessionManager) =>
+    JSON.stringify(vi.mocked(mgr.streamStructuredCompletion).mock.calls[1]?.[1]);
+
+  it('enregistre le retard et formule la réponse à partir du résultat', async () => {
+    const { session, mgr, outputs } = fixture();
+    session.structuredTurn = createStructuredTurnState();
+    outputs.push(
+      turn({
+        action: 'report_delay',
+        delayMinutes: 20,
+        draft: { date: '', time: '', partySize: 0, customerName: 'Martin' },
+      }),
+      turn({ say: 'C’est noté, merci de nous avoir prévenus.' }),
+    );
+    await processTranscriptStreaming(session, 'J’aurai vingt minutes de retard.', mgr);
+    expect(mgr.recordReportedDelay).toHaveBeenCalledTimes(1);
+    expect(mgr.recordReportedDelay).toHaveBeenCalledWith(session, {
+      delayMinutes: 20,
+      customerName: 'Martin',
+      time: '',
+    });
+    expect(secondPassPrompt(mgr)).toContain('RETARD ENREGISTRÉ');
+    expect(session.structuredTurn?.reportedDelay).toEqual({
+      minutes: 20,
+      customerName: 'Martin',
+      time: '',
+    });
+    expect(spoken().join(' ')).toContain('C’est noté');
+  });
+
+  it('enregistrement échoué : le résultat d’échec passe au second passage, rien de retenu', async () => {
+    const { session, mgr, outputs } = fixture();
+    session.structuredTurn = createStructuredTurnState();
+    vi.mocked(mgr.recordReportedDelay).mockResolvedValueOnce({
+      recorded: false,
+      fact: 'RETARD NON ENREGISTRÉ : erreur technique.',
+    });
+    outputs.push(
+      turn({ action: 'report_delay', delayMinutes: 20 }),
+      turn({
+        awaiting: 'humanFallback',
+        say: 'Je n’ai pas pu le transmettre. Voulez-vous laisser un message ?',
+      }),
+    );
+    await processTranscriptStreaming(session, 'J’aurai vingt minutes de retard.', mgr);
+    expect(secondPassPrompt(mgr)).toContain('RETARD NON ENREGISTRÉ');
+    expect(session.structuredTurn?.reportedDelay).toBeUndefined();
+  });
+
+  it('retard de 120 minutes : rien enregistré, Léa propose le message ou le gérant sans redemander la durée', async () => {
+    const { session, mgr, outputs } = fixture();
+    session.structuredTurn = createStructuredTurnState();
+    outputs.push(
+      turn({ action: 'report_delay', delayMinutes: 120 }),
+      turn({ awaiting: 'humanFallback', say: 'Voulez-vous laisser un message au gérant ?' }),
+    );
+    await processTranscriptStreaming(session, 'On aura deux heures de retard.', mgr);
+    expect(mgr.recordReportedDelay).not.toHaveBeenCalled();
+    const prompt = secondPassPrompt(mgr);
+    expect(prompt).toContain('changement d');
+    expect(prompt).toContain('message');
+    expect(prompt).toContain('ne redemande pas la durée');
+    // Le second passage ne peut plus que répondre : ni report_delay ni raccrochage.
+    const secondFormat = JSON.stringify(
+      vi.mocked(mgr.streamStructuredCompletion).mock.calls[1]?.[2],
+    );
+    expect(secondFormat).not.toContain('report_delay');
+    expect(spoken().join(' ')).toContain('message');
+  });
+
+  it('même retard déjà enregistré : rien de nouveau, Léa confirme simplement', async () => {
+    const { session, mgr, outputs } = fixture();
+    session.structuredTurn = {
+      ...createStructuredTurnState(),
+      reportedDelay: { minutes: 20, customerName: '', time: '' },
+    };
+    outputs.push(
+      turn({ action: 'report_delay', delayMinutes: 20 }),
+      turn({ say: 'C’est bien noté.' }),
+    );
+    await processTranscriptStreaming(session, 'Donc vingt minutes de retard, c’est bon ?', mgr);
+    expect(mgr.recordReportedDelay).not.toHaveBeenCalled();
+    expect(secondPassPrompt(mgr)).toContain('déjà enregistré');
+    expect(spoken().join(' ')).toContain('C’est bien noté.');
   });
 });

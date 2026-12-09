@@ -1,6 +1,7 @@
 'use client';
 
 import { ReportedDelayBadge } from '@/components/reservations/ReportedDelayBadge';
+import { VipBadge } from '@/components/reservations/VipBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApi } from '@/lib/api';
 import {
@@ -166,6 +167,7 @@ function ReservationCard({
             {customerChange.kind === 'cancelled' ? 'Annulée' : 'Modifiée'} par le client
           </Badge>
         )}
+        <VipBadge isVip={reservation.isVip} compact />
         <ReportedDelayBadge delay={reservation.reportedDelay} compact />
       </div>
     </div>

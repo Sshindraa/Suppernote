@@ -102,6 +102,8 @@ export type PlanningReservation = {
   paidAt: Date | null;
   /** Retard annoncé au téléphone ; seulement en attente ou confirmée. */
   reportedDelay: ReportedDelay | null;
+  /** Client marqué VIP dans le fichier client. */
+  isVip: boolean;
 };
 
 /**
@@ -602,6 +604,7 @@ export class FloorPlanService {
         partySize: true,
         customerName: true,
         state: true,
+        customer: { select: { isVip: true } },
       },
       orderBy: { startsAt: 'asc' },
     });
@@ -670,6 +673,7 @@ export class FloorPlanService {
         seatedAt: seatedAtByReservation.get(r.id) ?? null,
         paidAt: paidAtByReservation.get(r.id) ?? null,
         reportedDelay: delays.get(r.id) ?? null,
+        isVip: r.customer?.isVip ?? false,
       };
     });
   }

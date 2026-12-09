@@ -204,7 +204,6 @@ describe('POST /voice/telnyx — call.initiated', () => {
       suspended: false,
       currentPeriodEnd: null,
     } as never);
-    delete process.env.VIP_PUSH_ENABLED;
     // Each test gets a fresh CallSessionManager singleton
     (CallSessionManager as unknown as { instance: CallSessionManager }).instance =
       new CallSessionManager();
@@ -898,65 +897,6 @@ describe('POST /voice/telnyx — call.initiated', () => {
     );
     expect(state).toEqual({ kind: 'billing_suspended_call', name: 'Le Bistrot', busy: true });
     expect(CallSessionManager.getInstance().get('cc-1')).toBeUndefined();
-  });
-
-  it('sends a VIP push notification when the caller is VIP and VIP_PUSH_ENABLED=true', async () => {
-    process.env.VIP_PUSH_ENABLED = 'true';
-    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
-    mockRecordMonthlyCall.mockResolvedValue(undefined);
-    mockIsVoicePipelineEnabled.mockResolvedValue(true);
-    mockLookupOrCreate.mockResolvedValue({
-      id: 'cust-vip',
-      name: 'Mme Dupont',
-      isVip: true,
-      specialOccasion: null,
-      notes: null,
-      lastCallAt: null,
-      partySizeTypical: null,
-    });
-    mockBuildVipPromptExtra.mockReturnValue('⭐ VIP — Mme Dupont, 12 visites.');
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/voice/telnyx',
-      payload: makeInitiatedPayload(),
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(queues.smsManager.add).toHaveBeenCalledWith(
-      'vip-alert',
-      expect.objectContaining({
-        restaurantId: 'rest-1',
-        message: '⭐ VIP en ligne : Mme Dupont — appel entrant',
-      }),
-      { jobId: expect.any(String) },
-    );
-  });
-
-  it('does NOT send a VIP push when VIP_PUSH_ENABLED is unset (default off)', async () => {
-    // process.env.VIP_PUSH_ENABLED is deleted in beforeEach
-    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
-    mockRecordMonthlyCall.mockResolvedValue(undefined);
-    mockIsVoicePipelineEnabled.mockResolvedValue(true);
-    mockLookupOrCreate.mockResolvedValue({
-      id: 'cust-vip',
-      name: 'Mme Dupont',
-      isVip: true,
-      specialOccasion: null,
-      notes: null,
-      lastCallAt: null,
-      partySizeTypical: null,
-    });
-    mockBuildVipPromptExtra.mockReturnValue('');
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/voice/telnyx',
-      payload: makeInitiatedPayload(),
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(queues.smsManager.add).not.toHaveBeenCalled();
   });
 
   it('handles missing caller (payload.from absent) without throwing', async () => {

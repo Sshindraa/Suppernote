@@ -78,6 +78,15 @@ _Classification proposée, chaque item doit être re-vérifié avant exécution.
 
 ---
 
+## P1 — Évals de contenu : validateur mécanique avant envoi (actif)
+
+Entrée ajoutée le 2026-12-07 par EVALS-8 (`t_b8ecc401`), après le résultat négatif de la variante « une action par message ».
+
+| ID | Fichiers | Problème | Correction recommandée | Test attendu | Statut |
+|
+
+---
+
 ## P2 — Amélioration
 
 | ID      | Fichiers                                                                         | Problème                                                   | Statut  |

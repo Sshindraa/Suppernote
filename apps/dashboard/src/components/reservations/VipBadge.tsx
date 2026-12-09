@@ -16,7 +16,7 @@ export function VipBadge({ isVip, compact = false }: { isVip?: boolean; compact?
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-secondary px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+    <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-secondary px-2.5 py-0.5 text-xs font-medium text-foreground">
       <Star size={12} className="fill-current" aria-hidden="true" />
       VIP
     </span>

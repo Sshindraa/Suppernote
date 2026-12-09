@@ -5,10 +5,6 @@ import { utcToZonedParts, zonedTimeToUtc } from '../../../shared/timezone/restau
 import { AuditLogService } from '../../agentic-reservations/core/audit-log.service';
 import type { CallSession } from './types';
 
-/** Retard enregistrable : au-delà, c'est un changement d'horaire (message ou gérant). */
-export const DELAY_MIN_MINUTES = 1;
-export const DELAY_MAX_MINUTES = 90;
-
 export type DelayCandidate = {
   id: string;
   startsAt: Date;

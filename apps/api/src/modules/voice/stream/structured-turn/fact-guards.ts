@@ -32,6 +32,8 @@ export interface StructuredTurnState {
    */
   dayAvailability: DayAvailability | null;
   reservationCreated: boolean;
+  /** Durée du dernier retard enregistré dans cet appel : le même ne s'enregistre pas deux fois. */
+  reportedDelayMinutes?: number;
   /** Début de phrase jugé inachevé par le modèle, recollé au tour suivant. */
   pendingFragment: string | null;
   /**
@@ -701,6 +703,10 @@ export function outsideOpeningHoursFact(
   );
 }
 
+/** Retard enregistrable : au-delà, c'est un changement d'horaire (message ou gérant). */
+export const DELAY_MIN_MINUTES = 1;
+export const DELAY_MAX_MINUTES = 90;
+
 export type ActionDecision = { allowed: true } | { allowed: false; reason: string };
 
 /**
@@ -803,6 +809,17 @@ export function authorizeStructuredAction(
     return { allowed: false, reason: 'low_confidence' };
   }
   switch (output.action) {
+    case 'report_delay':
+      if (
+        !Number.isInteger(output.delayMinutes) ||
+        output.delayMinutes < DELAY_MIN_MINUTES ||
+        output.delayMinutes > DELAY_MAX_MINUTES
+      ) {
+        return { allowed: false, reason: 'delay_out_of_range' };
+      }
+      return state.reportedDelayMinutes === output.delayMinutes
+        ? { allowed: false, reason: 'already_reported' }
+        : { allowed: true };
     case 'none':
     case 'take_message':
     case 'transfer':

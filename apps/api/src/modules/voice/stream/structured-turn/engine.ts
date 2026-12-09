@@ -50,6 +50,7 @@ import {
 import {
   applyProposedDraft,
   authorizeStructuredAction,
+  DELAY_MAX_MINUTES,
   canResumeConfirmation,
   updateConfirmationState,
   bookingKey,
@@ -821,6 +822,7 @@ export async function runStructuredTurn(
         awaiting: 'none',
         action: 'end_call',
         message: '',
+        delayMinutes: 0,
         confidence: (/"confidence"\s*:\s*"(high|medium|low)"/.exec(extractor.raw)?.[1] ??
           'low') as StructuredTurnOutput['confidence'],
         say: '',
@@ -1311,6 +1313,14 @@ export async function runStructuredTurn(
         // Congé refusé (énoncé long que le modèle n'a pas compris) : le second passage ne peut plus raccrocher.
         noHangUp = true;
         actionResult = `Action end_call non exécutée (${decision.reason}). Ce n'est pas un au revoir : ne prends pas congé, dis à l'appelant avec tes mots que tu n'as pas bien compris et demande-lui de répéter.`;
+      } else if (decision.reason === 'delay_out_of_range') {
+        actionResult =
+          first.output.delayMinutes > DELAY_MAX_MINUTES
+            ? `Aucun retard enregistré : au-delà de ${DELAY_MAX_MINUTES} minutes, ce n'est plus un retard mais un changement d'horaire. Dis-le simplement et propose de laisser un message au gérant${session.managerPhone?.trim() ? ' ou de le joindre' : ''} ; ne redemande pas la durée.`
+            : "Aucun retard enregistré : la durée n'est pas connue. Demande combien de temps de retard l'appelant prévoit.";
+      } else if (decision.reason === 'already_reported') {
+        actionResult =
+          "Ce retard est déjà enregistré pour cet appel, rien n'est enregistré une seconde fois : confirme-le simplement à l'appelant.";
       } else {
         actionResult = `Action ${first.output.action} non exécutée (${decision.reason}). Poursuis la conversation sans l'annoncer comme faite.`;
       }
@@ -1336,6 +1346,18 @@ export async function runStructuredTurn(
         case 'create_reservation':
           actionResult = await runCreateReservation();
           break;
+        case 'report_delay': {
+          filler?.expectLongWait('report_delay');
+          const outcome = await mgr.recordReportedDelay(session, {
+            delayMinutes: first.output.delayMinutes,
+            customerName: state.draft.customerName,
+            time: state.draft.time,
+          });
+          if (outcome.recorded) state.reportedDelayMinutes = first.output.delayMinutes;
+          actionResult = outcome.fact;
+          afterExecutedAction = true;
+          break;
+        }
         case 'take_message':
           if (first.output.message.trim()) {
             actionResult = await mgr.recordCallerMessage(session, first.output.message.trim());

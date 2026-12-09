@@ -129,6 +129,12 @@ describe('voice filler : choix du son', () => {
     });
   });
 
+  it('« je regarde » pendant la recherche d’une réservation en retard', () => {
+    expect(chooseVoiceFiller(choiceInput({ action: 'report_delay' }))).toMatchObject({
+      purpose: 'lookup',
+    });
+  });
+
   it('suit le ton du restaurant', () => {
     const choice = chooseVoiceFiller(choiceInput({ style: 'FORMAL' }));
     expect(VOICE_FILLER_BANK.FORMAL.lookup).toContain('clip' in choice ? choice.clip : null);

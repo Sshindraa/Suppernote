@@ -59,6 +59,7 @@ export const STRUCTURED_TURN_ACTIONS = [
   'take_message',
   'transfer',
   'end_call',
+  'report_delay',
 ] as const;
 
 export type StructuredTurnInterpretation = (typeof STRUCTURED_TURN_INTERPRETATIONS)[number];
@@ -86,6 +87,8 @@ export interface StructuredTurnOutput {
   awaiting: StructuredTurnAwaiting;
   action: StructuredTurnAction;
   message: string;
+  /** Retard annoncé en minutes, seulement avec `report_delay` ; 0 sinon. */
+  delayMinutes: number;
   confidence: 'high' | 'medium' | 'low';
   /** Ton de la voix pour `say` (seulement avec le ton d'expression activé). */
   tone?: StructuredTurnTone;
@@ -139,6 +142,8 @@ export function buildStructuredTurnJsonSchema(
       say: { type: 'string' },
       // Après say : seul take_message le remplit, et say y est vide ; avant, il retardait chaque premier son.
       message: { type: 'string' },
+      // Même raison que message : seul report_delay le remplit, avec say vide.
+      delayMinutes: { type: 'integer' },
     },
     required: [
       'turnComplete',
@@ -151,6 +156,7 @@ export function buildStructuredTurnJsonSchema(
       ...(options.tone ? ['tone'] : []),
       'say',
       'message',
+      'delayMinutes',
     ],
   } as const;
 }
@@ -178,6 +184,7 @@ export function parseStructuredTurnOutput(raw: string): StructuredTurnOutput | n
     !isOneOf(['high', 'medium', 'low'] as const, record.confidence) ||
     typeof record.say !== 'string' ||
     typeof record.message !== 'string' ||
+    !Number.isInteger(record.delayMinutes) ||
     typeof draft !== 'object' ||
     draft === null ||
     typeof draft.date !== 'string' ||
@@ -204,6 +211,7 @@ export function parseStructuredTurnOutput(raw: string): StructuredTurnOutput | n
     awaiting: record.awaiting,
     action: record.action,
     message: record.message,
+    delayMinutes: record.delayMinutes as number,
     confidence: record.confidence,
     ...(isOneOf(STRUCTURED_TURN_TONES, record.tone) ? { tone: record.tone } : {}),
     say: record.say,
@@ -262,6 +270,7 @@ export function parseAfterActionOutput(
     awaiting: record.awaiting,
     action: record.action,
     message: '',
+    delayMinutes: 0,
     confidence: record.confidence,
     ...(isOneOf(STRUCTURED_TURN_TONES, record.tone) ? { tone: record.tone } : {}),
     say: record.say,

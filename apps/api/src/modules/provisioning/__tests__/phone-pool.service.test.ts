@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Prisma } from '@prisma/client';
-import { activateReservedLine, reserveLine, runLineReconcilerOnce } from '../phone-pool.service';
+import {
+  activateReservedLine,
+  alertPoolLevel,
+  reserveLine,
+  runLineReconcilerOnce,
+} from '../phone-pool.service';
 import { db } from '../../../shared/db/client';
 import { checkPhoneLine } from '../../../shared/health/watchtower';
 import { redisCache } from '../../../shared/redis/client';
@@ -232,22 +237,10 @@ describe('phone pool service', () => {
   });
 
   it('alerts once through the daily Redis lock when at most two numbers remain free', async () => {
-    vi.mocked(db.telnyxNumber.findUnique).mockResolvedValue({
-      id: 'pool-4',
-      phoneNumber: '+33999000004',
-      telnyxPhoneNumberId: 'telnyx-4',
-      status: 'ASSIGNED',
-    } as never);
-    vi.mocked(db.restaurant.findUnique).mockResolvedValue({
-      phoneNumber: '+000rest-4',
-      onboardingTasks: {},
-    } as never);
     vi.mocked(db.telnyxNumber.count).mockResolvedValue(2);
     vi.mocked(redisCache.set).mockResolvedValue('OK' as never);
-    vi.mocked(checkPhoneLine).mockResolvedValue({ ok: true });
-    vi.mocked(db.restaurant.update).mockResolvedValue({} as never);
 
-    await activateReservedLine('rest-4');
+    await alertPoolLevel();
 
     expect(redisCache.set).toHaveBeenCalledWith(
       expect.stringMatching(/^sokar:phone-pool:low:\d{4}-\d{2}-\d{2}$/),
@@ -259,6 +252,44 @@ describe('phone pool service', () => {
     expect(dispatchAlert).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'phone_pool_low', severity: 'warning' }),
     );
+  });
+
+  it('alerts the pool as empty as soon as no number remains free', async () => {
+    vi.mocked(db.telnyxNumber.count).mockResolvedValue(0);
+    vi.mocked(redisCache.set).mockResolvedValue('OK' as never);
+
+    await alertPoolLevel();
+
+    expect(redisCache.set).toHaveBeenCalledWith(
+      expect.stringMatching(/^sokar:phone-pool:empty:\d{4}-\d{2}-\d{2}$/),
+      '1',
+      'EX',
+      86_400,
+      'NX',
+    );
+    expect(dispatchAlert).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'phone_pool_empty', severity: 'warning' }),
+    );
+  });
+
+  it('keeps at most one pool alert per level and per day', async () => {
+    vi.mocked(db.telnyxNumber.count).mockResolvedValue(1);
+    vi.mocked(redisCache.set)
+      .mockResolvedValueOnce('OK' as never)
+      .mockResolvedValueOnce(null);
+
+    await alertPoolLevel();
+    await alertPoolLevel();
+
+    expect(dispatchAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays silent while more than two numbers remain free', async () => {
+    vi.mocked(db.telnyxNumber.count).mockResolvedValue(3);
+
+    await alertPoolLevel();
+
+    expect(dispatchAlert).not.toHaveBeenCalled();
   });
 
   it('converts an exception from Telnyx into pending state and a warning', async () => {
@@ -357,6 +388,9 @@ describe('phone pool service', () => {
       .mockResolvedValueOnce({ count: 1 } as never);
     vi.mocked(db.restaurant.findUnique).mockResolvedValue({ onboardingTasks: {} } as never);
     vi.mocked(db.restaurant.update).mockResolvedValue({} as never);
+    // Dernière ligne du pool : sa mise en quarantaine laisse zéro numéro libre.
+    vi.mocked(db.telnyxNumber.count).mockResolvedValue(0);
+    vi.mocked(redisCache.set).mockResolvedValue('OK' as never);
 
     await runLineReconcilerOnce(new Date('2026-01-01T00:05:00Z'));
 
@@ -370,6 +404,11 @@ describe('phone pool service', () => {
     expect(checkPhoneLine).not.toHaveBeenCalled();
     expect(dispatchAlert).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'phone_line_activation_failed', severity: 'critical' }),
+    );
+    // La quarantaine épuise le pool : l'alerte de niveau doit partir même sans passer par
+    // la branche d'inscription.
+    expect(dispatchAlert).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'phone_pool_empty', severity: 'warning' }),
     );
   });
 });

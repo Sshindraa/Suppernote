@@ -210,6 +210,11 @@ export default function ReservationsPage() {
   // de dates à l'écran et remplace seulement la liste.
   const [initialLoading, setInitialLoading] = useState(true);
   const [reservationsLoading, setReservationsLoading] = useState(false);
+  // Recherche étendue à tout l'historique : liste chargée à la demande, jamais rafraîchie en continu.
+  const [searchAllDates, setSearchAllDates] = useState(false);
+  const [allDateReservations, setAllDateReservations] = useState<Reservation[]>([]);
+  const [allDateLoading, setAllDateLoading] = useState(false);
+  const [allDateError, setAllDateError] = useState('');
 
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>([]);
   const [waitingListLoading, setWaitingListLoading] = useState(false);
@@ -290,11 +295,33 @@ export default function ReservationsPage() {
     (reservation) => reservation.estimatedRevenue != null,
   );
   const searchTerm = daySearch.trim();
+  const allDatesActive = searchAllDates && searchTerm.length > 0;
   const visibleReservations = searchTerm
-    ? reservations.filter((reservation) =>
+    ? (allDatesActive
+        ? [...allDateReservations].sort(
+            (a, b) => new Date(b.reservedAt).getTime() - new Date(a.reservedAt).getTime(),
+          )
+        : reservations
+      ).filter((reservation) =>
         matchesDaySearch(searchTerm, reservation.customerName, reservation.customerPhone),
       )
     : reservations;
+  const listLoading = allDatesActive ? allDateLoading : reservationsLoading;
+  const timeFormat = allDatesActive ? 'dd/MM/yyyy · HH:mm' : 'HH:mm';
+
+  async function loadAllDateReservations() {
+    setAllDateLoading(true);
+    setAllDateError('');
+    try {
+      const rows = await get<Reservation[]>('reservations');
+      if (!Array.isArray(rows)) throw new Error('Réponse de réservations invalide.');
+      setAllDateReservations(rows);
+    } catch (err: unknown) {
+      setAllDateError(getErrorMessage(err, 'Impossible de chercher les réservations.'));
+    } finally {
+      setAllDateLoading(false);
+    }
+  }
   const visibleWaitingList = searchTerm
     ? waitingList.filter((entry) =>
         matchesDaySearch(
@@ -625,9 +652,32 @@ export default function ReservationsPage() {
           aria-label="Rechercher par nom ou téléphone"
           placeholder="Nom ou téléphone"
           value={daySearch}
-          onChange={(event) => setDaySearch(event.target.value)}
+          onChange={(event) => {
+            setDaySearch(event.target.value);
+            if (!event.target.value.trim()) setSearchAllDates(false);
+          }}
           className="w-full sm:w-64 md:ml-auto"
         />
+        {activeTab === 'reservations' && searchTerm && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={allDatesActive}
+            disabled={allDateLoading}
+            onClick={() => {
+              if (allDatesActive) {
+                setSearchAllDates(false);
+              } else {
+                setSearchAllDates(true);
+                void loadAllDateReservations();
+              }
+            }}
+            className="transition-all duration-200"
+          >
+            {allDatesActive ? 'Revenir au jour affiché' : 'Chercher sur toutes les dates'}
+          </Button>
+        )}
       </div>
 
       {error && (
@@ -638,16 +688,25 @@ export default function ReservationsPage() {
         />
       )}
 
+      {activeTab === 'reservations' && allDatesActive && allDateError && (
+        <DataFetchError
+          message={allDateError}
+          onRetry={loadAllDateReservations}
+          retrying={allDateLoading}
+        />
+      )}
+
       {activeTab === 'reservations' && (
         <>
           <CustomerChangesBanner changes={customerChanges} />
-          {reservationsLoading ? (
+          {listLoading ? (
             <div className="space-y-2" aria-busy="true">
               {[1, 2, 3, 4].map((i) => (
                 <Skeleton key={i} className="h-12 w-full rounded-xl" />
               ))}
             </div>
-          ) : reservations.length === 0 ? (
+          ) : allDatesActive && allDateError ? null : !allDatesActive &&
+            reservations.length === 0 ? (
             error ? null : (
               <p className="text-sm text-muted-foreground">
                 Aucune réservation le {format(selectedDate, 'EEEE d MMMM', { locale: fr })}{' '}
@@ -715,10 +774,10 @@ export default function ReservationsPage() {
                       }))}
                       details={[
                         {
-                          label: 'Heure',
+                          label: allDatesActive ? 'Date et heure' : 'Heure',
                           value: (
                             <span className="font-semibold tabular-nums text-foreground">
-                              {format(new Date(res.reservedAt), 'HH:mm')}
+                              {format(new Date(res.reservedAt), timeFormat)}
                             </span>
                           ),
                         },
@@ -784,7 +843,9 @@ export default function ReservationsPage() {
                 <Table className="[&_th]:px-2 [&_td]:px-2">
                   <TableHeader>
                     <TableRow className="bg-muted/20 hover:bg-muted/20">
-                      <TableHead className="w-[64px]">Heure</TableHead>
+                      <TableHead className={allDatesActive ? 'min-w-[110px]' : 'w-[64px]'}>
+                        {allDatesActive ? 'Date et heure' : 'Heure'}
+                      </TableHead>
                       <TableHead className="min-w-[110px]">Client</TableHead>
                       <TableHead className="w-[70px] text-center">Couverts</TableHead>
                       {hasEstimatedRevenue && (
@@ -821,7 +882,7 @@ export default function ReservationsPage() {
                                   dateTime={res.reservedAt}
                                   className="text-sm font-semibold tabular-nums text-foreground"
                                 >
-                                  {format(new Date(res.reservedAt), 'HH:mm')}
+                                  {format(new Date(res.reservedAt), timeFormat)}
                                 </time>
                               </TableCell>
                               <TableCell className="max-w-[220px] py-3">

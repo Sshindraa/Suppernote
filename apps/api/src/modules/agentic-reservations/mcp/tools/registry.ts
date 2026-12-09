@@ -631,9 +631,14 @@ export class McpToolRegistry {
         reused: result.reused,
       });
     } catch (err: unknown) {
-      logger.error({ err, clientId: ctx.clientId }, 'create_reservation failed');
       const errName = (err as { name?: string })?.name;
       const errMsg = err instanceof Error ? err.message : String(err);
+      if (errName === 'NoShowBookingBlockedError')
+        return toolError(
+          'Veuillez appeler le restaurant pour effectuer votre réservation.',
+          'CALL_RESTAURANT_REQUIRED',
+        );
+      logger.error({ err, clientId: ctx.clientId }, 'create_reservation failed');
       if (errName === 'InvalidStateTransitionError') return toolError(errMsg, 'INVALID_STATE');
       if (errName === 'PolicyValidationError') return toolError(errMsg, 'POLICY_VIOLATION');
       if (errName === 'IdempotencyConflictError') return toolError(errMsg, 'IDEMPOTENCY_CONFLICT');

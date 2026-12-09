@@ -1,9 +1,17 @@
 import { FastifyInstance } from 'fastify';
+import type { Prisma } from '@prisma/client';
 import { clerkClient } from '@clerk/fastify';
 import { db } from '../../shared/db/client';
 import { queues } from '../../shared/queue/queues';
 import { requireOrg } from '../../plugins/clerk';
 import { lockAccountMemberships } from '../restaurants/site-context';
+import { scheduleOnboardingJob } from '../restaurants/reengagement-schedule';
+import {
+  reserveLine,
+  activateReservedLine,
+  alertPhonePoolEmpty,
+  alertPoolLevel,
+} from '../provisioning/phone-pool.service';
 
 export async function authSyncRoutes(app: FastifyInstance) {
   /**
@@ -83,49 +91,90 @@ export async function authSyncRoutes(app: FastifyInstance) {
     // Le compte, son propriétaire initial et le premier établissement doivent
     // être créés dans la même transaction. Sinon un timeout ou une contrainte
     // concurrente peut laisser un compte sans site ou sans propriétaire.
-    const restaurant = await db.$transaction(async (tx) => {
-      // Le compte commercial est créé avant le premier établissement. Cette
-      // relation additive permet au resolver multi-site de conserver l'ID Clerk
-      // historique comme clé de rattachement sans changer les routes existantes.
-      const account = await tx.restaurantAccount.upsert({
-        where: { clerkOrganizationId: orgId },
-        create: { clerkOrganizationId: orgId, name: orgName },
-        update: { name: orgName },
-      });
-      await lockAccountMemberships(tx, account.id);
-
-      if (req.userId) {
-        const existingMembership = await tx.restaurantAccountMembership.findFirst({
-          where: { accountId: account.id },
+    const { restaurant, reservation } = await db.$transaction(
+      async (tx: Prisma.TransactionClient) => {
+        // Le compte commercial est créé avant le premier établissement. Cette
+        // relation additive permet au resolver multi-site de conserver l'ID Clerk
+        // historique comme clé de rattachement sans changer les routes existantes.
+        const account = await tx.restaurantAccount.upsert({
+          where: { clerkOrganizationId: orgId },
+          create: { clerkOrganizationId: orgId, name: orgName },
+          update: { name: orgName },
         });
-        if (existingMembership) throw new Error('Account already has memberships');
-        await tx.restaurantAccountMembership.create({
+        await lockAccountMemberships(tx, account.id);
+
+        if (req.userId) {
+          const existingMembership = await tx.restaurantAccountMembership.findFirst({
+            where: { accountId: account.id },
+          });
+          if (existingMembership) throw new Error('Account already has memberships');
+          await tx.restaurantAccountMembership.create({
+            data: {
+              accountId: account.id,
+              restaurantId: null,
+              clerkUserId: req.userId,
+              role: 'OWNER',
+            },
+          });
+        }
+
+        // Créer le restaurant dans PostgreSQL
+        const createdRestaurant = await tx.restaurant.create({
           data: {
+            id: orgId,
             accountId: account.id,
-            restaurantId: null,
-            clerkUserId: req.userId,
-            role: 'OWNER',
+            isPrimary: true,
+            siteStatus: 'ACTIVE',
+            name: orgName,
+            // Numéro provisoire conservé seulement si le pool est vide ou la vérification reste en attente.
+            phoneNumber: `+000${orgSlug ?? orgId.slice(0, 8)}`,
+            managerPhone: '',
+            managerEmail: '',
+            openingHours: {},
+            plan: 'STARTER',
+            provisioningStatus: 'PENDING',
           },
         });
-      }
+        const reservation = await reserveLine(tx, createdRestaurant.id);
+        return { restaurant: createdRestaurant, reservation };
+      },
+    );
 
-      // Créer le restaurant dans PostgreSQL
-      return tx.restaurant.create({
-        data: {
-          id: orgId,
-          accountId: account.id,
-          isPrimary: true,
-          siteStatus: 'ACTIVE',
-          name: orgName,
-          phoneNumber: `+000${orgSlug ?? orgId.slice(0, 8)}`, // placeholder — à configurer plus tard
-          managerPhone: '',
-          managerEmail: '',
-          openingHours: {},
-          plan: 'STARTER',
-          provisioningStatus: 'PENDING',
-        },
-      });
+    if (reservation.reason === 'POOL_EMPTY') {
+      await alertPhonePoolEmpty();
+    } else if (reservation.line) {
+      await activateReservedLine(restaurant.id);
+      // Une ligne vient d'être consommée : le niveau du pool est alerté quel que soit le verdict
+      // Telnyx (activée, en attente de vérification ou mise en quarantaine).
+      await alertPoolLevel();
+    }
+
+    // reserveLine et activateReservedLine écrivent le numéro et le statut après la création :
+    // relire la ligne pour que la réponse 201 décrive l'état réel et non l'instantané d'avant
+    // l'attribution.
+    // tenant-scoping: global — relecture par clé primaire de l'établissement créé dans la
+    // transaction ci-dessus ; l'identifiant vient de requireOrg, pas d'un paramètre client.
+    const syncedRestaurant = await db.restaurant.findUniqueOrThrow({
+      where: { id: restaurant.id },
     });
+
+    // Planifier le cycle de vie de l'inscription. Enfilage best-effort : une file indisponible ne
+    // doit jamais faire échouer la création du restaurant. La bienvenue part tout de suite, la
+    // relance « stalled » à J+3 ; le PATCH d'onboarding réarmera ensuite le bon type.
+    try {
+      await scheduleOnboardingJob(queues.onboarding, {
+        restaurantId: restaurant.id,
+        type: 'welcome',
+        delayMs: 0,
+      });
+      await scheduleOnboardingJob(queues.onboarding, {
+        restaurantId: restaurant.id,
+        type: 'stalled',
+        delayMs: 3 * 24 * 60 * 60 * 1000,
+      });
+    } catch (err) {
+      req.log.warn({ err }, 'Failed to schedule onboarding emails');
+    }
 
     // Planifier le rapport du soir
     try {
@@ -139,6 +188,6 @@ export async function authSyncRoutes(app: FastifyInstance) {
     }
 
     req.log.info({ orgId, orgName }, 'Restaurant created from Clerk organization');
-    return reply.status(201).send({ synced: true, restaurant: restaurant });
+    return reply.status(201).send({ synced: true, restaurant: syncedRestaurant });
   });
 }

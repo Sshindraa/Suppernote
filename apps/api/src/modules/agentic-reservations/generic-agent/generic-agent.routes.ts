@@ -40,6 +40,7 @@ function mapToolErrorToStatus(code: string): number {
       return 403;
     case 'NOT_FOUND':
       return 404;
+    case 'CALL_RESTAURANT_REQUIRED':
     case 'POLICY_VIOLATION':
     case 'SLOT_NOT_AVAILABLE':
       return 409;

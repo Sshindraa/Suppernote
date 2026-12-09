@@ -255,6 +255,8 @@ describe('restaurant.routes - onboarding', () => {
       phoneNumber: '+000test-rest',
       onboardingTasks: {},
     } as unknown as Awaited<ReturnType<typeof db.restaurant.update>>);
+    const remove = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(queues.onboarding.getJob).mockResolvedValueOnce({ remove } as never);
 
     const res = await app.inject({
       method: 'PATCH',
@@ -264,6 +266,9 @@ describe('restaurant.routes - onboarding', () => {
     });
 
     expect(res.statusCode).toBe(200);
+    // Le job existant est supprimé avant l'`add` : sinon BullMQ ignorerait le réarmement.
+    expect(queues.onboarding.getJob).toHaveBeenCalledWith('reengagement-stalled-test-rest-1');
+    expect(remove).toHaveBeenCalledTimes(1);
     expect(queues.onboarding.add).toHaveBeenCalledWith(
       'reengagement-stalled-test-rest-1',
       { restaurantId: 'test-rest-1', type: 'stalled' },

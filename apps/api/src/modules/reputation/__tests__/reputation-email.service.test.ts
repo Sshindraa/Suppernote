@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { assertEmailDocument } from '../../../shared/email/__tests__/assert-email-document';
 
 const mocks = vi.hoisted(() => {
   const tx = {
@@ -129,6 +130,43 @@ describe('private reputation email', () => {
     const email = buildReputationEmail('<Bistrot>', 'a'.repeat(43));
     expect(email.html).toContain('&lt;Bistrot&gt;');
     expect(email.html).not.toContain('?token=');
+    assertEmailDocument(email.html, 'reputation email échappé');
+  });
+
+  it('poses un seul bouton pilule vers le retour et la désinscription en pied de page', () => {
+    const email = buildReputationEmail('Bistrot', 'a'.repeat(43));
+    assertEmailDocument(email.html, 'reputation email');
+
+    // Le retour est un vrai bouton pilule, pas un lien bleu par défaut.
+    const pill = /<a href="([^"]+)" style="([^"]*)"[^>]*>Partager mon retour&nbsp;/.exec(
+      email.html,
+    );
+    expect(pill, 'bouton « Partager mon retour » absent').not.toBeNull();
+    expect(pill![1]).toContain('/reputation/respond#');
+    expect(pill![2]).toContain('border-radius:999px');
+    expect(pill![2]).toContain('text-decoration:none');
+    expect(pill![2]).toMatch(/\bcolor\s*:/);
+
+    // La désinscription reste un lien de pied de page, jamais un second bouton.
+    const footerStart = email.html.indexOf('Cet e-mail vous a été envoyé par');
+    const unsubscribe = email.html.indexOf('/reputation/unsubscribe#');
+    expect(footerStart).toBeGreaterThan(-1);
+    expect(unsubscribe).toBeGreaterThan(footerStart);
+    expect(email.html).toContain('>Ne plus recevoir ces demandes de retour</a>');
+
+    // Aucun <a> ne s'appuie sur le bleu par défaut du client de messagerie.
+    const anchors = [...email.html.matchAll(/<a\b[^>]*>/g)].map((match) => match[0]);
+    expect(anchors).toHaveLength(2);
+    for (const anchor of anchors) expect(anchor).toMatch(/\bcolor\s*:/);
+
+    // En-tête de marque et copie gelée.
+    expect(email.html).toContain('>Votre avis</span>');
+    expect(email.html).toContain('>Comment s’est passée votre visite ?</h1>');
+    expect(email.html).toContain('>Bistrot</p>');
+    expect(email.html).toContain(
+      'Votre retour privé aidera l’équipe de Bistrot à améliorer votre accueil.',
+    );
+    expect(email.html).toContain('Ce retour est transmis uniquement à l’équipe du restaurant.');
   });
 
   it('applies a withdrawal through merged customer profiles', async () => {

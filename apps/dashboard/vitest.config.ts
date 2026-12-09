@@ -12,6 +12,9 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    // 153 fichiers jsdom sur une machine partagée : 4 workers gardent la suite verte
+    // à charge 40, en 150 s.
+    maxWorkers: 4,
   },
   resolve: {
     alias: {

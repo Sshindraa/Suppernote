@@ -515,6 +515,16 @@ describe('ReservationWidget — refus 409 du hold et de la confirmation', () => 
     expect(await screen.findByRole('alert')).toHaveTextContent(/vient d'être réservé/);
   });
 
+  it('invite à appeler le restaurant quand la politique no-show refuse la confirmation', async () => {
+    mockFetch.mockResolvedValueOnce(availabilityResponse());
+    mockFetch.mockResolvedValueOnce(holdResponse());
+    mockFetch.mockResolvedValueOnce(conflict({ code: 'CALL_RESTAURANT_REQUIRED' }));
+    await submitFromCustomerStep();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Veuillez appeler le restaurant pour effectuer votre réservation.',
+    );
+  });
+
   it('affiche le message français quand la confirmation est refusée pour délai minimum', async () => {
     mockFetch.mockResolvedValueOnce(availabilityResponse());
     mockFetch.mockResolvedValueOnce(holdResponse());

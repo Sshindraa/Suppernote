@@ -1,7 +1,8 @@
 import { PassThrough } from 'node:stream';
 import pino from 'pino';
+import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { REDACT_CENSOR, REDACT_PATHS, safeRequestUrl } from '../pino';
+import { REDACT_CENSOR, REDACT_PATHS, safeRequestUrl, serializeRequest } from '../pino';
 
 it('ne journalise pas le jeton du lien RGPD', () => {
   expect(safeRequestUrl('/voice/stream/call-id?token=secret')).toBe('/voice/stream/call-id');
@@ -10,6 +11,22 @@ it('ne journalise pas le jeton du lien RGPD', () => {
 });
 
 describe('logger redaction', () => {
+  it('masks the card code in a real Fastify request log and keeps the remaining URL', async () => {
+    const output = new PassThrough();
+    const chunks: Buffer[] = [];
+    output.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+    const logger = pino({ serializers: { req: serializeRequest } }, output);
+    const app = Fastify({ loggerInstance: logger });
+    app.get('/public/gift-cards/:code/pdf', async () => ({ ok: true }));
+    await app.inject('/public/gift-cards/FAKE123/pdf?download=1');
+    await app.close();
+    logger.flush();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const logs = Buffer.concat(chunks).toString();
+    expect(logs).not.toContain('FAKE123');
+    expect(logs).toContain('/public/gift-cards/[REDACTED]/pdf?download=1');
+  });
+
   it('redacts provider phone fields at the root and in nested payloads', async () => {
     const output = new PassThrough();
     const chunks: Buffer[] = [];

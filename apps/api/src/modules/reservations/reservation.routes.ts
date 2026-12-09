@@ -8,7 +8,12 @@ import {
   CreateReservationSchema,
   ReservationQuerySchema,
 } from './reservation.schema';
-import { ERROR_CODE_MESSAGES, RESERVATION_STATUS_VALUES } from '@suppernote/shared';
+import {
+  ERROR_CODE_MESSAGES,
+  RESERVATION_STATUS_VALUES,
+  isValidE164Phone,
+  normalizePhone,
+} from '@suppernote/shared';
 import { db } from '../../shared/db/client';
 import {
   ReservationService as AgenticReservationService,
@@ -34,7 +39,7 @@ import {
 } from '../agentic-reservations/core/policies.service';
 import { CapacityAwareAvailabilityService } from '../floor-plan/availability-capacity-aware.service';
 import { resolveServiceDurationMinutes } from '../floor-plan/floor-plan.types';
-import { normalizeCustomerEmail, normalizeCustomerPhone } from '../customers/customer-crm.service';
+import { normalizeCustomerEmail } from '../customers/customer-crm.service';
 import { reservationManagementUrl } from './reservation-management';
 import {
   createWhatsAppReminderConsent,
@@ -67,13 +72,15 @@ const StaffModificationSchema = UpdateReservationSchema.omit({ status: true }).e
 const StaffCreationSchema = z
   .object({
     startsAt: z.string().datetime({ offset: true }),
+    // Équipe seulement : les canaux publics gardent leur plafond (20, ou maxPartySize du restaurant).
     partySize: z.number().int().min(1).max(MAX_PARTY_SIZE_HARD_LIMIT),
     customerName: z.string().trim().min(1).max(200),
     customerPhone: z
       .string()
       .max(40)
-      .transform(normalizeCustomerPhone)
-      .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/)),
+      .regex(/^[+\d\s.()-]+$/)
+      .transform(normalizePhone)
+      .pipe(z.string().refine(isValidE164Phone, 'Numéro de téléphone invalide')),
     customerEmail: z.string().trim().email().max(254).optional(),
     specialRequests: z.string().max(500).optional(),
     overbook: z.boolean().optional(),
@@ -212,6 +219,7 @@ export async function reservationRoutes(app: FastifyInstance) {
         .send({ error: 'Les règles de réservation de ce restaurant ne sont pas configurées.' });
     const policy = buildPolicySnapshot({
       policyVersion: '2026-06-20',
+      // Équipe : plafond fixe de groupe, pas celui des canaux publics.
       maxPartySize: MAX_PARTY_SIZE_HARD_LIMIT,
       minLeadTimeMinutes: 0,
       requireManualValidation: settings.requireManualValidation,

@@ -84,36 +84,6 @@ describe('reservation.routes', () => {
       );
       expect((await request({ ...payload, restaurantId: 'other' })).statusCode).toBe(400);
     });
-    it('accepte les E.164 étrangers et refuse un numéro invalide', async () => {
-      const create = vi
-        .spyOn(AgenticReservationService.prototype, 'createReservation')
-        .mockResolvedValue({ reservationId: 'r1', state: 'CONFIRMED', reused: false } as never);
-      const accepted = await request({ ...payload, customerPhone: '+44 20 7946 0123' });
-      expect(accepted.statusCode).toBe(201);
-      expect(create).toHaveBeenCalledWith(
-        expect.objectContaining({ customerPhone: '+442079460123' }),
-        expect.anything(),
-      );
-
-      const callsBeforeInvalid = create.mock.calls.length;
-      const invalid = await request({ ...payload, customerPhone: '+44 téléphone' });
-      expect(invalid.statusCode).toBe(400);
-      expect(create).toHaveBeenCalledTimes(callsBeforeInvalid);
-    });
-    it('accepte 35 couverts pour le personnel malgré le plafond public du restaurant', async () => {
-      const create = vi
-        .spyOn(AgenticReservationService.prototype, 'createReservation')
-        .mockResolvedValue({ reservationId: 'r1', state: 'CONFIRMED', reused: false } as never);
-      const response = await request({ ...payload, partySize: 35 });
-      expect(response.statusCode).toBe(201);
-      expect(create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          partySize: 35,
-          policy: expect.objectContaining({ maxPartySize: 50 }),
-        }),
-        expect.anything(),
-      );
-    });
     it('returns a conflict for a full slot', async () => {
       vi.spyOn(AgenticReservationService.prototype, 'createReservation').mockRejectedValue(
         new ReservationSlotUnavailableError('test-rest-1', new Date(payload.startsAt), 4),
@@ -183,6 +153,64 @@ describe('reservation.routes', () => {
         allowWithoutTables: true,
         includePast: true,
       });
+    });
+
+    it('accepte 35 couverts pour l’équipe, avec la limite de groupe (50) et non celle du restaurant (20)', async () => {
+      const create = vi
+        .spyOn(AgenticReservationService.prototype, 'createReservation')
+        .mockResolvedValue({ reservationId: 'r35', state: 'CONFIRMED', reused: false } as never);
+      const response = await request({ ...payload, partySize: 35 });
+      expect(response.statusCode).toBe(201);
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          partySize: 35,
+          policy: expect.objectContaining({ maxPartySize: 50 }),
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('refuse 51 couverts pour l’équipe', async () => {
+      const create = vi.spyOn(AgenticReservationService.prototype, 'createReservation');
+      const response = await request({ ...payload, partySize: 51 });
+      expect(response.statusCode).toBe(400);
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('accepte un numéro étranger E.164 pour l’équipe et le normalise', async () => {
+      const create = vi
+        .spyOn(AgenticReservationService.prototype, 'createReservation')
+        .mockResolvedValue({ reservationId: 'r44', state: 'CONFIRMED', reused: false } as never);
+      const response = await request({ ...payload, customerPhone: '+44 20 7946 0123' });
+      expect(response.statusCode).toBe(201);
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ customerPhone: '+442079460123' }),
+        expect.anything(),
+      );
+    });
+
+    it('refuse un numéro invalide pour l’équipe : sans indicatif hors France, ou trop court', async () => {
+      const create = vi.spyOn(AgenticReservationService.prototype, 'createReservation');
+      expect((await request({ ...payload, customerPhone: '1234567890' })).statusCode).toBe(400);
+      expect((await request({ ...payload, customerPhone: '+44 12' })).statusCode).toBe(400);
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('donne les créneaux équipe pour 35 couverts', async () => {
+      vi.spyOn(CapacityAwareAvailabilityService.prototype, 'getAvailability').mockResolvedValue({
+        restaurantId: 'test-rest-1',
+        date: '2099-06-05',
+        partySize: 35,
+        slots: [],
+      });
+      const response = await (
+        await getApp()
+      ).inject({
+        method: 'GET',
+        url: '/reservations/staff-availability?date=2099-06-05&partySize=35',
+        headers: { authorization: 'Bearer test' },
+      });
+      expect(response.statusCode).toBe(200);
     });
   });
 
@@ -391,7 +419,7 @@ describe('reservation.routes', () => {
         .mockResolvedValue({ reservationId: 'r1', state: 'CONFIRMED', changed: true });
       const res = await request({
         startsAt: '2099-06-05T19:00:00Z',
-        partySize: 35,
+        partySize: 4,
         customerName: 'Alice',
         specialRequests: 'Terrasse',
       });
@@ -404,7 +432,7 @@ describe('reservation.routes', () => {
           publicClient: false,
           startsAt: new Date('2099-06-05T19:00:00Z'),
           preserveDuration: true,
-          partySize: 35,
+          partySize: 4,
           specialRequests: 'Terrasse',
         }),
       );
@@ -443,8 +471,19 @@ describe('reservation.routes', () => {
       expect(res.json().error).toBe(message);
     });
 
+    it('accepte 35 couverts pour une modification par l’équipe', async () => {
+      const modify = vi
+        .spyOn(AgenticReservationService.prototype, 'modifyReservation')
+        .mockResolvedValue({ reservationId: 'r1', state: 'CONFIRMED', changed: true });
+      const res = await request({ partySize: 35 });
+      expect(res.statusCode).toBe(200);
+      expect(modify).toHaveBeenCalledWith(
+        expect.objectContaining({ partySize: 35, publicClient: false }),
+      );
+    });
+
     it('rejette les champs invalides', async () => {
-      const res = await request({ partySize: 51 });
+      const res = await request({ partySize: 51, startsAt: 'demain' });
       expect(res.statusCode).toBe(400);
     });
   });
@@ -503,12 +542,12 @@ describe('reservation.routes', () => {
       });
     });
 
-    it('rejette 35 couverts sur la disponibilité publique (max 20) avec 400', async () => {
+    it('rejette partySize > 20 avec 400', async () => {
       const app = await getApp();
 
       const res = await app.inject({
         method: 'GET',
-        url: '/restaurants/rest-123/availability?date=2099-06-05&partySize=35',
+        url: '/restaurants/rest-123/availability?date=2099-06-05&partySize=50',
       });
 
       expect(res.statusCode).toBe(400);
@@ -718,7 +757,7 @@ describe('reservation.routes', () => {
       });
     });
 
-    it('rejette 35 couverts sur la route publique de réservation (Zod max(20)) avec 400', async () => {
+    it('rejette 35 couverts sur la route publique (Zod max(20)) avec 400', async () => {
       const app = await getApp();
 
       const res = await app.inject({
@@ -864,17 +903,17 @@ describe('reservation.routes', () => {
       expect(ReservationService.update).not.toHaveBeenCalled();
     });
 
-    it('rejette partySize supérieur à 50 sur PATCH équipe avec 400', async () => {
+    it('rejette partySize hors bornes (1-50) avec 400', async () => {
       const app = await getApp();
-
-      const res = await app.inject({
-        method: 'PATCH',
-        url: '/reservations/res-1',
-        headers: { authorization: 'Bearer test' },
-        payload: { partySize: 51 },
-      });
-
-      expect(res.statusCode).toBe(400);
+      for (const partySize of [0, 51]) {
+        const res = await app.inject({
+          method: 'PATCH',
+          url: '/reservations/res-1',
+          headers: { authorization: 'Bearer test' },
+          payload: { partySize },
+        });
+        expect(res.statusCode).toBe(400);
+      }
     });
 
     it('accepte plusieurs champs simultanément (status + partySize + customerName)', async () => {

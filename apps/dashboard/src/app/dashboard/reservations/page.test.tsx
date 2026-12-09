@@ -189,22 +189,6 @@ describe('ReservationsPage', () => {
       ).toBe('19:00');
       expect(mocks.toastSuccess).toHaveBeenCalledWith('Réservation créée.');
     });
-    it('crée une réservation équipe pour 35 couverts', async () => {
-      mocks.post.mockResolvedValue({ reservationId: 'new-id' });
-      await openForm();
-      fireEvent.change(screen.getByLabelText('Nombre de couverts'), {
-        target: { value: '35' },
-      });
-      await screen.findByRole('button', { name: '19:00' });
-      fireEvent.click(screen.getByRole('button', { name: '19:00' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
-      await waitFor(() =>
-        expect(mocks.post).toHaveBeenCalledWith(
-          'reservations/staff',
-          expect.objectContaining({ partySize: 35 }),
-        ),
-      );
-    });
     it('conserve la clé après une erreur réseau et la renouvelle après un 409', async () => {
       mocks.post
         .mockRejectedValueOnce(new Error('Réseau indisponible'))
@@ -901,6 +885,224 @@ describe('ReservationsPage', () => {
       });
       expect(mocks.del).toHaveBeenCalledWith('restaurants/org_test/waiting-list/wl1');
     });
+  });
+});
+
+describe('ReservationsPage — carnet en service', () => {
+  let hidden = false;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isMobile = false;
+    Element.prototype.scrollIntoView = vi.fn();
+    mocks.get.mockResolvedValue([]);
+    hidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const dayReads = () =>
+    mocks.get.mock.calls.filter(([path]) => String(path).startsWith('v2/reservations/day')).length;
+
+  it('relit le jour toutes les 30 s, s’arrête quand l’onglet est caché et reprend au retour', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    mocks.get.mockImplementation((path: string) =>
+      Promise.resolve(path.startsWith('v2/reservations/day') ? [makeReservation()] : []),
+    );
+    render(<ReservationsPage />);
+    await screen.findByText('Alice');
+    expect(dayReads()).toBe(1);
+
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(dayReads()).toBe(2);
+
+    hidden = true;
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(90_000);
+    });
+    expect(dayReads()).toBe(2);
+
+    // Retour au premier plan : relecture immédiate, puis toutes les 30 s.
+    hidden = false;
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(dayReads()).toBe(3);
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(dayReads()).toBe(4);
+  });
+
+  it('garde la liste à l’écran pendant une relecture, puis après une erreur de relecture', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let reads = 0;
+    mocks.get.mockImplementation((path: string) => {
+      if (!path.startsWith('v2/reservations/day')) return Promise.resolve([]);
+      reads += 1;
+      if (reads === 2) return new Promise(() => undefined); // relecture qui ne répond pas
+      if (reads === 3) return Promise.reject(new Error('offline'));
+      return Promise.resolve([makeReservation()]);
+    });
+    render(<ReservationsPage />);
+    await screen.findByText('Alice');
+
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(screen.getByText('Alice')).toBeInTheDocument();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(screen.getByText('Alice')).toBeInTheDocument();
+    expect(screen.queryByText(/Impossible de charger/)).toBeNull();
+  });
+
+  it('filtre la journée par nom ou téléphone, sans espaces, accents ni casse', async () => {
+    mocks.get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.startsWith('v2/reservations/day')
+          ? [
+              makeReservation({
+                id: 'r1',
+                customerName: 'Élodie Martin',
+                customerPhone: '+33612345678',
+              }),
+              makeReservation({ id: 'r2', customerName: 'Jean Dupont', customerPhone: null }),
+              makeReservation({
+                id: 'r3',
+                customerName: 'Alice Smith',
+                customerPhone: '+442079460123',
+              }),
+            ]
+          : [],
+      ),
+    );
+    render(<ReservationsPage />);
+    await screen.findByText('Élodie Martin');
+    const search = screen.getByLabelText('Rechercher par nom ou téléphone');
+    const shown = () =>
+      ['Élodie Martin', 'Jean Dupont', 'Alice Smith'].filter(
+        (name) => screen.queryByText(name) !== null,
+      );
+
+    fireEvent.change(search, { target: { value: 'elodie' } });
+    expect(shown()).toEqual(['Élodie Martin']);
+    fireEvent.change(search, { target: { value: '06 12' } });
+    expect(shown()).toEqual(['Élodie Martin']);
+    fireEvent.change(search, { target: { value: 'jean du' } });
+    expect(shown()).toEqual(['Jean Dupont']);
+    fireEvent.change(search, { target: { value: '+44 20' } });
+    expect(shown()).toEqual(['Alice Smith']);
+    fireEvent.change(search, { target: { value: 'ALICE' } });
+    expect(shown()).toEqual(['Alice Smith']);
+
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    expect(shown()).toEqual([]);
+    expect(screen.getByText(/Aucune réservation ne correspond à « zzz »/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Effacer la recherche' }));
+    expect(shown()).toHaveLength(3);
+  });
+
+  it('cherche sur toutes les dates, plus récentes d’abord, avec date et heure', async () => {
+    mocks.get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === 'reservations'
+          ? [
+              makeReservation({
+                id: 'old',
+                customerName: 'Marc Ancien',
+                reservedAt: '2098-01-10T12:00:00.000Z',
+              }),
+              makeReservation({
+                id: 'new',
+                customerName: 'Marc Récent',
+                reservedAt: '2098-03-02T19:30:00.000Z',
+              }),
+              makeReservation({ id: 'other', customerName: 'Zoé Autre' }),
+            ]
+          : [],
+      ),
+    );
+    render(<ReservationsPage />);
+    const search = await screen.findByLabelText('Rechercher par nom ou téléphone');
+    expect(screen.queryByRole('button', { name: 'Chercher sur toutes les dates' })).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'marc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Chercher sur toutes les dates' }));
+
+    await screen.findByText('Marc Récent');
+    expect(mocks.get).toHaveBeenCalledWith('reservations');
+    expect(screen.queryByText('Zoé Autre')).toBeNull();
+    const names = screen.getAllByText(/^Marc /).map((node) => node.textContent);
+    expect(names).toEqual(['Marc Récent', 'Marc Ancien']);
+    expect(screen.getByText(/02\/03\/2098/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revenir au jour affiché' }));
+    expect(screen.queryByText('Marc Récent')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Chercher sur toutes les dates' }),
+    ).toBeInTheDocument();
+  });
+
+  it('filtre aussi la file d’attente de la journée', async () => {
+    mocks.get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.startsWith('restaurants/org_test/waiting-list')
+          ? [
+              makeWaitingListEntry({
+                id: 'wl1',
+                customerFirstName: 'Bob',
+                customerLastName: 'Dylan',
+              }),
+              makeWaitingListEntry({
+                id: 'wl2',
+                position: 2,
+                customerFirstName: 'Chloé',
+                customerLastName: 'Durand',
+                customerPhone: '+33798765432',
+              }),
+            ]
+          : [],
+      ),
+    );
+    render(<ReservationsPage />);
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: /File d'attente/i }), { button: 0 });
+    await screen.findByText('Bob Dylan');
+    const search = screen.getByLabelText('Rechercher par nom ou téléphone');
+
+    fireEvent.change(search, { target: { value: 'durand' } });
+    expect(screen.queryByText('Bob Dylan')).toBeNull();
+    expect(screen.getByText('Chloé Durand')).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: '06 12 34' } });
+    expect(screen.getByText('Bob Dylan')).toBeInTheDocument();
+    expect(screen.queryByText('Chloé Durand')).toBeNull();
+  });
+
+  it('crée un groupe de 35 couverts avec un numéro étranger, et bloque un numéro invalide', async () => {
+    mocks.post.mockResolvedValue({ reservationId: 'new-id' });
+    mocks.get.mockImplementation((path: string) => {
+      if (path.startsWith('reservations/staff-availability'))
+        return Promise.resolve({ slots: [{ time: '19:00', available: true, past: false }] });
+      if (path === 'restaurants/org_test') return Promise.resolve({ timezone: 'Europe/Paris' });
+      return Promise.resolve([]);
+    });
+    render(<ReservationsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ Réservation' }));
+    fireEvent.change(screen.getByLabelText('Nombre de couverts'), { target: { value: '35' } });
+    fireEvent.click(await screen.findByRole('button', { name: '19:00' }));
+    expect(mocks.get).toHaveBeenCalledWith(expect.stringContaining('partySize=35'));
+
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Alice' } });
+    fireEvent.change(screen.getByLabelText('Téléphone'), { target: { value: '+44 12' } });
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Téléphone'), { target: { value: '+44 20 7946 0123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith(
+        'reservations/staff',
+        expect.objectContaining({ partySize: 35, customerPhone: '+442079460123' }),
+      ),
+    );
   });
 });
 

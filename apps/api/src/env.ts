@@ -312,6 +312,9 @@ const EnvSchema = z
     TELNYX_CONNECTION_ID: z.string().optional(),
     TELNYX_PUBLIC_KEY: z.string().optional(),
     TELNYX_FROM_NUMBER: z.string().optional(),
+    // Ligne dédiée aux appels sortants de vérification du renvoi : son retour est reconnaissable
+    // sans ambiguïté dans le pipeline vocal.
+    TELNYX_VERIFICATION_FROM_NUMBER: z.string().optional(),
     TELNYX_SMS_FROM: z.string().optional(),
     // Fournisseur global d'envoi des SMS (pas de réglage par restaurant). Voir email-sms-deliverability.md.
     SMS_PROVIDER: z.enum(['telnyx', 'brevo']).default('telnyx'),
@@ -408,6 +411,11 @@ const EnvSchema = z
     EVENING_REPORTS_ENABLED: z
       .enum(['true', 'false'])
       .default('true')
+      .transform((v) => v === 'true'),
+    // Rapport du soir commercial : activer seulement sur GO.
+    EVENING_REPORT_COMMERCIAL_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
       .transform((v) => v === 'true'),
     // Canaux d'alerte ops (monitoring pilote). Tous optionnels ; si aucun n'est
     // défini, les alertes ne partent que dans les logs + Sentry.

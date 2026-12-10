@@ -433,13 +433,6 @@ const EnvSchema = z
     // Rôles autorisés à lire les notes CRM sensibles. CSV ; le défaut applique
     // le moindre privilège (Owner + Manager), sans exposer la valeur au client.
     CRM_SENSITIVE_NOTE_ROLES: z.string().default('OWNER,MANAGER'),
-    // Seuils de suivi opérationnel 70/90/100 %. Aucun quota client n'est
-    // appliqué ; ce worker reste optionnel et désactivé par défaut.
-    USAGE_ALERTS_ENABLED: z.enum(['true', 'false']).default('false'),
-    // Budgets mensuels de cost-watch opérateur, jamais communiqués au client
-    // et sans effet sur l'acceptation d'un appel, SMS ou réservation.
-    USAGE_ALERT_VOICE_BUDGET_MINUTES: z.coerce.number().positive().optional(),
-    USAGE_ALERT_SMS_BUDGET_SEGMENTS: z.coerce.number().positive().optional(),
     // Jeton séparé pour la réconciliation interne des callbacks marketing.
     SOKAR_INTERNAL_MARKETING_TOKEN: z.string().optional(),
     // Les envois marketing restent verrouillés par défaut, même si les clés

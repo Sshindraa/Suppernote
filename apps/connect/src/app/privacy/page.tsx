@@ -15,6 +15,7 @@ import {
   PRIVACY_RETENTION,
   PRIVACY_RETENTION_RULES,
 } from '@suppernote/shared';
+import { RightsRequest } from './rights-request';
 
 // A per-request nonce cannot be attached to a prerendered HTML document.
 export const dynamic = 'force-dynamic';
@@ -58,6 +59,12 @@ export default function PrivacyPage() {
           Les informations utiles pour comprendre comment vos données sont utilisées et exercer vos
           droits.
         </p>
+        <a
+          href="#exercer-mes-droits"
+          className="mt-4 inline-flex text-sm font-medium underline underline-offset-4 transition-all duration-200 hover:opacity-70"
+        >
+          Effacer mes données ou refuser la publicité
+        </a>
         <p className="mt-5 text-xs text-muted-foreground">
           Dernière mise à jour :{' '}
           <time dateTime={PRIVACY_DOCUMENT.revision}>{PRIVACY_DOCUMENT.updatedLabel}</time>
@@ -400,6 +407,14 @@ export default function PrivacyPage() {
               </a>{' '}
               ou directement auprès du restaurant concerné.
             </p>
+            <div id="exercer-mes-droits" className="my-6 scroll-mt-8">
+              <h3 className="mb-2 font-semibold text-foreground">Exercer vos droits en ligne</h3>
+              <p className="mb-4 text-muted-foreground">
+                Vous avez réservé dans un restaurant ? Refusez sa publicité ou effacez vos données
+                ici, avec un code envoyé sur votre téléphone.
+              </p>
+              <RightsRequest />
+            </div>
             <p className="mt-4 text-muted-foreground">
               Vous pouvez également introduire une réclamation auprès de la CNIL (
               <a

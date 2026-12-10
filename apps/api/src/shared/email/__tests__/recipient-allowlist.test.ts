@@ -32,7 +32,7 @@ describe('sendEmail : liste de destinataires de test (EMAIL_TEST_ALLOWLIST)', ()
     const result = await sendEmail({ to: 'romain.lambert@example.com', ...MESSAGE });
 
     expect(sendMock).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ outcome: 'failure_certain', reason: 'FICTIONAL_RECIPIENT' });
+    expect(result).toMatchObject({ outcome: 'success', reason: 'FICTIONAL_RECIPIENT' });
   });
 
   it('envoie sans restriction quand la liste n’est pas définie', async () => {

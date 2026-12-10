@@ -20,12 +20,13 @@ describe('destinataires fictifs', () => {
 });
 
 describe('envoi SMS vers un numéro de fiction', () => {
-  it('Brevo n’est pas appelé et le refus est certain', async () => {
+  it('Brevo n’est pas appelé et l’envoi est ignoré, sans relance', async () => {
     const { sendBrevoSms } = await import('../brevo/sms-client');
     const fetchImpl = vi.fn();
     const result = await sendBrevoSms('+33639983104', 'Bonjour', undefined, fetchImpl as never);
     expect(fetchImpl).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ outcome: 'failure_certain', reason: 'FICTIONAL_RECIPIENT' });
+    expect(result).toMatchObject({ outcome: 'success', reason: 'FICTIONAL_RECIPIENT' });
+    expect(result.providerMessageId).toBeUndefined();
   });
 
   it('sendSms ne joint aucun fournisseur', async () => {
@@ -33,7 +34,24 @@ describe('envoi SMS vers un numéro de fiction', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const result = await sendSms('+33639983104', 'Bonjour');
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ outcome: 'failure_certain', channel: 'sms' });
+    expect(result).toMatchObject({
+      outcome: 'success',
+      channel: 'sms',
+      reason: 'FICTIONAL_RECIPIENT',
+    });
+    fetchSpy.mockRestore();
+  });
+
+  it('sendWhatsApp ne joint aucun fournisseur', async () => {
+    const { sendWhatsApp } = await import('../telnyx/client');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const result = await sendWhatsApp('+33639983104', 'Bonjour');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      outcome: 'success',
+      channel: 'whatsapp',
+      reason: 'FICTIONAL_RECIPIENT',
+    });
     fetchSpy.mockRestore();
   });
 });

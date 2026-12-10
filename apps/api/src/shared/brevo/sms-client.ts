@@ -1,4 +1,4 @@
-import { FICTIONAL_RECIPIENT_REASON, isFictionalPhone } from '../messaging/fictional-recipient';
+import { isFictionalPhone, skipFictionalRecipient } from '../messaging/fictional-recipient';
 import { createHash } from 'node:crypto';
 import type {
   NotificationProviderResult,
@@ -72,12 +72,7 @@ export async function sendBrevoSms(
   fetchImpl: typeof fetch = fetch,
 ): Promise<NotificationSendResult> {
   if (isFictionalPhone(to)) {
-    return {
-      outcome: 'failure_certain',
-      provider: 'brevo',
-      channel: 'sms',
-      reason: FICTIONAL_RECIPIENT_REASON,
-    };
+    return skipFictionalRecipient('brevo', 'sms');
   }
   const apiKey = process.env.BREVO_API_KEY?.trim();
   if (!apiKey) throw brevoError('BREVO_API_KEY is required for SMS', 'failure_certain');

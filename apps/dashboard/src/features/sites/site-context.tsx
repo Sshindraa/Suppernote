@@ -253,11 +253,7 @@ export function SiteSwitcher({ className }: { className?: string }) {
           <SelectItem key={site.id} value={site.id}>
             <span className="flex items-center gap-2">
               <span className="truncate">{site.name}</span>
-              {site.isPrimary && (
-                <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                  principal
-                </span>
-              )}
+              {site.isPrimary && <span className="text-xs text-muted-foreground">principal</span>}
               {site.id === activeSiteId && <Check className="h-3.5 w-3.5" />}
             </span>
           </SelectItem>

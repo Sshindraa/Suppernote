@@ -102,6 +102,34 @@ describe('CustomersPage', () => {
     expect(row).not.toHaveTextContent('26 oct');
   });
 
+  it('montre les absences sur 12 mois sous le nom, et rien quand il n’y en a pas', async () => {
+    mocks.get.mockImplementation(() => Promise.resolve({ data: [] }));
+    const customer = (id: string, name: string, noShows365d: number) => ({
+      id,
+      phone: '+33639983000',
+      name,
+      isVip: false,
+      notes: null,
+      lastSeenAt: null,
+      lifecycle: { status: 'regular', reason: '5 visites' },
+      visitSummary: { visits: 5, visits365d: 5, noShows365d, lastVisitAt: null },
+    });
+    mocks.get.mockResolvedValueOnce({
+      data: [customer('c1', 'Bruno', 2), customer('c2', 'Chloé', 1), customer('c3', 'Denis', 0)],
+      total: 3,
+    });
+
+    render(<CustomersPage />);
+
+    const bruno = (await screen.findByRole('link', { name: 'Bruno' })).closest('tr')!;
+    expect(bruno).toHaveTextContent('2 absences');
+    const chloe = screen.getByRole('link', { name: 'Chloé' }).closest('tr')!;
+    expect(chloe).toHaveTextContent('1 absence');
+    expect(chloe).not.toHaveTextContent('1 absences');
+    const denis = screen.getByRole('link', { name: 'Denis' }).closest('tr')!;
+    expect(denis).not.toHaveTextContent('absence');
+  });
+
   it('affiche les clients renvoyés dans l’enveloppe API data', async () => {
     mocks.get.mockResolvedValueOnce({
       data: [

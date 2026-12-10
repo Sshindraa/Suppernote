@@ -412,8 +412,7 @@ pnpm --filter @suppernote/api exec vitest run \
 
 Ces suites vérifient notamment le dry-run et l'absence d'appel externe, l'idempotence des écritures,
 les transitions et signatures, l'isolation compte/site, le consentement inter-sites et le masquage
-des téléphones. Les flags `POS_CONNECTORS_ENABLED`, `RESERVATION_PAYMENTS_ENABLED` et
-`CUSTOMER_GROUPS_ENABLED` restent `false` pendant les tests de promotion ; l'ouverture d'un pilote
+des téléphones. Les flags `POS_CONNECTORS_ENABLED` et `RESERVATION_PAYMENTS_ENABLED` restent `false` pendant les tests de promotion ; l'ouverture d'un pilote
 nécessite ensuite une preuve sandbox séparée.
 
 La fondation réputation se vérifie sans provider ni Redis réel :

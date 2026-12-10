@@ -145,6 +145,15 @@ export type ExportPayload = {
       expiresAt: string | null;
     }>;
     tags: Array<{ id: string; key: string; label: string; source: string }>;
+    /** CRM de groupe multi-site : les groupes auxquels cette fiche est rattachée. */
+    groups: Array<{
+      groupId: string;
+      name: string;
+      consentStatus: string;
+      consentedAt: string | null;
+      source: string;
+      linkedAt: string;
+    }>;
   }>;
   crmMergeAudits: Array<{
     id: string;
@@ -306,6 +315,16 @@ export class ExportService {
                 tag: { select: { id: true, key: true, label: true } },
               },
               orderBy: { assignedAt: 'asc' },
+            },
+            groupMemberships: {
+              select: {
+                source: true,
+                createdAt: true,
+                groupProfile: {
+                  select: { id: true, name: true, consentStatus: true, consentedAt: true },
+                },
+              },
+              orderBy: { createdAt: 'asc' },
             },
           },
           orderBy: { createdAt: 'asc' },
@@ -653,6 +672,14 @@ export class ExportService {
           key: assignment.tag.key,
           label: assignment.tag.label,
           source: assignment.source,
+        })),
+        groups: (customer.groupMemberships ?? []).map((membership) => ({
+          groupId: membership.groupProfile.id,
+          name: membership.groupProfile.name,
+          consentStatus: membership.groupProfile.consentStatus,
+          consentedAt: membership.groupProfile.consentedAt?.toISOString() ?? null,
+          source: membership.source,
+          linkedAt: membership.createdAt.toISOString(),
         })),
       })),
       crmMergeAudits: (crmMergeAudits as Array<Record<string, unknown>>).map((audit) => ({

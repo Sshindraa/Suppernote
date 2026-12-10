@@ -79,6 +79,12 @@ async function canWriteCustomerNotes(
  * E.164 (« +33612345678 ») alors qu'on tape « 06 12 34 56 78 » : on compare les chiffres, avec et sans le
  * 0 de tête, pour qu'une saisie française entière ou partielle retrouve le client.
  */
+// Un client d'un autre restaurant (ou inconnu) est introuvable pour ce restaurant : 404, pas 500.
+function notFoundAsNull(err: unknown): null {
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') return null;
+  throw err;
+}
+
 export function buildCustomerSearchFilter(search: string): Prisma.CustomerWhereInput[] {
   const filters: Prisma.CustomerWhereInput[] = [
     { name: { contains: search, mode: 'insensitive' } },
@@ -540,7 +546,10 @@ export async function customerRoutes(app: FastifyInstance) {
               select: { emailNormalized: true },
             })
           : null;
-      const updated = await db.customer.update({ where: { id, restaurantId }, data });
+      const updated = await db.customer
+        .update({ where: { id, restaurantId }, data })
+        .catch(notFoundAsNull);
+      if (!updated) return reply.status(404).send({ error: 'Customer not found' });
       // A replaced or cleared email must stop matching this guest in duplicate detection.
       if (previous?.emailNormalized && previous.emailNormalized !== updated.emailNormalized) {
         await db.customerIdentity.deleteMany({
@@ -587,7 +596,10 @@ export async function customerRoutes(app: FastifyInstance) {
       const { id } = CustomerParamsSchema.parse(req.params);
       const restaurantId = req.restaurantId;
       const { isVip } = ToggleVipSchema.parse(req.body);
-      const updated = await db.customer.update({ where: { id, restaurantId }, data: { isVip } });
+      const updated = await db.customer
+        .update({ where: { id, restaurantId }, data: { isVip } })
+        .catch(notFoundAsNull);
+      if (!updated) return reply.status(404).send({ error: 'Customer not found' });
       await redisCache.del(
         `customer:${updated.restaurantId}:${normalizeCustomerPhone(updated.phone) ?? updated.phone}`,
       );

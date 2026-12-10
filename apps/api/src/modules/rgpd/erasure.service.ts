@@ -83,6 +83,7 @@ export type ErasureResult = {
   giftCardCheckoutsScrubbed: number;
   giftCardDeliveriesCancelled: number;
   loyaltyGrantNotesRemoved: number;
+  reputationFeedbackTextsRemoved: number;
   erasedAt: Date;
 };
 
@@ -173,6 +174,7 @@ export class ErasureService {
     let giftCardCheckoutsScrubbed = 0;
     let giftCardDeliveriesCancelled = 0;
     let loyaltyGrantNotesRemoved = 0;
+    let reputationFeedbackTextsRemoved = 0;
     let subjectEmails: string[] = [];
     let callsAnonymized = 0;
     let consentsRetained = 0;
@@ -338,6 +340,8 @@ export class ErasureService {
         };
         giftCardDelivery?: { updateMany: (args: unknown) => Promise<{ count: number }> };
         loyaltyGrant?: { updateMany: (args: unknown) => Promise<{ count: number }> };
+        reputationFeedback?: { updateMany: (args: unknown) => Promise<{ count: number }> };
+        reputationRecoveryTask?: { updateMany: (args: unknown) => Promise<{ count: number }> };
       };
       if (txWithCrm.experienceReservation) {
         const experienceReservationWhere = {
@@ -642,6 +646,24 @@ export class ErasureService {
           })
         ).count;
       }
+      // Retours après visite : la note chiffrée reste (statistiques), le texte libre du client et la
+      // note de suivi de l'équipe partent.
+      if (crmCustomerIds.length > 0 && txWithCrm.reputationFeedback) {
+        reputationFeedbackTextsRemoved += (
+          await txWithCrm.reputationFeedback.updateMany({
+            where: { customerId: { in: crmCustomerIds }, comment: { not: null } },
+            data: { comment: null },
+          })
+        ).count;
+      }
+      if (crmCustomerIds.length > 0 && txWithCrm.reputationRecoveryTask) {
+        reputationFeedbackTextsRemoved += (
+          await txWithCrm.reputationRecoveryTask.updateMany({
+            where: { customerId: { in: crmCustomerIds }, resolutionNote: { not: null } },
+            data: { resolutionNote: null },
+          })
+        ).count;
+      }
       // Les consentements restent comme preuve, mais ne doivent plus autoriser de marketing si une
       // fiche est recréée à la même adresse : il faudra un nouvel accord explicite.
       // tenant-scoping: global — effacement RGPD d'un sujet sur tous les restaurants.
@@ -687,6 +709,7 @@ export class ErasureService {
             giftCardCheckoutsScrubbed,
             giftCardDeliveriesCancelled,
             loyaltyGrantNotesRemoved,
+            reputationFeedbackTextsRemoved,
           },
         },
         tx,
@@ -742,6 +765,7 @@ export class ErasureService {
         giftCardCheckoutsScrubbed,
         giftCardDeliveriesCancelled,
         loyaltyGrantNotesRemoved,
+        reputationFeedbackTextsRemoved,
       },
     });
 
@@ -782,6 +806,7 @@ export class ErasureService {
       giftCardCheckoutsScrubbed,
       giftCardDeliveriesCancelled,
       loyaltyGrantNotesRemoved,
+      reputationFeedbackTextsRemoved,
       erasedAt,
     };
   }

@@ -165,23 +165,8 @@ du cockpit opérateur `/admin/margin` passe par le proxy authentifié ; elle ne 
 
 ## Seuils de suivi interne
 
-`evaluateUsageThresholds()` convertit les secondes téléphoniques en minutes, conserve la précision
-du ledger et peut retourner les seuils 70 %, 90 % et 100 % pour un budget interne explicitement
-configuré. Une limite `null` reste silencieuse : les plans clients sont sans quota. Le worker
-horaire `usage-alerts` parcourt les établissements, réclame chaque couple
-`mois UTC/restaurant/métrique/seuil` avec `SET NX` pendant 45 jours, puis passe l'alerte au
-dispatcher ops. Ces messages servent au suivi des coûts de Sokar ; ils ne bloquent jamais un appel,
-un SMS ou une réservation et ne sont pas envoyés au restaurateur.
-
-Le flag `USAGE_ALERTS_ENABLED` est `false` par défaut dans tous les exemples d'environnement. Le
-worker et son scheduler peuvent donc être déployés en shadow sans contacter un canal d'alerte ; la
-claim Redis empêche les doublons lorsque plusieurs processus exécutent le même tick. En cas de
-panne Redis, le worker ne dispatch pas le milestone afin d'éviter un spam répété.
-
-Les budgets de ce cost-watch sont lus séparément via `USAGE_ALERT_VOICE_BUDGET_MINUTES` et
-`USAGE_ALERT_SMS_BUDGET_SEGMENTS`. Ils sont optionnels, globaux au suivi opérateur et ne sont pas
-les limites d'une formule ; en leur absence, le système reste silencieux et le cockpit de marge
-reste la seule surface nécessaire.
+Retirés le 10/12/2026 : les formules sont sans limite et aucun budget interne n'a été retenu.
+Le suivi des coûts par établissement se fait dans le cockpit de marge (`/admin/margin`).
 
 ## Travail restant pour le suivi opérationnel
 

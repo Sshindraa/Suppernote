@@ -239,9 +239,7 @@ Ces canaux servent au monitoring interne de Suppernote. Ils ne constituent pas u
 notification client et ne peuvent pas limiter la consommation d'un restaurant.
 La promesse Essential/Pro reste sans quota ; le suivi visuel par établissement
 se fait dans l'espace opérateur séparé `/admin/margin` (l'ancienne URL
-`/dashboard/admin/margin` redirige les opérateurs vers cette surface). Les variables optionnelles
-`USAGE_ALERT_VOICE_BUDGET_MINUTES` et `USAGE_ALERT_SMS_BUDGET_SEGMENTS` ne
-définissent que des budgets de cost-watch opérateur.
+`/dashboard/admin/margin` redirige les opérateurs vers cette surface).
 
 ### Espace opérateur Suppernote
 

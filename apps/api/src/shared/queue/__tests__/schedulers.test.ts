@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => {
   const genericQueue = {
     upsertJobScheduler: vi.fn().mockResolvedValue(undefined),
+    removeJobScheduler: vi.fn().mockResolvedValue(true),
   };
   const eveningReportQueue = {
     upsertJobScheduler: vi.fn().mockResolvedValue(undefined),
@@ -60,6 +61,7 @@ describe('registerJobSchedulers', () => {
     expect(mocks.eveningReportQueue.upsertJobScheduler).not.toHaveBeenCalled();
     expect(mocks.db.restaurant.findMany).not.toHaveBeenCalled();
     expect(mocks.genericQueue.upsertJobScheduler).toHaveBeenCalled();
+    expect(mocks.genericQueue.removeJobScheduler).toHaveBeenCalledWith('usage-alerts-hourly');
     expect(mocks.genericQueue.upsertJobScheduler).toHaveBeenCalledWith(
       'elevenlabs-subscription-hourly',
       { pattern: '0 * * * *', tz: 'Europe/Paris' },

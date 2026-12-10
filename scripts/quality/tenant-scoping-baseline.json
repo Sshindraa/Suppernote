@@ -2,6 +2,7 @@
   "note": "Baseline du garde-fou de scoping tenant (R0-6). Compte les appels Prisma non scopés par fichier et par modèle.méthode. La faire baisser quand la dette est payée ; ne jamais l’augmenter sans justification en revue.",
   "reputationEmailException": "Désinscription publique : lookup par hash unique du token pour déterminer le restaurant, puis toutes les opérations client sont filtrées par restaurantId.",
   "voiceInactiveSiteException": "Webhook Telnyx : statut du site lu par son propre id (ctx.id, restaurant résolu depuis le numéro appelé), aucune lecture d’un autre tenant.",
+  "rgpdEmailLinkException": "Lien e-mail RGPD (opposition) : le sujet est une personne, ses droits couvrent tous les restaurants (comme resolveRgpdSubject). Lecture d'existence seule (select id) d'une réservation ou fiche CRM liant cet e-mail à ce numéro ; aucune donnée renvoyée.",
   "files": {
     "apps/api/src/modules/admin/provisioning.routes.ts": {
       "Restaurant.findMany": 1
@@ -290,6 +291,10 @@
     },
     "apps/api/src/modules/rgpd/export.service.ts": {
       "CustomerConsent.findMany": 1
+    },
+    "apps/api/src/modules/rgpd/identity-verification.service.ts": {
+      "Reservation.findFirst": 1,
+      "Customer.findFirst": 1
     },
     "apps/api/src/modules/sms/reply-handler.ts": {
       "Reservation.update": 2

@@ -6,6 +6,8 @@ module.exports = {
       fontFamily: {
         display: ['var(--font-display)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         body: ['var(--font-body)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        // Fraunces, comme l'accueil suppernote.com : mot-symbole et titres seulement.
+        brand: ['var(--font-brand)', 'Georgia', 'serif'],
       },
       colors: {
         background: 'hsl(var(--background))',
@@ -19,6 +21,7 @@ module.exports = {
         // Suppernote brand
         ink: '#0F172A',
         ember: '#EA580C',
+        'ember-light': '#FB923C', // ember lisible sur le bleu nuit (contraste AA)
         blue: '#0284C7', // hsl(207 92% 52%) — accent Suppernote
         cream: '#FAF7F2',
       },

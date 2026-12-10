@@ -1,0 +1,68 @@
+/**
+ * Suppernote Connect — client des routes RGPD publiques (« Gérer mes données »).
+ * Opposition : lien e-mail ou code SMS. Effacement : code SMS seulement.
+ */
+
+import { fetchWithTimeout } from '@suppernote/shared';
+
+function apiUrl(path: string): string {
+  const base = process.env.NEXT_PUBLIC_API_URL ?? process.env.API_URL ?? 'http://localhost:3001';
+  return `${base.replace(/\/+$/, '')}${path}`;
+}
+
+/** Erreur API avec son code (`EXPIRED`, `RATE_LIMITED`…), affichée par l'écran. */
+export class RgpdApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string | undefined,
+  ) {
+    super(code ?? `HTTP ${status}`);
+  }
+}
+
+async function post<T>(path: string, body: unknown, identityToken?: string): Promise<T> {
+  const res = await fetchWithTimeout(apiUrl(path), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(identityToken ? { 'X-Identity-Token': identityToken } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => ({}))) as { code?: string };
+  if (!res.ok) throw new RgpdApiError(res.status, data.code);
+  return data as T;
+}
+
+export function requestOppositionLink(subject: string, email: string): Promise<unknown> {
+  return post('/api/rgpd/request-verification', {
+    subject,
+    email,
+    intent: 'withdraw_marketing',
+  });
+}
+
+export function confirmOppositionLink(
+  token: string,
+): Promise<{ verificationToken: string; subject: string }> {
+  return post('/api/rgpd/confirm-verification', { intent: 'withdraw_marketing', token });
+}
+
+export function requestErasureCode(subject: string): Promise<unknown> {
+  return post('/api/rgpd/request-verification', { subject, intent: 'erase' });
+}
+
+export function confirmErasureCode(
+  subject: string,
+  code: string,
+): Promise<{ verificationToken: string }> {
+  return post('/api/rgpd/confirm-verification', { subject, intent: 'erase', code });
+}
+
+export function withdrawMarketing(subject: string, identityToken: string): Promise<unknown> {
+  return post('/api/rgpd/withdraw-marketing', { subject }, identityToken);
+}
+
+export function eraseData(subject: string, identityToken: string): Promise<unknown> {
+  return post('/api/rgpd/erase', { subject }, identityToken);
+}

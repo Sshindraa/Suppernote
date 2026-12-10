@@ -24,6 +24,7 @@ import {
 } from '../marketing/marketing-unsubscribe.service';
 import { marketingEmailConsentStatus } from '../marketing/marketing-consent.service';
 import { reservationManagementUrl } from './reservation-management';
+import { dataRightsPageUrl } from '../rgpd/constants';
 import {
   EMAIL_COLORS,
   EMAIL_FONT,
@@ -44,6 +45,8 @@ export type ReservationConfirmationEmailData = {
   partySize: number;
   managementUrl?: string;
   consentUrl?: string;
+  /** Page « Gérer mes données » : opposition et effacement, sans donnée dans l'URL. */
+  dataRightsUrl?: string;
 };
 
 /**
@@ -63,7 +66,10 @@ export function buildReservationConfirmationEmail(data: ReservationConfirmationE
   const consent = data.consentUrl
     ? `<p style="margin:32px 0 0;font-family:${EMAIL_FONT};font-size:14px;line-height:1.6;color:${EMAIL_COLORS.MUTED}"><a href="${escapeHtml(data.consentUrl)}" style="font-family:${EMAIL_FONT};font-size:14px;color:${EMAIL_COLORS.MUTED}">Recevoir les offres et actualités du restaurant ${escapeHtml(data.restaurantName)}</a></p>`
     : '';
-  const body = [details, manage, consent].join('');
+  const dataRights = data.dataRightsUrl
+    ? `<p style="margin:${consent ? 8 : 32}px 0 0;font-family:${EMAIL_FONT};font-size:14px;line-height:1.6;color:${EMAIL_COLORS.MUTED}"><a href="${escapeHtml(data.dataRightsUrl)}" style="font-family:${EMAIL_FONT};font-size:14px;color:${EMAIL_COLORS.MUTED}">Gérer mes données</a></p>`
+    : '';
+  const body = [details, manage, consent, dataRights].join('');
 
   return {
     // Un objet sur une seule ligne : pas de retour à la ligne venu du nom du restaurant.
@@ -226,6 +232,7 @@ export async function processReservationConfirmationEmail(
       partySize: reservation.partySize,
       managementUrl: reservationManagementUrl(reservation),
       consentUrl: await consentLinkFor(reservation, address),
+      dataRightsUrl: dataRightsPageUrl(),
     });
     const result = normalizeNotificationSendResult(
       await deps.sendEmail({

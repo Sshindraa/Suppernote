@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApi } from '../../../lib/api';
 import { ApiError } from '@/lib/api-error';
+import { readEntitlements } from '@/lib/entitlements';
 import { getErrorMessage, type Customer, type CustomerLifecycleStatus } from '@/types/api';
 import { useIsMobile } from '@/lib/useMediaQuery';
 import { useSiteSelection } from '@/features/sites/site-context';
@@ -234,6 +235,8 @@ export default function CustomersPage() {
   const [loadedOnce, setLoadedOnce] = useState(false);
   // CRM Pro : « open » = filtres et fiches ouverts, « locked » = hors formule (CRM de base), « hidden » = fermé ou en panne.
   const [crmState, setCrmState] = useState<'open' | 'locked' | 'hidden'>('hidden');
+  // Formule Multi-site : accès aux clients reconnus dans plusieurs restaurants du compte.
+  const [hasGroups, setHasGroups] = useState(false);
 
   const customersUrl = useCallback((filters: Filters, offset: number) => {
     const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
@@ -326,6 +329,13 @@ export default function CustomersPage() {
         setCrmState(err instanceof ApiError && err.kind === 'not-included' ? 'locked' : 'hidden'),
       );
   }, [orgId, get, loadedOnce]);
+
+  useEffect(() => {
+    if (!orgId) return;
+    readEntitlements(orgId, get)
+      .then((entitlements) => setHasGroups(entitlements.capabilities['customers.group'] === true))
+      .catch(() => setHasGroups(false));
+  }, [orgId, get]);
 
   // Le tri n'est pas un filtre : il ne compte pas dans « filtres actifs ».
   const hasFilters =
@@ -464,6 +474,14 @@ export default function CustomersPage() {
               <Link href="/dashboard/customers/crm/duplicates">
                 <Copy size={14} />
                 Doublons
+              </Link>
+            </Button>
+          ) : null}
+          {hasGroups ? (
+            <Button asChild variant="outline" size="sm" className="px-2.5 sm:px-3">
+              <Link href="/dashboard/customers/crm/groups">
+                <Users size={14} />
+                Groupe
               </Link>
             </Button>
           ) : null}

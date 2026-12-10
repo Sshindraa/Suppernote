@@ -280,8 +280,8 @@ fournie.
 
 Le capability `customers.group` est réservé au plan Multi-site. Toutes les routes utilisent le
 compte et l'établissement actifs injectés par `requireOrg`; aucun identifiant de compte ou de site
-fourni par le client n'est accepté. `CUSTOMER_GROUPS_ENABLED=false` dans les environnements suivis,
-et les écritures restent donc fermées jusqu'à la qualification du pilote.
+fourni par le client n'est accepté. Allumé sans drapeau depuis le 10/12/2026 ;
+`GET /customer-groups/suggestions` liste les doublons par téléphone à valider.
 
 | Méthode | Route                                           | Description                                                                                                                       |
 | ------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |

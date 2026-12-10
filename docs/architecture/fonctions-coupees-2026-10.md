@@ -305,6 +305,9 @@ sont des estimations d'ordre de grandeur, pas des engagements.
 
 ### 13. CRM groupe multi-site : `CUSTOMER_GROUPS_ENABLED`
 
+> **Fini et allumé le 10/12/2026** (#858, #859, #861, drapeau retiré ensuite). Preuve staging :
+> `docs/release/evidence/p7-customer-group-staging-2026-12-10.md`.
+
 - **Ce que la fonction fait.** Pour un compte Multi-site, reconnaît le même client dans plusieurs
   établissements, sous consentement, sans exposer la note privée d'un site à un autre.
 - **Où elle vit.** `apps/api/src/modules/customer-groups/` (706 lignes, 15 tests), tables
@@ -320,6 +323,8 @@ sont des estimations d'ordre de grandeur, pas des engagements.
   plus élevé que le gain tant qu'aucun n'en fait la demande.
 
 ### 14. Pré-réflexion du LLM : `SPECULATIVE_LLM_ENABLED`
+
+> **Vestiges supprimés le 10/12/2026**, avec le drapeau ConfigCat `vip_alerts` devenu sans lecteur.
 
 - **Ce que la fonction faisait.** Préparer une réponse du modèle avant la fin de la phrase de l'appelant,
   dans le mode à outils.

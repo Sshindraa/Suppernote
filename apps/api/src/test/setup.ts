@@ -185,6 +185,7 @@ vi.mock('@prisma/client', async (importOriginal) => {
       update: vi.fn(),
       updateMany: vi.fn(),
       delete: vi.fn(),
+      groupBy: vi.fn().mockResolvedValue([]),
     };
     customerGroupProfile = {
       findUnique: vi.fn(),

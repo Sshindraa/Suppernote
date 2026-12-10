@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { CalendarOff, Clock, Loader2, Trash2, TriangleAlert } from 'lucide-react';
+import { Loader2, Trash2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApi } from '@/lib/api';
 import { getErrorMessage, type Restaurant, type RestaurantClosure } from '@/types/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { InfoTip } from '@/components/InfoTip';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ChoiceSelect } from '@/features/onboarding/choice-select';
@@ -168,10 +169,7 @@ export function OpeningHoursSettingsCard({
   return (
     <Card id="settings-hours" className="suppernote-card scroll-mt-24">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-lg">
-          <Clock size={18} />
-          Horaires et fermetures
-        </CardTitle>
+        <CardTitle className="text-lg">Horaires et fermetures</CardTitle>
       </CardHeader>
       <CardContent className="space-y-10">
         <section aria-labelledby="hours-heading" className="space-y-4">
@@ -206,13 +204,15 @@ export function OpeningHoursSettingsCard({
         </section>
 
         <section aria-labelledby="duration-heading" className="space-y-3">
-          <h3 id="duration-heading" className="text-base font-semibold">
-            Durée d’un repas
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            Une table reste occupée ce temps-là après l’arrivée du client. Elle sert à calculer les
-            créneaux disponibles.
-          </p>
+          <div className="flex items-center gap-2">
+            <h3 id="duration-heading" className="text-base font-semibold">
+              Durée d’un repas
+            </h3>
+            <InfoTip label="À propos de la durée d’un repas">
+              Une table reste occupée ce temps-là après l’arrivée du client. Elle sert à calculer
+              les créneaux disponibles.
+            </InfoTip>
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             <div className="w-40">
               <ChoiceSelect
@@ -245,16 +245,17 @@ export function OpeningHoursSettingsCard({
         </section>
 
         <section aria-labelledby="closures-heading" className="space-y-4">
-          <h3 id="closures-heading" className="flex items-center gap-2 text-base font-semibold">
-            <CalendarOff size={16} aria-hidden="true" />
-            Fermetures exceptionnelles
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            Une date ou une période où le restaurant est fermé toute la journée (congés, jour férié,
-            privatisation). Aucune réservation n’est acceptée ces jours-là, par téléphone, en ligne
-            ou par l’équipe, et l’agent vocal le sait. Les réservations déjà prises ne sont ni
-            annulées ni prévenues : à vous de les contacter.
-          </p>
+          <div className="flex items-center gap-2">
+            <h3 id="closures-heading" className="text-base font-semibold">
+              Fermetures exceptionnelles
+            </h3>
+            <InfoTip label="À propos des fermetures exceptionnelles">
+              Une date ou une période où le restaurant est fermé toute la journée (congés, jour
+              férié, privatisation). Aucune réservation n’est acceptée ces jours-là, par téléphone,
+              en ligne ou par l’équipe, et l’agent vocal le sait. Les réservations déjà prises ne
+              sont ni annulées ni prévenues : à vous de les contacter.
+            </InfoTip>
+          </div>
 
           {conflicts.length > 0 && (
             <div

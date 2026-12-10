@@ -39,7 +39,6 @@ vi.mock('../../../shared/configcat', () => ({
   isVoicePipelineEnabled: vi.fn(),
   FLAGS: {
     VOICE_PIPELINE_ENABLED: 'voice_pipeline_enabled',
-    SPECULATIVE_LLM: 'speculative_llm',
     RESTAURANT_PLAN: 'restaurant_plan',
   },
 }));

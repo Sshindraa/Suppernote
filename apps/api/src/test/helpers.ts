@@ -1119,6 +1119,7 @@ vi.mock('../shared/db/client', () => {
     identityVerificationOtp: {
       upsert: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
     },

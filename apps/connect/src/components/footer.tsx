@@ -22,6 +22,13 @@ export function Footer() {
           className="text-foreground underline transition-all duration-200 hover:text-blue"
         >
           Politique de confidentialité
+        </a>{' '}
+        ·{' '}
+        <a
+          href="/mes-donnees"
+          className="text-foreground underline transition-all duration-200 hover:text-blue"
+        >
+          Gérer mes données
         </a>
       </p>
     </footer>

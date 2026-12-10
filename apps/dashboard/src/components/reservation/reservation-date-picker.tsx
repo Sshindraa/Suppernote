@@ -171,7 +171,7 @@ export function ReservationDatePicker({
               <div
                 role="columnheader"
                 key={name}
-                className="py-2 text-center text-[10px] font-semibold uppercase tracking-wide text-[hsl(var(--reservation-soft))]"
+                className="py-2 text-center text-xs font-medium text-[hsl(var(--reservation-soft))]"
               >
                 {name}
               </div>

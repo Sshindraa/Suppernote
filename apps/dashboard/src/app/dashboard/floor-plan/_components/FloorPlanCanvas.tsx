@@ -2234,7 +2234,7 @@ function TableCard({
             width: liveBodyWidth,
           }}
         >
-          {liveRing !== null ? (
+          {liveRing !== null && !outlined ? (
             <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
               {/* Contour-horloge : piste complète puis progression, parties du haut au centre. */}
               {[100, Math.round(Math.min(1, Math.max(0.02, liveRing)) * 100)].map(
@@ -2675,7 +2675,6 @@ type DraggableTableProps = {
     /** Table libre : début de la réservation suivante, null si libre toute la soirée. */
     freeUntil?: Date | null;
     mealMinutes?: number;
-    outlined?: boolean;
   };
   isSelected?: boolean;
   onClick: (e?: React.MouseEvent) => void;
@@ -2693,6 +2692,7 @@ type DraggableTableProps = {
   /** Carte tactile compacte (téléphone) : nom + point d'état seulement. */
   compact?: boolean;
   onReservationLongPress?: () => void;
+  outlined?: boolean;
 };
 
 function DraggableTable({

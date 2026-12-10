@@ -28,8 +28,15 @@ describe('sendEmail : liste de destinataires de test (EMAIL_TEST_ALLOWLIST)', ()
     vi.unstubAllEnvs();
   });
 
+  it('n’envoie rien à une adresse réservée aux exemples (données de démo)', async () => {
+    const result = await sendEmail({ to: 'romain.lambert@example.com', ...MESSAGE });
+
+    expect(sendMock).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ outcome: 'failure_certain', reason: 'FICTIONAL_RECIPIENT' });
+  });
+
   it('envoie sans restriction quand la liste n’est pas définie', async () => {
-    await sendEmail({ to: 'client@example.com', ...MESSAGE });
+    await sendEmail({ to: 'client@suppernote.com', ...MESSAGE });
 
     expect(sendMock).toHaveBeenCalledTimes(1);
   });
@@ -45,7 +52,7 @@ describe('sendEmail : liste de destinataires de test (EMAIL_TEST_ALLOWLIST)', ()
   it('refuse tout autre destinataire sans appeler Resend', async () => {
     vi.stubEnv('EMAIL_TEST_ALLOWLIST', 'hamza@suppernote.com');
 
-    const result = await sendEmail({ to: 'client@example.com', ...MESSAGE });
+    const result = await sendEmail({ to: 'client@suppernote.com', ...MESSAGE });
 
     expect(sendMock).not.toHaveBeenCalled();
     expect(result).toMatchObject({
@@ -57,7 +64,7 @@ describe('sendEmail : liste de destinataires de test (EMAIL_TEST_ALLOWLIST)', ()
 
   it('ne contacte pas Resend si le limiteur refuse la requête', async () => {
     vi.mocked(waitForResendSlot).mockRejectedValue(new Error('Admission refused'));
-    await expect(sendEmail({ to: 'client@example.com', ...MESSAGE })).rejects.toThrow(
+    await expect(sendEmail({ to: 'client@suppernote.com', ...MESSAGE })).rejects.toThrow(
       'Admission refused',
     );
     expect(sendMock).not.toHaveBeenCalled();

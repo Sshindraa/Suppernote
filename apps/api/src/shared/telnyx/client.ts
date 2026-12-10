@@ -1,4 +1,5 @@
 const createTelnyx: (key: string) => import('telnyx').TelnyxClient = require('telnyx');
+import { FICTIONAL_RECIPIENT_REASON, isFictionalPhone } from '../messaging/fictional-recipient';
 import * as https from 'https';
 import { sanitizeSmsProviderError } from './sms-error';
 import {
@@ -64,6 +65,14 @@ export async function sendSms(
   text: string,
   usage?: MessagingUsageContext,
 ): Promise<void | NotificationSendResult> {
+  if (isFictionalPhone(to)) {
+    return {
+      outcome: 'failure_certain',
+      provider: getSmsProvider(),
+      channel: 'sms',
+      reason: FICTIONAL_RECIPIENT_REASON,
+    };
+  }
   // Choix global (`SMS_PROVIDER`), jamais par restaurant : les appelants gardent `sendSms`.
   if (getSmsProvider() === 'brevo') return sendBrevoSms(to, text, usage);
   const t = getTelnyx();
@@ -111,6 +120,14 @@ export async function sendWhatsApp(
   text: string,
   usage?: MessagingUsageContext,
 ): Promise<void | NotificationSendResult> {
+  if (isFictionalPhone(to)) {
+    return {
+      outcome: 'failure_certain',
+      provider: 'telnyx',
+      channel: 'whatsapp',
+      reason: FICTIONAL_RECIPIENT_REASON,
+    };
+  }
   const t = getTelnyx();
   const from = process.env.TELNYX_WHATSAPP_FROM ?? process.env.TELNYX_FROM_NUMBER;
   if (!from) {

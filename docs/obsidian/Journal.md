@@ -4402,3 +4402,8 @@ Faille trouvée pendant l'audit de lancement : depuis la suppression du mode out
 - Ligne client : étoile VIP à côté du nom (elle n'apparaissait qu'en mobile et au plan), téléphone et canal sur une seule ligne, note sous le nom.
 - « Installer » en contour tant que l'arrivée est à plus de 30 min ; aplat ensuite. Les autres actions principales gardent l'aplat.
 - Vérifié sur un tableau de bord local en mode démo avec un simulateur d'API (hors dépôt) ; 59 tests de la page.
+
+## 2026-12-10 — Aucun envoi vers des destinataires fictifs ; liste des réservations, suite
+
+- Décision Hamza : rien ne doit partir vers les données de démo. Garde-fou au point d'envoi, pas par restaurant : `shared/messaging/fictional-recipient.ts`. Plage ARCEP de fiction `+33 6 39 98 xx xx` et domaines réservés aux exemples (`example.com/net/org`, `.example`, `.invalid`, `.test`) refusés dans `sendSms`, `sendBrevoSms`, `sendWhatsApp` et `sendEmail` (`failure_certain`, raison `FICTIONAL_RECIPIENT`, fournisseur jamais appelé). Les appels sortants ne visent que le numéro du restaurant : non concernés.
+- Liste des réservations (décisions Hamza) : « Confirmée » masqué dans la liste (gardé dans le détail), « Installer » en aplat à 15 min de l'arrivée (au lieu de 30), séparateurs Midi / Soir aussi sur mobile.

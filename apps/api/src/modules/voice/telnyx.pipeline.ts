@@ -55,6 +55,7 @@ import {
 import { db } from '../../shared/db/client';
 import { redisCache } from '../../shared/redis/client';
 import { isAtCallCapacity } from './call-capacity';
+import { isVoiceDraining } from './stream/shutdown-drain';
 import { telnyxFetch } from '../../shared/telnyx/http-agent';
 
 /**
@@ -642,12 +643,13 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
         ]);
 
         // Plafond d'appels simultanés : un message d'occupation vaut mieux qu'un serveur qui ralentit
-        // tous les appels en cours.
-        if (await isAtCallCapacity()) {
-          voiceCallsRefusedTotal.inc({ reason: 'capacity' });
+        // tous les appels en cours. Pendant un arrêt de l'API, un appel accepté serait coupé.
+        const draining = isVoiceDraining();
+        if (draining || (await isAtCallCapacity())) {
+          voiceCallsRefusedTotal.inc({ reason: draining ? 'shutdown' : 'capacity' });
           app.log.warn(
-            { restaurantId: ctx.id, callId: payload.call_control_id },
-            'Voice capacity reached — busy message then hang up',
+            { restaurantId: ctx.id, callId: payload.call_control_id, draining },
+            'Voice call refused (capacity or shutdown) — busy message then hang up',
           );
           try {
             await answerSuspendedCall(payload.call_control_id, ctx.name, undefined, { busy: true });

@@ -190,6 +190,29 @@ describe('Mon abonnement', () => {
     expect(await screen.findByText('Abonnement terminé')).toBeInTheDocument();
     expect(screen.queryByText('Abonnement actif')).not.toBeInTheDocument();
   });
+  it('explique le transfert 7 jours quand l’abonnement est terminé', async () => {
+    status.suspended = true;
+    status.subscriptionStatus = 'canceled';
+    details.subscription!.status = 'canceled';
+    render(<BillingPage />);
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => expect(alert).toHaveTextContent(/7 jours/));
+    expect(alert).toHaveTextContent(/transférés vers votre ligne de restaurant/);
+    expect(alert).toHaveTextContent(/réactiver immédiatement l’assistant/);
+    expect(screen.queryByText(/ne répond plus/)).toBeNull();
+  });
+  it('renvoie au propriétaire quand le rôle n’est pas OWNER', async () => {
+    mocks.role = 'MANAGER';
+    status.suspended = true;
+    status.subscriptionStatus = 'canceled';
+    details.subscription!.status = 'canceled';
+    render(<BillingPage />);
+    const alert = await screen.findByRole('alert');
+    await waitFor(() =>
+      expect(alert).toHaveTextContent(/Le propriétaire du compte doit choisir une formule/),
+    );
+    expect(alert).not.toHaveTextContent(/réactiver immédiatement/);
+  });
   it('clears invoice data when the account changes and ignores the previous pending response', async () => {
     const view = render(<BillingPage />);
     await screen.findByText('INV-001');

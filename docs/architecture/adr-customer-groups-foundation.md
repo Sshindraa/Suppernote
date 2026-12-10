@@ -44,6 +44,15 @@ secret ou copie de téléphone n'est écrit au niveau groupe.
 - Un rapprochement automatique, les identités Clerk réelles, les campagnes consolidées et le
   parcours export/effacement multi-sites restent volontairement hors périmètre.
 
+## Évolution du 10/12/2026
+
+- `GET /customer-groups/:groupId` ajoute `summary` (sites, visites, no-shows, couverts, dépense sur 12 mois,
+  dernière visite) et, par fiche, le nom du site et ses visites. Lu depuis `CustomerMetricSnapshot` ;
+  dépense réelle si connue, sinon estimée.
+- `GET /customer-groups/suggestions` liste les fiches du site actif dont le téléphone existe sur un autre site
+  du compte et qui ne sont pas déjà dans le même groupe (50 au plus, téléphone masqué). Aucun rattachement
+  automatique : l'équipe valide avec `POST /customer-groups/:groupId/members`.
+
 ## Porte de sortie avant activation
 
 1. tester deux organisations et deux identités Clerk réelles, avec membre limité à un site ;

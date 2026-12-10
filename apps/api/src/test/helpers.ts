@@ -207,6 +207,7 @@ vi.mock('../shared/db/client', () => {
       upsert: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
+      groupBy: vi.fn().mockResolvedValue([]),
     },
     customerGroupProfile: {
       findUnique: vi.fn(),
@@ -800,6 +801,7 @@ vi.mock('../shared/db/client', () => {
       update: vi.fn(),
       updateMany: vi.fn(),
       delete: vi.fn(),
+      groupBy: vi.fn().mockResolvedValue([]),
     },
     customerGroupProfile: {
       findUnique: vi.fn(),

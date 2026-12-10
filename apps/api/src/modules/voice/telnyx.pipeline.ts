@@ -29,7 +29,7 @@ import { callFinalizationDependencies } from './call-finalization.dependencies';
 
 import { getBillingStatus } from '../billing/billing.service';
 import { recordWebhookOutcome } from '../../shared/observability/webhook-health';
-import { buildSmsJobId, buildTelnyxWebhookJobId } from '../../shared/queue/job-options';
+import { buildTelnyxWebhookJobId } from '../../shared/queue/job-options';
 import { isVoicePipelineEnabled } from '../../shared/configcat';
 import {
   answerSuspendedCall,
@@ -658,18 +658,6 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
             );
           }
           return reply.send({ result: 'ok' });
-        }
-
-        if (customer?.isVip && process.env.VIP_PUSH_ENABLED === 'true') {
-          await app.queues.smsManager.add(
-            'vip-alert',
-            {
-              restaurantId: ctx.id,
-              message: `⭐ VIP en ligne${customer.name ? ' : ' + customer.name : ''} — appel entrant`,
-              idempotencyKey: buildSmsJobId('vip-alert', ctx.id, payload.call_leg_id),
-            },
-            { jobId: buildSmsJobId('vip-alert', ctx.id, payload.call_leg_id) },
-          );
         }
 
         const customerExtra = customer

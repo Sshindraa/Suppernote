@@ -22,7 +22,6 @@ POST /voice/telnyx  ← call.initiated webhook
     │
     ├── 3. Lookup/création client via `CustomerService.lookupOrCreate(ctx.id, from)`
     │
-    ├── 4. [Optionnel] VIP push alert via BullMQ si `VIP_PUSH_ENABLED=true`
     │
     ├── 5. Build system prompt (greeting + restaurant + horaires + tools)
     │

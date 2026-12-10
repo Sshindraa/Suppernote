@@ -132,7 +132,7 @@ function makeJob(data: Record<string, unknown> = { restaurantId: 'restaurant-1' 
 }
 
 function visibleText(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ');
+  return html.replace(/<[^>]+>/g, ' ').replace(/&#?\w+;/g, ' ');
 }
 
 describe('evening-report.worker', () => {
@@ -359,7 +359,7 @@ describe('evening-report.worker', () => {
     );
 
     expect(emptyEmail.subject).toBe("Chez Suppernote : aucun appel reçu aujourd'hui");
-    expect(emptyEmail.html).toContain("Le renvoi d'appel n'est probablement pas encore actif");
+    expect(emptyEmail.html).toContain('Le renvoi d’appel n’est probablement pas encore actif');
     expect(emptyEmail.html).toContain('href="https://dashboard.suppernote.com/dashboard/settings"');
     expect(emptyEmail.html).toContain('répondez à cet e-mail');
     expect(visibleText(emptyEmail.html)).not.toMatch(/\d/);

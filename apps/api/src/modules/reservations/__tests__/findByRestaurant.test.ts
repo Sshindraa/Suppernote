@@ -48,6 +48,7 @@ describe('ReservationService.findByRestaurant', () => {
       orderBy: { reservedAt: 'asc' },
       include: {
         table: { select: { name: true } },
+        customer: { select: { isVip: true } },
         auditLog: {
           where: { event: 'reservation_created', metadata: { path: ['overbooked'], equals: true } },
           select: { id: true },
@@ -59,6 +60,7 @@ describe('ReservationService.findByRestaurant', () => {
       mockReservations.map(({ auditLog, ...reservation }) => ({
         ...reservation,
         overbooked: auditLog.length > 0,
+        isVip: false,
       })),
     );
   });

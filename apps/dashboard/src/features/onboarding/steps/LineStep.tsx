@@ -32,6 +32,7 @@ import {
   toNationalDisplay,
   type LineGuide,
 } from '../phone-format';
+import { ForwardingVerifyCard, type ForwardingVerificationState } from './ForwardingVerifyCard';
 
 /** Réponse de `GET /restaurant/line` : le statut vient de l'API, jamais des tâches d'onboarding. */
 type LinePayload = {
@@ -42,6 +43,7 @@ type LinePayload = {
   forwardingStatus: ForwardingStatus;
   forwardingConfiguredAt: string | null;
   forwardingVerifiedAt: string | null;
+  verification?: ForwardingVerificationState | null;
 };
 
 type GuideMethod = 'ussd' | 'portal' | 'ipbx' | 'hosted' | 'ai';
@@ -325,6 +327,16 @@ export function LineStep({ onContinue }: { onContinue: () => void }) {
     setEditingPhone(true);
   }
 
+  const focusPublicPhone = useCallback(() => {
+    setEditingPhone(true);
+  }, []);
+
+  // Après « Renseignez d’abord le numéro », le curseur doit être dans le champ, pas sur le bouton.
+  useEffect(() => {
+    if (!editingPhone) return;
+    document.getElementById('line-public-phone')?.focus();
+  }, [editingPhone]);
+
   return (
     <div className="flex w-full min-w-0 flex-col gap-6">
       {loading && (
@@ -463,6 +475,14 @@ export function LineStep({ onContinue }: { onContinue: () => void }) {
             </section>
           ) : (
             <>
+              <ForwardingVerifyCard
+                line={line}
+                onLineUpdate={(next) =>
+                  setLine((current) => (current ? { ...current, ...next } : current))
+                }
+                onFocusPublicPhone={focusPublicPhone}
+              />
+
               <section
                 aria-label="Type de ligne"
                 className="rounded-[1.75rem] border border-border bg-card p-5"
@@ -516,6 +536,7 @@ export function LineStep({ onContinue }: { onContinue: () => void }) {
 
               {lineType && guide && (
                 <section
+                  id="line-forwarding-guide"
                   aria-label="Code à composer"
                   className="rounded-[1.75rem] border border-border bg-card p-5"
                 >
@@ -529,6 +550,7 @@ export function LineStep({ onContinue }: { onContinue: () => void }) {
 
               {lineType && method === 'portal' && (
                 <section
+                  id="line-forwarding-guide"
                   aria-label="Activer le renvoi dans l’espace client"
                   className="rounded-[1.75rem] border border-border bg-card p-5"
                 >
@@ -554,6 +576,7 @@ export function LineStep({ onContinue }: { onContinue: () => void }) {
 
               {lineType && method === 'hosted' && (
                 <section
+                  id="line-forwarding-guide"
                   aria-label="Router les appels depuis votre standard"
                   className="rounded-[1.75rem] border border-border bg-card p-5"
                 >
@@ -581,6 +604,7 @@ export function LineStep({ onContinue }: { onContinue: () => void }) {
 
               {lineType && method === 'ipbx' && (
                 <section
+                  id="line-forwarding-guide"
                   aria-label="Renvoi depuis votre standard"
                   className="rounded-[1.75rem] border border-border bg-card p-5"
                 >
@@ -603,6 +627,7 @@ export function LineStep({ onContinue }: { onContinue: () => void }) {
 
               {lineType && method === 'ai' && (
                 <section
+                  id="line-forwarding-guide"
                   aria-label="Accueil téléphonique automatisé"
                   className="rounded-[1.75rem] border border-border bg-card p-5"
                 >

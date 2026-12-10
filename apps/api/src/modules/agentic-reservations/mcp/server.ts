@@ -177,7 +177,7 @@ export class McpServer {
             if (err.statusCode === 401) {
               reply.header(
                 'WWW-Authenticate',
-                `Bearer realm="sokar", resource_metadata="${getProtectedResourceMetadataUrl()}"`,
+                `Bearer realm="suppernote", resource_metadata="${getProtectedResourceMetadataUrl()}"`,
               );
             }
             if (err.statusCode === 429) reply.header('Retry-After', '60');

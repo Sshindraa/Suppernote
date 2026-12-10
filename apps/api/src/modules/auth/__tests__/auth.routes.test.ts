@@ -267,6 +267,61 @@ describe('auth.routes - POST /api/auth/sync', () => {
     expect(queues.onboarding.getJob).toHaveBeenCalledTimes(getJobCalls);
   });
 
+  it('absorbe un second sync concurrent sur la même organisation : 200, sans rien recréer ni réserver', async () => {
+    const app = await getApp();
+    const raced = {
+      id: 'test-rest-1',
+      accountId: 'test-account-1',
+      name: 'Le Bistrot',
+      provisioningStatus: 'PENDING',
+    };
+    // Garde d'entrée : l'établissement n'existe pas encore. Puis, sous le verrou de compte, la
+    // relecture voit celui que l'autre requête concurrente vient de créer et de committer.
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(null);
+    vi.mocked(clerkClient.organizations.getOrganization).mockResolvedValue({
+      createdBy: 'test-user-1',
+      name: 'Le Bistrot',
+      slug: 'le-bistrot',
+    } as unknown as Awaited<ReturnType<typeof clerkClient.organizations.getOrganization>>);
+    const tx = {
+      $executeRaw: vi.fn(),
+      restaurantAccount: { upsert: vi.fn().mockResolvedValue({ id: 'transaction-account' }) },
+      restaurantAccountMembership: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'transaction-owner' }),
+      },
+      restaurant: {
+        findUnique: vi.fn().mockResolvedValue(raced),
+        create: vi.fn().mockResolvedValue(raced),
+      },
+    };
+    vi.mocked(db.$transaction).mockImplementationOnce(async (callback: unknown) =>
+      (callback as (client: typeof tx) => Promise<unknown>)(tx),
+    );
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sync',
+      headers: { authorization: 'Bearer test' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ synced: true, restaurant: raced });
+    // La relecture a lieu dans la transaction, donc sous le verrou de compte.
+    expect(tx.restaurant.findUnique).toHaveBeenCalledWith({ where: { id: 'test-rest-1' } });
+    // Elle passe avant la garde « Account already has memberships » : le second appel ne casse plus
+    // en 500, ne recrée ni propriétaire ni établissement et ne consomme aucun numéro.
+    expect(tx.restaurantAccountMembership.findFirst).not.toHaveBeenCalled();
+    expect(tx.restaurantAccountMembership.create).not.toHaveBeenCalled();
+    expect(tx.restaurant.create).not.toHaveBeenCalled();
+    expect(reserveLine).not.toHaveBeenCalled();
+    expect(activateReservedLine).not.toHaveBeenCalled();
+    expect(alertPhonePoolEmpty).not.toHaveBeenCalled();
+    expect(alertPoolLevel).not.toHaveBeenCalled();
+    expect(queues.onboarding.add).not.toHaveBeenCalled();
+    expect(queues.eveningReport.upsertJobScheduler).not.toHaveBeenCalled();
+  });
+
   it('crée le restaurant même si l’enfilage des e-mails d’inscription échoue', async () => {
     const app = await getApp();
     vi.mocked(db.restaurant.findUnique).mockResolvedValue(null);
@@ -387,6 +442,7 @@ describe('auth.routes - POST /api/auth/sync', () => {
         create: vi.fn().mockResolvedValue({ id: 'owner-in-transaction' }),
       },
       restaurant: {
+        findUnique: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockImplementation(async () => {
           order.push('restaurant');
           return created;
@@ -450,7 +506,10 @@ describe('auth.routes - POST /api/auth/sync', () => {
           findFirst: vi.fn().mockResolvedValue(null),
           create: vi.fn().mockResolvedValue({ id: 'transaction-owner' }),
         },
-        restaurant: { create: vi.fn().mockResolvedValue({ id: 'test-rest-1' }) },
+        restaurant: {
+          findUnique: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockResolvedValue({ id: 'test-rest-1' }),
+        },
       };
       const failingWrite =
         failure === 'compte'

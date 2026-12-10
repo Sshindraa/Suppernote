@@ -4402,3 +4402,8 @@ Faille trouvée pendant l'audit de lancement : depuis la suppression du mode out
 - Ligne client : étoile VIP à côté du nom (elle n'apparaissait qu'en mobile et au plan), téléphone et canal sur une seule ligne, note sous le nom.
 - « Installer » en contour tant que l'arrivée est à plus de 30 min ; aplat ensuite. Les autres actions principales gardent l'aplat.
 - Vérifié sur un tableau de bord local en mode démo avec un simulateur d'API (hors dépôt) ; 59 tests de la page.
+
+## 2026-12-10 — Briefing du service : ce qu'il faut savoir avant le service
+
+- `apps/dashboard/src/app/dashboard/briefing/` : tuile « VIP » à la place de « Habitués » (25 habitués sur 30 en démo n'apprenaient rien ; le badge reste sur chaque ligne), étoile VIP à côté du nom, note du client affichée en entier sous la ligne (elle n'apparaissait nulle part), séparateurs Midi / Soir avec réservations et couverts.
+- `serviceOf` (midi avant 16 h) partagé entre Briefing et Réservations : `apps/dashboard/src/lib/service-period.ts`.

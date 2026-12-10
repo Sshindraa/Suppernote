@@ -11,6 +11,7 @@ export interface BriefingRow {
 export interface BriefingSummary {
   reservations: number;
   covers: number;
+  vip: number;
   allergies: number;
   regulars: number;
   occasions: number;
@@ -29,6 +30,7 @@ export function summarizeBriefing(rows: BriefingRow[]): BriefingSummary {
   const summary: BriefingSummary = {
     reservations: rows.length,
     covers: 0,
+    vip: 0,
     allergies: 0,
     regulars: 0,
     occasions: 0,
@@ -36,6 +38,7 @@ export function summarizeBriefing(rows: BriefingRow[]): BriefingSummary {
   };
   for (const { reservation, card } of rows) {
     summary.covers += reservation.partySize;
+    if (reservation.isVip) summary.vip += 1;
     const kinds = new Set(card?.badges.map((badge) => badge.kind));
     if (kinds.has('allergy')) summary.allergies += 1;
     if (kinds.has('regular')) summary.regulars += 1;

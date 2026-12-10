@@ -11,6 +11,7 @@ import {
   CustomerGroupNotFoundError,
   getCustomerGroup,
   linkCustomerToGroup,
+  listCustomerGroupSuggestions,
   listCustomerGroups,
   unlinkCustomerFromGroup,
   updateCustomerGroupConsent,
@@ -122,6 +123,19 @@ export async function customerGroupRoutes(app: FastifyInstance): Promise<void> {
     try {
       return reply.send({
         data: await listCustomerGroups({
+          accountId: request.accountId,
+          restaurantId: request.restaurantId,
+        }),
+      });
+    } catch (error) {
+      return sendCustomerGroupError(error, reply) ?? Promise.reject(error);
+    }
+  });
+
+  app.get('/customer-groups/suggestions', { preHandler: groupRead }, async (request, reply) => {
+    try {
+      return reply.send({
+        data: await listCustomerGroupSuggestions({
           accountId: request.accountId,
           restaurantId: request.restaurantId,
         }),

@@ -11,7 +11,7 @@ vi.mock('resend', () => ({
 import { sendEmail } from '../index';
 import { waitForResendSlot } from '../rate-limit';
 
-const MESSAGE = { to: 'client@example.com', subject: 'Test', html: '<p>Bonjour</p>' };
+const MESSAGE = { to: 'client@suppernote.com', subject: 'Test', html: '<p>Bonjour</p>' };
 
 describe('sendEmail : expéditeur et Reply-To explicites', () => {
   beforeEach(() => {

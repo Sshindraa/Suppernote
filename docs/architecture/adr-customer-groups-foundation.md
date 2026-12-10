@@ -1,7 +1,7 @@
 # ADR — Socle CRM groupe et identité multi-site
 
 - **Date :** 2026-09-14
-- **Statut :** livré localement, activation bloquée
+- **Statut :** allumé pour tous les comptes Multi-site le 10/12/2026, sans drapeau
 - **Décideurs :** produit Suppernote / équipe API
 
 ## Contexte

@@ -154,10 +154,8 @@ describe('CustomerGroupsPage', () => {
     expect(screen.getAllByRole('button', { name: /Retirer/ })).toHaveLength(1);
   });
 
-  it('shows the standard lock card while the feature is closed', async () => {
-    apiMocks.get.mockRejectedValue(
-      new ApiError('Service unavailable', 503, 'CUSTOMER_GROUPS_DISABLED'),
-    );
+  it('shows the standard lock card outside the multi-site plan', async () => {
+    apiMocks.get.mockRejectedValue(new ApiError('Not included', 403, 'CAPABILITY_NOT_INCLUDED'));
     render(<CustomerGroupsPage />);
 
     expect(await screen.findByLabelText('Clients du groupe')).toBeInTheDocument();

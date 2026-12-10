@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-11",
+  "updatedAt": "2026-12-10",
   "productionFreeze": true,
   "productionRelease": {
     "mode": "SCOPED",
     "id": "core-operator-foundations",
     "label": "Fondations opérateur et checkout public Pro/Multi",
-    "requiredGateIds": ["P0_USAGE"],
+    "requiredGateIds": ["P0_USAGE", "P7_CUSTOMER_GROUP"],
     "deferredGateIds": [
       "P1_ESSENTIAL",
       "P2_CRM",
@@ -14,7 +14,6 @@
       "P4_ATTRIBUTION",
       "P5_PAYMENTS",
       "P6_POS",
-      "P7_CUSTOMER_GROUP",
       "P8_REPUTATION",
       "P9_ECOSYSTEM",
       "PILOTS"
@@ -24,7 +23,6 @@
       "MARKETING_SENDS_ENABLED",
       "MARKETING_WHATSAPP_ENABLED",
       "RESERVATION_PAYMENTS_ENABLED",
-      "CUSTOMER_GROUPS_ENABLED",
       "EXPERIENCES_ENABLED",
       "EVENTS_ENABLED",
       "DISTRIBUTION_ENABLED"
@@ -136,15 +134,11 @@
     {
       "id": "P7_CUSTOMER_GROUP",
       "label": "CRM groupe et isolation multi-site",
-      "status": "LOCAL_ONLY",
+      "status": "CLOSED",
       "evidence": [
         "docs/architecture/adr-customer-groups-foundation.md",
-        "docs/release/evidence/local-validation-matrix-2026-09-14.md"
-      ],
-      "blockers": [
-        "prouver l'isolation avec deux sessions Clerk et des rôles site réels",
-        "valider export/effacement multi-sites et rapprochement assisté",
-        "tester une campagne consolidée sans fuite de consentement"
+        "docs/release/evidence/local-validation-matrix-2026-09-14.md",
+        "docs/release/evidence/p7-customer-group-staging-2026-12-10.md"
       ]
     },
     {

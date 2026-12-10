@@ -2,8 +2,8 @@
 
 > **Statut : PARTIEL — audité le 12 septembre 2026.** Modèle compte/site, backfill, sélecteur,
 > provisioning et quotas Stripe sont présents. La preuve d'isolation avec deux sessions Clerk et
-> un membre limité à un site reste ouverte. Le socle CRM groupe est livré localement mais reste
-> fermé par `CUSTOMER_GROUPS_ENABLED=false`. Voir
+> un membre limité à un site reste ouverte. Le CRM groupe est allumé pour tous les comptes
+> Multi-site depuis le 10/12/2026 (preuve : `docs/release/evidence/p7-customer-group-staging-2026-12-10.md`). Voir
 > [`../DOCUMENTATION_STATUS.md`](../DOCUMENTATION_STATUS.md).
 
 Ce runbook prépare les restaurants historiques à la relation compte → établissement après application de la migration `20260907140000_add_restaurant_accounts`.

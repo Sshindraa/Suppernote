@@ -72,7 +72,6 @@ const CONSENT_LABELS: Record<ConsentStatus, string> = {
 };
 
 const ERROR_MESSAGES: Record<string, string> = {
-  CUSTOMER_GROUPS_DISABLED: 'Les clients du groupe ne sont pas encore ouverts.',
   CUSTOMER_GROUP_ROLE_REQUIRED: 'Cette page est réservée aux responsables.',
   CUSTOMER_GROUP_OWNER_REQUIRED: 'Seul le propriétaire peut modifier l’accord du client.',
   CUSTOMER_GROUP_ACCOUNT_REQUIRED: 'Cette page demande un compte avec plusieurs restaurants.',

@@ -23,7 +23,6 @@ function groupRow(overrides: Record<string, unknown> = {}) {
 describe('customer group foundation routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubEnv('CUSTOMER_GROUPS_ENABLED', 'false');
     vi.mocked(db.restaurant.findUnique).mockResolvedValue({ plan: 'PREMIUM' } as never);
     vi.mocked(db.restaurant.findFirst).mockResolvedValue({
       id: 'test-rest-1',
@@ -36,21 +35,7 @@ describe('customer group foundation routes', () => {
     await closeApp();
   });
 
-  it('keeps account-level identity disabled until a pilot opens the flag', async () => {
-    const app = await getApp();
-    const response = await app.inject({
-      method: 'GET',
-      url: '/customer-groups',
-      headers: AUTH,
-    });
-
-    expect(response.statusCode).toBe(503);
-    expect(response.json()).toMatchObject({ error: 'CUSTOMER_GROUPS_DISABLED' });
-    expect(db.customerGroupProfile.findMany).not.toHaveBeenCalled();
-  });
-
-  it('enforces multi-site entitlement before runtime activation', async () => {
-    vi.stubEnv('CUSTOMER_GROUPS_ENABLED', 'true');
+  it('requires the multi-site plan', async () => {
     vi.mocked(db.restaurant.findUnique).mockResolvedValue({ plan: 'PRO' } as never);
     const app = await getApp();
     const response = await app.inject({
@@ -67,7 +52,6 @@ describe('customer group foundation routes', () => {
   });
 
   it('creates a group only in the account from the resolved site context', async () => {
-    vi.stubEnv('CUSTOMER_GROUPS_ENABLED', 'true');
     vi.mocked(db.customerGroupProfile.create).mockResolvedValue(groupRow() as never);
     const app = await getApp();
     const response = await app.inject({
@@ -96,7 +80,6 @@ describe('customer group foundation routes', () => {
   });
 
   it('allows a manager to read groups but reserves consent changes for the owner', async () => {
-    vi.stubEnv('CUSTOMER_GROUPS_ENABLED', 'true');
     vi.mocked(db.customerGroupProfile.findMany).mockResolvedValue([groupRow()] as never);
     const app = await getApp();
     const read = await app.inject({
@@ -117,7 +100,6 @@ describe('customer group foundation routes', () => {
   });
 
   it('links a consented customer and returns a stable composite membership id', async () => {
-    vi.stubEnv('CUSTOMER_GROUPS_ENABLED', 'true');
     vi.mocked(db.customerGroupProfile.findFirst).mockResolvedValue({
       id: 'group-1',
       accountId: 'test-account-1',
@@ -159,7 +141,6 @@ describe('customer group foundation routes', () => {
   });
 
   it('returns masked member data and never leaks the stored phone', async () => {
-    vi.stubEnv('CUSTOMER_GROUPS_ENABLED', 'true');
     vi.mocked(db.customerGroupProfile.findFirst).mockResolvedValue({
       ...groupRow({ _count: undefined }),
       memberships: [
@@ -196,7 +177,6 @@ describe('customer group foundation routes', () => {
   });
 
   it('serves duplicate suggestions on a static path, not as a group id', async () => {
-    vi.stubEnv('CUSTOMER_GROUPS_ENABLED', 'true');
     vi.mocked(db.customer.groupBy).mockResolvedValue([] as never);
     const app = await getApp();
     const response = await app.inject({

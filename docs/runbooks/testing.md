@@ -178,23 +178,6 @@ AGENTIC_INT_TESTS=1 pnpm --filter @suppernote/api exec vitest run \
 Le test crée une fixture isolée, vérifie l'unicité d'insertion et la décision atomique, puis la
 supprime. Il reste ignoré dans la suite unitaire.
 
-L'évaluateur local des seuils de suivi interne est vérifiable sans provider :
-
-```zsh
-pnpm --filter @suppernote/api exec vitest run \
-  src/modules/usage/__tests__/usage-alerts.service.test.ts \
-  src/modules/usage/__tests__/usage-alert-budget.service.test.ts \
-  src/shared/queue/workers/__tests__/usage-alerts.worker.test.ts
-```
-
-Le worker ne contacte aucun canal tant que `USAGE_ALERTS_ENABLED=false` (valeur par défaut). Une
-claim Redis `SET NX` est posée par mois, restaurant, métrique et seuil avant dispatch afin qu'un
-rejeu horaire ou deux processus concurrents ne renvoient pas le même jalon. Ces seuils sont
-strictement internes, facultatifs et sans effet sur le service du restaurant ; le suivi visuel de
-référence est `/admin/margin` (l'ancienne URL `/dashboard/admin/margin` redirige). Pour un test contrôlé, définir en plus
-`USAGE_ALERT_VOICE_BUDGET_MINUTES` et/ou `USAGE_ALERT_SMS_BUDGET_SEGMENTS` ; ces budgets ne sont
-jamais lus comme un quota client.
-
 ## E2E
 
 ```zsh

@@ -354,9 +354,6 @@
     "apps/api/src/shared/queue/workers/telnyx-webhook.worker.ts": {
       "Call.updateMany": 1
     },
-    "apps/api/src/shared/queue/workers/usage-alerts.worker.ts": {
-      "Restaurant.findMany": 1
-    },
     "apps/api/src/shared/queue/workers/usage-rollup.worker.ts": {
       "Restaurant.findMany": 1
     }

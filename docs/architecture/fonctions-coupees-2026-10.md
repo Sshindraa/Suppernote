@@ -104,6 +104,8 @@ sont des estimations d'ordre de grandeur, pas des engagements.
 
 ### 2. Alertes d'usage internes : `USAGE_ALERTS_ENABLED`
 
+> **Supprimée le 10/12/2026** (décision de Hamza : formules sans limite, donc pas de budget).
+
 - **Ce que la fonction fait.** Un worker horaire compare l'usage du mois (minutes de voix, segments SMS) à
   des budgets internes et envoie une alerte aux opérateurs Suppernote quand un seuil est franchi. Elle ne
   contacte jamais le restaurant et ne bloque jamais un appel (suivi des coûts, pas un quota client).
@@ -123,6 +125,8 @@ sont des estimations d'ordre de grandeur, pas des engagements.
   de marge donne les chiffres).
 
 ### 3. Anonymisation RGPD à deux ans : `RGPD_ANONYMIZATION_ENABLED`
+
+> **Allumée en prod le 10/12/2026.** Premier effet réel en mai 2028.
 
 - **Ce que la fonction fait.** Chaque nuit à 3 h, anonymise les réservations créées il y a plus de 730 jours
   dont le téléphone n'a pas réservé dans les 180 derniers jours : nom remplacé par `ANON`, téléphone,

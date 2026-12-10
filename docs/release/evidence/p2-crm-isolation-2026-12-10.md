@@ -23,6 +23,5 @@ Défaut trouvé et corrigé pendant la preuve : la modification d'un client d'un
 répondait 500 au lieu de 404 (`PATCH /customers/:id`, `POST /customers/:id/vip`). Aucune donnée n'était
 modifiée, mais l'erreur partait en alerte.
 
-Reste hors de cette preuve : la résolution d'un jeton Clerk réel vers le restaurant (`requireOrg`). La porte
-reste `OPEN` tant que Hamza n'a pas décidé si cette preuve suffit ou si un passage avec deux comptes Clerk réels
-en staging est exigé.
+Reste hors de cette preuve : la résolution d'un jeton Clerk réel vers le restaurant (`requireOrg`). Décision de
+Hamza (2026-12-11) : cette preuve suffit, porte P2 fermée.

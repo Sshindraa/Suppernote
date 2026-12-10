@@ -355,15 +355,11 @@ export async function registerJobSchedulers(): Promise<void> {
     ),
   );
 
-  // Seuils de suivi interne 70/90/100 %. Ce worker n'impose aucun quota
-  // client et reste désactivé par défaut ; la vue de marge opérateur est
-  // la source de suivi principale.
-  await register('usage-alerts/hourly', () =>
-    queues.usageAlerts.upsertJobScheduler(
-      'usage-alerts-hourly',
-      { pattern: '30 * * * *', tz: 'Europe/Paris' },
-      { name: 'scan', data: {} },
-    ),
+  // Alertes de coût retirées le 10/12/2026 (pas de limite client) : on désinscrit la tâche horaire
+  // déjà présente dans Redis pour qu'elle n'empile plus de jobs sans worker.
+  // shortcut: à retirer avec la file `usageAlerts` une fois déployé partout.
+  await register('usage-alerts/retire', () =>
+    queues.usageAlerts.removeJobScheduler('usage-alerts-hourly'),
   );
 
   // Évaluation hebdomadaire en lecture seule des appels de test : elle reste

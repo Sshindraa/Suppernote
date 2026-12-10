@@ -241,6 +241,18 @@ describe('ExportService.exportSubject', () => {
             identities: [],
             preferences: [],
             tagAssignments: [],
+            groupMemberships: [
+              {
+                source: 'manual',
+                createdAt: new Date('2026-03-01'),
+                groupProfile: {
+                  id: 'group-1',
+                  name: 'Alice Martin',
+                  consentStatus: 'OPTED_IN',
+                  consentedAt: new Date('2026-02-15'),
+                },
+              },
+            ],
             createdAt: new Date('2026-01-01'),
           },
         ]),
@@ -312,6 +324,16 @@ describe('ExportService.exportSubject', () => {
 
     const result = await new ExportService(crmPrisma).exportSubject({ subject: '+33601020304' });
 
+    expect(result.crmProfiles[0]?.groups).toEqual([
+      {
+        groupId: 'group-1',
+        name: 'Alice Martin',
+        consentStatus: 'OPTED_IN',
+        consentedAt: '2026-02-15T00:00:00.000Z',
+        source: 'manual',
+        linkedAt: '2026-03-01T00:00:00.000Z',
+      },
+    ]);
     expect(result.marketingPermissions).toEqual([
       expect.objectContaining({ id: 'permission-1', channel: 'EMAIL', status: 'OPTED_IN' }),
     ]);

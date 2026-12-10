@@ -170,7 +170,13 @@ describe('customer group foundation routes', () => {
           confidence: new Prisma.Decimal('1.000'),
           createdAt: new Date('2026-09-14T10:00:00.000Z'),
           updatedAt: new Date('2026-09-14T10:00:00.000Z'),
-          customer: { id: 'customer-1', name: 'A. Client', phone: '+33612345678' },
+          customer: {
+            id: 'customer-1',
+            name: 'A. Client',
+            phone: '+33612345678',
+            restaurant: { name: 'Chez Test' },
+            metricSnapshot: null,
+          },
         },
       ],
     } as never);
@@ -187,5 +193,20 @@ describe('customer group foundation routes', () => {
       phoneLast4: '5678',
     });
     expect(JSON.stringify(response.json())).not.toContain('+33612345678');
+  });
+
+  it('serves duplicate suggestions on a static path, not as a group id', async () => {
+    vi.stubEnv('CUSTOMER_GROUPS_ENABLED', 'true');
+    vi.mocked(db.customer.groupBy).mockResolvedValue([] as never);
+    const app = await getApp();
+    const response = await app.inject({
+      method: 'GET',
+      url: '/customer-groups/suggestions',
+      headers: AUTH,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ data: [] });
+    expect(db.customerGroupProfile.findFirst).not.toHaveBeenCalled();
   });
 });

@@ -125,3 +125,11 @@ Ajouter les deux blocs exacts avant le catch-all de chacun des deux serveurs. Co
 ```
 
 Après accord de Hamza, l’opérateur valide la syntaxe avec `nginx -t`, puis recharge Nginx. Le retour arrière consiste à retirer les quatre blocs ajoutés, valider la syntaxe et recharger Nginx.
+
+## Parcours client « Gérer mes données » (10/12/2026)
+
+Page Connect `/mes-donnees` (nginx `location = /mes-donnees` vers Connect, sans journal d'accès), liée depuis le pied de page Connect et les e-mails de confirmation de réservation. Décision de Hamza : le lien e-mail prouve assez pour l'opposition, pas pour l'effacement ni l'export.
+
+- **Opposition** : numéro + e-mail → `request-verification` (`intent: withdraw_marketing`). Le lien part seulement si une réservation (`customerPhone` + `customerEmail`, casse ignorée) ou une fiche CRM (`phone` + `emailNormalized`) lie les deux ; la réponse est la même dans tous les cas. Le lien (30 min, usage unique, ligne `IdentityVerificationOtp` `channel: email`) porte le jeton dans le fragment `#t=` : ni numéro ni adresse dans l'URL, rien dans les journaux. La page le retire de l'adresse, `confirm-verification` le consomme et rend un jeton `proof: email`, accepté par `withdraw-marketing` seulement.
+- **Effacement** : code SMS existant, puis confirmation explicite avant `POST /api/rgpd/erase`.
+- **Risque accepté** : une réservation faite avec le numéro d'un tiers et sa propre adresse permet d'opposer ce tiers aux offres (pas d'effacement ni d'export).

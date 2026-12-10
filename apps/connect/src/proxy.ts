@@ -57,7 +57,7 @@ export function proxy(request: NextRequest) {
   requestHeaders.set('x-nonce', nonce);
   // Next extracts its script nonce from the request CSP, not x-nonce. Privacy
   // renders per request so its inline bootstrap matches the response policy.
-  if (request.nextUrl.pathname === '/privacy') {
+  if (request.nextUrl.pathname === '/privacy' || request.nextUrl.pathname === '/mes-donnees') {
     requestHeaders.set('Content-Security-Policy', `script-src 'nonce-${nonce}'`);
   }
   const isPreview = request.nextUrl.searchParams.get('preview') === '1';

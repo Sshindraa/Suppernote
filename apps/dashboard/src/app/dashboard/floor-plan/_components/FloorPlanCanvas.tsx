@@ -719,7 +719,7 @@ const statusClasses: Record<TableStatus, string> = {
   upcoming: 'bg-warning/10 border-warning/70 text-foreground shadow-sm',
   late: 'bg-destructive/10 border-destructive text-foreground shadow-sm',
   occupied: 'bg-primary/15 border-primary text-foreground shadow-sm',
-  inactive: 'bg-muted border-border text-muted-foreground opacity-60',
+  inactive: 'bg-card border-border text-muted-foreground',
 };
 
 const statusMeta: Record<TableStatus, { label: string; icon: LucideIcon }> = {
@@ -1972,6 +1972,8 @@ type TableCardProps = {
   compact?: boolean;
   /** Appui long sur une table occupée (Live) : libération en un geste. */
   onReservationLongPress?: () => void;
+  /** Table hors du filtre en cours : contour fin, sans aplat, jamais grisée. */
+  outlined?: boolean;
 };
 
 function TableCard({
@@ -1996,6 +1998,7 @@ function TableCard({
   editable = true,
   compact = false,
   onReservationLongPress,
+  outlined = false,
 }: TableCardProps) {
   const { width, height, rotation } = getTableSize(table);
   const displayName = table.displayName ?? table.name;
@@ -2012,7 +2015,7 @@ function TableCard({
   // l'arrivée, avancement du repas, plein et battant en cas de retard.
   const liveState = status?.status;
   const liveReservation = status?.reservation ?? null;
-  const lit = liveState === 'occupied';
+  const lit = liveState === 'occupied' && !outlined;
   const liveStart = liveReservation ? parseISO(liveReservation.startsAt) : null;
   const liveMinutes =
     liveStart && status?.now
@@ -2204,14 +2207,16 @@ function TableCard({
           data-floor-top
           className={cn(
             'absolute z-10 overflow-hidden border',
-            lit
-              ? 'border-transparent bg-floor-table-lit shadow-md'
-              : liveState === 'free'
-                ? // Libre = à plat et au niveau du sol ; une table tenue est un cran plus claire.
-                  'border-floor-table-muted/25 bg-floor-table-idle'
-                : status
-                  ? 'border-floor-table-muted/25 bg-floor-table-held shadow-sm'
-                  : 'border-floor-table-muted/15 bg-floor-table-surface shadow-sm',
+            outlined
+              ? 'border-floor-table-muted/40 bg-transparent'
+              : lit
+                ? 'border-transparent bg-floor-table-lit shadow-md'
+                : liveState === 'free'
+                  ? // Libre = à plat et au niveau du sol ; une table tenue est un cran plus claire.
+                    'border-floor-table-muted/25 bg-floor-table-idle'
+                  : status
+                    ? 'border-floor-table-muted/25 bg-floor-table-held shadow-sm'
+                    : 'border-floor-table-muted/15 bg-floor-table-surface shadow-sm',
             isRound ? 'rounded-full' : 'rounded-xl',
             'transition-[border-color,box-shadow,filter] duration-200 group-hover/table:brightness-105 group-focus-visible/table:ring-2 group-focus-visible/table:ring-primary group-focus-visible/table:ring-offset-2 group-focus-visible/table:ring-offset-background',
             invalidPlacement && 'border-destructive bg-destructive/25 ring-2 ring-destructive',
@@ -2229,7 +2234,7 @@ function TableCard({
             width: liveBodyWidth,
           }}
         >
-          {liveRing !== null ? (
+          {liveRing !== null && !outlined ? (
             <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
               {/* Contour-horloge : piste complète puis progression, parties du haut au centre. */}
               {[100, Math.round(Math.min(1, Math.max(0.02, liveRing)) * 100)].map(
@@ -2291,7 +2296,7 @@ function TableCard({
                   aria-hidden="true"
                   className={cn(
                     'flex shrink-0 items-center gap-0.5 font-semibold tabular-nums opacity-70',
-                    roomy ? 'text-sm' : 'text-[11px]',
+                    roomy ? 'text-sm' : 'text-xs',
                     'leading-none',
                     liveInkClass,
                   )}
@@ -2304,7 +2309,7 @@ function TableCard({
             {!status || liveState === 'free' || liveState === 'inactive' || compact ? (
               <p
                 className={cn(
-                  'max-w-full truncate text-[11px] font-medium leading-none',
+                  'max-w-full truncate text-xs font-medium leading-none',
                   liveState === 'free' ? 'text-floor-table-text/70' : 'text-floor-table-text/90',
                 )}
               >
@@ -2326,7 +2331,7 @@ function TableCard({
                   // Le carton posé sur la table : l'heure de la réservation.
                   <time
                     dateTime={liveReservation.startsAt}
-                    className="-rotate-2 rounded-sm bg-floor-table-lit px-1 text-[11px] font-semibold leading-[1.2] tabular-nums text-floor-table-lit-text shadow-sm"
+                    className="-rotate-2 rounded-sm bg-floor-table-lit px-1 text-xs font-semibold leading-[1.2] tabular-nums text-floor-table-lit-text shadow-sm"
                   >
                     {liveStartTime}
                   </time>
@@ -2386,7 +2391,7 @@ function TableCard({
               <div
                 aria-hidden="true"
                 className={cn(
-                  'flex min-w-0 max-w-full items-center gap-1 text-[11px] font-medium leading-tight',
+                  'flex min-w-0 max-w-full items-center gap-1 text-xs font-medium leading-tight',
                   lit ? liveInkClass : liveStatusTextClass,
                 )}
               >
@@ -2629,19 +2634,18 @@ function ZoneCard({
     >
       <span
         className={cn(
-          'uppercase tracking-[0.14em]',
           editable
             ? cn(
                 'pointer-events-none absolute left-2 top-0 rounded bg-background px-1.5 py-0.5 text-xs font-semibold',
                 zone.y >= 12 && '-translate-y-1/2',
               )
-            : 'text-[10px] font-medium opacity-60',
+            : 'text-xs font-medium opacity-60',
         )}
       >
         {zone.name}
       </span>
       {!editable && zone.sectionName ? (
-        <span className="mt-1 text-[10px]">{zone.sectionName}</span>
+        <span className="mt-1 text-xs">{zone.sectionName}</span>
       ) : null}
       {isSelected && editable && !placingTable && onResizeStart ? (
         <div
@@ -2688,6 +2692,7 @@ type DraggableTableProps = {
   /** Carte tactile compacte (téléphone) : nom + point d'état seulement. */
   compact?: boolean;
   onReservationLongPress?: () => void;
+  outlined?: boolean;
 };
 
 function DraggableTable({
@@ -2710,6 +2715,7 @@ function DraggableTable({
   editable = true,
   compact = false,
   onReservationLongPress,
+  outlined = false,
 }: DraggableTableProps) {
   const {
     attributes,
@@ -2754,6 +2760,7 @@ function DraggableTable({
       editable={editable}
       compact={compact}
       onReservationLongPress={onReservationLongPress}
+      outlined={outlined}
       className={cn(
         draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
         droppable && isOver && 'ring-2 ring-primary ring-offset-1',
@@ -2801,7 +2808,7 @@ function PaletteItemCard({ id, icon, label, shortLabel, data, onQuickAdd }: Pale
       )}
     >
       {icon}
-      <span className="min-w-0 flex-1 text-xs font-medium text-foreground lg:whitespace-normal lg:text-center lg:text-[10px] lg:leading-tight">
+      <span className="min-w-0 flex-1 text-xs font-medium text-foreground lg:whitespace-normal lg:text-center lg:leading-tight">
         <span className="lg:hidden">{label}</span>
         <span className="hidden lg:inline">{shortLabel}</span>
       </span>
@@ -2847,7 +2854,7 @@ function PaletteExistingTableCard({
       <Grip size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-semibold text-foreground">{displayName}</span>
-        <span className="block truncate text-[10px] text-muted-foreground">
+        <span className="block truncate text-xs text-muted-foreground">
           {table.capacity} places
         </span>
       </span>
@@ -2976,7 +2983,7 @@ function FloorPlanPalette({
       <div className="min-w-36 flex-1 lg:w-full lg:min-w-0 lg:flex-none">
         {/* Ce bloc n'apparaît que s'il y a des tables créées mais pas encore posées sur le plan. */}
         {tablesToPlace.length > 0 ? (
-          <h4 className="mb-1.5 hidden text-center text-[9px] font-semibold uppercase tracking-wider text-muted-foreground lg:block">
+          <h4 className="mb-1.5 hidden text-center text-xs font-semibold text-muted-foreground lg:block">
             Tables à placer · {tablesToPlace.length}
           </h4>
         ) : null}
@@ -2986,7 +2993,7 @@ function FloorPlanPalette({
               <PaletteExistingTableCard key={table.id} table={table} onPlace={onPlaceTable} />
             ))
           ) : totalTables === 0 ? (
-            <p className="px-1 text-[10px] leading-tight text-muted-foreground">
+            <p className="px-1 text-xs leading-tight text-muted-foreground">
               Aucune table configurée.
             </p>
           ) : null}
@@ -2994,7 +3001,7 @@ function FloorPlanPalette({
             type="button"
             variant="outline"
             size="sm"
-            className="h-8 w-full justify-center gap-1 px-2 text-[11px] transition-all duration-200"
+            className="h-8 w-full justify-center gap-1 px-2 text-xs transition-all duration-200"
             onClick={onCreateTable}
           >
             <Plus size={13} />
@@ -3005,7 +3012,7 @@ function FloorPlanPalette({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 w-full px-1 text-[10px] text-muted-foreground transition-all duration-200 hover:text-foreground"
+              className="h-7 w-full px-1 text-xs text-muted-foreground transition-all duration-200 hover:text-foreground"
               onClick={onAutoLayout}
               disabled={autoLayoutLoading}
             >
@@ -3015,7 +3022,7 @@ function FloorPlanPalette({
         </div>
       </div>
       <div className="w-full lg:w-full">
-        <h4 className="mb-1.5 hidden text-center text-[9px] font-semibold uppercase tracking-wider text-muted-foreground lg:block">
+        <h4 className="mb-1.5 hidden text-center text-xs font-semibold text-muted-foreground lg:block">
           Aménagement
         </h4>
         <div className="flex flex-col gap-2">
@@ -8089,7 +8096,7 @@ export function FloorPlanCanvas({
         <div>
           <div className="flex items-center gap-2">
             <p className="text-sm font-semibold">À placer</p>
-            <Badge variant="secondary" className="h-5 min-w-5 justify-center px-1.5 text-[10px]">
+            <Badge variant="secondary" className="h-5 min-w-5 justify-center px-1.5 text-xs">
               {unassignedReservations.length}
             </Badge>
           </div>
@@ -8140,7 +8147,7 @@ export function FloorPlanCanvas({
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span className="truncate text-sm font-medium">{customerName}</span>
                         {reservation.state === 'PENDING' ? (
-                          <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-[10px]">
+                          <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-xs">
                             À confirmer
                           </Badge>
                         ) : null}
@@ -8358,7 +8365,7 @@ export function FloorPlanCanvas({
               <p className="truncate text-xs font-medium">
                 {reservation.customerName || 'Sans nom'}
               </p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
+              <p className="mt-0.5 text-xs text-muted-foreground">
                 {format(parseISO(reservation.startsAt), 'HH:mm')} · {reservation.partySize} pers.
                 {reservation.state === 'PENDING' ? ' · À confirmer' : ''}
               </p>
@@ -8505,7 +8512,7 @@ export function FloorPlanCanvas({
                 />
                 {selectedServiceReservation.state === 'SEATED' &&
                   selectedServiceReservation.seatedAt && (
-                    <p className="flex items-center gap-1 text-[11px] font-medium text-foreground">
+                    <p className="flex items-center gap-1 text-xs font-medium text-foreground">
                       <Clock3 size={11} aria-hidden="true" />
                       <span>
                         À table depuis{' '}
@@ -8617,7 +8624,7 @@ export function FloorPlanCanvas({
                     {selectedTable.capacity} places · {formatTablePlateSize(selectedTable)}
                   </span>
                 </p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   {selectedTable.shape === 'round' ? 'Table ronde' : 'Table rectangulaire'}
                   {selectedTable.rotation ? ` · ${selectedTable.rotation}°` : ''}
                 </p>
@@ -8637,7 +8644,7 @@ export function FloorPlanCanvas({
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
               <div className="min-w-0 space-y-1">
                 <Label
-                  className="text-[10px] text-muted-foreground"
+                  className="text-xs text-muted-foreground"
                   htmlFor="mobile-selected-table-name"
                 >
                   Nom de la table
@@ -8651,7 +8658,7 @@ export function FloorPlanCanvas({
                 />
               </div>
               <div className="space-y-1">
-                <p className="text-[10px] text-muted-foreground">Couverts</p>
+                <p className="text-xs text-muted-foreground">Couverts</p>
                 <div className="flex h-9 items-center rounded-md border border-input bg-background">
                   <Button
                     type="button"
@@ -8941,7 +8948,7 @@ export function FloorPlanCanvas({
                   </div>
                   {initialDelayImpact?.delayReportId &&
                   delayImpactReservationId === selectedServiceReservation.id ? (
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Durée confirmée pendant l’appel client.
                     </p>
                   ) : null}
@@ -9391,9 +9398,7 @@ export function FloorPlanCanvas({
                 </span>
               </p>
               <div className="space-y-2 border-t border-border pt-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Forme
-                </p>
+                <p className="text-xs font-semibold text-muted-foreground">Forme</p>
                 <div className="grid grid-cols-2 gap-2">
                   <Button
                     variant="outline"
@@ -9470,9 +9475,7 @@ export function FloorPlanCanvas({
 
           {selectedTables.length > 1 ? (
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Aligner
-              </p>
+              <p className="text-xs font-semibold text-muted-foreground">Aligner</p>
               <div className="grid grid-cols-3 gap-2">
                 <Button variant="outline" size="sm" onClick={() => alignSelectedTables('x', 'min')}>
                   <AlignLeft size={14} className="mr-1" />
@@ -9524,9 +9527,7 @@ export function FloorPlanCanvas({
 
           {selectedTables.length > 1 ? (
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Multiplier
-              </p>
+              <p className="text-xs font-semibold text-muted-foreground">Multiplier</p>
               <Button variant="outline" size="sm" onClick={openRowDuplicate}>
                 <Copy size={14} className="mr-1" />
                 Rangée
@@ -10121,7 +10122,7 @@ export function FloorPlanCanvas({
                       {waitingListCount > 0 ? (
                         <span
                           aria-hidden="true"
-                          className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border border-background bg-primary px-1 text-[9px] font-semibold leading-none text-primary-foreground"
+                          className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border border-background bg-primary px-1 text-xs font-semibold leading-none text-primary-foreground"
                         >
                           {waitingListCount}
                         </span>
@@ -10222,7 +10223,7 @@ export function FloorPlanCanvas({
                 <Clock3 size={15} className="text-muted-foreground" />
                 <p className="text-xs font-semibold text-foreground">Plans de retard</p>
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Conservés après actualisation · {delayRecoveries.length} opération
                 {delayRecoveries.length > 1 ? 's' : ''}
               </p>
@@ -10241,7 +10242,7 @@ export function FloorPlanCanvas({
                       <Badge
                         variant="outline"
                         className={cn(
-                          'h-5 text-[10px]',
+                          'h-5 text-xs',
                           recovery.status === 'reverted'
                             ? 'border-success/30 text-success'
                             : recovery.status === 'blocked'
@@ -10256,14 +10257,14 @@ export function FloorPlanCanvas({
                             : 'Appliqué'}
                       </Badge>
                     </div>
-                    <p className="mt-1 truncate text-[11px] text-muted-foreground">
+                    <p className="mt-1 truncate text-xs text-muted-foreground">
                       {recovery.delayedCustomerName} : {recovery.originalTableName} →{' '}
                       {recovery.alternativeTableName} · {recovery.waitingCustomerName} →{' '}
                       {recovery.originalTableName}
                     </p>
                     <p
                       className={cn(
-                        'mt-1 truncate text-[10px]',
+                        'mt-1 truncate text-xs',
                         recovery.blockedReason ? 'text-warning' : 'text-muted-foreground',
                       )}
                     >
@@ -10504,7 +10505,7 @@ export function FloorPlanCanvas({
                               <Badge
                                 variant="outline"
                                 className={cn(
-                                  'h-5 text-[10px] uppercase tracking-wide',
+                                  'h-5 text-xs',
                                   delayRecoveryApplied
                                     ? 'border-success/30 text-success'
                                     : 'border-warning/30 text-warning',
@@ -10582,7 +10583,7 @@ export function FloorPlanCanvas({
                                   <div className="mt-2 space-y-2">
                                     <div className="grid gap-2 sm:grid-cols-2">
                                       <div className="rounded-lg border border-border bg-card px-3 py-2">
-                                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                        <p className="text-xs font-semibold text-muted-foreground">
                                           {delayImpact.waitingListEntry.isAvailableNow
                                             ? 'Disponible maintenant'
                                             : `Créneau ${format(
@@ -10606,13 +10607,13 @@ export function FloorPlanCanvas({
                                               'Table actuelle'}
                                           </span>
                                         </div>
-                                        <p className="mt-1 truncate text-[11px] text-muted-foreground">
+                                        <p className="mt-1 truncate text-xs text-muted-foreground">
                                           {delayImpact.waitingListEntry.customerName} n’avait pas
                                           encore de table.
                                         </p>
                                       </div>
                                       <div className="rounded-lg border border-border bg-card px-3 py-2">
-                                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                        <p className="text-xs font-semibold text-muted-foreground">
                                           {delayImpact.delayedReservation
                                             ?.customerFacingProposedStartsAt
                                             ? `À ${format(
@@ -10646,7 +10647,7 @@ export function FloorPlanCanvas({
                                       </div>
                                     </div>
                                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                      <p className="text-[11px] text-muted-foreground">
+                                      <p className="text-xs text-muted-foreground">
                                         Vérification automatique avant application · Aucun SMS
                                         envoyé
                                       </p>
@@ -10884,7 +10885,7 @@ export function FloorPlanCanvas({
                                   width={132}
                                   height={38}
                                 >
-                                  <div className="flex h-full items-center justify-center rounded-md border border-primary/40 bg-background/95 px-2 text-[11px] font-medium text-primary shadow-sm">
+                                  <div className="flex h-full items-center justify-center rounded-md border border-primary/40 bg-background/95 px-2 text-xs font-medium text-primary shadow-sm">
                                     Même longueur · {formatWallLength(wallLengthGuide.length)}
                                   </div>
                                 </foreignObject>
@@ -11031,12 +11032,15 @@ export function FloorPlanCanvas({
                                     status.mealMinutes)
                               : null;
                           const isFilteredOut =
-                            walkInFit === false ||
-                            (live &&
-                              selectedServerFilter !== null &&
-                              (selectedServerFilter === '_unassigned_'
-                                ? Boolean(tableServer)
-                                : tableServer !== selectedServerFilter));
+                            (walkInFit === false ||
+                              (live &&
+                                selectedServerFilter !== null &&
+                                (selectedServerFilter === '_unassigned_'
+                                  ? Boolean(tableServer)
+                                  : tableServer !== selectedServerFilter))) &&
+                            !unassignedPlacement.suggestions.some(
+                              (suggestion) => suggestion.tableId === table.id,
+                            );
                           return (
                             <DraggableTable
                               key={table.id}
@@ -11090,6 +11094,7 @@ export function FloorPlanCanvas({
                                   : (e) => startTableRotate(e, table)
                               }
                               isCombinable={live && combinableTableIds.has(table.id)}
+                              outlined={isFilteredOut}
                               style={{
                                 // Pendant le glisser, c'est la vraie table qui suit la souris : rien à échanger au lâcher.
                                 left:
@@ -11109,22 +11114,10 @@ export function FloorPlanCanvas({
                                     : selectedTableIds.has(table.id)
                                       ? 3
                                       : 2,
-                                opacity:
-                                  isFilteredOut &&
-                                  !unassignedPlacement.suggestions.some(
-                                    (suggestion) => suggestion.tableId === table.id,
-                                  )
-                                    ? 0.25
-                                    : 1,
                                 filter:
                                   activeDragTable?.id === table.id
                                     ? 'drop-shadow(0 8px 14px rgb(0 0 0 / 0.16))'
-                                    : isFilteredOut &&
-                                        !unassignedPlacement.suggestions.some(
-                                          (suggestion) => suggestion.tableId === table.id,
-                                        )
-                                      ? 'grayscale(80%)'
-                                      : undefined,
+                                    : undefined,
                                 // Ni position ni opacité animées : la table suit la souris et reste où on la lâche.
                                 transition:
                                   activeDragTable?.id === table.id ? 'none' : 'filter 0.2s ease',
@@ -11286,7 +11279,7 @@ export function FloorPlanCanvas({
                         />
                       ) : null}
                       {activeDragData?.kind === 'zone' ? (
-                        <div className="flex h-28 w-44 items-center justify-center rounded-xl border border-primary/40 bg-primary/10 text-xs font-semibold uppercase tracking-[0.14em] text-primary shadow-lg">
+                        <div className="flex h-28 w-44 items-center justify-center rounded-xl border border-primary/40 bg-primary/10 text-xs font-semibold text-primary shadow-lg">
                           Zone
                         </div>
                       ) : null}
@@ -11305,7 +11298,7 @@ export function FloorPlanCanvas({
                           <p className="text-xs font-semibold">
                             {formatCustomerName(activeDragData.reservation.customerName)}
                           </p>
-                          <p className="text-[9px] text-muted-foreground">
+                          <p className="text-xs text-muted-foreground">
                             {activeDragData.reservation.partySize} pers. ·{' '}
                             {activeDragData.reservation.startsAt
                               ? format(parseISO(activeDragData.reservation.startsAt), 'HH:mm')

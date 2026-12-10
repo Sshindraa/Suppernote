@@ -275,7 +275,7 @@ export class IdentityVerificationService {
       update: { ...row, attempts: 0, consumedAt: null },
     });
     // Not awaited: same delay and same answer whether or not the address is linked.
-    void this.sendEmailLink(email, token).catch(() => undefined);
+    this.sendEmailLink(email, token).catch(() => undefined);
     return result;
   }
 

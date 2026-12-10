@@ -23,7 +23,6 @@ import {
 import { ApiError } from '@/lib/api-error';
 import { useIsMobile } from '@/lib/useMediaQuery';
 import { cn, formatPhone } from '@/lib/utils';
-import { serviceOf } from '@/lib/service-period';
 import MobileDataCard from '@/components/MobileDataCard';
 import { ReservationAdditionLine, useReservationAddition } from '@/components/pos/real-spend';
 import { useCapabilities } from '@/lib/use-capabilities';
@@ -128,6 +127,8 @@ const channelLabel = (channel?: string | null) =>
     API: 'API',
   })[channel ?? ''] ?? 'Non renseigné';
 
+/** Service d'une réservation : midi avant 16 h, soir ensuite (heure locale de l'écran). */
+const serviceOf = (reservedAt: string) => (new Date(reservedAt).getHours() < 16 ? 'Midi' : 'Soir');
 /** Arrivée dans 30 minutes ou déjà passée : « Installer » reprend l'aplat d'action principale. */
 const SEAT_SOON_MS = 30 * 60_000;
 

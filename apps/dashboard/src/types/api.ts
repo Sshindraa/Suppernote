@@ -134,6 +134,8 @@ export type ReportedDelay = { minutes: number; reportedAt: string; expectedAt: s
 export interface Reservation {
   id: string;
   reportedDelay?: ReportedDelay | null;
+  /** Client marqué VIP dans le fichier client. */
+  isVip?: boolean;
   restaurantId: string;
   reservedAt: string;
   partySize: number;
@@ -386,6 +388,8 @@ export interface PlanningReservation {
   /** Addition clôturée en caisse depuis l'installation ; la table reste occupée. */
   paidAt?: string | null;
   reportedDelay?: ReportedDelay | null;
+  /** Client marqué VIP dans le fichier client. */
+  isVip?: boolean;
 }
 
 // ─── ReactivationCampaign ───────────────────────────────────────────────

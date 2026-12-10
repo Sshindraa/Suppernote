@@ -210,6 +210,36 @@ describe('FloorPlanService', () => {
       });
     });
 
+    it('renvoie isVip depuis la fiche client, false sans fiche', async () => {
+      mocks.reservation.findMany.mockResolvedValue([
+        {
+          id: 'res-vip',
+          state: 'CONFIRMED',
+          tableId: null,
+          partySize: 2,
+          startsAt: new Date('2026-07-17T18:00:00Z'),
+          endsAt: new Date('2026-07-17T19:30:00Z'),
+          customerName: 'Dupont',
+          customer: { isVip: true },
+        },
+        {
+          id: 'res-walkin',
+          state: 'CONFIRMED',
+          tableId: null,
+          partySize: 2,
+          startsAt: new Date('2026-07-17T18:30:00Z'),
+          endsAt: new Date('2026-07-17T20:00:00Z'),
+          customerName: 'Sans fiche',
+          customer: null,
+        },
+      ]);
+      mocks.reservationAuditLog.findMany.mockResolvedValue([]);
+
+      const out = await svc.getPlanning('rest-1', '2026-07-17');
+
+      expect(out.map((r) => r.isVip)).toEqual([true, false]);
+    });
+
     it('mappe seatedAt depuis levent reservation_seated', async () => {
       const seatedAt = new Date('2026-07-17T22:55:48.567Z');
       mocks.reservation.findMany.mockResolvedValue([

@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { useApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PendingNumbersSection } from './PendingNumbersSection';
+import { ForwardingQueue } from './ForwardingQueue';
 import { NumberPoolSection, type NumberPool } from './NumberPoolSection';
 
 interface TelnyxNumberItem {
@@ -561,6 +562,10 @@ export default function AdminProvisioningPage() {
         onSelect={handleSelectPending}
         onRetry={fetchRestaurants}
       />
+
+      {!loadingList && !listError && (
+        <ForwardingQueue restaurants={restaurants} onSelect={handleSelectPending} />
+      )}
 
       <div className="grid gap-8 xl:grid-cols-[320px_1fr]">
         {/* Colonne gauche : liste des restaurants */}

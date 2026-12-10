@@ -1018,6 +1018,7 @@ export class ReservationService {
       ...(pagination && { take: pagination.limit, skip: pagination.offset }),
       include: {
         table: { select: { name: true } },
+        customer: { select: { isVip: true } },
         auditLog: {
           where: { event: 'reservation_created', metadata: { path: ['overbooked'], equals: true } },
           select: { id: true },
@@ -1025,9 +1026,10 @@ export class ReservationService {
         },
       },
     });
-    return reservations.map(({ auditLog, ...reservation }) => ({
+    return reservations.map(({ auditLog, customer, ...reservation }) => ({
       ...reservation,
       overbooked: auditLog.length > 0,
+      isVip: customer?.isVip ?? false,
     }));
   }
 

@@ -81,7 +81,7 @@ service, quelle que soit la formule.
   (`0`) est demandée à l'appelant.
 - `engine.ts` : `filler?.expectLongWait('report_delay')` (vraie vérification en base, seul cas
   où un mot d'attente est justifié) et `case 'report_delay'` → `mgr.recordReportedDelay(session, { delayMinutes,
-  customerName: draft.customerName, time: draft.time })`, puis second passage qui formule la
+customerName: draft.customerName, time: draft.time })`, puis second passage qui formule la
   réponse à partir du résultat (comme `take_message`).
 
 ### 2. Retrouver la réservation (`manager.ts`, nouvelle méthode)

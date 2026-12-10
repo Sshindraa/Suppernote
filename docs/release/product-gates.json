@@ -71,7 +71,8 @@
       "evidence": [
         "docs/architecture/adr-crm-marketing-control-plane.md",
         "docs/release/evidence/local-validation-matrix-2026-09-14.md",
-        "apps/api/src/modules/customers/__tests__/customer-crm.concurrency.integration.test.ts"
+        "apps/api/src/modules/customers/__tests__/customer-crm.concurrency.integration.test.ts",
+        "docs/release/evidence/p2-crm-isolation-2026-12-10.md"
       ],
       "blockers": ["valider l'export/effacement avec deux identités Clerk réelles"]
     },

@@ -289,6 +289,16 @@ jobs:
           pnpm --filter @suppernote/database migrate:deploy
           pnpm --filter @suppernote/api exec vitest run src/modules/marketing/__tests__/marketing-optout.postgres.integration.test.ts
 
+      - name: Run CRM isolation PostgreSQL tests (P2_CRM)
+        env:
+          DATABASE_URL: postgresql://sokar:sokar@127.0.0.1:5432/sokar_crm_isolation_ci
+          CRM_ISOLATION_TEST_DATABASE_URL: postgresql://sokar:sokar@127.0.0.1:5432/sokar_crm_isolation_ci
+          PGPASSWORD: sokar
+        run: |
+          createdb -h 127.0.0.1 -U sokar sokar_crm_isolation_ci
+          pnpm --filter @suppernote/database migrate:deploy
+          pnpm --filter @suppernote/api exec vitest run src/modules/customers/__tests__/crm-isolation.postgres.integration.test.ts
+
       - name: Run RGPD erasure PostgreSQL tests
         env:
           DATABASE_URL: postgresql://sokar:sokar@127.0.0.1:5432/sokar_rgpd_erasure_ci

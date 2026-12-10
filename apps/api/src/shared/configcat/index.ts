@@ -207,10 +207,6 @@ export async function isFlagEnabledWithRollout(
 export const FLAGS = {
   /** Kill switch général du pipeline vocal */
   VOICE_PIPELINE_ENABLED: 'voice_pipeline_enabled',
-  /** Activation du LLM spéculatif (optimisation latence) */
-  SPECULATIVE_LLM: 'speculative_llm',
-  /** Alertes SMS VIP */
-  VIP_ALERTS: 'vip_alerts',
   /** Nouveau système de fillers */
   NEW_FILLER_SYSTEM: 'new_filler_system',
   /** Outbound : appels sortants de confirmation */

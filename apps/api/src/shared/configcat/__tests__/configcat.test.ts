@@ -82,7 +82,7 @@ describe('configcat', () => {
   describe('when SDK key is absent (default-safe mode)', () => {
     it('isFlagEnabled returns the declared default', async () => {
       expect(await isFlagEnabled(FLAGS.VOICE_PIPELINE_ENABLED, 'r1', true)).toBe(true);
-      expect(await isFlagEnabled(FLAGS.SPECULATIVE_LLM, 'r1', false)).toBe(false);
+      expect(await isFlagEnabled(FLAGS.NEW_FILLER_SYSTEM, 'r1', false)).toBe(false);
     });
 
     it('getFlag returns the declared default', async () => {
@@ -137,7 +137,6 @@ describe('configcat', () => {
     it('exposes the expected stable flag keys', () => {
       expect(FLAGS.VOICE_PIPELINE_ENABLED).toBe('voice_pipeline_enabled');
       expect(FLAGS.VOICE_TTS_CONTEXT_V2).toBe('voice_tts_context_v2');
-      expect(FLAGS.SPECULATIVE_LLM).toBe('speculative_llm');
       expect(FLAGS.RESTAURANT_PLAN).toBe('restaurant_plan');
       expect(FLAGS.NEW_FILLER_SYSTEM_V2).toBe('new_filler_system_v2');
     });

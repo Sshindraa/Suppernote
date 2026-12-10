@@ -321,6 +321,8 @@ sont des estimations d'ordre de grandeur, pas des engagements.
 
 ### 14. Pré-réflexion du LLM : `SPECULATIVE_LLM_ENABLED`
 
+> **Vestiges supprimés le 10/12/2026**, avec le drapeau ConfigCat `vip_alerts` devenu sans lecteur.
+
 - **Ce que la fonction faisait.** Préparer une réponse du modèle avant la fin de la phrase de l'appelant,
   dans le mode à outils.
 - **Où elle vit.** Nulle part : le code a été supprimé avec le mode à outils (#395). Il reste des vestiges :

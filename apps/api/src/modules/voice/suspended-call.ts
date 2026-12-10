@@ -2,10 +2,15 @@ import { createHash } from 'node:crypto';
 import { telnyxFetch } from '../../shared/telnyx/http-agent';
 
 /**
- * Appel entrant d'un restaurant dont l'abonnement est terminé. Le restaurant renvoie souvent encore
- * sa ligne vers Suppernote : sans réponse, ses clients appelleraient dans le vide. Suppernote décroche, lit un
- * message court au nom du restaurant, puis raccroche ; aucune session vocale ni écriture métier.
- * Même mécanique que l'appel de test de l'onboarding (`client_state` porté par l'appel).
+ * Appels entrants traités par le webhook Telnyx sans session vocale ni écriture métier : `answer`,
+ * `speak`, `hangup` et `transfer`, l'état voyageant dans `client_state` — même mécanique que
+ * l'appel de test de l'onboarding.
+ * - Abonnement terminé (`billingSuspended`) : Suppernote décroche, annonce puis transfère vers la
+ *   ligne du restaurant pendant les sept jours de grâce. Si le transfert est refusé, impossible ou
+ *   la grâce dépassée, il lit le message de repli puis raccroche (décision dans
+ *   `expired-call.service.ts`, orchestration dans `telnyx.pipeline.ts`).
+ * - Plafond d'appels simultanés : message d'occupation puis raccrochement (`{ busy: true }`).
+ * Un site `SUSPENDED`/`ARCHIVED` n'est pas décroché par Suppernote.
  */
 export const SUSPENDED_CALL_KIND = 'billing_suspended_call';
 export const SUSPENDED_TRANSFER_TARGET_KIND = 'billing_suspended_transfer_target';

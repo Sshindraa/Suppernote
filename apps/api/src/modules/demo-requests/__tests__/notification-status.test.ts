@@ -42,7 +42,7 @@ describe('notifyDemoRequest : statut de notification', () => {
   });
 
   it('ne transmet pas les coordonnées ni le contenu de la demande au fournisseur e-mail', async () => {
-    vi.stubEnv('DEMO_REQUEST_NOTIFY_TO', 'ops@example.test');
+    vi.stubEnv('DEMO_REQUEST_NOTIFY_TO', 'ops@suppernote.com');
     vi.stubEnv('DASHBOARD_URL', 'https://staging.suppernote.com');
     const record = {
       ...RECORD,
@@ -55,7 +55,7 @@ describe('notifyDemoRequest : statut de notification', () => {
     expect(sendMock).toHaveBeenCalledWith({
       from: 'Suppernote <noreply@suppernote.com>',
       replyTo: 'hello@suppernote.com',
-      to: 'ops@example.test',
+      to: 'ops@suppernote.com',
       subject: 'Nouvelle demande de démonstration Suppernote',
       html: expect.stringContaining('https://staging.suppernote.com/admin/demo-requests'),
     });
@@ -73,7 +73,7 @@ describe('notifyDemoRequest : statut de notification', () => {
   });
 
   it('échappe la référence et ne place ni identifiant ni jeton d’accès dans le lien', async () => {
-    vi.stubEnv('DEMO_REQUEST_NOTIFY_TO', 'ops@example.test');
+    vi.stubEnv('DEMO_REQUEST_NOTIFY_TO', 'ops@suppernote.com');
     vi.stubEnv('DASHBOARD_URL', 'https://staging.suppernote.com/');
 
     await expect(notifyDemoRequest({ id: '<script>test</script>' })).resolves.toBe(true);
@@ -85,7 +85,7 @@ describe('notifyDemoRequest : statut de notification', () => {
   });
 
   it('retourne false sans appeler Resend quand le destinataire est bloqué', async () => {
-    vi.stubEnv('DEMO_REQUEST_NOTIFY_TO', 'client@example.test');
+    vi.stubEnv('DEMO_REQUEST_NOTIFY_TO', 'client@suppernote.com');
     vi.stubEnv('EMAIL_TEST_ALLOWLIST', 'hamza@suppernote.com');
 
     await expect(notifyDemoRequest(RECORD)).resolves.toBe(false);

@@ -18,21 +18,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { OnboardingLockBanner } from '@/features/onboarding/onboarding-guard';
 import { DataFetchError } from '@/components/DataFetchError';
+import { InfoTip } from '@/components/InfoTip';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { isValidPhoneInput } from '@/features/onboarding/phone-format';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
-import {
-  Save,
-  Bot,
-  Store,
-  AlertCircle,
-  CheckCircle2,
-  ArrowUpRight,
-  Gift,
-  Languages,
-  ListOrdered,
-  ShieldCheck,
-  CalendarX,
-} from 'lucide-react';
+import { AlertCircle, CheckCircle2, ArrowUpRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { CANCELLATION_PRESETS } from '@/features/onboarding/steps/floor-config';
 import { SYSTEM_PROMPT_EXTRA_MAX_LENGTH } from '@/constants/ui';
@@ -536,7 +532,7 @@ export default function SettingsPage() {
 
       {error && (
         <div ref={errorRef} role="alert" className="suppernote-error">
-          <AlertCircle size={18} />
+          <AlertCircle size={18} aria-hidden="true" />
           {error}
         </div>
       )}
@@ -551,10 +547,7 @@ export default function SettingsPage() {
       {/* Infos restaurant */}
       <Card id="settings-info" className="suppernote-card scroll-mt-24">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Store size={18} />
-            Informations
-          </CardTitle>
+          <CardTitle className="text-lg">Informations</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="max-w-full sm:max-w-lg space-y-4">
@@ -608,7 +601,6 @@ export default function SettingsPage() {
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={saving}>
-                <Save size={16} className="mr-1" />
                 {saving ? 'Enregistrement...' : 'Enregistrer'}
               </Button>
               {saved && (
@@ -640,14 +632,13 @@ export default function SettingsPage() {
           className="suppernote-card scroll-mt-24 transition-all duration-200"
         >
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <ShieldCheck size={18} />
-              Visibilité des notes CRM
-            </CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Choisissez les rôles de cet établissement qui peuvent lire les notes client et les
-              métadonnées de chronologie. Le rôle propriétaire reste toujours autorisé.
-            </p>
+            <div className="flex items-center gap-2">
+              <CardTitle className="text-lg">Visibilité des notes CRM</CardTitle>
+              <InfoTip label="À propos de la visibilité des notes">
+                Choisissez les rôles de cet établissement qui peuvent lire les notes client et les
+                métadonnées de chronologie. Le rôle propriétaire reste toujours autorisé.
+              </InfoTip>
+            </div>
           </CardHeader>
           <CardContent className="space-y-5">
             {loadingCrmPrivacy ? (
@@ -684,7 +675,6 @@ export default function SettingsPage() {
                     onClick={() => void handleCrmPrivacySave()}
                     disabled={savingCrmPrivacy}
                   >
-                    <Save size={16} />
                     {savingCrmPrivacy ? 'Enregistrement...' : 'Enregistrer la visibilité'}
                   </Button>
                   <span className="text-xs text-muted-foreground">
@@ -710,10 +700,7 @@ export default function SettingsPage() {
         className="suppernote-card scroll-mt-24 transition-all duration-200"
       >
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Languages size={18} />
-            {tLanguage('settingsTitle')}
-          </CardTitle>
+          <CardTitle className="text-lg">{tLanguage('settingsTitle')}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-4 rounded-2xl border border-border bg-secondary p-5 transition-all duration-200 sm:flex-row sm:items-center sm:justify-between">
@@ -853,15 +840,14 @@ export default function SettingsPage() {
         className="suppernote-card scroll-mt-24 transition-all duration-200"
       >
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <CalendarX size={18} />
-            Annulation
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Avant ce délai, vos clients annulent ou modifient eux-mêmes depuis le lien de leur
-            confirmation. Après, ils vous contactent. Aucun frais n&apos;est prélevé
-            automatiquement. Le choix s&apos;applique aux nouvelles réservations.
-          </p>
+          <div className="flex items-center gap-2">
+            <CardTitle className="text-lg">Annulation</CardTitle>
+            <InfoTip label="À propos de l’annulation">
+              Avant ce délai, vos clients annulent ou modifient eux-mêmes depuis le lien de leur
+              confirmation. Après, ils vous contactent. Aucun frais n’est prélevé automatiquement.
+              Le choix s’applique aux nouvelles réservations.
+            </InfoTip>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div
@@ -914,10 +900,7 @@ export default function SettingsPage() {
         className="suppernote-card scroll-mt-24 transition-all duration-200"
       >
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <ListOrdered size={18} />
-            File d&apos;attente
-          </CardTitle>
+          <CardTitle className="text-lg">File d&apos;attente</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleWaitingListSave} className="max-w-full sm:max-w-lg space-y-5">
@@ -962,7 +945,6 @@ export default function SettingsPage() {
 
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={savingWaitingList}>
-                <Save size={16} className="mr-1" />
                 {savingWaitingList ? 'Enregistrement...' : 'Enregistrer'}
               </Button>
               {savedWaitingList && (
@@ -982,10 +964,7 @@ export default function SettingsPage() {
         className="suppernote-card scroll-mt-24 transition-all duration-200"
       >
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Gift size={18} />
-            Cartes cadeaux
-          </CardTitle>
+          <CardTitle className="text-lg">Cartes cadeaux</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-4 rounded-2xl border border-border bg-secondary p-5 transition-all duration-200 sm:flex-row sm:items-center sm:justify-between">
@@ -1015,47 +994,56 @@ export default function SettingsPage() {
       {/* Personnalité de l'agent vocal */}
       <Card id="settings-agent" className="suppernote-card scroll-mt-24">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Bot size={18} />
-            Personnalité de l&apos;assistant
-          </CardTitle>
+          <CardTitle className="text-lg">Personnalité de l&apos;assistant</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handlePersonalitySave} className="max-w-full sm:max-w-lg space-y-5">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Type de restaurant</label>
-              <select
+              <label id="personality-profile-label" className="text-sm font-medium">
+                Type de restaurant
+              </label>
+              <Select
                 value={profileType}
-                onChange={(e) => {
-                  setProfileType(e.target.value);
+                onValueChange={(value) => {
+                  setProfileType(value);
                   setSavedPersonality(false);
                 }}
-                className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
-                {PROFILE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-labelledby="personality-profile-label">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PROFILE_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Style de l&apos;assistant</label>
-              <select
+              <label id="personality-filler-label" className="text-sm font-medium">
+                Style de l&apos;assistant
+              </label>
+              <Select
                 value={fillerStyle}
-                onChange={(e) => {
-                  setFillerStyle(e.target.value);
+                onValueChange={(value) => {
+                  setFillerStyle(value);
                   setSavedPersonality(false);
                 }}
-                className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
-                {FILLER_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label} — {opt.desc}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-labelledby="personality-filler-label">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FILLER_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label} — {opt.desc}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/*
@@ -1090,7 +1078,6 @@ export default function SettingsPage() {
 
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={savingPersonality}>
-                <Bot size={16} className="mr-1" />
                 {savingPersonality ? 'Enregistrement...' : 'Enregistrer la personnalité'}
               </Button>
               {savedPersonality && (

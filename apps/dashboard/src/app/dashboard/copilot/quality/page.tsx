@@ -3,9 +3,14 @@
 import Link from 'next/link';
 import { ServiceCopilotAccess } from '@/components/ServiceCopilotAccess';
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowLeft, BarChart3, CheckCircle2, RefreshCw, Sparkles } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { toast } from 'sonner';
+import { DataFetchError } from '@/components/DataFetchError';
+import { InfoTip } from '@/components/InfoTip';
+import { StatusBadge, type StatusLevel } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { formatPercent } from '@/lib/format';
 import { useApi } from '@/lib/api';
 import type {
   ServiceCopilotRecommendationKind,
@@ -22,25 +27,31 @@ const PERIODS = [
   { days: 90, label: '90 jours' },
 ] as const;
 
-const statusLabels: Record<ServiceCopilotTelemetryStatus, string> = {
-  observed: 'À examiner',
-  opened: 'Ouvertes',
-  applied: 'Appliquées',
-  reverted: 'Annulées',
-  conflicted: 'En conflit',
-  expired: 'Expirées',
-  ignored: 'Ignorées',
+// Libellé singulier puis pluriel, accordé au nombre affiché.
+const statusLabels: Record<ServiceCopilotTelemetryStatus, [string, string]> = {
+  observed: ['à examiner', 'à examiner'],
+  opened: ['ouverte', 'ouvertes'],
+  applied: ['appliquée', 'appliquées'],
+  reverted: ['annulée', 'annulées'],
+  conflicted: ['en conflit', 'en conflit'],
+  expired: ['expirée', 'expirées'],
+  ignored: ['ignorée', 'ignorées'],
 };
 
-const statusClasses: Record<ServiceCopilotTelemetryStatus, string> = {
-  observed: 'border-info/30 bg-info/10 text-info',
-  opened: 'border-info/30 bg-info/10 text-info',
-  applied: 'border-success/30 bg-success/10 text-success',
-  reverted: 'border-warning/30 bg-warning/10 text-warning',
-  conflicted: 'border-destructive/30 bg-destructive/10 text-destructive',
-  expired: 'border-border bg-secondary text-muted-foreground',
-  ignored: 'border-border bg-secondary text-muted-foreground',
+// Correspondance unique statut → niveau de StatusBadge pour cet écran.
+const statusLevels: Record<ServiceCopilotTelemetryStatus, StatusLevel> = {
+  observed: 'action',
+  opened: 'progress',
+  applied: 'done',
+  reverted: 'neutral',
+  conflicted: 'error',
+  expired: 'neutral',
+  ignored: 'neutral',
 };
+
+function statusLabel(status: ServiceCopilotTelemetryStatus, count: number): string {
+  return statusLabels[status][count > 1 ? 1 : 0];
+}
 
 const kindLabels: Record<ServiceCopilotRecommendationKind, string> = {
   'reported-delay': 'Retard signalé',
@@ -92,8 +103,10 @@ function QualityMetric({
 
   return (
     <article className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-      <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className={`mt-2 text-3xl font-black tracking-tight ${toneClass}`}>{value}</p>
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className={`mt-2 text-3xl font-semibold tabular-nums tracking-tight ${toneClass}`}>
+        {value}
+      </p>
       <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
     </article>
   );
@@ -121,7 +134,6 @@ function CopilotQualityContent() {
   const [error, setError] = useState<string | null>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
-  const [reviewError, setReviewError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!orgId) {
@@ -165,7 +177,7 @@ function CopilotQualityContent() {
       recommendations,
       actions,
       withoutAction,
-      actionRate: recommendations > 0 ? Math.round((actions / recommendations) * 100) : 0,
+      actionRate: recommendations > 0 ? actions / recommendations : 0,
     };
   }, [summary]);
 
@@ -175,7 +187,6 @@ function CopilotQualityContent() {
   ) {
     if (!orgId) return;
     setReviewingId(occurrence.id);
-    setReviewError(null);
     try {
       await post(`restaurants/${orgId}/service-copilot/telemetry-review/${occurrence.id}`, {
         event,
@@ -183,7 +194,7 @@ function CopilotQualityContent() {
       setReviewItems((items) => items.filter((item) => item.id !== occurrence.id));
       setRefreshNonce((value) => value + 1);
     } catch {
-      setReviewError('Impossible d’enregistrer ce résultat. Réessayez dans un instant.');
+      toast.error('Impossible d’enregistrer ce résultat. Réessayez dans un instant.');
     } finally {
       setReviewingId(null);
     }
@@ -191,22 +202,14 @@ function CopilotQualityContent() {
 
   return (
     <div className="w-full space-y-6 pb-10">
-      <header className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm md:flex-row md:items-start md:justify-between md:p-6">
-        <div className="flex gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Sparkles size={19} />
-          </span>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Copilot
-            </p>
-            <h1 className="mt-1 text-2xl font-black tracking-tight text-foreground">
-              Qualité des recommandations
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              Une lecture après le service : aucune alerte ni action n’est ajoutée à la Salle.
-            </p>
-          </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
+            Qualité des recommandations
+          </h1>
+          <InfoTip label="À propos de cette page">
+            Une lecture après le service : aucune alerte ni action n’est ajoutée à la Salle.
+          </InfoTip>
         </div>
         <Button asChild variant="outline" size="sm" className="shrink-0">
           <Link href="/dashboard">
@@ -226,7 +229,7 @@ function CopilotQualityContent() {
               type="button"
               onClick={() => setDays(period.days)}
               aria-pressed={days === period.days}
-              className={`rounded-lg px-3 py-2 text-sm font-bold transition-all duration-200 ${
+              className={`rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200 ${
                 days === period.days
                   ? 'bg-primary text-primary-foreground shadow-sm'
                   : 'text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -246,22 +249,7 @@ function CopilotQualityContent() {
       {loading && !summary && <SummarySkeleton />}
 
       {!loading && error && (
-        <section className="flex flex-col gap-4 rounded-2xl border border-destructive/25 bg-destructive/[0.04] p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="mt-0.5 shrink-0 text-destructive" size={20} />
-            <div>
-              <h2 className="font-bold text-foreground">Indicateurs indisponibles</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{error}</p>
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setRefreshNonce((value) => value + 1)}
-          >
-            <RefreshCw /> Réessayer
-          </Button>
-        </section>
+        <DataFetchError message={error} onRetry={() => setRefreshNonce((value) => value + 1)} />
       )}
 
       {!error && summary && metrics && (
@@ -275,7 +263,7 @@ function CopilotQualityContent() {
             <QualityMetric
               label="Mises en œuvre"
               value={metrics.actions}
-              detail={`${summary.totals.applied} appliquées · ${summary.totals.reverted} annulées ensuite (${metrics.actionRate} % des recommandations)`}
+              detail={`${summary.totals.applied} appliquées · ${summary.totals.reverted} annulées ensuite (${formatPercent(metrics.actionRate)} des recommandations)`}
               tone="success"
             />
             <QualityMetric
@@ -293,26 +281,18 @@ function CopilotQualityContent() {
           </section>
 
           {metrics.recommendations === 0 ? (
-            <section className="flex flex-col items-center rounded-2xl border border-border bg-card px-5 py-12 text-center shadow-sm">
-              <CheckCircle2 size={28} className="text-success" />
-              <h2 className="mt-3 font-bold text-foreground">Pas encore de signal à analyser</h2>
-              <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                Les recommandations du Copilot apparaîtront ici après leur utilisation, sans
-                alourdir la vue de service.
-              </p>
-            </section>
+            <p className="rounded-2xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+              Aucune recommandation sur la période.
+            </p>
           ) : (
             <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-              <div className="flex items-center gap-3 border-b border-border px-5 py-4">
-                <BarChart3 size={19} className="text-primary" />
-                <div>
-                  <h2 className="font-bold text-foreground">
-                    Résultats par type de recommandation
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    Les statuts décrivent le dernier résultat connu pour chaque recommandation.
-                  </p>
-                </div>
+              <div className="flex items-center gap-2 border-b border-border px-5 py-4">
+                <h2 className="font-semibold text-foreground">
+                  Résultats par type de recommandation
+                </h2>
+                <InfoTip label="Lire les résultats">
+                  Les statuts décrivent le dernier résultat connu pour chaque recommandation.
+                </InfoTip>
               </div>
               <div className="divide-y divide-border">
                 {summary.byKind.map((item) => (
@@ -320,19 +300,16 @@ function CopilotQualityContent() {
                     key={item.kind}
                     className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <h3 className="font-semibold text-foreground">
+                    <h3 className="font-medium text-foreground">
                       {kindLabels[item.kind as ServiceCopilotRecommendationKind] ?? item.kind}
                     </h3>
                     <div className="flex flex-wrap gap-2">
                       {statusOrder
                         .filter((status) => item.totals[status] > 0)
                         .map((status) => (
-                          <span
-                            key={status}
-                            className={`rounded-full border px-2.5 py-1 text-xs font-bold ${statusClasses[status]}`}
-                          >
-                            {item.totals[status]} {statusLabels[status]}
-                          </span>
+                          <StatusBadge key={status} level={statusLevels[status]}>
+                            {item.totals[status]} {statusLabel(status, item.totals[status])}
+                          </StatusBadge>
                         ))}
                     </div>
                   </article>
@@ -343,18 +320,13 @@ function CopilotQualityContent() {
 
           {reviewItems.length > 0 && (
             <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-              <div className="border-b border-border px-5 py-4">
-                <h2 className="font-bold text-foreground">À qualifier après le service</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2 border-b border-border px-5 py-4">
+                <h2 className="font-semibold text-foreground">À qualifier après le service</h2>
+                <InfoTip label="Pourquoi qualifier">
                   Pour les décisions terrain que Suppernote ne peut pas observer seul, indiquez le
-                  résultat réel ici — jamais dans la Salle.
-                </p>
+                  résultat réel ici, jamais dans la Salle.
+                </InfoTip>
               </div>
-              {reviewError && (
-                <p className="border-b border-destructive/20 bg-destructive/[0.04] px-5 py-3 text-sm text-destructive">
-                  {reviewError}
-                </p>
-              )}
               <div className="divide-y divide-border">
                 {reviewItems.map((occurrence) => (
                   <article
@@ -362,13 +334,13 @@ function CopilotQualityContent() {
                     className="flex flex-col gap-3 px-5 py-4 md:flex-row md:items-center md:justify-between"
                   >
                     <div>
-                      <h3 className="font-semibold text-foreground">
+                      <h3 className="font-medium text-foreground">
                         {kindLabels[occurrence.kind as ServiceCopilotRecommendationKind] ??
                           occurrence.kind}
                       </h3>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Ouverte le {formatDate(occurrence.createdAt)} ·{' '}
-                        {statusLabels[occurrence.status]}
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {occurrence.status === 'expired' ? 'Expirée' : 'Ouverte'} le{' '}
+                        {formatDate(occurrence.createdAt)}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">

@@ -92,7 +92,7 @@ function ScenarioCard({ scenario, isBest }: { scenario: SimulationScenario; isBe
             <div className="flex flex-wrap items-start justify-between gap-2">
               <h3 className="font-semibold leading-tight text-foreground">{scenario.title}</h3>
               {isBest ? (
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
                   Recommandé
                 </span>
               ) : null}
@@ -282,7 +282,7 @@ function ServiceCopilotSimulatorContent({
               role="group"
               aria-label="Raccourcis de groupe"
             >
-              <span className="mr-1 text-[11px] text-muted-foreground">Raccourci</span>
+              <span className="mr-1 text-xs text-muted-foreground">Raccourci</span>
               {[2, 4, 6, 8].map((size) => (
                 <button
                   key={size}
@@ -323,7 +323,7 @@ function ServiceCopilotSimulatorContent({
               role="group"
               aria-label="Raccourcis d’arrivée"
             >
-              <span className="mr-1 text-[11px] text-muted-foreground">Dans</span>
+              <span className="mr-1 text-xs text-muted-foreground">Dans</span>
               {[30, 60, 120].map((minutes) => (
                 <button
                   key={minutes}
@@ -447,9 +447,7 @@ function ServiceCopilotSimulatorContent({
 
           {result.scenarios.length > 0 ? (
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                Options de placement
-              </p>
+              <p className="text-xs font-semibold text-muted-foreground">Options de placement</p>
               <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {result.scenarios.map((scenario) => (
                   <ScenarioCard

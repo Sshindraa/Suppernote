@@ -158,7 +158,13 @@ export class ServiceTurnPredictionService {
         partySize: log.reservation.partySize,
         tableId: log.reservation.tableId,
       };
-      if (log.event === 'reservation_seated' && !current.seatedAt) current.seatedAt = log.createdAt;
+      // Un client changé de table a plusieurs installations : le repas commence à la première.
+      if (
+        log.event === 'reservation_seated' &&
+        (!current.seatedAt || log.createdAt < current.seatedAt)
+      ) {
+        current.seatedAt = log.createdAt;
+      }
       if (log.event === 'reservation_honored') current.honoredAt = log.createdAt;
       turns.set(log.reservationId, current);
     }

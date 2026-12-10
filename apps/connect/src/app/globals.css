@@ -42,6 +42,21 @@
   }
 }
 
+/* Bleu nuit de l'accueil suppernote.com (apps/dashboard brand-palette.css, .day-home),
+   pour les pages hors réservation comme « Gérer mes données ». */
+@layer base {
+  .suppernote-night {
+    --background: 216 43% 10%;
+    --foreground: 40 20% 94%;
+    --primary: 40 20% 94%;
+    --primary-foreground: 216 43% 10%;
+    --muted: 216 42% 16%;
+    --muted-foreground: 220 8% 68%;
+    --border: 213 28% 24%;
+    --ring: 212 30% 72%;
+  }
+}
+
 @layer base {
   * {
     @apply border-border;

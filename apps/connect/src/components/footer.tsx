@@ -12,9 +12,13 @@ import { usePathname } from 'next/navigation';
 export function Footer() {
   const pathname = usePathname();
   if (pathname?.startsWith('/widget/')) return null;
+  // Même bleu nuit que la page au-dessus.
+  const night = pathname === '/mes-donnees';
 
   return (
-    <footer className="border-t border-border bg-background px-6 py-8 text-center text-sm text-muted-foreground">
+    <footer
+      className={`${night ? 'suppernote-night ' : ''}border-t border-border bg-background px-6 py-8 text-center text-sm text-muted-foreground`}
+    >
       <p>
         Suppernote — Réservation en ligne pour restaurants ·{' '}
         <a

@@ -18,11 +18,11 @@ import {
 } from '@/lib/api/rgpd';
 
 const INPUT =
-  'mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm transition-all duration-200 focus:border-foreground focus:outline-none';
+  'mt-2 w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm transition-all duration-200 placeholder:text-muted-foreground/60 focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring';
 const PRIMARY =
   'rounded-full bg-foreground px-5 py-2.5 text-sm font-semibold text-background transition-all duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50';
 const DANGER =
-  'rounded-full bg-ember px-5 py-2.5 text-sm font-semibold text-white transition-all duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50';
+  'rounded-full bg-ember-light px-5 py-2.5 text-sm font-semibold text-ink transition-all duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function errorMessage(err: unknown): string {
   const code = err instanceof RgpdApiError ? err.code : undefined;
@@ -46,7 +46,7 @@ function phoneOrNull(raw: string): string | null {
 
 function Alert({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="mt-3 text-sm text-ember">
+    <p role="alert" className="mt-3 text-sm text-ember-light">
       {children}
     </p>
   );
@@ -54,7 +54,10 @@ function Alert({ children }: { children: ReactNode }) {
 
 function Done({ children }: { children: ReactNode }) {
   return (
-    <p role="status" className="rounded-lg bg-muted p-4 text-sm text-foreground">
+    <p
+      role="status"
+      className="rounded-xl border border-border bg-background/60 p-4 text-sm leading-6 text-foreground"
+    >
       {children}
     </p>
   );
@@ -98,8 +101,8 @@ function OppositionFromLink({ token, onRestart }: { token: string; onRestart: ()
   }
 
   return (
-    <section className="rounded-xl border border-border bg-background p-6">
-      <h2 className="text-lg font-semibold">Ne plus recevoir d’offres</h2>
+    <section className="rounded-3xl border border-border bg-muted p-6 sm:p-8">
+      <h2 className="font-brand text-2xl font-medium tracking-tight">Ne plus recevoir d’offres</h2>
       {step === 'checking' && (
         <p role="status" className="mt-3 text-sm text-muted-foreground">
           Vérification du lien…
@@ -164,8 +167,8 @@ function OppositionRequest() {
   }
 
   return (
-    <section className="rounded-xl border border-border bg-background p-6">
-      <h2 className="text-lg font-semibold">Ne plus recevoir d’offres</h2>
+    <section className="rounded-3xl border border-border bg-muted p-6 sm:p-8">
+      <h2 className="font-brand text-2xl font-medium tracking-tight">Ne plus recevoir d’offres</h2>
       <p className="mt-2 text-sm text-muted-foreground">
         Indiquez le numéro et l’adresse e-mail de votre réservation. Vous recevrez un lien pour
         confirmer.
@@ -267,8 +270,8 @@ function Erasure() {
   }
 
   return (
-    <section className="rounded-xl border border-border bg-background p-6">
-      <h2 className="text-lg font-semibold">Effacer mes données</h2>
+    <section className="rounded-3xl border border-border bg-muted p-6 sm:p-8">
+      <h2 className="font-brand text-2xl font-medium tracking-tight">Effacer mes données</h2>
       <p className="mt-2 text-sm text-muted-foreground">
         Vos nom, coordonnées et notes sont effacés dans tous les restaurants où vous avez réservé
         avec ce numéro. Un code par SMS confirme qu’il s’agit bien de vous.
@@ -346,7 +349,11 @@ export function DataRights() {
   }, []);
 
   if (linkToken) {
-    return <OppositionFromLink token={linkToken} onRestart={() => setLinkToken(null)} />;
+    return (
+      <div className="mx-auto max-w-xl">
+        <OppositionFromLink token={linkToken} onRestart={() => setLinkToken(null)} />
+      </div>
+    );
   }
   return (
     <div className="grid gap-6 md:grid-cols-2">

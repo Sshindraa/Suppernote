@@ -186,6 +186,62 @@ describe('customer CRM core', () => {
     });
   });
 
+  it('compte une réservation passée restée confirmée comme une visite, couverts compris', async () => {
+    const now = new Date('2026-09-13T12:00:00.000Z');
+    vi.mocked(db.reservation.findMany).mockResolvedValue([
+      {
+        // Passée, jamais pointée : visite, comme dans le compte des visites.
+        state: 'CONFIRMED',
+        status: 'CONFIRMED',
+        reservedAt: new Date('2026-09-10T19:00:00.000Z'),
+        startsAt: new Date('2026-09-10T19:00:00.000Z'),
+        partySize: 4,
+        estimatedRevenue: new Prisma.Decimal('140'),
+        confirmedRevenue: null,
+      },
+      {
+        // Confirmée mais marquée absente : pas une visite.
+        state: 'CONFIRMED',
+        status: 'NO_SHOW',
+        reservedAt: new Date('2026-09-01T19:00:00.000Z'),
+        startsAt: new Date('2026-09-01T19:00:00.000Z'),
+        partySize: 2,
+        estimatedRevenue: new Prisma.Decimal('70'),
+        confirmedRevenue: null,
+      },
+      {
+        // À venir : prochaine réservation, pas une visite.
+        state: 'CONFIRMED',
+        status: 'CONFIRMED',
+        reservedAt: new Date('2026-09-20T19:00:00.000Z'),
+        startsAt: new Date('2026-09-20T19:00:00.000Z'),
+        partySize: 6,
+        estimatedRevenue: new Prisma.Decimal('210'),
+        confirmedRevenue: null,
+      },
+    ] as never);
+    vi.mocked(db.customerMetricSnapshot.upsert).mockResolvedValue({} as never);
+
+    await rebuildCustomerMetricSnapshot({
+      restaurantId: 'restaurant-1',
+      customerId: 'customer-1',
+      now,
+    });
+
+    expect(db.customerMetricSnapshot.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          honored365d: 1,
+          covers365d: 4,
+          noShow365d: 1,
+          estimatedSpend365d: new Prisma.Decimal('140'),
+          lastHonoredAt: new Date('2026-09-10T19:00:00.000Z'),
+          nextReservationAt: new Date('2026-09-20T19:00:00.000Z'),
+        }),
+      }),
+    );
+  });
+
   it('upserts an allow-listed preference and rejects unsafe values', async () => {
     vi.mocked(db.customer.findUnique).mockResolvedValue({ restaurantId: 'restaurant-1' } as never);
     vi.mocked(db.customerPreference.upsert).mockResolvedValue({

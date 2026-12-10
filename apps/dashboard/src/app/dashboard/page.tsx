@@ -175,23 +175,22 @@ export default function DashboardPage() {
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [pendingMessages, setPendingMessages] = useState(0);
   // Mode demo local/staging : sans Clerk, NEXT_PUBLIC_DEMO_RESTAURANT_ID
-  // agit comme un orgId forcé. On affiche les données de démo pour que le
-  // dashboard reste utilisable sans session réelle ; les widgets qui appellent l'API restent masqués.
+  // agit comme un orgId forcé. Les chiffres réels sont lus d'abord (le staging a une API et
+  // un restaurant de démo rempli) ; sans API (aperçu local, e2e), on affiche les données de démo.
+  // Les widgets qui appellent l'API restent masqués.
   const isDemo = !orgId || orgId === process.env.NEXT_PUBLIC_DEMO_RESTAURANT_ID;
 
   useEffect(() => {
-    if (isDemo) {
+    let isMounted = true;
+
+    function showDemoAnalytics() {
       const demoAnalytics = DEMO_ANALYTICS_BY_PERIOD[period];
       const demoStats = summarizeAnalytics(demoAnalytics);
       setStats(demoStats);
       setChannels(demoReservationChannels(demoStats.totalReservations, demoStats.covers));
       setAnalytics(demoAnalytics);
       setError('');
-      setIsLoading(false);
-      return;
     }
-
-    let isMounted = true;
 
     async function fetchAnalytics() {
       setIsLoading(true);
@@ -217,7 +216,8 @@ export default function DashboardPage() {
         setChannels(statsResponse.by_channel ?? []);
       } catch (err) {
         if (!isMounted) return;
-        setError(err instanceof Error ? err.message : 'Impossible de charger les analytics');
+        if (isDemo) showDemoAnalytics();
+        else setError(err instanceof Error ? err.message : 'Impossible de charger les analytics');
       } finally {
         if (isMounted) setIsLoading(false);
       }

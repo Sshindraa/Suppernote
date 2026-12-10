@@ -57,6 +57,9 @@ secret ou copie de téléphone n'est écrit au niveau groupe.
 
 1. tester deux organisations et deux identités Clerk réelles, avec membre limité à un site ;
 2. prouver l'export et l'effacement de toutes les projections liées ;
+   - 10/12/2026 : l'effacement RGPD détache la fiche de son groupe et supprime un groupe resté vide
+     (son nom désigne la personne) ; l'export liste les groupes de chaque fiche (`crmProfiles[].groups`).
+     Reste la preuve sur une vraie base, en pilote.
 3. documenter une règle de rapprochement revue par un opérateur et un mécanisme de dissociation ;
 4. mesurer les doublons, l'accès inter-site et les suppressions dans un pilote sandbox ;
 5. ouvrir le flag uniquement après revue RGPD et mise à jour du registre de gates.

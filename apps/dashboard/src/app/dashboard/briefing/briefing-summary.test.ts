@@ -55,11 +55,12 @@ describe('summarizeBriefing', () => {
         reservation: reservation({ id: 'r2', partySize: 2 }),
         card: card('r2', ['occasion', 'no_show_risk']),
       },
-      { reservation: reservation({ id: 'r3', partySize: 3 }), card: undefined },
+      { reservation: reservation({ id: 'r3', partySize: 3, isVip: true }), card: undefined },
     ]);
     expect(summary).toEqual({
       reservations: 3,
       covers: 9,
+      vip: 1,
       allergies: 1,
       regulars: 1,
       occasions: 1,

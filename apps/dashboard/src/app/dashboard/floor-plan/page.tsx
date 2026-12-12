@@ -184,12 +184,15 @@ export default function FloorPlanPage() {
       )}
 
       {listLoading || (floorPlans === null && !listError) ? (
-        <Skeleton className="h-10 w-64 rounded-lg" />
+        <div className="space-y-3" aria-busy="true" aria-label="Chargement du plan de salle">
+          <Skeleton className="h-10 w-64 rounded-lg" />
+          <Skeleton className="h-[60vh] w-full rounded-2xl" />
+        </div>
       ) : floorPlans === null ? null : floorPlans.length === 0 ? (
         listError ? null : (
           <div className="suppernote-empty">
             <p className="text-sm">Aucun plan de salle</p>
-            <p className="text-xs opacity-60">
+            <p className="text-sm text-muted-foreground">
               Dessinez votre salle pour suivre le service en direct.
             </p>
             {canEditPlan ? (

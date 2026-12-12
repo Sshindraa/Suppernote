@@ -78,8 +78,12 @@ test.describe('Dashboard /dashboard — stabilité visuelle', () => {
       name: 'Indicateur Réservations téléphone',
       exact: true,
     });
-    await expect(phoneReservations).toContainText('50');
-    await expect(phoneReservations).toContainText('140 appels reçus');
+    await expect(phoneReservations).toBeVisible();
+    // Valeurs de l'aperçu local ; le staging affiche les vrais chiffres du restaurant de démo.
+    if (!process.env.PLAYWRIGHT_BASE_URL) {
+      await expect(phoneReservations).toContainText('50');
+      await expect(phoneReservations).toContainText('140 appels reçus');
+    }
     await expect(page.getByText('Conversion appels', { exact: true })).toHaveCount(0);
 
     // Graphiques — DashboardCharts (dynamic import recharts).

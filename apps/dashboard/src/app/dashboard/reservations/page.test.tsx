@@ -397,6 +397,60 @@ describe('ReservationsPage', () => {
     expect(screen.getByRole('dialog', { name: 'Nouvelle réservation' })).toBeInTheDocument();
   });
 
+  it('sépare midi et soir avec leurs couverts, et montre le VIP sur la ligne', async () => {
+    const at = (hours: number) => new Date(2099, 5, 5, hours, 0).toISOString();
+    mocks.get.mockResolvedValue([
+      makeReservation({ id: 'm1', reservedAt: at(12), partySize: 4, isVip: true }),
+      makeReservation({ id: 's1', reservedAt: at(20), customerName: 'Bruno', partySize: 3 }),
+      makeReservation({ id: 's2', reservedAt: at(21), customerName: 'Chloé', status: 'CANCELLED' }),
+    ]);
+    render(<ReservationsPage />);
+    const lunch = (await screen.findByText('Midi')).closest('td')!;
+    expect(lunch).toHaveTextContent('Midi · 1 réservation · 4 couverts');
+    expect(screen.getByText('Soir').closest('td')).toHaveTextContent(
+      'Soir · 1 réservation · 3 couverts',
+    );
+    const aliceRow = screen.getByText('Alice').closest('tr')!;
+    expect(aliceRow.querySelector('[aria-label="Client VIP"]')).not.toBeNull();
+  });
+
+  it('sépare aussi midi et soir sur mobile', async () => {
+    mocks.isMobile = true;
+    const at = (hours: number) => new Date(2099, 5, 5, hours, 0).toISOString();
+    mocks.get.mockResolvedValue([
+      makeReservation({ id: 'm1', reservedAt: at(12), partySize: 4 }),
+      makeReservation({ id: 's1', reservedAt: at(20), customerName: 'Bruno', partySize: 3 }),
+    ]);
+    render(<ReservationsPage />);
+    expect((await screen.findByText('Midi')).closest('p')).toHaveTextContent(
+      'Midi · 1 réservation · 4 couverts',
+    );
+    expect(screen.getByText('Soir').closest('p')).toHaveTextContent(
+      'Soir · 1 réservation · 3 couverts',
+    );
+  });
+
+  it('ne répète pas « Confirmée » dans la liste, mais le garde dans le détail', async () => {
+    mocks.get.mockResolvedValue([
+      makeReservation(),
+      makeReservation({ id: 'r2', customerName: 'Bruno', state: 'PENDING' }),
+    ]);
+    render(<ReservationsPage />);
+    await screen.findByText('Alice');
+    expect(screen.queryByText('Confirmée')).not.toBeInTheDocument();
+    expect(screen.getByText('En attente')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Alice'));
+    expect(await screen.findByText('Confirmée')).toBeInTheDocument();
+  });
+
+  it('ne sépare pas les services quand la journée n’en a qu’un', async () => {
+    mocks.get.mockResolvedValue([makeReservation()]);
+    render(<ReservationsPage />);
+    await screen.findByText('Alice');
+    expect(screen.queryByText('Midi')).not.toBeInTheDocument();
+    expect(screen.queryByText('Soir')).not.toBeInTheDocument();
+  });
+
   it('exclut les réservations annulées et absentes du nombre de couverts', async () => {
     mocks.get.mockResolvedValue([
       makeReservation({ partySize: 2 }),

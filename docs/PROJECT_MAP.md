@@ -102,9 +102,8 @@ un rôle Owner/Manager. `POS_CONNECTORS_ENABLED=false` bloque toutes les routes 
 et son sandbox ne sont pas qualifiés ; aucune donnée de secret ou payload brut n'est stockée.
 
 Le CRM groupe est authentifié par organisation via `requireOrg`, la capability `customers.group`
-(Multi-site uniquement) et un rôle Owner/Manager. `CUSTOMER_GROUPS_ENABLED=false` bloque les routes
-tant que les identités Clerk, le consentement inter-sites et l'effacement consolidé ne sont pas
-qualifiés. Les projections `Customer` restent attachées à leur établissement ; un
+(Multi-site uniquement) et un rôle Owner/Manager. Allumé pour tous les comptes Multi-site depuis le
+10/12/2026 (sans drapeau) ; écran « Clients du groupe » sous Clients. Les projections `Customer` restent attachées à leur établissement ; un
 `CustomerGroupMembership` explicite et unique par compte/client fait le lien, et les réponses ne
 retournent que les quatre derniers chiffres du téléphone.
 
@@ -289,8 +288,8 @@ rollback reste possible.
   les liens dans la transaction de retrait de consentement.
 - Les modèles `CustomerGroupProfile` et `CustomerGroupMembership` ne déplacent jamais
   `Customer.restaurantId` ; les téléphones sont masqués dans les vues de groupe.
-- Le rapprochement automatique, les identités Clerk réelles, l'export/effacement multi-sites et les
-  campagnes consolidées restent hors activation ; `CUSTOMER_GROUPS_ENABLED=false` par défaut.
+- L'export et l'effacement RGPD couvrent les groupes. Le rapprochement reste validé par l'équipe
+  (suggestions par téléphone) ; aucune campagne consolidée.
 
 ### Réputation et récupération
 

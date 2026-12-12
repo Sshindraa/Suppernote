@@ -26,7 +26,7 @@ export interface NotificationSendResult {
   provider: NotificationProvider;
   channel: NotificationChannel;
   providerMessageId?: string;
-  /** Code sans donnée personnelle expliquant un `failure_certain`, repris dans les journaux. */
+  /** Code sans donnée personnelle expliquant un `failure_certain` ou un envoi ignoré (`FICTIONAL_RECIPIENT`), repris dans les journaux. */
   reason?: string;
 }
 

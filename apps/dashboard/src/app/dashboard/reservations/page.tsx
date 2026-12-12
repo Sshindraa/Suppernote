@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { StatusBadge as StatusPill } from '@/components/StatusBadge';
 import { ReportedDelayBadge } from '@/components/reservations/ReportedDelayBadge';
 import { VipBadge } from '@/components/reservations/VipBadge';
-import { useEffect, useState, useCallback, useRef, type CSSProperties } from 'react';
+import { Fragment, useEffect, useState, useCallback, useRef, type CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { isValidE164Phone, normalizePhone } from '@suppernote/shared';
@@ -23,6 +23,7 @@ import {
 import { ApiError } from '@/lib/api-error';
 import { useIsMobile } from '@/lib/useMediaQuery';
 import { cn, formatPhone } from '@/lib/utils';
+import { serviceOf } from '@/lib/service-period';
 import MobileDataCard from '@/components/MobileDataCard';
 import { ReservationAdditionLine, useReservationAddition } from '@/components/pos/real-spend';
 import { useCapabilities } from '@/lib/use-capabilities';
@@ -126,6 +127,9 @@ const channelLabel = (channel?: string | null) =>
     ADMIN: 'Équipe',
     API: 'API',
   })[channel ?? ''] ?? 'Non renseigné';
+
+/** Arrivée dans 15 minutes ou déjà passée : « Installer » reprend l'aplat d'action principale. */
+const SEAT_SOON_MS = 15 * 60_000;
 
 function ReservationNote({ note }: { note: string }) {
   return (
@@ -310,6 +314,19 @@ export default function ReservationsPage() {
     : reservations;
   const listLoading = allDatesActive ? allDateLoading : reservationsLoading;
   const timeFormat = allDatesActive ? 'dd/MM/yyyy · HH:mm' : 'HH:mm';
+  // Repères midi / soir seulement sur une journée qui a les deux services.
+  const showServiceHeaders =
+    !allDatesActive &&
+    new Set(visibleReservations.map((reservation) => serviceOf(reservation.reservedAt))).size > 1;
+  const startsService = (index: number) =>
+    showServiceHeaders &&
+    (index === 0 ||
+      serviceOf(visibleReservations[index - 1].reservedAt) !==
+        serviceOf(visibleReservations[index].reservedAt));
+  const serviceReservations = (reservation: Reservation) =>
+    visibleReservations.filter(
+      (other) => serviceOf(other.reservedAt) === serviceOf(reservation.reservedAt),
+    );
 
   async function loadAllDateReservations() {
     setAllDateLoading(true);
@@ -734,108 +751,120 @@ export default function ReservationsPage() {
           ) : isMobile ? (
             /* ========== MOBILE: Reservation Card List ========== */
             <div className="space-y-2.5">
-              {visibleReservations.map((res) =>
+              {visibleReservations.map((res, index) =>
                 (() => {
                   const state = reservationState(res);
                   const available = actionsForReservation(res);
                   return (
-                    <MobileDataCard
-                      key={res.id}
-                      accentClass={highlightedId === res.id ? 'border-l-primary' : undefined}
-                      onClick={() => setSelectedReservation(res)}
-                      title={res.customerName}
-                      subtitle={[
-                        res.customerPhone && formatPhone(res.customerPhone),
-                        channelLabel(res.channel),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                      badge={
-                        <div className="flex flex-wrap gap-1">
-                          <StatusBadge status={state} />
-                          {res.overbooked && <StatusPill level="action">Surbooking</StatusPill>}
-                          <VipBadge isVip={res.isVip} />
-                          <ReportedDelayBadge delay={res.reportedDelay} />
-                          <CustomerChangeBadge change={customerChangeById.get(res.id)} />
-                        </div>
-                      }
-                      primaryAction={
-                        available.primary
-                          ? {
-                              label:
-                                pendingActionId === res.id
-                                  ? 'En cours…'
-                                  : actionLabels[available.primary],
-                              disabled: pendingActionId !== null,
-                              onClick: () => runReservationAction(res, available.primary!),
-                            }
-                          : undefined
-                      }
-                      actions={available.secondary.map((action) => ({
-                        label: actionLabels[action],
-                        colorClass: 'bg-secondary text-secondary-foreground',
-                        onClick: () => runReservationAction(res, action),
-                      }))}
-                      details={[
-                        {
-                          label: allDatesActive ? 'Date et heure' : 'Heure',
-                          value: (
-                            <span className="font-semibold tabular-nums text-foreground">
-                              {format(new Date(res.reservedAt), timeFormat)}
-                            </span>
-                          ),
-                        },
-                        {
-                          label: 'Couverts',
-                          value: <span className="tabular-nums">{res.partySize} pers.</span>,
-                        },
-                        {
-                          label: 'Table',
-                          value: res.tableId ? (
-                            (res.table?.name ?? '—')
-                          ) : isActiveForTable(state) ? (
-                            <StatusPill level="action">Sans table</StatusPill>
-                          ) : (
-                            '—'
-                          ),
-                        },
-                        ...(res.specialRequests
-                          ? [
-                              {
-                                label: 'Notes',
-                                value: (
-                                  <span className="line-clamp-2 whitespace-normal">
-                                    {res.specialRequests}
-                                  </span>
-                                ),
-                              },
-                            ]
-                          : []),
-                        ...(serviceCards.loading ||
-                        serviceCards.error ||
-                        (serviceCards.cards.get(res.id)?.badges.length ?? 0) > 0
-                          ? [
-                              {
-                                label: 'Fiche',
-                                value: (
-                                  <ServiceCardBadges reservationId={res.id} state={serviceCards} />
-                                ),
-                              },
-                            ]
-                          : []),
-                        ...(hasEstimatedRevenue
-                          ? [
-                              {
-                                label: 'Revenu estimé',
-                                value:
-                                  res.estimatedRevenue != null
-                                    ? eur.format(res.estimatedRevenue)
-                                    : '—',
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
+                    <Fragment key={res.id}>
+                      {startsService(index) && (
+                        <p className="px-1 pt-2 text-xs text-muted-foreground">
+                          <ServiceSummary
+                            label={serviceOf(res.reservedAt)}
+                            reservations={serviceReservations(res)}
+                          />
+                        </p>
+                      )}
+                      <MobileDataCard
+                        accentClass={highlightedId === res.id ? 'border-l-primary' : undefined}
+                        onClick={() => setSelectedReservation(res)}
+                        title={res.customerName}
+                        subtitle={[
+                          res.customerPhone && formatPhone(res.customerPhone),
+                          channelLabel(res.channel),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                        badge={
+                          <div className="flex flex-wrap gap-1">
+                            {state !== 'CONFIRMED' && <StatusBadge status={state} />}
+                            {res.overbooked && <StatusPill level="action">Surbooking</StatusPill>}
+                            <VipBadge isVip={res.isVip} />
+                            <ReportedDelayBadge delay={res.reportedDelay} />
+                            <CustomerChangeBadge change={customerChangeById.get(res.id)} />
+                          </div>
+                        }
+                        primaryAction={
+                          available.primary
+                            ? {
+                                label:
+                                  pendingActionId === res.id
+                                    ? 'En cours…'
+                                    : actionLabels[available.primary],
+                                disabled: pendingActionId !== null,
+                                onClick: () => runReservationAction(res, available.primary!),
+                              }
+                            : undefined
+                        }
+                        actions={available.secondary.map((action) => ({
+                          label: actionLabels[action],
+                          colorClass: 'bg-secondary text-secondary-foreground',
+                          onClick: () => runReservationAction(res, action),
+                        }))}
+                        details={[
+                          {
+                            label: allDatesActive ? 'Date et heure' : 'Heure',
+                            value: (
+                              <span className="font-semibold tabular-nums text-foreground">
+                                {format(new Date(res.reservedAt), timeFormat)}
+                              </span>
+                            ),
+                          },
+                          {
+                            label: 'Couverts',
+                            value: <span className="tabular-nums">{res.partySize} pers.</span>,
+                          },
+                          {
+                            label: 'Table',
+                            value: res.tableId ? (
+                              (res.table?.name ?? '—')
+                            ) : isActiveForTable(state) ? (
+                              <StatusPill level="action">Sans table</StatusPill>
+                            ) : (
+                              '—'
+                            ),
+                          },
+                          ...(res.specialRequests
+                            ? [
+                                {
+                                  label: 'Notes',
+                                  value: (
+                                    <span className="line-clamp-2 whitespace-normal">
+                                      {res.specialRequests}
+                                    </span>
+                                  ),
+                                },
+                              ]
+                            : []),
+                          ...(serviceCards.loading ||
+                          serviceCards.error ||
+                          (serviceCards.cards.get(res.id)?.badges.length ?? 0) > 0
+                            ? [
+                                {
+                                  label: 'Fiche',
+                                  value: (
+                                    <ServiceCardBadges
+                                      reservationId={res.id}
+                                      state={serviceCards}
+                                    />
+                                  ),
+                                },
+                              ]
+                            : []),
+                          ...(hasEstimatedRevenue
+                            ? [
+                                {
+                                  label: 'Revenu estimé',
+                                  value:
+                                    res.estimatedRevenue != null
+                                      ? eur.format(res.estimatedRevenue)
+                                      : '—',
+                                },
+                              ]
+                            : []),
+                        ]}
+                      />
+                    </Fragment>
                   );
                 })(),
               )}
@@ -861,143 +890,167 @@ export default function ReservationsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {visibleReservations.map((res) => (
-                      <TableRow
-                        key={res.id}
-                        className={cn(
-                          'cursor-pointer transition-all duration-200 hover:bg-accent',
-                          highlightedId === res.id && 'bg-accent',
+                    {visibleReservations.map((res, index) => (
+                      <Fragment key={res.id}>
+                        {startsService(index) && (
+                          <TableRow className="bg-muted/20 hover:bg-muted/20">
+                            <TableCell
+                              colSpan={hasEstimatedRevenue ? 7 : 6}
+                              className="py-2 text-xs text-muted-foreground"
+                            >
+                              <ServiceSummary
+                                label={serviceOf(res.reservedAt)}
+                                reservations={serviceReservations(res)}
+                              />
+                            </TableCell>
+                          </TableRow>
                         )}
-                        onClick={() => setSelectedReservation(res)}
-                        tabIndex={0}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            setSelectedReservation(res);
-                          }
-                        }}
-                      >
-                        {(() => {
-                          const state = reservationState(res);
-                          return (
-                            <>
-                              <TableCell className="py-3">
-                                <time
-                                  dateTime={res.reservedAt}
-                                  className="text-sm font-semibold tabular-nums text-foreground"
-                                >
-                                  {format(new Date(res.reservedAt), timeFormat)}
-                                </time>
-                              </TableCell>
-                              <TableCell className="max-w-[220px] py-3">
-                                <div className="min-w-0">
-                                  <p className="truncate font-medium" title={res.customerName}>
-                                    {res.customerName}
-                                  </p>
-                                  {res.overbooked && (
-                                    <StatusPill level="action">Surbooking</StatusPill>
-                                  )}
-                                  {res.specialRequests && (
-                                    <ReservationNote note={res.specialRequests} />
-                                  )}
-                                  {res.customerPhone ? (
-                                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                      {formatPhone(res.customerPhone)}
-                                    </p>
-                                  ) : null}
-                                  <p className="mt-0.5 text-xs text-muted-foreground">
-                                    {channelLabel(res.channel)}
-                                  </p>
-                                  <ServiceCardBadges
-                                    reservationId={res.id}
-                                    state={serviceCards}
-                                    className="mt-1.5"
-                                  />
-                                </div>
-                              </TableCell>
-                              <TableCell className="py-3 text-center font-medium tabular-nums">
-                                {res.partySize}
-                              </TableCell>
-                              {hasEstimatedRevenue && (
-                                <TableCell className="hidden py-3 tabular-nums xl:table-cell">
-                                  {res.estimatedRevenue != null
-                                    ? eur.format(res.estimatedRevenue)
-                                    : '—'}
+                        <TableRow
+                          className={cn(
+                            'cursor-pointer transition-all duration-200 hover:bg-accent',
+                            highlightedId === res.id && 'bg-accent',
+                          )}
+                          onClick={() => setSelectedReservation(res)}
+                          tabIndex={0}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              setSelectedReservation(res);
+                            }
+                          }}
+                        >
+                          {(() => {
+                            const state = reservationState(res);
+                            return (
+                              <>
+                                <TableCell className="py-3">
+                                  <time
+                                    dateTime={res.reservedAt}
+                                    className="text-sm font-semibold tabular-nums text-foreground"
+                                  >
+                                    {format(new Date(res.reservedAt), timeFormat)}
+                                  </time>
                                 </TableCell>
-                              )}
-                              <TableCell className="py-3">
-                                <div className="flex flex-wrap gap-1">
-                                  <StatusBadge status={state} />
-                                  <CustomerChangeBadge change={customerChangeById.get(res.id)} />
-                                </div>
-                              </TableCell>
-                              <TableCell className="py-3">
-                                {res.tableId ? (
-                                  (res.table?.name ?? '—')
-                                ) : isActiveForTable(state) ? (
-                                  <div className="flex items-center gap-2">
-                                    <StatusPill level="action">Sans table</StatusPill>
-                                  </div>
-                                ) : (
-                                  '—'
-                                )}
-                              </TableCell>
-                              <TableCell
-                                className="py-3 text-right"
-                                onClick={(event) => event.stopPropagation()}
-                                onKeyDown={(event) => event.stopPropagation()}
-                              >
-                                {(() => {
-                                  const available = actionsForReservation(res);
-                                  return (
-                                    <div className="flex items-center justify-end gap-1">
-                                      {available.primary && (
-                                        <Button
-                                          size="sm"
-                                          disabled={pendingActionId !== null}
-                                          onClick={() =>
-                                            runReservationAction(res, available.primary!)
-                                          }
-                                          className="h-8 whitespace-nowrap px-3 text-xs transition-all duration-200"
-                                        >
-                                          {pendingActionId === res.id
-                                            ? 'En cours…'
-                                            : actionLabels[available.primary]}
-                                        </Button>
-                                      )}
-                                      {available.secondary.length > 0 && (
-                                        <DropdownMenu>
-                                          <DropdownMenuTrigger asChild>
-                                            <Button
-                                              variant="outline"
-                                              size="icon"
-                                              className="h-8 w-8 shrink-0 transition-all duration-200"
-                                              disabled={pendingActionId !== null}
-                                              aria-label={`Autres actions pour ${res.customerName}`}
-                                            >
-                                              <MoreHorizontal className="h-4 w-4" />
-                                            </Button>
-                                          </DropdownMenuTrigger>
-                                          <DropdownMenuContent align="end">
-                                            {available.secondary.map((action) => (
-                                              <DropdownMenuItem
-                                                key={action}
-                                                onSelect={() => runReservationAction(res, action)}
-                                              >
-                                                {actionLabels[action]}
-                                              </DropdownMenuItem>
-                                            ))}
-                                          </DropdownMenuContent>
-                                        </DropdownMenu>
+                                <TableCell className="max-w-[220px] py-3">
+                                  <div className="min-w-0">
+                                    <div className="flex min-w-0 items-center gap-1.5">
+                                      <p className="truncate font-medium" title={res.customerName}>
+                                        {res.customerName}
+                                      </p>
+                                      <VipBadge isVip={res.isVip} compact />
+                                      {res.overbooked && (
+                                        <StatusPill level="action">Surbooking</StatusPill>
                                       )}
                                     </div>
-                                  );
-                                })()}
-                              </TableCell>
-                            </>
-                          );
-                        })()}
-                      </TableRow>
+                                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                                      {[
+                                        res.customerPhone && formatPhone(res.customerPhone),
+                                        channelLabel(res.channel),
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </p>
+                                    {res.specialRequests && (
+                                      <ReservationNote note={res.specialRequests} />
+                                    )}
+                                    <ServiceCardBadges
+                                      reservationId={res.id}
+                                      state={serviceCards}
+                                      className="mt-1.5"
+                                    />
+                                  </div>
+                                </TableCell>
+                                <TableCell className="py-3 text-center font-medium tabular-nums">
+                                  {res.partySize}
+                                </TableCell>
+                                {hasEstimatedRevenue && (
+                                  <TableCell className="hidden py-3 tabular-nums xl:table-cell">
+                                    {res.estimatedRevenue != null
+                                      ? eur.format(res.estimatedRevenue)
+                                      : '—'}
+                                  </TableCell>
+                                )}
+                                <TableCell className="py-3">
+                                  <div className="flex flex-wrap gap-1">
+                                    {state !== 'CONFIRMED' && <StatusBadge status={state} />}
+                                    <CustomerChangeBadge change={customerChangeById.get(res.id)} />
+                                  </div>
+                                </TableCell>
+                                <TableCell className="py-3">
+                                  {res.tableId ? (
+                                    (res.table?.name ?? '—')
+                                  ) : isActiveForTable(state) ? (
+                                    <div className="flex items-center gap-2">
+                                      <StatusPill level="action">Sans table</StatusPill>
+                                    </div>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </TableCell>
+                                <TableCell
+                                  className="py-3 text-right"
+                                  onClick={(event) => event.stopPropagation()}
+                                  onKeyDown={(event) => event.stopPropagation()}
+                                >
+                                  {(() => {
+                                    const available = actionsForReservation(res);
+                                    return (
+                                      <div className="flex items-center justify-end gap-1">
+                                        {available.primary && (
+                                          <Button
+                                            size="sm"
+                                            variant={
+                                              available.primary !== 'seat' ||
+                                              new Date(res.reservedAt).getTime() - Date.now() <=
+                                                SEAT_SOON_MS
+                                                ? 'default'
+                                                : 'outline'
+                                            }
+                                            disabled={pendingActionId !== null}
+                                            onClick={() =>
+                                              runReservationAction(res, available.primary!)
+                                            }
+                                            className="h-8 whitespace-nowrap px-3 text-xs transition-all duration-200"
+                                          >
+                                            {pendingActionId === res.id
+                                              ? 'En cours…'
+                                              : actionLabels[available.primary]}
+                                          </Button>
+                                        )}
+                                        {available.secondary.length > 0 && (
+                                          <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                              <Button
+                                                variant="outline"
+                                                size="icon"
+                                                className="h-8 w-8 shrink-0 transition-all duration-200"
+                                                disabled={pendingActionId !== null}
+                                                aria-label={`Autres actions pour ${res.customerName}`}
+                                              >
+                                                <MoreHorizontal className="h-4 w-4" />
+                                              </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end">
+                                              {available.secondary.map((action) => (
+                                                <DropdownMenuItem
+                                                  key={action}
+                                                  onSelect={() => runReservationAction(res, action)}
+                                                >
+                                                  {actionLabels[action]}
+                                                </DropdownMenuItem>
+                                              ))}
+                                            </DropdownMenuContent>
+                                          </DropdownMenu>
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
+                                </TableCell>
+                              </>
+                            );
+                          })()}
+                        </TableRow>
+                      </Fragment>
                     ))}
                   </TableBody>
                 </Table>
@@ -1923,6 +1976,19 @@ function ReservationDetails({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ServiceSummary({ label, reservations }: { label: string; reservations: Reservation[] }) {
+  const counted = reservations.filter(
+    (reservation) => !['CANCELLED', 'NO_SHOW'].includes(reservationState(reservation)),
+  );
+  const covers = counted.reduce((sum, reservation) => sum + reservation.partySize, 0);
+  return (
+    <>
+      <span className="text-sm font-semibold text-foreground">{label}</span> · {counted.length}{' '}
+      réservation{counted.length === 1 ? '' : 's'} · {covers} couverts
+    </>
   );
 }
 

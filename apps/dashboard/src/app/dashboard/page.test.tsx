@@ -48,3 +48,28 @@ describe('DashboardPage : messages laissés à Léa', () => {
     expect(screen.queryByText(/messages? à traiter/)).not.toBeInTheDocument();
   });
 });
+
+describe('DashboardPage : restaurant de démo', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NEXT_PUBLIC_DEMO_RESTAURANT_ID = 'demo-restaurant';
+    mocks.orgId = 'demo-restaurant';
+  });
+
+  const covers = () => screen.getByRole('article', { name: 'Indicateur Couverts' });
+
+  it('affiche les vrais chiffres quand l’API répond (staging)', async () => {
+    mocks.get.mockImplementation(async (url: string) =>
+      url.startsWith('dashboard/stats') ? { covers: 99 } : { data: [] },
+    );
+    render(<DashboardPage />);
+    await waitFor(() => expect(covers()).toHaveTextContent('99'));
+  });
+
+  it('retombe sur l’aperçu sans erreur quand l’API manque (local, e2e)', async () => {
+    mocks.get.mockRejectedValue(new Error('API absente'));
+    render(<DashboardPage />);
+    await waitFor(() => expect(covers()).toHaveTextContent('235'));
+    expect(screen.queryByText(/Impossible de charger/)).not.toBeInTheDocument();
+  });
+});

@@ -1,16 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { ServiceCardBadges, useServiceCards } from '@/components/reservation/service-card-badges';
+import { VipBadge } from '@/components/reservations/VipBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useApi } from '@/lib/api';
 import { getDayReservations } from '@/lib/day-reservations';
 import { cn } from '@/lib/utils';
+import { serviceOf } from '@/lib/service-period';
 import { getErrorMessage, type Reservation } from '@/types/api';
 import { RoomStatistics } from './RoomStatistics';
 import { summarizeBriefing, upcomingReservations } from './briefing-summary';
@@ -42,11 +44,13 @@ export default function BriefingPage() {
   const tiles = [
     { label: 'Réservations', value: summary.reservations },
     { label: 'Couverts', value: summary.covers },
+    { label: 'VIP', value: summary.vip },
     { label: 'Allergies', value: summary.allergies, alert: true },
-    { label: 'Habitués', value: summary.regulars },
     { label: 'Occasions', value: summary.occasions },
     { label: 'Risque d’absence', value: summary.noShowRisks, alert: true },
   ];
+  // Repères midi / soir seulement quand la journée a les deux services.
+  const splitServices = new Set(rows.map((row) => serviceOf(row.reservedAt))).size > 1;
 
   return (
     <div className="space-y-6">
@@ -113,40 +117,59 @@ export default function BriefingPage() {
           <Card>
             <CardContent className="p-0">
               <ol aria-label="Réservations du jour" className="divide-y divide-border text-sm">
-                {rows.map((reservation) => {
+                {rows.map((reservation, index) => {
                   const customerId = serviceCards.cards.get(reservation.id)?.customerId;
+                  const service = serviceOf(reservation.reservedAt);
+                  const serviceRows = rows.filter((row) => serviceOf(row.reservedAt) === service);
                   return (
-                    <li
-                      key={reservation.id}
-                      className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between"
-                    >
-                      <div className="flex min-w-0 items-center gap-4">
-                        <time
-                          dateTime={reservation.reservedAt}
-                          className="w-14 shrink-0 font-semibold tabular-nums"
-                        >
-                          {format(new Date(reservation.reservedAt), 'HH:mm')}
-                        </time>
-                        <div className="min-w-0">
-                          {customerId ? (
-                            <Link
-                              href={`/dashboard/customers/crm/${customerId}`}
-                              className="block break-words font-medium transition-all duration-200 hover:underline"
-                            >
-                              {reservation.customerName}
-                            </Link>
-                          ) : (
-                            <p className="break-words font-medium">{reservation.customerName}</p>
-                          )}
-                          <p className="text-xs text-muted-foreground">
-                            {reservation.partySize} couvert
-                            {reservation.partySize > 1 ? 's' : ''}
-                            {reservation.table?.name ? ` · ${reservation.table.name}` : ''}
-                          </p>
+                    <Fragment key={reservation.id}>
+                      {splitServices &&
+                        (index === 0 || serviceOf(rows[index - 1].reservedAt) !== service) && (
+                          <li className="bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
+                            <span className="text-sm font-semibold text-foreground">{service}</span>{' '}
+                            · {serviceRows.length} réservation{serviceRows.length === 1 ? '' : 's'}{' '}
+                            · {serviceRows.reduce((sum, row) => sum + row.partySize, 0)} couverts
+                          </li>
+                        )}
+                      <li className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
+                        <div className="flex min-w-0 items-center gap-4">
+                          <time
+                            dateTime={reservation.reservedAt}
+                            className="w-14 shrink-0 font-semibold tabular-nums"
+                          >
+                            {format(new Date(reservation.reservedAt), 'HH:mm')}
+                          </time>
+                          <div className="min-w-0">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              {customerId ? (
+                                <Link
+                                  href={`/dashboard/customers/crm/${customerId}`}
+                                  className="block break-words font-medium transition-all duration-200 hover:underline"
+                                >
+                                  {reservation.customerName}
+                                </Link>
+                              ) : (
+                                <p className="break-words font-medium">
+                                  {reservation.customerName}
+                                </p>
+                              )}
+                              <VipBadge isVip={reservation.isVip} compact />
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                              {reservation.partySize} couvert
+                              {reservation.partySize > 1 ? 's' : ''}
+                              {reservation.table?.name ? ` · ${reservation.table.name}` : ''}
+                            </p>
+                            {reservation.specialRequests && (
+                              <p className="mt-1 whitespace-pre-wrap break-words text-sm text-foreground">
+                                {reservation.specialRequests}
+                              </p>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                      <ServiceCardBadges reservationId={reservation.id} state={serviceCards} />
-                    </li>
+                        <ServiceCardBadges reservationId={reservation.id} state={serviceCards} />
+                      </li>
+                    </Fragment>
                   );
                 })}
               </ol>

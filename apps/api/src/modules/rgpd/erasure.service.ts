@@ -68,6 +68,7 @@ export type ErasureResult = {
   crmIdentitiesRemoved: number;
   crmPreferencesRemoved: number;
   crmTagsRemoved: number;
+  crmGroupLinksRemoved: number;
   marketingPermissionsRemoved: number;
   marketingPermissionEventsRemoved: number;
   marketingSuppressionsRemoved: number;
@@ -82,6 +83,7 @@ export type ErasureResult = {
   giftCardCheckoutsScrubbed: number;
   giftCardDeliveriesCancelled: number;
   loyaltyGrantNotesRemoved: number;
+  reputationFeedbackTextsRemoved: number;
   erasedAt: Date;
 };
 
@@ -153,6 +155,7 @@ export class ErasureService {
     let crmIdentitiesRemoved = 0;
     let crmPreferencesRemoved = 0;
     let crmTagsRemoved = 0;
+    let crmGroupLinksRemoved = 0;
     let marketingPermissionsRemoved = 0;
     let marketingPermissionEventsRemoved = 0;
     let marketingSuppressionsRemoved = 0;
@@ -171,6 +174,7 @@ export class ErasureService {
     let giftCardCheckoutsScrubbed = 0;
     let giftCardDeliveriesCancelled = 0;
     let loyaltyGrantNotesRemoved = 0;
+    let reputationFeedbackTextsRemoved = 0;
     let subjectEmails: string[] = [];
     let callsAnonymized = 0;
     let consentsRetained = 0;
@@ -301,6 +305,11 @@ export class ErasureService {
         customerIdentity?: { deleteMany: (args: unknown) => Promise<{ count: number }> };
         customerPreference?: { deleteMany: (args: unknown) => Promise<{ count: number }> };
         customerTagAssignment?: { deleteMany: (args: unknown) => Promise<{ count: number }> };
+        customerGroupMembership?: {
+          findMany: (args: unknown) => Promise<Array<{ groupProfileId: string }>>;
+          deleteMany: (args: unknown) => Promise<{ count: number }>;
+        };
+        customerGroupProfile?: { deleteMany: (args: unknown) => Promise<{ count: number }> };
         marketingPermission?: { deleteMany: (args: unknown) => Promise<{ count: number }> };
         marketingPermissionEvent?: { deleteMany: (args: unknown) => Promise<{ count: number }> };
         marketingSuppression?: { deleteMany: (args: unknown) => Promise<{ count: number }> };
@@ -331,6 +340,8 @@ export class ErasureService {
         };
         giftCardDelivery?: { updateMany: (args: unknown) => Promise<{ count: number }> };
         loyaltyGrant?: { updateMany: (args: unknown) => Promise<{ count: number }> };
+        reputationFeedback?: { updateMany: (args: unknown) => Promise<{ count: number }> };
+        reputationRecoveryTask?: { updateMany: (args: unknown) => Promise<{ count: number }> };
       };
       if (txWithCrm.experienceReservation) {
         const experienceReservationWhere = {
@@ -425,6 +436,25 @@ export class ErasureService {
             where: { customerId: { in: crmCustomerIds } },
           })
         ).count;
+      }
+      // CRM de groupe : la fiche effacée quitte son groupe ; un groupe sans membre est supprimé,
+      // car son nom désigne la personne effacée.
+      if (crmCustomerIds.length > 0 && txWithCrm.customerGroupMembership) {
+        const links = await txWithCrm.customerGroupMembership.findMany({
+          where: { customerId: { in: crmCustomerIds } },
+          select: { groupProfileId: true },
+        });
+        crmGroupLinksRemoved = (
+          await txWithCrm.customerGroupMembership.deleteMany({
+            where: { customerId: { in: crmCustomerIds } },
+          })
+        ).count;
+        const groupIds = [...new Set(links.map((link) => link.groupProfileId))];
+        if (groupIds.length > 0 && txWithCrm.customerGroupProfile) {
+          await txWithCrm.customerGroupProfile.deleteMany({
+            where: { id: { in: groupIds }, memberships: { none: {} } },
+          });
+        }
       }
       if (crmCustomerIds.length > 0 && txWithCrm.campaignMessage) {
         campaignMessagesRemoved = (
@@ -616,6 +646,24 @@ export class ErasureService {
           })
         ).count;
       }
+      // Retours après visite : la note chiffrée reste (statistiques), le texte libre du client et la
+      // note de suivi de l'équipe partent.
+      if (crmCustomerIds.length > 0 && txWithCrm.reputationFeedback) {
+        reputationFeedbackTextsRemoved += (
+          await txWithCrm.reputationFeedback.updateMany({
+            where: { customerId: { in: crmCustomerIds }, comment: { not: null } },
+            data: { comment: null },
+          })
+        ).count;
+      }
+      if (crmCustomerIds.length > 0 && txWithCrm.reputationRecoveryTask) {
+        reputationFeedbackTextsRemoved += (
+          await txWithCrm.reputationRecoveryTask.updateMany({
+            where: { customerId: { in: crmCustomerIds }, resolutionNote: { not: null } },
+            data: { resolutionNote: null },
+          })
+        ).count;
+      }
       // Les consentements restent comme preuve, mais ne doivent plus autoriser de marketing si une
       // fiche est recréée à la même adresse : il faudra un nouvel accord explicite.
       // tenant-scoping: global — effacement RGPD d'un sujet sur tous les restaurants.
@@ -643,6 +691,7 @@ export class ErasureService {
             crmIdentitiesRemoved,
             crmPreferencesRemoved,
             crmTagsRemoved,
+            crmGroupLinksRemoved,
             marketingPermissionsRemoved,
             marketingPermissionEventsRemoved,
             marketingSuppressionsRemoved,
@@ -660,6 +709,7 @@ export class ErasureService {
             giftCardCheckoutsScrubbed,
             giftCardDeliveriesCancelled,
             loyaltyGrantNotesRemoved,
+            reputationFeedbackTextsRemoved,
           },
         },
         tx,
@@ -697,6 +747,7 @@ export class ErasureService {
         crmIdentitiesRemoved,
         crmPreferencesRemoved,
         crmTagsRemoved,
+        crmGroupLinksRemoved,
         marketingPermissionsRemoved,
         marketingPermissionEventsRemoved,
         marketingSuppressionsRemoved,
@@ -714,6 +765,7 @@ export class ErasureService {
         giftCardCheckoutsScrubbed,
         giftCardDeliveriesCancelled,
         loyaltyGrantNotesRemoved,
+        reputationFeedbackTextsRemoved,
       },
     });
 
@@ -736,6 +788,7 @@ export class ErasureService {
       crmIdentitiesRemoved,
       crmPreferencesRemoved,
       crmTagsRemoved,
+      crmGroupLinksRemoved,
       marketingPermissionsRemoved,
       marketingPermissionEventsRemoved,
       marketingSuppressionsRemoved,
@@ -753,6 +806,7 @@ export class ErasureService {
       giftCardCheckoutsScrubbed,
       giftCardDeliveriesCancelled,
       loyaltyGrantNotesRemoved,
+      reputationFeedbackTextsRemoved,
       erasedAt,
     };
   }

@@ -1,4 +1,5 @@
 import { db } from '../../shared/db/client';
+import { PAST_VISIT_STATES } from './customer-visit-rule';
 import { CUSTOMER_PREFERENCE_KEYS, type CustomerPreferenceKey } from './customer-crm.service';
 
 /**
@@ -37,19 +38,7 @@ interface PreferenceForVoice {
   expiresAt: Date | null;
 }
 
-/**
- * HONORED and SEATED are proven visits. Most restaurants never close a
- * reservation in the floor plan, so a past CONFIRMED reservation that nobody
- * cancelled or marked absent is counted as a visit too: it is the best evidence
- * available, and far closer to reality than counting every phone booking.
- */
-const PAST_VISIT_STATES = new Set(['HONORED', 'SEATED', 'CONFIRMED']);
 const UPCOMING_STATES = new Set(['PENDING', 'CONFIRMED']);
-
-/** Whether a reservation in this state, once past, counts as a real visit. */
-export function isPastVisitState(state: string): boolean {
-  return PAST_VISIT_STATES.has(state);
-}
 const HISTORY_LIMIT = 500;
 const MAX_TAGS = 8;
 const MAX_VALUE_LENGTH = 120;

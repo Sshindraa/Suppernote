@@ -253,7 +253,6 @@ describe('sendAudioToStt', () => {
 
 describe('handleSttMessage', () => {
   beforeEach(() => {
-    delete process.env.SPECULATIVE_LLM_ENABLED;
     vi.stubEnv('CARTESIA_API_KEY', '');
     (CallSessionManager as unknown as { instance: CallSessionManager }).instance =
       new CallSessionManager();

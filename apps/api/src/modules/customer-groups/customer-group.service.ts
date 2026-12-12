@@ -73,7 +73,10 @@ export interface CustomerGroupView {
 export interface CustomerGroupMemberView {
   customerId: string;
   restaurantId: string;
+  restaurantName: string;
   customerName: string | null;
+  visits365d: number;
+  lastVisitAt: Date | null;
   phoneLast4: string;
   source: string;
   confidence: string;
@@ -81,8 +84,31 @@ export interface CustomerGroupMemberView {
   updatedAt: Date;
 }
 
+/** Vue consolidée du client sur tous les sites du groupe (12 derniers mois). */
+export interface CustomerGroupSummary {
+  siteCount: number;
+  visits365d: number;
+  noShows365d: number;
+  covers365d: number;
+  /** Dépense réelle (tickets) si connue, sinon estimée ; en euros, chaîne décimale. */
+  spend365d: string;
+  lastVisitAt: Date | null;
+}
+
 export interface CustomerGroupDetail extends CustomerGroupView {
+  summary: CustomerGroupSummary;
   members: CustomerGroupMemberView[];
+}
+
+export interface CustomerGroupSuggestion {
+  phoneLast4: string;
+  customers: Array<{
+    customerId: string;
+    restaurantId: string;
+    restaurantName: string;
+    customerName: string | null;
+    groupId: string | null;
+  }>;
 }
 
 function hashActor(actor: string): string {
@@ -164,7 +190,20 @@ type GroupMemberRow = {
   confidence: Prisma.Decimal;
   createdAt: Date;
   updatedAt: Date;
-  customer: { id: string; name: string | null; phone: string };
+  customer: {
+    id: string;
+    name: string | null;
+    phone: string;
+    restaurant: { name: string };
+    metricSnapshot: {
+      honored365d: number;
+      noShow365d: number;
+      covers365d: number;
+      estimatedSpend365d: Prisma.Decimal;
+      actualSpend365d: Prisma.Decimal | null;
+      lastHonoredAt: Date | null;
+    } | null;
+  };
 };
 
 type GroupDetailRow = GroupRow & { memberships: GroupMemberRow[] };
@@ -179,6 +218,33 @@ function serializeGroup(row: GroupRow): CustomerGroupView {
     memberCount: row._count?.memberships ?? 0,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  };
+}
+
+function summarizeMembers(members: GroupMemberRow[]): CustomerGroupSummary {
+  let visits = 0;
+  let noShows = 0;
+  let covers = 0;
+  let spend = new Prisma.Decimal(0);
+  let lastVisitAt: Date | null = null;
+  for (const member of members) {
+    const metrics = member.customer.metricSnapshot;
+    if (!metrics) continue;
+    visits += metrics.honored365d;
+    noShows += metrics.noShow365d;
+    covers += metrics.covers365d;
+    spend = spend.plus(metrics.actualSpend365d ?? metrics.estimatedSpend365d);
+    if (metrics.lastHonoredAt && (!lastVisitAt || metrics.lastHonoredAt > lastVisitAt)) {
+      lastVisitAt = metrics.lastHonoredAt;
+    }
+  }
+  return {
+    siteCount: new Set(members.map((member) => member.restaurantId)).size,
+    visits365d: visits,
+    noShows365d: noShows,
+    covers365d: covers,
+    spend365d: spend.toFixed(2),
+    lastVisitAt,
   };
 }
 
@@ -288,7 +354,24 @@ export async function getCustomerGroup(input: {
           confidence: true,
           createdAt: true,
           updatedAt: true,
-          customer: { select: { id: true, name: true, phone: true } },
+          customer: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              restaurant: { select: { name: true } },
+              metricSnapshot: {
+                select: {
+                  honored365d: true,
+                  noShow365d: true,
+                  covers365d: true,
+                  estimatedSpend365d: true,
+                  actualSpend365d: true,
+                  lastHonoredAt: true,
+                },
+              },
+            },
+          },
         },
       },
     },
@@ -300,10 +383,14 @@ export async function getCustomerGroup(input: {
   };
   return {
     ...group,
+    summary: summarizeMembers(row.memberships),
     members: row.memberships.map((member) => ({
       customerId: member.customerId,
       restaurantId: member.restaurantId,
+      restaurantName: member.customer.restaurant.name,
       customerName: member.customer.name,
+      visits365d: member.customer.metricSnapshot?.honored365d ?? 0,
+      lastVisitAt: member.customer.metricSnapshot?.lastHonoredAt ?? null,
       phoneLast4: maskPhone(member.customer.phone),
       source: member.source,
       confidence: member.confidence.toFixed(3),
@@ -475,4 +562,69 @@ export async function unlinkCustomerFromGroup(input: {
     },
   });
   return { removed: true };
+}
+
+/** Fiches actives (ni archivées, ni fusionnées, ni effacées) des sites ouverts du compte. */
+function activeAccountCustomers(accountId: string): Prisma.CustomerWhereInput {
+  return {
+    restaurant: { accountId, siteStatus: { notIn: ['ARCHIVED', 'SUSPENDED'] } },
+    archivedAt: null,
+    mergedIntoId: null,
+    NOT: { phone: { startsWith: 'erased:' } },
+  };
+}
+
+const MAX_SUGGESTIONS = 50;
+
+/**
+ * Fiches du site actif dont le téléphone existe aussi dans un autre site du compte et qui ne sont
+ * pas déjà réunies dans un même groupe. Jamais de rattachement automatique : l'équipe valide.
+ */
+export async function listCustomerGroupSuggestions(input: {
+  accountId: string | null | undefined;
+  restaurantId: string;
+}): Promise<CustomerGroupSuggestion[]> {
+  const accountId = await assertAccountSite(input.accountId, input.restaurantId);
+  // (restaurantId, phone) est unique : un téléphone compté plus d'une fois est sur plusieurs sites.
+  // shortcut: groupe tous les doublons du compte en mémoire, passer en SQL paginé au-delà de quelques milliers.
+  const shared = await db.customer.groupBy({
+    by: ['phone'],
+    where: activeAccountCustomers(accountId),
+    having: { phone: { _count: { gt: 1 } } },
+  });
+  if (shared.length === 0) return [];
+  const customers = await db.customer.findMany({
+    where: { ...activeAccountCustomers(accountId), phone: { in: shared.map((row) => row.phone) } },
+    orderBy: [{ phone: 'asc' }, { createdAt: 'asc' }],
+    select: {
+      id: true,
+      phone: true,
+      name: true,
+      restaurantId: true,
+      restaurant: { select: { name: true } },
+      groupMemberships: { where: { accountId }, select: { groupProfileId: true } },
+    },
+  });
+  const byPhone = new Map<string, typeof customers>();
+  for (const customer of customers) {
+    byPhone.set(customer.phone, [...(byPhone.get(customer.phone) ?? []), customer]);
+  }
+  const suggestions: CustomerGroupSuggestion[] = [];
+  for (const [phone, sameCustomers] of byPhone) {
+    if (!sameCustomers.some((customer) => customer.restaurantId === input.restaurantId)) continue;
+    const groupIds = sameCustomers.map((c) => c.groupMemberships[0]?.groupProfileId ?? null);
+    if (groupIds[0] !== null && groupIds.every((id) => id === groupIds[0])) continue;
+    suggestions.push({
+      phoneLast4: maskPhone(phone),
+      customers: sameCustomers.map((customer, index) => ({
+        customerId: customer.id,
+        restaurantId: customer.restaurantId,
+        restaurantName: customer.restaurant.name,
+        customerName: customer.name,
+        groupId: groupIds[index] ?? null,
+      })),
+    });
+    if (suggestions.length >= MAX_SUGGESTIONS) break;
+  }
+  return suggestions;
 }

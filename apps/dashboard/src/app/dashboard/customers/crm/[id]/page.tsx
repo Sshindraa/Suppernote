@@ -4,13 +4,11 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
-  AlertCircle,
   ArrowLeft,
   CalendarDays,
   Check,
   CircleDot,
   Clock,
-  Copy,
   Download,
   Gift,
   Loader2,
@@ -19,9 +17,6 @@ import {
   MoreHorizontal,
   Plus,
   Phone,
-  RefreshCw,
-  Save,
-  ShieldCheck,
   Star,
   Trash2,
   UserRound,
@@ -29,8 +24,15 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { DataFetchError } from '@/components/DataFetchError';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -621,7 +623,7 @@ export default function CrmCustomerPage() {
   if (lock) {
     return (
       <div className="space-y-4">
-        <Button asChild variant="ghost" size="sm" className="transition-all duration-200">
+        <Button asChild variant="ghost" size="sm" className="-ml-3">
           <Link href="/dashboard/customers">
             <ArrowLeft size={16} />
             Retour aux clients
@@ -635,32 +637,19 @@ export default function CrmCustomerPage() {
   if (error || !customer) {
     return (
       <div className="space-y-4">
-        <Button asChild variant="ghost" size="sm">
+        <Button asChild variant="ghost" size="sm" className="-ml-3">
           <Link href="/dashboard/customers">
             <ArrowLeft size={16} />
             Retour aux clients
           </Link>
         </Button>
-        <Card className="border-destructive/40">
-          <CardContent className="flex items-start gap-3 pt-6 text-sm text-destructive">
-            <AlertCircle className="mt-0.5 shrink-0" size={18} />
-            <div className="space-y-3">
-              <p role="alert">{error || 'Client introuvable.'}</p>
-              {notFound ? null : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="transition-all duration-200"
-                  onClick={() => void load()}
-                >
-                  <RefreshCw size={14} />
-                  Réessayer
-                </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+        {notFound || !error ? (
+          <p role="alert" className="text-sm text-muted-foreground">
+            {error || 'Client introuvable.'}
+          </p>
+        ) : (
+          <DataFetchError message={error} onRetry={() => void load()} />
+        )}
       </div>
     );
   }
@@ -782,10 +771,7 @@ export default function CrmCustomerPage() {
           <div className="flex flex-none gap-2">
             {isPro ? (
               <Button asChild variant="outline" size="sm" className="transition-all duration-200">
-                <Link href="/dashboard/customers/crm/duplicates">
-                  <Copy size={14} />
-                  Doublons
-                </Link>
+                <Link href="/dashboard/customers/crm/duplicates">Doublons</Link>
               </Button>
             ) : null}
             {/* Export RGPD est rare : on le range dans un menu. Menu non modal : il ouvre un dialogue,
@@ -810,7 +796,6 @@ export default function CrmCustomerPage() {
                     setExportError('');
                   }}
                 >
-                  <ShieldCheck size={14} />
                   Export RGPD
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -1020,19 +1005,22 @@ export default function CrmCustomerPage() {
                   </Button>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <select
+                  <Select
                     value={preferenceKey}
-                    onChange={(event) => setPreferenceKey(event.target.value)}
-                    aria-label="Type de préférence"
-                    className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                    onValueChange={setPreferenceKey}
                     disabled={crmMutationLoading || Boolean(editingPreferenceId)}
                   >
-                    {Object.entries(PREFERENCE_LABELS).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger aria-label="Type de préférence">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(PREFERENCE_LABELS).map(([key, label]) => (
+                        <SelectItem key={key} value={key}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <Input
                     value={preferenceValue}
                     onChange={(event) => setPreferenceValue(event.target.value)}
@@ -1050,7 +1038,6 @@ export default function CrmCustomerPage() {
                     onClick={() => void savePreference()}
                     disabled={crmMutationLoading || !preferenceValue.trim()}
                   >
-                    <Save size={14} />
                     Enregistrer
                   </Button>
                   <Button type="button" variant="ghost" size="sm" onClick={resetPreferenceForm}>

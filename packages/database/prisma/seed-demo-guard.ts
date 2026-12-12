@@ -50,3 +50,53 @@ export function shouldSeedDemoListings(env: SeedEnvironment): boolean {
 export function shouldSeedDemoMcpClient(env: SeedEnvironment): boolean {
   return env.NODE_ENV !== 'production' && isLocalDatabaseUrl(env.DATABASE_URL);
 }
+
+/** Base de staging : la seule cible distante acceptée par la vitrine de démo. */
+export const STAGING_DATABASE_NAME = 'sokar_staging';
+/** Noms du VPS qui héberge prod et staging (cf. scripts/deploy.sh). */
+const PRODUCTION_SERVER_HOSTNAMES = new Set(['suppernote', 'sokar', 'pmbtc']);
+
+export type ShowcaseTargetDecision =
+  | { allowed: true; target: string }
+  | { allowed: false; reason: string };
+
+/**
+ * Cible de `seed-demo-showcase`. Liste blanche, jamais liste noire :
+ * - `--staging` : base exactement `sokar_staging`, rien d'autre ;
+ * - sans option : base sur la boucle locale, hors production, et pas depuis le VPS, où prod et
+ *   staging sont toutes deux sur localhost (la base de prod s'appelle `sokar`, comme en local).
+ */
+export function evaluateShowcaseTarget(
+  env: SeedEnvironment,
+  options: { staging: boolean; machineHostname: string },
+): ShowcaseTargetDecision {
+  let url: URL;
+  try {
+    url = new URL(env.DATABASE_URL ?? '');
+  } catch {
+    return { allowed: false, reason: 'DATABASE_URL absente ou illisible.' };
+  }
+  const database = url.pathname.replace(/^\//, '');
+  const target = `${url.hostname}${url.port ? `:${url.port}` : ''}/${database}`;
+  const onServer = PRODUCTION_SERVER_HOSTNAMES.has(options.machineHostname.split('.')[0]);
+
+  if (options.staging) {
+    if (database !== STAGING_DATABASE_NAME) {
+      return {
+        allowed: false,
+        reason: `--staging exige la base ${STAGING_DATABASE_NAME}, pas « ${target} ».`,
+      };
+    }
+    return { allowed: true, target };
+  }
+  if (database === STAGING_DATABASE_NAME) {
+    return { allowed: false, reason: 'Base de staging : relancer avec --staging.' };
+  }
+  if (env.NODE_ENV === 'production' || onServer || !isLocalDatabaseUrl(env.DATABASE_URL)) {
+    return {
+      allowed: false,
+      reason: `Cible « ${target} » refusée : production possible (NODE_ENV, VPS ou hôte distant).`,
+    };
+  }
+  return { allowed: true, target };
+}

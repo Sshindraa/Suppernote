@@ -39,6 +39,8 @@ import {
 import { CustomerImportDialog } from './customer-import-dialog';
 import { DataFetchError } from '@/components/DataFetchError';
 import { CustomerLifecycleBadge } from '@/components/CustomerLifecycleBadge';
+import { ServiceBadgeList } from '@/components/reservation/service-card-badges';
+import { VipBadge } from '@/components/reservations/VipBadge';
 
 type CustomerListResponse = Customer[] | { data?: Customer[]; total?: number };
 
@@ -107,6 +109,19 @@ function formatVisitDate(value: string | null) {
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Absences des 12 derniers mois, avec la même pastille que le carnet de réservations. */
+function NoShowBadge({ customer }: { customer: Customer }) {
+  const count = customer.visitSummary?.noShows365d ?? 0;
+  if (count === 0) return null;
+  const label = `${count} absence${count > 1 ? 's' : ''}`;
+  return (
+    <ServiceBadgeList
+      className="mt-1"
+      badges={[{ kind: 'no_show_risk', label, detail: `${label} sur 12 mois` }]}
+    />
+  );
+}
+
 function customerInitials(name: string | null) {
   return (name || '?')
     .split(' ')
@@ -148,14 +163,10 @@ function CustomerMobileCard({
               <p className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
                 {formatPhone(customer.phone)}
               </p>
+              <NoShowBadge customer={customer} />
             </div>
           </div>
-          {customer.isVip ? (
-            <span className="inline-flex flex-none items-center gap-1 rounded-full border border-primary/20 bg-secondary px-2.5 py-1 text-[11px] font-medium text-foreground">
-              <Star size={12} className="fill-current" />
-              VIP
-            </span>
-          ) : null}
+          <VipBadge isVip={customer.isVip} />
         </div>
 
         <div className="mt-4 grid grid-cols-3 divide-x divide-border border-y border-border/60 py-3">
@@ -707,6 +718,7 @@ export default function CustomersPage() {
                               {c.emailNormalized}
                             </p>
                           ) : null}
+                          <NoShowBadge customer={c} />
                         </div>
                       </div>
                     </TableCell>

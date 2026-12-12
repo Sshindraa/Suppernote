@@ -1,3 +1,4 @@
+import { isReservedEmail, skipFictionalRecipient } from '../messaging/fictional-recipient';
 import { Resend } from 'resend';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
@@ -151,6 +152,9 @@ export function emailReplyTo(environment: NodeJS.ProcessEnv = process.env): stri
 }
 
 export async function sendEmail(opts: SendEmailOptions): Promise<void | NotificationSendResult> {
+  if (isReservedEmail(opts.to)) {
+    return skipFictionalRecipient('resend', 'email');
+  }
   if (!isRecipientAllowed(opts.to)) {
     // Refus certain : Resend n'est pas appelé, l'appelant ne relance pas, et l'adresse n'est jamais journalisée.
     logger.warn({ reason: 'recipient_not_allowlisted' }, 'Email refused by test allowlist');

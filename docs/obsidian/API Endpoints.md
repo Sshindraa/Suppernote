@@ -552,15 +552,15 @@ Module : `apps/api/src/modules/rgpd/rgpd.routes.ts`
 
 ### POST /api/rgpd/request-verification
 
-Demande OTP (SMS/email) — three-token pattern.
+Code SMS (`erase`, `export`). Intention additive `withdraw_marketing` + `email` : lien e-mail envoyé seulement si une réservation ou une fiche CRM lie cette adresse au numéro ; réponse identique sinon.
 
 ### POST /api/rgpd/confirm-verification
 
-Confirme l'OTP et retourne un verification token.
+SMS : `subject` + `code`. Lien e-mail : `intent: withdraw_marketing` + `token`, renvoie aussi `subject`. Le jeton issu d'un lien e-mail (`proof: email`) n'est accepté que par `withdraw-marketing`.
 
 ### GET /api/rgpd/confirm-link
 
-Lien signé one-shot (alternative à OTP pour web).
+Anciens liens : toujours refusés (incident du 29/10). Le parcours e-mail passe par la page Connect `/mes-donnees`.
 
 ### POST /api/rgpd/erase
 

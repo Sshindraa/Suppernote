@@ -276,6 +276,8 @@ describe('ErasureService.eraseSubject', () => {
         findMany: vi.fn().mockResolvedValue([{ groupProfileId: 'group-1' }]),
         deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
+      reputationFeedback: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      reputationRecoveryTask: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       customerGroupProfile: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
       marketingPermission: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -333,6 +335,16 @@ describe('ErasureService.eraseSubject', () => {
       experienceReservationsDetached: 2,
       eventOrdersDetached: 3,
       eventWaitlistEntriesDetached: 1,
+      reputationFeedbackTextsRemoved: 2,
+    });
+    // Retours après visite : la note chiffrée reste, le texte libre et la note de suivi partent.
+    expect(crmPrisma.reputationFeedback.updateMany).toHaveBeenCalledWith({
+      where: { customerId: { in: ['customer-1'] }, comment: { not: null } },
+      data: { comment: null },
+    });
+    expect(crmPrisma.reputationRecoveryTask.updateMany).toHaveBeenCalledWith({
+      where: { customerId: { in: ['customer-1'] }, resolutionNote: { not: null } },
+      data: { resolutionNote: null },
     });
     expect(crmPrisma.customerGroupMembership.deleteMany).toHaveBeenCalledWith({
       where: { customerId: { in: ['customer-1'] } },

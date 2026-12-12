@@ -1,7 +1,9 @@
 /**
  * Identity verification for RGPD requests: a one-time SMS code proves control
- * of the phone number before an action token is issued. Legacy email links
- * are refused because their destination was not bound to the subject.
+ * of the phone number before an action token is issued. An email link is a
+ * weaker proof (the address is bound to the phone only by a reservation), so
+ * its token is accepted for the marketing opposition only, never for erasure
+ * or export. Legacy email links (destination not bound to the subject) stay refused.
  */
 
 import type { PrismaClient } from '@prisma/client';
@@ -9,13 +11,24 @@ import crypto from 'crypto';
 import type Redis from 'ioredis';
 import { logger } from '../../shared/logger/pino';
 import { sendSms } from '../../shared/telnyx/client';
+import { sendEmail } from '../../shared/email';
+import { emailButton, emailHero, emailLayout, emailParagraph } from '../../shared/email/layout';
 import { env } from '../../env';
+import { dataRightsPageUrl } from './constants';
+import {
+  customerPhoneLookupValues,
+  normalizeCustomerEmail,
+} from '../customers/customer-crm.service';
 
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
 const OTP_LENGTH = 6;
 const OTP_TTL_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
+
+const EMAIL_LINK_TTL_MINUTES = 30;
+/** Intent of an email-link proof: the only one it can be used for. */
+export const EMAIL_LINK_INTENT = 'withdraw_marketing';
 
 const RATE_LIMIT_WINDOW_MIN = 15;
 const RATE_LIMIT_MAX_REQUESTS = 5;
@@ -45,11 +58,14 @@ export type ConfirmVerificationInput = {
   token?: string; // token signé pour email
 };
 
+type VerificationProof = 'sms' | 'email';
+
 type VerificationTokenPayload = {
   sub: string;
   intent: string;
   jti: string;
   exp: number;
+  proof: VerificationProof;
 };
 
 export class IdentityVerificationError extends Error {
@@ -217,12 +233,106 @@ export class IdentityVerificationService {
     throw new IdentityVerificationError('INVALID_CODE', 'SMS verification required');
   }
 
+  // ─── Email link (marketing opposition only) ───────────────
+
+  /**
+   * Sends a one-time link to `email` only if a reservation or CRM profile ties this address to
+   * the phone `subject`. The answer is the same either way, so the form reveals nothing.
+   */
+  async requestEmailLink(input: {
+    subject: string;
+    email: string;
+    ip?: string;
+    captchaToken?: string;
+  }): Promise<RequestVerificationResult> {
+    verificationSecret();
+    const captchaRequired = this.isCaptchaRequired();
+    if (captchaRequired) await this.verifyTurnstileToken(input.captchaToken);
+    const rateLimitRemaining = await this.checkRateLimit(
+      input.subject,
+      input.ip,
+      EMAIL_LINK_INTENT,
+    );
+    const expiresAt = new Date(Date.now() + EMAIL_LINK_TTL_MINUTES * 60 * 1000);
+    const result = {
+      channel: 'email' as const,
+      expiresAt: expiresAt.toISOString(),
+      rateLimitRemaining,
+      captchaRequired,
+    };
+
+    const email = normalizeCustomerEmail(input.email);
+    const phones = customerPhoneLookupValues(input.subject);
+    if (!email || phones.length === 0 || !(await this.emailBelongsToPhone(email, phones))) {
+      return result;
+    }
+
+    const token = crypto.randomBytes(32).toString('base64url');
+    const row = { otpHash: hashOtp(token), channel: 'email', destination: email, expiresAt };
+    await this.prisma.identityVerificationOtp.upsert({
+      where: { subject_intent: { subject: input.subject, intent: EMAIL_LINK_INTENT } },
+      create: { subject: input.subject, intent: EMAIL_LINK_INTENT, attempts: 0, ...row },
+      update: { ...row, attempts: 0, consumedAt: null },
+    });
+    // Not awaited: same delay and same answer whether or not the address is linked.
+    this.sendEmailLink(email, token).catch(() => undefined);
+    return result;
+  }
+
+  private async emailBelongsToPhone(email: string, phones: string[]): Promise<boolean> {
+    const reservation = await this.prisma.reservation.findFirst({
+      where: {
+        customerPhone: { in: phones },
+        customerEmail: { equals: email, mode: 'insensitive' },
+      },
+      select: { id: true },
+    });
+    if (reservation) return true;
+    const customer = await this.prisma.customer.findFirst({
+      where: { phone: { in: phones }, emailNormalized: email },
+      select: { id: true },
+    });
+    return Boolean(customer);
+  }
+
+  /** Consumes an email link once and returns an opposition-only token plus its subject. */
+  async confirmEmailLink(token: string): Promise<{ verificationToken: string; subject: string }> {
+    const otpHash = hashOtp(token);
+    const record = await this.prisma.identityVerificationOtp.findFirst({
+      where: { otpHash, intent: EMAIL_LINK_INTENT, channel: 'email' },
+    });
+    if (!record) throw new IdentityVerificationError('NOT_FOUND', 'Unknown link');
+    const consumed = await this.prisma.identityVerificationOtp.updateMany({
+      where: {
+        id: record.id,
+        otpHash,
+        channel: 'email',
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      data: { consumedAt: new Date() },
+    });
+    if (consumed.count !== 1) {
+      throw new IdentityVerificationError('EXPIRED', 'Link already used or expired');
+    }
+    const verificationToken = await this.generateVerificationToken(
+      record.subject,
+      EMAIL_LINK_INTENT,
+      'email',
+    );
+    return { verificationToken, subject: record.subject };
+  }
+
   // ─── Verification token (one-shot) ────────────────────────
   // Généré après OTP/signed token confirmé, utilisé pour /erase + /export.
   // ONE-SHOT : chaque jti est tracké dans signedTokenUsage. Un token déjà
   // consommé → INVALID_CODE. Empêche le replay.
 
-  async generateVerificationToken(subject: string, intent: string): Promise<string> {
+  async generateVerificationToken(
+    subject: string,
+    intent: string,
+    proof: VerificationProof = 'sms',
+  ): Promise<string> {
     const secret = verificationSecret();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 min
     const jti = crypto.randomUUID();
@@ -231,7 +341,7 @@ export class IdentityVerificationService {
       intent,
       jti,
       exp: Math.floor(expiresAt.getTime() / 1000),
-      proof: 'sms',
+      proof,
     };
     const sig = signHmac(JSON.stringify(payload), secret);
     return Buffer.from(JSON.stringify(payload)).toString('base64url') + '.' + sig;
@@ -239,10 +349,12 @@ export class IdentityVerificationService {
 
   async verifyVerificationToken(
     token: string,
-    expectedIntent: string,
+    expectedIntent: string | readonly string[],
     deferConsumption = false,
   ): Promise<{ subject: string; jti?: string }> {
-    if (deferConsumption && expectedIntent !== 'erase') {
+    const intents: readonly string[] =
+      typeof expectedIntent === 'string' ? [expectedIntent] : expectedIntent;
+    if (deferConsumption && (intents.length !== 1 || intents[0] !== 'erase')) {
       throw new IdentityVerificationError('INVALID_CODE', 'Invalid deferred token intent');
     }
     const parts = token.split('.');
@@ -265,7 +377,7 @@ export class IdentityVerificationService {
         intent: payload.intent,
         jti: payload.jti,
         exp: payload.exp,
-        proof: 'sms',
+        proof: payload.proof,
       }),
       secret,
     );
@@ -275,8 +387,12 @@ export class IdentityVerificationService {
     if (payload.exp * 1000 < Date.now()) {
       throw new IdentityVerificationError('EXPIRED', 'Token expired');
     }
-    if (payload.intent !== expectedIntent) {
+    if (!intents.includes(payload.intent)) {
       throw new IdentityVerificationError('INVALID_CODE', 'Token intent mismatch');
+    }
+    // An email proof never unlocks erasure or export, and only an email proof carries this intent.
+    if ((payload.proof === 'email') !== (payload.intent === EMAIL_LINK_INTENT)) {
+      throw new IdentityVerificationError('INVALID_CODE', 'Token proof mismatch');
     }
     if (deferConsumption) return { subject: payload.sub, jti: payload.jti };
     await this.consumeTokenJti(payload.jti, payload.sub, payload.intent);
@@ -369,6 +485,39 @@ export class IdentityVerificationService {
       throw err;
     }
   }
+
+  private async sendEmailLink(email: string, token: string): Promise<void> {
+    // Fragment, not query: the token never reaches server or proxy logs.
+    const href = `${dataRightsPageUrl()}#t=${token}`;
+    const body =
+      emailParagraph(
+        'Vous avez demandé à ne plus recevoir d’offres des restaurants où vous avez réservé avec Suppernote. Ouvrez ce lien pour confirmer, il est valable 30 minutes et ne sert qu’une fois.',
+      ) +
+      emailButton({ label: 'Confirmer mon opposition', href }) +
+      emailParagraph('Vous n’êtes pas à l’origine de cette demande ? Ignorez cet e-mail.');
+    try {
+      await sendEmail({
+        to: email,
+        subject: 'Gérer mes données : confirmez votre demande',
+        html: emailLayout({
+          title: 'Gérer mes données',
+          hero: emailHero({
+            badge: 'Données personnelles',
+            eyebrow: 'Suppernote',
+            title: 'Confirmez votre demande',
+          }),
+          body,
+          footer: { type: 'none' },
+        }),
+      });
+    } catch (err) {
+      logger.error(
+        { err: err instanceof Error ? err.name : 'unknown' },
+        'Failed to send RGPD link',
+      );
+      throw err;
+    }
+  }
 }
 
 // ─── Helpers ───────────────────────────────────────────────
@@ -395,7 +544,7 @@ function isVerificationTokenPayload(value: unknown): value is VerificationTokenP
     typeof payload.intent === 'string' &&
     typeof payload.jti === 'string' &&
     typeof payload.exp === 'number' &&
-    payload.proof === 'sms'
+    (payload.proof === 'sms' || payload.proof === 'email')
   );
 }
 

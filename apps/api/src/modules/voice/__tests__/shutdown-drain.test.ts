@@ -4,9 +4,20 @@ vi.mock('../../../shared/logger/pino', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
-import { waitForVoiceCallsToEnd } from '../stream/shutdown-drain';
+import { isVoiceDraining, waitForVoiceCallsToEnd } from '../stream/shutdown-drain';
 
 describe('waitForVoiceCallsToEnd', () => {
+  it('passe en arrêt dès le début de l’attente : les nouveaux appels sont refusés', async () => {
+    expect(isVoiceDraining()).toBe(false);
+    let drainingDuringWait = false;
+    const activeCount = vi.fn().mockImplementation(async () => {
+      drainingDuringWait = isVoiceDraining();
+      return 0;
+    });
+    await waitForVoiceCallsToEnd({ activeCount, pollMs: 1 });
+    expect(drainingDuringWait).toBe(true);
+  });
+
   it('rend la main tout de suite sans appel en cours', async () => {
     const activeCount = vi.fn().mockResolvedValue(0);
     expect(await waitForVoiceCallsToEnd({ activeCount, pollMs: 1 })).toBe(0);

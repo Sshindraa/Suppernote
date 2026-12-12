@@ -177,7 +177,21 @@ export class ServiceCopilotService {
     }
     if (serverRebalance) this.addUnique(recommendations, seen, serverRebalance);
 
+    // Un client qui a prévenu n'est « en retard » qu'au-delà de l'arrivée annoncée + le seuil habituel.
+    const announcedArrivalLimit = new Map<string, number>();
+    for (const delay of reportedDelays) {
+      const startsAt = delay.reservation?.startsAt;
+      if (!delay.reservationId || !startsAt) continue;
+      const delayMinutes = (delay.metadata as { delayMinutes: number }).delayMinutes;
+      const announcedAt = Math.max(startsAt.getTime(), delay.createdAt.getTime());
+      const limit = announcedAt + (delayMinutes + LATE_THRESHOLD_MINUTES) * 60_000;
+      const previous = announcedArrivalLimit.get(delay.reservationId) ?? 0;
+      announcedArrivalLimit.set(delay.reservationId, Math.max(previous, limit));
+    }
+
     for (const reservation of lateReservations) {
+      const limit = announcedArrivalLimit.get(reservation.id);
+      if (limit !== undefined && now.getTime() < limit) continue;
       const rec = this.buildLateReservationRecommendation(reservation, now, timeZone);
       if (rec) this.addUnique(recommendations, seen, rec);
     }
@@ -363,7 +377,7 @@ export class ServiceCopilotService {
       kind: 'server-rebalance',
       priority: imbalance >= 8 ? 'high' : 'medium',
       title: `Rééquilibrer ${candidate.name} : ${fromServer} → ${toServer}`,
-      reason: `${fromServer} gère ${fromLoad.tables.length} tables et ${fromLoad.covers} couverts sur les 30 prochaines minutes, contre ${toLoad.tables.length} table${toLoad.tables.length > 1 ? 's' : ''} et ${toLoad.covers} couverts pour ${toServer}.`,
+      reason: `${fromServer} gère ${fromLoad.tables.length} tables et ${fromLoad.covers} couverts sur les 30 prochaines minutes, contre ${toLoad.tables.length} table${toLoad.tables.length > 1 ? 's' : ''} et ${toLoad.covers} couvert${toLoad.covers > 1 ? 's' : ''} pour ${toServer}.`,
       action: {
         type: 'api',
         label: `Confier ${candidate.name} à ${toServer}`,
@@ -523,7 +537,7 @@ export class ServiceCopilotService {
       ruleVersion: SERVICE_COPILOT_RULE_VERSION,
       kind: 'table-soon-free',
       priority: 'medium',
-      title: `Table ${tableName} devrait se libérer vers ${formatTime(estimatedFreeAt, timeZone)} — prévenir ${reservation.customerName} (file d'attente)`,
+      title: `Table ${tableName} (${reservation.customerName}, ${reservation.partySize} pers.) devrait se libérer vers ${formatTime(estimatedFreeAt, timeZone)}`,
       reason:
         prediction.source === 'scheduled'
           ? `Le service a commencé vers ${formatTime(seatedAt, timeZone)} ; libération estimée à ${formatTime(estimatedFreeAt, timeZone)} selon la durée configurée.`
@@ -596,14 +610,13 @@ export class ServiceCopilotService {
 
   private buildWaitingListRecommendation(
     entry: WaitingListEntryMinimal,
-    now: Date,
+    _now: Date,
     waitingListUrgent: Date,
     timeZone: string,
   ): ServiceCopilotRecommendation | null {
     const fullName = `${entry.customerFirstName}${
       entry.customerLastName ? ` ${entry.customerLastName}` : ''
     }`.trim();
-    const minutesUntil = Math.max(0, minutesBetween(now, entry.slotStart));
     const priority: Priority =
       entry.slotStart.getTime() < waitingListUrgent.getTime() ? 'high' : 'medium';
 
@@ -613,7 +626,7 @@ export class ServiceCopilotService {
       ruleVersion: SERVICE_COPILOT_RULE_VERSION,
       kind: 'waiting-list-compatible',
       priority,
-      title: `${fullName}, ${entry.partySize} couverts, devient compatible dans ~${minutesUntil} min — proposer une table`,
+      title: `Une table se libère vers ${formatTime(entry.slotStart, timeZone)} pour ${fullName} (${entry.partySize} pers.) — lui proposer`,
       reason: `Une table est disponible vers ${formatTime(entry.slotStart, timeZone)} pour ${entry.partySize} couverts.`,
       action: {
         type: 'link',

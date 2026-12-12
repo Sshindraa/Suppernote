@@ -272,6 +272,13 @@ describe('ErasureService.eraseSubject', () => {
       customerIdentity: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
       customerPreference: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
       customerTagAssignment: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      customerGroupMembership: {
+        findMany: vi.fn().mockResolvedValue([{ groupProfileId: 'group-1' }]),
+        deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      reputationFeedback: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      reputationRecoveryTask: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      customerGroupProfile: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
       marketingPermission: {
         findMany: vi.fn().mockResolvedValue([]),
         deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -316,6 +323,7 @@ describe('ErasureService.eraseSubject', () => {
       crmIdentitiesRemoved: 1,
       crmPreferencesRemoved: 1,
       crmTagsRemoved: 1,
+      crmGroupLinksRemoved: 1,
       marketingPermissionsRemoved: 1,
       marketingPermissionEventsRemoved: 2,
       campaignAudienceMembersRemoved: 1,
@@ -327,6 +335,23 @@ describe('ErasureService.eraseSubject', () => {
       experienceReservationsDetached: 2,
       eventOrdersDetached: 3,
       eventWaitlistEntriesDetached: 1,
+      reputationFeedbackTextsRemoved: 2,
+    });
+    // Retours après visite : la note chiffrée reste, le texte libre et la note de suivi partent.
+    expect(crmPrisma.reputationFeedback.updateMany).toHaveBeenCalledWith({
+      where: { customerId: { in: ['customer-1'] }, comment: { not: null } },
+      data: { comment: null },
+    });
+    expect(crmPrisma.reputationRecoveryTask.updateMany).toHaveBeenCalledWith({
+      where: { customerId: { in: ['customer-1'] }, resolutionNote: { not: null } },
+      data: { resolutionNote: null },
+    });
+    expect(crmPrisma.customerGroupMembership.deleteMany).toHaveBeenCalledWith({
+      where: { customerId: { in: ['customer-1'] } },
+    });
+    // Le groupe resté vide est supprimé : son nom désigne la personne effacée.
+    expect(crmPrisma.customerGroupProfile.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: ['group-1'] }, memberships: { none: {} } },
     });
     expect(crmPrisma.customer.update).toHaveBeenCalledWith({
       where: { id: 'customer-1' },

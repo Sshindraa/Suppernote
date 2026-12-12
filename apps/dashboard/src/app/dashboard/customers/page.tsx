@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApi } from '../../../lib/api';
 import { ApiError } from '@/lib/api-error';
+import { readEntitlements } from '@/lib/entitlements';
 import { getErrorMessage, type Customer, type CustomerLifecycleStatus } from '@/types/api';
 import { useIsMobile } from '@/lib/useMediaQuery';
 import { useSiteSelection } from '@/features/sites/site-context';
@@ -38,6 +39,8 @@ import {
 import { CustomerImportDialog } from './customer-import-dialog';
 import { DataFetchError } from '@/components/DataFetchError';
 import { CustomerLifecycleBadge } from '@/components/CustomerLifecycleBadge';
+import { ServiceBadgeList } from '@/components/reservation/service-card-badges';
+import { VipBadge } from '@/components/reservations/VipBadge';
 
 type CustomerListResponse = Customer[] | { data?: Customer[]; total?: number };
 
@@ -106,6 +109,19 @@ function formatVisitDate(value: string | null) {
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Absences des 12 derniers mois, avec la même pastille que le carnet de réservations. */
+function NoShowBadge({ customer }: { customer: Customer }) {
+  const count = customer.visitSummary?.noShows365d ?? 0;
+  if (count === 0) return null;
+  const label = `${count} absence${count > 1 ? 's' : ''}`;
+  return (
+    <ServiceBadgeList
+      className="mt-1"
+      badges={[{ kind: 'no_show_risk', label, detail: `${label} sur 12 mois` }]}
+    />
+  );
+}
+
 function customerInitials(name: string | null) {
   return (name || '?')
     .split(' ')
@@ -147,14 +163,10 @@ function CustomerMobileCard({
               <p className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
                 {formatPhone(customer.phone)}
               </p>
+              <NoShowBadge customer={customer} />
             </div>
           </div>
-          {customer.isVip ? (
-            <span className="inline-flex flex-none items-center gap-1 rounded-full border border-primary/20 bg-secondary px-2.5 py-1 text-[11px] font-medium text-foreground">
-              <Star size={12} className="fill-current" />
-              VIP
-            </span>
-          ) : null}
+          <VipBadge isVip={customer.isVip} />
         </div>
 
         <div className="mt-4 grid grid-cols-3 divide-x divide-border border-y border-border/60 py-3">
@@ -234,6 +246,8 @@ export default function CustomersPage() {
   const [loadedOnce, setLoadedOnce] = useState(false);
   // CRM Pro : « open » = filtres et fiches ouverts, « locked » = hors formule (CRM de base), « hidden » = fermé ou en panne.
   const [crmState, setCrmState] = useState<'open' | 'locked' | 'hidden'>('hidden');
+  // Formule Multi-site : accès aux clients reconnus dans plusieurs restaurants du compte.
+  const [hasGroups, setHasGroups] = useState(false);
 
   const customersUrl = useCallback((filters: Filters, offset: number) => {
     const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
@@ -326,6 +340,13 @@ export default function CustomersPage() {
         setCrmState(err instanceof ApiError && err.kind === 'not-included' ? 'locked' : 'hidden'),
       );
   }, [orgId, get, loadedOnce]);
+
+  useEffect(() => {
+    if (!orgId) return;
+    readEntitlements(orgId, get)
+      .then((entitlements) => setHasGroups(entitlements.capabilities['customers.group'] === true))
+      .catch(() => setHasGroups(false));
+  }, [orgId, get]);
 
   // Le tri n'est pas un filtre : il ne compte pas dans « filtres actifs ».
   const hasFilters =
@@ -464,6 +485,14 @@ export default function CustomersPage() {
               <Link href="/dashboard/customers/crm/duplicates">
                 <Copy size={14} />
                 Doublons
+              </Link>
+            </Button>
+          ) : null}
+          {hasGroups ? (
+            <Button asChild variant="outline" size="sm" className="px-2.5 sm:px-3">
+              <Link href="/dashboard/customers/crm/groups">
+                <Users size={14} />
+                Groupe
               </Link>
             </Button>
           ) : null}
@@ -689,6 +718,7 @@ export default function CustomersPage() {
                               {c.emailNormalized}
                             </p>
                           ) : null}
+                          <NoShowBadge customer={c} />
                         </div>
                       </div>
                     </TableCell>

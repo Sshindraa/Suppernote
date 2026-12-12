@@ -54,8 +54,6 @@ interface FlagsResponse {
 // Flags booléens exposés à l'UI. On évite d'exposer RESTAURANT_PLAN (string)
 // et les flags de rollout interne (gérés via plan.override / rolloutBucket).
 const EXPOSED_BOOLEAN_FLAGS: readonly FlagKey[] = [
-  FLAGS.SPECULATIVE_LLM,
-  FLAGS.VIP_ALERTS,
   FLAGS.NEW_FILLER_SYSTEM,
   FLAGS.OUTBOUND_CONFIRMATION,
 ];

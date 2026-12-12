@@ -451,7 +451,6 @@ const EnvSchema = z
     // Stripe Connect account and legal policy are validated with a pilot.
     RESERVATION_PAYMENTS_ENABLED: z.enum(['true', 'false']).default('false'),
     // Shared CRM identity is limited to qualified multi-site pilots.
-    CUSTOMER_GROUPS_ENABLED: z.enum(['true', 'false']).default('false'),
     // Internal experience management and public paid bookings have independent
     // gates. Public Checkout remains off until Connect/payment readiness is proven.
     EXPERIENCES_ENABLED: z.enum(['true', 'false']).default('false'),

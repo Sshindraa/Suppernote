@@ -1,7 +1,7 @@
 import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
 import { redisCache } from '../../shared/redis/client';
-import { isPastVisitState } from './customer-voice-profile';
+import { isCountedVisit } from './customer-visit-rule';
 
 /**
  * Lifecycle status of a customer, computed from the real visits (the same
@@ -107,8 +107,7 @@ export function summarizeLifecycleReservations(
       if (date.getTime() >= noShowSince) noShows365d += 1;
       continue;
     }
-    if (reservation.status === 'CANCELLED' || reservation.status === 'NO_SHOW') continue;
-    if (isPastVisitState(reservation.state)) visitDates.push(date);
+    if (isCountedVisit(reservation)) visitDates.push(date);
   }
   visitDates.sort((a, b) => a.getTime() - b.getTime());
   return { visitDates, noShows365d };

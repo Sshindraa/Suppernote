@@ -123,7 +123,7 @@ function RecommendationCard({
           <h3
             className={cn(
               'leading-tight text-foreground',
-              compact ? 'text-sm font-semibold' : 'font-bold',
+              compact ? 'text-sm font-semibold' : 'font-semibold',
             )}
           >
             {title}
@@ -393,7 +393,7 @@ function ServiceCopilotWidgetContent({
         <div className="flex items-center gap-3">
           <h2
             className={cn(
-              'font-bold text-foreground',
+              'font-semibold text-foreground',
               compact ? 'text-sm sm:text-base' : 'text-lg',
             )}
           >

@@ -37,3 +37,9 @@ export function rgpdRateLimit(max: number) {
     allowList: allowLocalhostInTest,
   };
 }
+
+/** Public page of the data-rights journey, on the same host as Connect's /privacy. */
+export function dataRightsPageUrl(): string {
+  const base = (process.env.DASHBOARD_URL ?? 'https://suppernote.com').replace(/\/+$/, '');
+  return `${base}/mes-donnees`;
+}

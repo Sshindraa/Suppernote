@@ -173,6 +173,34 @@ describe('ServiceCopilotService', () => {
       expect(recs[0].action.href).toBe('/dashboard/reservations');
     });
 
+    it('ne dit pas « en retard » un client qui a prévenu, avant son arrivée annoncée + 15 min', async () => {
+      const startsAt = new Date('2026-07-17T18:15:00.000Z');
+      const reservation = makeReservation({ id: 'res-dupont', state: 'CONFIRMED', startsAt });
+      mocks.reservation.findMany.mockImplementation(async (args: any) =>
+        args.where.state === 'CONFIRMED' ? [reservation] : [],
+      );
+      mocks.waitingListEntry.findMany.mockResolvedValue([]);
+      mocks.reservationAuditLog.findMany.mockImplementation(async (args: any) =>
+        args.where.event === 'reservation_delay_reported'
+          ? [
+              {
+                id: 'delay-1',
+                reservationId: 'res-dupont',
+                createdAt: new Date('2026-07-17T18:05:00.000Z'),
+                metadata: { delayMinutes: 30, source: 'voice' },
+                reservation: { customerName: 'Martin', startsAt },
+              },
+            ]
+          : [],
+      );
+
+      // Arrivée annoncée 18:45 : à 18:45 on attend encore, à 19:01 le retard compte de nouveau.
+      const before = await svc.getRecommendations('rest-1', new Date('2026-07-17T18:45:00.000Z'));
+      expect(before.map((r) => r.kind)).toEqual(['reported-delay']);
+      const after = await svc.getRecommendations('rest-1', new Date('2026-07-17T19:01:00.000Z'));
+      expect(after.map((r) => r.kind)).toContain('late-reservation');
+    });
+
     it('passe en priorité critique au-delà de 30 min de retard', async () => {
       const now = new Date('2026-07-17T18:00:00.000Z');
       const startsAt = new Date(now.getTime() - 45 * 60_000);
@@ -315,7 +343,7 @@ describe('ServiceCopilotService', () => {
       expect(recs).toHaveLength(1);
       expect(recs[0].kind).toBe('table-soon-free');
       expect(recs[0].priority).toBe('medium');
-      expect(recs[0].title).toContain('Table T5 devrait se libérer vers 20:10');
+      expect(recs[0].title).toBe('Table T5 (Martin, 2 pers.) devrait se libérer vers 20:10');
       expect(recs[0].metrics?.estimatedFreeAt).toBe(
         new Date(seatedAt.getTime() + 120 * 60_000).toISOString(),
       );
@@ -422,7 +450,9 @@ describe('ServiceCopilotService', () => {
       expect(recs[0].kind).toBe('waiting-list-compatible');
       expect(recs[0].priority).toBe('medium');
       expect(recs[0].metrics?.covers).toBe(2);
-      expect(recs[0].title).toContain('Camille, 2 couverts');
+      expect(recs[0].title).toBe(
+        'Une table se libère vers 20:20 pour Camille (2 pers.) — lui proposer',
+      );
     });
 
     it('passe en haute priorité si le créneau est dans moins de 10 min', async () => {

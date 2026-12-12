@@ -3,7 +3,8 @@
  * identity-verification (OTP SMS / lien signé email).
  *
  * Architecture sécurité (Phase 7+ — levée du stop P0) :
- *   - POST /api/rgpd/request-verification : envoie OTP ou lien signé
+ *   - POST /api/rgpd/request-verification : envoie l'OTP SMS, ou le lien e-mail
+ *     (intent `withdraw_marketing`, opposition seulement)
  *   - POST /api/rgpd/confirm-verification : valide OTP/lien, renvoie verificationToken
  *   - GET  /api/rgpd/confirm-link        : équivalent GET pour les liens email
  *   - POST /api/rgpd/erase               : REQUIERT verificationToken (header)
@@ -22,6 +23,7 @@ import { ExportService, ExportSubjectNotFoundError } from './export.service';
 import { withdrawSubjectMarketing } from './marketing-withdrawal.service';
 import { PRIVACY_POLICY_TEXT, PRIVACY_POLICY_SUMMARY } from './privacy-policy';
 import {
+  EMAIL_LINK_INTENT,
   IdentityVerificationService,
   IdentityVerificationError,
 } from './identity-verification.service';
@@ -38,19 +40,31 @@ import {
   RATE_LIMIT_WITHDRAW_MARKETING_MAX,
 } from './constants';
 
-const RequestVerificationSchema = z.object({
-  subject: z.string().min(8).max(254),
-  intent: z.enum(['erase', 'export']),
-  email: z.string().email().optional(),
-  captchaToken: z.string().optional(),
-});
+const RequestVerificationSchema = z
+  .object({
+    subject: z.string().min(8).max(254),
+    intent: z.enum(['erase', 'export', EMAIL_LINK_INTENT]),
+    email: z.string().email().max(254).optional(),
+    captchaToken: z.string().optional(),
+  })
+  .refine((body) => body.intent !== EMAIL_LINK_INTENT || body.email, {
+    message: 'email required',
+    path: ['email'],
+  });
 
-const ConfirmVerificationSchema = z.object({
-  subject: z.string().min(8).max(254),
-  intent: z.enum(['erase', 'export']),
-  code: z.string().length(6).optional(),
-  token: z.string().min(10).optional(),
-});
+// SMS : subject + code. Lien e-mail : token seul, le sujet est relu en base.
+const ConfirmVerificationSchema = z
+  .object({
+    subject: z.string().min(8).max(254).optional(),
+    intent: z.enum(['erase', 'export', EMAIL_LINK_INTENT]),
+    code: z.string().length(6).optional(),
+    token: z.string().min(10).max(200).optional(),
+  })
+  .refine(
+    (body) =>
+      body.intent === EMAIL_LINK_INTENT ? Boolean(body.token) : Boolean(body.subject && body.code),
+    { message: 'subject and code required (SMS), or token (email link)' },
+  );
 
 const EraseSchema = z.object({
   subject: z.string().min(8).max(254),
@@ -77,10 +91,11 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
         return reply.status(400).send({ error: 'Invalid payload', details: parse.error.format() });
       }
       try {
-        const result = await verificationService.requestVerification({
-          ...parse.data,
-          ip: req.ip,
-        });
+        const { intent, email, ...rest } = parse.data;
+        const result =
+          intent === EMAIL_LINK_INTENT
+            ? await verificationService.requestEmailLink({ ...rest, email: email!, ip: req.ip })
+            : await verificationService.requestVerification({ ...rest, intent, email, ip: req.ip });
         return reply.send(result);
       } catch (err) {
         if (err instanceof IdentityVerificationError) {
@@ -107,7 +122,11 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
         return reply.status(400).send({ error: 'Invalid payload', details: parse.error.format() });
       }
       try {
-        const result = await verificationService.confirmVerification(parse.data);
+        const { subject, intent, code, token } = parse.data;
+        const result =
+          intent === EMAIL_LINK_INTENT
+            ? await verificationService.confirmEmailLink(token!)
+            : await verificationService.confirmVerification({ subject: subject!, intent, code });
         return reply.send(result);
       } catch (err) {
         if (err instanceof IdentityVerificationError) {
@@ -191,7 +210,8 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
     try {
       return await verificationService.verifyVerificationToken(
         token,
-        expectedIntent === 'withdraw_marketing' ? 'export' : expectedIntent,
+        // Opposition : jeton SMS (intention export) ou jeton issu du lien e-mail.
+        expectedIntent === 'withdraw_marketing' ? ['export', EMAIL_LINK_INTENT] : expectedIntent,
         expectedIntent === 'erase',
       );
     } catch (err) {

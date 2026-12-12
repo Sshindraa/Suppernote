@@ -241,6 +241,40 @@ describe('ExportService.exportSubject', () => {
             identities: [],
             preferences: [],
             tagAssignments: [],
+            groupMemberships: [
+              {
+                source: 'manual',
+                createdAt: new Date('2026-03-01'),
+                groupProfile: {
+                  id: 'group-1',
+                  name: 'Alice Martin',
+                  consentStatus: 'OPTED_IN',
+                  consentedAt: new Date('2026-02-15'),
+                },
+              },
+            ],
+            loyaltyGrants: [
+              {
+                id: 'grant-1',
+                status: 'REDEEMED',
+                issuedAt: new Date('2026-03-02'),
+                expiresAt: new Date('2026-06-02'),
+                redeemedAt: new Date('2026-03-20'),
+                voidedAt: null,
+                redemptionNote: 'Dessert offert',
+                benefit: { name: 'Dessert maison' },
+              },
+            ],
+            reputationFeedbacks: [
+              {
+                id: 'feedback-1',
+                reservationId: 'res-9',
+                score: 2,
+                comment: 'Attente trop longue',
+                submittedAt: new Date('2026-03-21'),
+                recoveryTask: { resolutionNote: 'Appelée, geste proposé' },
+              },
+            ],
             createdAt: new Date('2026-01-01'),
           },
         ]),
@@ -312,6 +346,38 @@ describe('ExportService.exportSubject', () => {
 
     const result = await new ExportService(crmPrisma).exportSubject({ subject: '+33601020304' });
 
+    expect(result.crmProfiles[0]?.groups).toEqual([
+      {
+        groupId: 'group-1',
+        name: 'Alice Martin',
+        consentStatus: 'OPTED_IN',
+        consentedAt: '2026-02-15T00:00:00.000Z',
+        source: 'manual',
+        linkedAt: '2026-03-01T00:00:00.000Z',
+      },
+    ]);
+    expect(result.crmProfiles[0]?.loyaltyGrants).toEqual([
+      {
+        id: 'grant-1',
+        benefitName: 'Dessert maison',
+        status: 'REDEEMED',
+        issuedAt: '2026-03-02T00:00:00.000Z',
+        expiresAt: '2026-06-02T00:00:00.000Z',
+        redeemedAt: '2026-03-20T00:00:00.000Z',
+        voidedAt: null,
+        redemptionNote: 'Dessert offert',
+      },
+    ]);
+    expect(result.crmProfiles[0]?.feedbacks).toEqual([
+      {
+        id: 'feedback-1',
+        reservationId: 'res-9',
+        score: 2,
+        comment: 'Attente trop longue',
+        submittedAt: '2026-03-21T00:00:00.000Z',
+        followUpNote: 'Appelée, geste proposé',
+      },
+    ]);
     expect(result.marketingPermissions).toEqual([
       expect.objectContaining({ id: 'permission-1', channel: 'EMAIL', status: 'OPTED_IN' }),
     ]);

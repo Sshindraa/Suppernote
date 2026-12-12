@@ -83,9 +83,7 @@ export function SiteManagementCard() {
                   <div className="flex items-center gap-2">
                     <p className="truncate font-medium">{site.name}</p>
                     {site.isPrimary && (
-                      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                        principal
-                      </span>
+                      <span className="text-xs text-muted-foreground">principal</span>
                     )}
                   </div>
                   <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">

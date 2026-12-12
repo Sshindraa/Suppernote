@@ -155,14 +155,14 @@ function ReservationCard({
       <div className="mt-1 flex flex-wrap items-center gap-1">
         <Users size={12} className="text-muted-foreground" />
         <span className="text-xs text-muted-foreground">{reservation.partySize}</span>
-        <Badge variant={stateBadgeVariant(reservation.state)} className="text-[10px] px-1.5 py-0">
+        <Badge variant={stateBadgeVariant(reservation.state)} className="text-xs px-1.5 py-0">
           {stateLabel(reservation.state)}
         </Badge>
         {customerChange && (
           <Badge
             variant="outline"
             title={describeCustomerChange(customerChange)}
-            className="text-[10px] px-1.5 py-0"
+            className="text-xs px-1.5 py-0"
           >
             {customerChange.kind === 'cancelled' ? 'Annulée' : 'Modifiée'} par le client
           </Badge>

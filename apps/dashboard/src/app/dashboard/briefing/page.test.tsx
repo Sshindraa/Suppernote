@@ -82,6 +82,39 @@ describe('BriefingPage', () => {
     expect(screen.getByText('Allergie')).toBeInTheDocument();
   });
 
+  it('montre les VIP, les notes en entier et sépare midi et soir', async () => {
+    const at = (hours: number) => new Date(2026, 9, 27, hours, 0).toISOString();
+    apiMocks.get.mockImplementation((path: string) => {
+      if (path === `v2/reservations/day?date=${today}`) {
+        return Promise.resolve([
+          reservation({ id: 'r1', customerName: 'Alice Martin', reservedAt: at(12), isVip: true }),
+          reservation({
+            id: 'r2',
+            customerName: 'Bruno Dupont',
+            reservedAt: at(20),
+            partySize: 4,
+            specialRequests: 'Une chaise haute pour un enfant de 2 ans.',
+          }),
+        ]);
+      }
+      if (path.startsWith('customers/service-cards?')) return Promise.resolve({ data: [] });
+      if (path.endsWith('/floor-plan')) return Promise.resolve({ sections: [] });
+      return Promise.resolve([]);
+    });
+    render(<BriefingPage />);
+    expect(
+      await screen.findByText('Une chaise haute pour un enfant de 2 ans.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('VIP').nextElementSibling).toHaveTextContent('1');
+    expect(screen.getByRole('img', { name: 'Client VIP' })).toBeInTheDocument();
+    expect(screen.getByText('Midi').closest('li')).toHaveTextContent(
+      'Midi · 1 réservation · 2 couverts',
+    );
+    expect(screen.getByText('Soir').closest('li')).toHaveTextContent(
+      'Soir · 1 réservation · 4 couverts',
+    );
+  });
+
   it('dit clairement quand rien n’est à servir aujourd’hui', async () => {
     apiMocks.get.mockImplementation(async (path: string) =>
       path.endsWith('/floor-plan') ? { sections: [] } : [],

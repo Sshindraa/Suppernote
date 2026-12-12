@@ -4425,3 +4425,4 @@ Faille trouvée pendant l'audit de lancement : depuis la suppression du mode out
 - Carte mobile : badge VIP repris de `VipBadge` (fin du texte à 11 px).
 - Aucune modification d'API.
 
+2026-12-10 — [RGPD, Connect] **Délai d'effacement de `/mes-donnees`.** La page coupait la requête à 10 s alors que la transaction peut durer 40 s (attente comprise) : un effacement réussi pouvait s'afficher en échec. Délai porté à 45 s (`apps/connect/src/lib/api/rgpd.ts`). La PR 877, d'abord un second parcours sur `/privacy`, doublonnait #864 et a été réduite à ce correctif.

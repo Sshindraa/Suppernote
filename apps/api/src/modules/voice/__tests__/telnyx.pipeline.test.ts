@@ -194,9 +194,6 @@ function makeEndPayload(overrides: Record<string, unknown> = {}) {
 
 import { isAtCallCapacity } from '../call-capacity';
 
-// Relatif à l'horloge : une date fixe sort du délai de grâce de sept jours et casse les tests.
-const EXPIRED_YESTERDAY = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-
 describe('POST /voice/telnyx — call.initiated', () => {
   let app: FastifyInstance;
 
@@ -486,7 +483,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
     mockGetBillingStatus.mockResolvedValueOnce({
       suspended: true,
-      currentPeriodEnd: EXPIRED_YESTERDAY,
+      currentPeriodEnd: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     } as never);
     vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({
       siteStatus: 'ACTIVE',
@@ -572,7 +569,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
     mockGetBillingStatus.mockResolvedValueOnce({
       suspended: true,
-      currentPeriodEnd: EXPIRED_YESTERDAY,
+      currentPeriodEnd: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     } as never);
     vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({
       siteStatus: 'ACTIVE',
@@ -646,7 +643,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
     mockGetBillingStatus.mockResolvedValueOnce({
       suspended: true,
-      currentPeriodEnd: EXPIRED_YESTERDAY,
+      currentPeriodEnd: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     } as never);
     vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({ siteStatus: 'ACTIVE' } as never);
     vi.mocked(db.restaurant.findMany).mockResolvedValueOnce([] as never);
@@ -719,7 +716,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
     mockGetBillingStatus.mockResolvedValue({
       suspended: true,
-      currentPeriodEnd: EXPIRED_YESTERDAY,
+      currentPeriodEnd: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     } as never);
     vi.mocked(db.restaurant.findUnique).mockResolvedValue({
       siteStatus: 'ACTIVE',
@@ -762,7 +759,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
     mockGetBillingStatus.mockResolvedValue({
       suspended: true,
-      currentPeriodEnd: EXPIRED_YESTERDAY,
+      currentPeriodEnd: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     } as never);
     vi.mocked(db.restaurant.findUnique).mockResolvedValue({
       siteStatus: 'ACTIVE',

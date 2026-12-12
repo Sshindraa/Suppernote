@@ -10,7 +10,7 @@ Aucun déploiement ni redémarrage n'a été lancé. La lecture seule du VPS a �
 | --- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | 1   | Faible, vérifié : non actif | `wait_for_voice_idle` lit `/metrics` sans identifiants. L'auth basique n'est pas activée sur le VPS : la fonction lit le vrai nombre d'appels      | Aucun correctif requis ; à traiter si l'auth basique est activée |
 | 2   | Haute                       | Redémarrage pm2 en mode `fork` = arrêt puis relance : une fenêtre de quelques secondes sans API à chaque déploiement (webhooks Telnyx/Stripe, SMS) | Structurel, pas de correctif petit                               |
-| 3   | Moyenne                     | Au-delà de 300 s d'attente, le déploiement continue avec des appels vivants ; ils n'ont que 25 s de grâce à l'arrêt                                | Connu (Journal 2026-11-08), limite assumée                       |
+| 3   | Moyenne (réduit le 10/12)   | Au-delà de 300 s d'attente, le déploiement continue avec des appels vivants ; ils n'avaient que 25 s de grâce à l'arrêt                            | 10/12 : 150 s de grâce, nouveaux appels refusés pendant l'arrêt  |
 | 4   | Faible (corrigé ici)        | Smoke tests `/health` staging et prod : une seule tentative juste après redémarrage                                                                | Retry ajouté (15 × 4 s)                                          |
 | 5   | Faible                      | Échec du 17/11 : cause réelle différente de celle du Journal, déjà corrigée dans `main`                                                            | Journal corrigé dans cette PR                                    |
 
@@ -40,6 +40,7 @@ case "$sessions" in ''|*[!0-9.]*) return 0 ;; esac
 - `wait_for_voice_idle` attend au plus `VOICE_DRAIN_MAX_SECONDS` (300 s), puis déploie quand même (`log_warn`).
 - Côté process, `waitForVoiceCallsToEnd` (`shutdown-drain.ts`) donne 25 s aux appels restants, puis ferme. `kill_timeout` vaut 30 s : la marge est suffisante.
 - Un appel plus long que 25 s après le signal est coupé. Un appel qui démarre pendant la fenêtre de redémarrage est coupé aussi.
+- **10/12 :** pendant l'arrêt, un nouvel appel reçoit le message d'occupation (« Toutes nos lignes sont occupées… ») au lieu d'être pris puis coupé, et la grâce passe à 150 s (`kill_timeout` 160 s), de quoi finir un appel de réservation. Reste coupé : un appel encore vivant après 300 s + 150 s, et un appel qui arrive pendant les quelques secondes où aucun process n'écoute (point 2).
 - C'est le compromis déjà documenté le 2026-11-08. La protection est réelle aujourd'hui, l'auth basique n'étant pas activée (point 1). Elle ne couvre pas un appel encore vivant après 300 s d'attente.
 
 ## 4. Faible, corrigé — smoke tests sans nouvelle tentative

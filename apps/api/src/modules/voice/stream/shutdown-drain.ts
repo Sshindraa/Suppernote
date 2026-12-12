@@ -1,8 +1,18 @@
 import { logger } from '../../../shared/logger/pino';
 import { voiceActiveSessionsGauge } from '../../../shared/observability/metrics';
 
-/** Délai laissé aux appels en cours à l'arrêt de l'API (doit rester sous `kill_timeout` de PM2). */
-export const VOICE_SHUTDOWN_GRACE_MS = 25_000;
+/**
+ * Délai laissé aux appels en cours à l'arrêt de l'API (doit rester sous `kill_timeout` de PM2).
+ * Couvre un appel de réservation entier : les nouveaux appels sont refusés pendant ce temps.
+ */
+export const VOICE_SHUTDOWN_GRACE_MS = 150_000;
+
+let draining = false;
+
+/** Vrai dès que l'arrêt a commencé : un nouvel appel serait coupé, il reçoit le message d'occupation. */
+export function isVoiceDraining(): boolean {
+  return draining;
+}
 
 export async function activeVoiceSessions(): Promise<number> {
   const { values } = await voiceActiveSessionsGauge.get();
@@ -10,7 +20,8 @@ export async function activeVoiceSessions(): Promise<number> {
 }
 
 /**
- * Attend la fin des appels vocaux avant de fermer l'API (sessions en mémoire : fermer les coupe).
+ * Attend la fin des appels vocaux avant de fermer l'API (sessions en mémoire : fermer les coupe),
+ * sans en accepter de nouveaux.
  * Rend le nombre d'appels encore actifs à l'échéance, 0 si tout est terminé.
  */
 export async function waitForVoiceCallsToEnd(
@@ -25,6 +36,7 @@ export async function waitForVoiceCallsToEnd(
     pollMs = 500,
     activeCount = activeVoiceSessions,
   } = options;
+  draining = true;
   const deadline = Date.now() + graceMs;
   let active = await activeCount();
   if (active > 0)

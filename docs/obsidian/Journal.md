@@ -4426,3 +4426,5 @@ Faille trouvée pendant l'audit de lancement : depuis la suppression du mode out
 - Aucune modification d'API.
 
 2026-12-10 — [RGPD, Connect] **Délai d'effacement de `/mes-donnees`.** La page coupait la requête à 10 s alors que la transaction peut durer 40 s (attente comprise) : un effacement réussi pouvait s'afficher en échec. Délai porté à 45 s (`apps/connect/src/lib/api/rgpd.ts`). La PR 877, d'abord un second parcours sur `/privacy`, doublonnait #864 et a été réduite à ce correctif.
+
+2026-12-12 — [voix, tests] **Date d'expiration relative dans `telnyx.pipeline.test.ts`.** Le 5 décembre écrit en dur est sorti du délai de grâce de sept jours le 12 à 12:00 UTC : 4 tests de transfert en échec, CI bloquée sur toutes les PR qui lancent les tests API. Aucun changement de code produit.

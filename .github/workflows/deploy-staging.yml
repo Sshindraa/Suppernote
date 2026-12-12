@@ -226,6 +226,10 @@ jobs:
             export CLERK_SECRET_KEY
             bash scripts/ops/sync-env.sh clerk staging
             bash scripts/ops/sync-env.sh stripe-prices staging
+            # deploy.sh réécrit .latest-hash quand il réussit : garder celui de la version servie avant,
+            # que le job de smoke tests remet en place s'il revient à cette version.
+            cp releases/.latest-hash releases/.latest-hash.before-deploy 2>/dev/null \
+              || rm -f releases/.latest-hash.before-deploy
             SOKAR_API_ENV_BEFORE="$api_env_before" SOKAR_DASHBOARD_ENV_BEFORE="$dashboard_env_before" SOKAR_CONNECT_ENV_BEFORE="$connect_env_before" SOKAR_SKIP_GIT_PULL=1 bash scripts/deploy.sh --env staging
 
       - name: Remove remote Clerk secret transport file
@@ -254,6 +258,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Curl health endpoints
+        id: health
         run: |
           set -euo pipefail
 
@@ -319,7 +324,31 @@ jobs:
           echo ""
           echo "✅ All smoke tests passed"
 
+      # Contrôles rouges : revenir à la version servie avant ce déploiement. Le job reste rouge
+      # (l'étape ci-dessus a échoué), donc la production n'est pas promue.
+      - name: Restore previous staging release after failed smoke tests
+        if: failure() && steps.health.outcome == 'failure'
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: deploy
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          command_timeout: 5m
+          script: |
+            set -euo pipefail
+            cd /opt/suppernote-staging
+            # L'avant-dernière release est le snapshot -pre pris juste avant le build de ce
+            # déploiement, donc la version servie avant lui (le test de rollback fait le même choix).
+            previous=$(ls -1 releases | grep -E '^[0-9]{8}T[0-9]{6}Z' | sort -r | sed -n 2p)
+            test -n "$previous"
+            bash scripts/deploy.sh --env staging rollback "$previous"
+            # deploy.sh avait enregistré la release refusée comme courante. Le prochain déploiement
+            # lit .latest-hash pour choisir quoi reconstruire et quelles dépendances sauvegarder.
+            echo "$previous" > releases/.latest
+            cp releases/.latest-hash.before-deploy releases/.latest-hash
+
       - name: Test rollback staging
+        id: rollback-test
         if: success() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
         uses: appleboy/ssh-action@v1
         with:
@@ -342,8 +371,10 @@ jobs:
           done
           exit 1
 
+      # Seulement si le test de rollback a tourné, donc après des contrôles verts. Après un échec,
+      # .latest peut encore désigner la release refusée : la réinstaller annulerait le retour arrière.
       - name: Restore current staging release
-        if: always() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
+        if: always() && steps.rollback-test.outcome != 'skipped'
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.STAGING_HOST }}

@@ -99,6 +99,10 @@ En dry-run, le script ne fait ni `git pull` ni `checkout` (il construit le check
 - `curl /dashboard` → 200 or 302 (Clerk redirect).
 - `curl /` and both `/restaurant/chez-suppernote-demo` and
   `/restaurant/chez-sokar-demo` → 200.
+- Staging, curl checks red: the job rolls back to the `-pre` snapshot of this deploy (the version
+  served just before it), points `releases/.latest` and `.latest-hash` back at it and stays red, so
+  production is not promoted. Curl checks green: the job tests the rollback, then reinstalls the
+  new release (`.latest`). A failed Playwright step does not roll back: the new release stays live.
 - Playwright E2E functional tests on staging are blocking: Dashboard smoke plus
   the public reservation widget (including availability) and the Connect
   restaurant page. The Connect confirmation flow and gift-card purchase are

@@ -154,6 +154,24 @@ export type ExportPayload = {
       source: string;
       linkedAt: string;
     }>;
+    loyaltyGrants: Array<{
+      id: string;
+      benefitName: string;
+      status: string;
+      issuedAt: string;
+      expiresAt: string;
+      redeemedAt: string | null;
+      voidedAt: string | null;
+      redemptionNote: string | null;
+    }>;
+    feedbacks: Array<{
+      id: string;
+      reservationId: string;
+      score: number;
+      comment: string | null;
+      submittedAt: string;
+      followUpNote: string | null;
+    }>;
   }>;
   crmMergeAudits: Array<{
     id: string;
@@ -325,6 +343,30 @@ export class ExportService {
                 },
               },
               orderBy: { createdAt: 'asc' },
+            },
+            loyaltyGrants: {
+              select: {
+                id: true,
+                status: true,
+                issuedAt: true,
+                expiresAt: true,
+                redeemedAt: true,
+                voidedAt: true,
+                redemptionNote: true,
+                benefit: { select: { name: true } },
+              },
+              orderBy: { issuedAt: 'asc' },
+            },
+            reputationFeedbacks: {
+              select: {
+                id: true,
+                reservationId: true,
+                score: true,
+                comment: true,
+                submittedAt: true,
+                recoveryTask: { select: { resolutionNote: true } },
+              },
+              orderBy: { submittedAt: 'asc' },
             },
           },
           orderBy: { createdAt: 'asc' },
@@ -680,6 +722,24 @@ export class ExportService {
           consentedAt: membership.groupProfile.consentedAt?.toISOString() ?? null,
           source: membership.source,
           linkedAt: membership.createdAt.toISOString(),
+        })),
+        loyaltyGrants: (customer.loyaltyGrants ?? []).map((grant) => ({
+          id: grant.id,
+          benefitName: grant.benefit.name,
+          status: grant.status,
+          issuedAt: grant.issuedAt.toISOString(),
+          expiresAt: grant.expiresAt.toISOString(),
+          redeemedAt: grant.redeemedAt?.toISOString() ?? null,
+          voidedAt: grant.voidedAt?.toISOString() ?? null,
+          redemptionNote: grant.redemptionNote,
+        })),
+        feedbacks: (customer.reputationFeedbacks ?? []).map((feedback) => ({
+          id: feedback.id,
+          reservationId: feedback.reservationId,
+          score: feedback.score,
+          comment: feedback.comment,
+          submittedAt: feedback.submittedAt.toISOString(),
+          followUpNote: feedback.recoveryTask?.resolutionNote ?? null,
         })),
       })),
       crmMergeAudits: (crmMergeAudits as Array<Record<string, unknown>>).map((audit) => ({

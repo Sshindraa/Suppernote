@@ -428,6 +428,71 @@ describe('RGPD routes (with identity verification)', () => {
     });
   });
 
+  describe('Opposition par lien e-mail', () => {
+    it('exige une adresse e-mail pour cette intention', async () => {
+      const app = await getApp();
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/rgpd/request-verification',
+        payload: { subject: '+33600000001', intent: 'withdraw_marketing' },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it('lien e-mail → jeton → opposition, mais jamais effacement', async () => {
+      setupPrismaMocks();
+      (
+        vi.mocked(db.identityVerificationOtp.findFirst) as unknown as Mock<
+          (...args: unknown[]) => unknown
+        >
+      ).mockImplementation(async (...args: unknown[]) => {
+        const { where } = args[0] as { where: { otpHash: string } };
+        return [...otpStore.values()].find((r) => r.otpHash === where.otpHash) ?? null;
+      });
+      const app = await getApp();
+      const request = await app.inject({
+        method: 'POST',
+        url: '/api/rgpd/request-verification',
+        payload: {
+          subject: '+33600000001',
+          intent: 'withdraw_marketing',
+          email: 'client@example.test',
+        },
+      });
+      expect(request.statusCode).toBe(200);
+      expect(request.json().channel).toBe('email');
+      expect(sendSms).not.toHaveBeenCalled();
+      const html = vi.mocked(sendEmail).mock.calls[0][0].html;
+      const linkToken = html.match(/#t=([A-Za-z0-9_-]+)/)?.[1];
+
+      const confirm = await app.inject({
+        method: 'POST',
+        url: '/api/rgpd/confirm-verification',
+        payload: { intent: 'withdraw_marketing', token: linkToken },
+      });
+      expect(confirm.statusCode).toBe(200);
+      const { verificationToken, subject } = confirm.json();
+      expect(subject).toBe('+33600000001');
+
+      const erase = await app.inject({
+        method: 'POST',
+        url: '/api/rgpd/erase',
+        headers: { 'x-identity-token': verificationToken },
+        payload: { subject },
+      });
+      expect(erase.statusCode).toBe(401);
+
+      const withdraw = await app.inject({
+        method: 'POST',
+        url: '/api/rgpd/withdraw-marketing',
+        headers: { 'x-identity-token': verificationToken },
+        payload: { subject },
+      });
+      expect(withdraw.statusCode).toBe(200);
+    });
+  });
+
   describe('GET /api/rgpd/privacy-policy', () => {
     it('public, retourne summary + text', async () => {
       const app = await getApp();

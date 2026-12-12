@@ -3,7 +3,8 @@
  * Opposition : lien e-mail ou code SMS. Effacement : code SMS seulement.
  */
 
-import { fetchWithTimeout } from '@suppernote/shared';
+// L'effacement peut attendre 10 s puis tourner 30 s côté API : couper avant afficherait un faux échec.
+const TIMEOUT_MS = 45_000;
 
 function apiUrl(path: string): string {
   const base = process.env.NEXT_PUBLIC_API_URL ?? process.env.API_URL ?? 'http://localhost:3001';
@@ -21,13 +22,14 @@ export class RgpdApiError extends Error {
 }
 
 async function post<T>(path: string, body: unknown, identityToken?: string): Promise<T> {
-  const res = await fetchWithTimeout(apiUrl(path), {
+  const res = await fetch(apiUrl(path), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       ...(identityToken ? { 'X-Identity-Token': identityToken } : {}),
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const data = (await res.json().catch(() => ({}))) as { code?: string };
   if (!res.ok) throw new RgpdApiError(res.status, data.code);

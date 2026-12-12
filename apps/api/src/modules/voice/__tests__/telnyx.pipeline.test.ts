@@ -483,7 +483,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
     mockGetBillingStatus.mockResolvedValueOnce({
       suspended: true,
-      currentPeriodEnd: '2026-12-05T12:00:00.000Z',
+      currentPeriodEnd: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     } as never);
     vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({
       siteStatus: 'ACTIVE',
@@ -569,7 +569,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
     mockGetBillingStatus.mockResolvedValueOnce({
       suspended: true,
-      currentPeriodEnd: '2026-12-05T12:00:00.000Z',
+      currentPeriodEnd: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     } as never);
     vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({
       siteStatus: 'ACTIVE',
@@ -643,7 +643,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
     mockGetBillingStatus.mockResolvedValueOnce({
       suspended: true,
-      currentPeriodEnd: '2026-12-05T12:00:00.000Z',
+      currentPeriodEnd: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     } as never);
     vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({ siteStatus: 'ACTIVE' } as never);
     vi.mocked(db.restaurant.findMany).mockResolvedValueOnce([] as never);
@@ -716,7 +716,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
     mockGetBillingStatus.mockResolvedValue({
       suspended: true,
-      currentPeriodEnd: '2026-12-05T12:00:00.000Z',
+      currentPeriodEnd: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     } as never);
     vi.mocked(db.restaurant.findUnique).mockResolvedValue({
       siteStatus: 'ACTIVE',
@@ -759,7 +759,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     mockIsVoicePipelineEnabled.mockResolvedValue(true);
     mockGetBillingStatus.mockResolvedValue({
       suspended: true,
-      currentPeriodEnd: '2026-12-05T12:00:00.000Z',
+      currentPeriodEnd: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     } as never);
     vi.mocked(db.restaurant.findUnique).mockResolvedValue({
       siteStatus: 'ACTIVE',

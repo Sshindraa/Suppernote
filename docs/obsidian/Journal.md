@@ -4420,4 +4420,10 @@ Faille trouvée pendant l'audit de lancement : depuis la suppression du mode out
 2026-12-10 — [crm, métriques] **Couverts, dépense et dernière visite comptés avec la règle des visites.** Vu en prod : fiche à 16 visites et 0 couvert. Les visites comptaient les réservations passées HONORED/SEATED/CONFIRMED non annulées ni absentes, l'instantané `CustomerMetricSnapshot` seulement HONORED ; or presque aucun restaurant ne pointe les arrivées. Règle extraite dans `customers/customer-visit-rule.ts` (`isCountedVisit`), utilisée par le cycle de vie, le profil voix et l'instantané (`honored*`, `covers365d`, dépenses, `lastHonoredAt`, noms de colonnes inchangés). Effet : les segments marketing sur couverts/visites/dépense incluent désormais les habitués jamais pointés. Les instantanés existants ne se recalculent qu'au prochain événement de réservation : rattrapage par `apps/api/scripts/backfill-customer-crm.ts` (`--dry-run` puis `--apply`) en prod après déploiement, à faire.
 2026-12-10 — [crm, prod] **Rattrapage des instantanés clients fait en prod après #873.** `backfill-customer-crm.ts --dry-run` puis `--apply` dans `/opt/suppernote/apps/api` : 10 clients, 0 conflit, 2 événements d'historique ajoutés, instantanés créés pour les 6 clients qui n'en avaient pas. Fiche de référence : 16 visites / 0 couvert → 16 visites / 54 couverts, vérifié dans le dashboard.
 
+## 2026-12-10 — Clients : absences visibles dans la liste
+
+- Liste Clients (ordinateur et mobile) : pastille « N absence(s) » sous le nom, à partir de `visitSummary.noShows365d` déjà renvoyé par l'API, avec la pastille du carnet (`ServiceBadgeList`, type `no_show_risk`). Rien quand le client n'a aucune absence.
+- Carte mobile : badge VIP repris de `VipBadge` (fin du texte à 11 px).
+- Aucune modification d'API.
+
 2026-12-10 — [RGPD, Connect] **Délai d'effacement de `/mes-donnees`.** La page coupait la requête à 10 s alors que la transaction peut durer 40 s (attente comprise) : un effacement réussi pouvait s'afficher en échec. Délai porté à 45 s (`apps/connect/src/lib/api/rgpd.ts`). La PR 877, d'abord un second parcours sur `/privacy`, doublonnait #864 et a été réduite à ce correctif.

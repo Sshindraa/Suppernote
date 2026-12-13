@@ -100,6 +100,56 @@ describe('buildServiceCard', () => {
     });
   });
 
+  it.each([
+    'Allergie aux fruits à coque.',
+    'Mon fils est allergique aux œufs',
+    'Intolérance au lactose',
+    'Menu sans gluten',
+    'Pas d’allergie aux noix, mais allergie aux crustacés',
+    "Pas d'allergie sauf les arachides",
+    'Aucune allergie, à part Paul : crustacés',
+    "Pas d'allergie. Une intolérance au lactose.",
+    "N'oubliez pas l'allergie aux noix",
+  ])('allergie lue dans la demande, avec ou sans fiche client : %s', (specialRequests) => {
+    const badge = { kind: 'allergy', label: 'Allergie', detail: 'Indiqué dans la demande' };
+    expect(card({ specialRequests }).badges).toEqual([badge]);
+    expect(card({ customer: null, specialRequests }).badges).toEqual([badge]);
+  });
+
+  it.each([
+    "Pas d'allergie",
+    'Pas d’allergies alimentaires, merci',
+    'Aucune allergie ni intolérance',
+    'Aucune allergie, ni intolérance',
+    'Sans allergie connue',
+    'Nous ne sommes pas allergiques',
+    'Table au calme si possible.',
+  ])('pas de badge allergie : %s', (specialRequests) => {
+    expect(card({ specialRequests }).badges).toEqual([]);
+  });
+
+  it('un seul badge quand la fiche et la demande signalent une allergie', () => {
+    const result = card({
+      specialRequests: 'Allergie aux crustacés',
+      preferences: [
+        {
+          key: 'dietary_restrictions',
+          value: 'Allergie aux arachides',
+          source: 'MANUAL',
+          confirmedAt: null,
+          expiresAt: null,
+        },
+      ],
+    });
+    expect(result.badges).toEqual([
+      {
+        kind: 'allergy',
+        label: 'Allergie',
+        detail: 'Allergie aux arachides · Voir aussi la demande',
+      },
+    ]);
+  });
+
   it('pas d’anniversaire hors de la fenêtre de 3 jours', () => {
     expect(card({ customer: { ...customer, birthMonth: 10, birthDay: 26 } }).badges).toEqual([]);
   });

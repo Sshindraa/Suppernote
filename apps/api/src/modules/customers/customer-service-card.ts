@@ -7,8 +7,8 @@ import {
 
 /**
  * What the team sees next to a reservation during service. Built from the
- * lifecycle, the confirmed preferences and past no-shows only: an unconfirmed
- * voice suggestion and the manager's notes never appear here.
+ * lifecycle, the confirmed preferences, the reservation's own request and past
+ * no-shows only: an unconfirmed voice suggestion and the manager's notes never appear here.
  */
 export type ServiceCardBadgeKind =
   | 'regular'
@@ -41,6 +41,12 @@ const MAX_DETAIL_LENGTH = 120;
 const OCCASION_PATTERN =
   /\b(anniversaire|fian[cç]ailles|demande en mariage|mariage|bapt[eê]me|retraite|f[eê]te|saint[- ]valentin)\b/i;
 const ALLERGY_PATTERN = /allerg|intol[ée]ran|c[œo]eliaqu|sans gluten/i;
+/**
+ * "Pas d'allergie", "aucune allergie ni intolérance"... An exception later in the
+ * sentence ("sauf les noix") keeps the text: better a badge too many than a missed allergy.
+ */
+const NO_ALLERGY_PATTERN =
+  /(?:\bpas|\baucune?|\bsans|\bnon|\bni)\s+(?:d['’]\s*)?(?:allerg(?:ie|ique)|intol[ée]ran(?:ce|t))s?(?:\s+(?:alimentaire|connue|particuli[èe]re)s?)*(?:,?\s*(?:ou|ni)\s+(?:d['’]\s*)?(?:allerg(?:ie|ique)|intol[ée]ran(?:ce|t))e?s?)*(?![^.!?;\n]*(?:\bsauf|\bhormis|\bexcept|à part|\bhors\b))/gi;
 
 interface PreferenceForCard {
   key: string;
@@ -71,11 +77,12 @@ export function buildServiceCard(input: ServiceCardInput): ReservationServiceCar
   const badges: ServiceCardBadge[] = [];
   if (!input.customer) {
     const occasion = occasionFromRequests(input.specialRequests);
+    const allergy = allergyFromRequests(input.specialRequests);
     return {
       reservationId: input.reservationId,
       customerId: null,
       lifecycle: null,
-      badges: occasion ? [occasion] : [],
+      badges: [allergy, occasion].filter((badge) => badge !== null),
     };
   }
 
@@ -98,6 +105,13 @@ export function buildServiceCard(input: ServiceCardInput): ReservationServiceCar
     } else if (preference.key === 'accessibility_needs') {
       badges.push({ kind: 'accessibility', label: 'Accessibilité', detail: value });
     }
+  }
+
+  const requestAllergy = allergyFromRequests(input.specialRequests);
+  if (requestAllergy) {
+    const known = badges.find((badge) => badge.kind === 'allergy');
+    if (known) known.detail += ' · Voir aussi la demande';
+    else badges.push(requestAllergy);
   }
 
   const occasion =
@@ -141,6 +155,12 @@ function preferenceText(value: unknown): string | null {
 
 function truncate(text: string): string {
   return text.length > MAX_DETAIL_LENGTH ? `${text.slice(0, MAX_DETAIL_LENGTH)}…` : text;
+}
+
+function allergyFromRequests(specialRequests: string | null): ServiceCardBadge | null {
+  if (!specialRequests) return null;
+  if (!ALLERGY_PATTERN.test(specialRequests.replace(NO_ALLERGY_PATTERN, ''))) return null;
+  return { kind: 'allergy', label: 'Allergie', detail: 'Indiqué dans la demande' };
 }
 
 function occasionFromRequests(specialRequests: string | null): ServiceCardBadge | null {

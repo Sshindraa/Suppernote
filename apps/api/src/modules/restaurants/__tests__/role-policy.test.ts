@@ -166,3 +166,18 @@ describe('autres rôles', () => {
     expect(decide(role, 'POST', '/anything')).toEqual({ allowed: true });
   });
 });
+
+it.each(['OWNER', 'MANAGER', 'ORG_MEMBER', 'STAFF', 'READ_ONLY'] as const)(
+  'parcours réservation %s',
+  (role) => {
+    expect(decide(role, 'GET', '/reservations/staff-availability').allowed).toBe(true);
+    for (const path of ['/reservations/staff', '/reservations/:id/staff-modification']) {
+      expect(decide(role, 'POST', path).allowed).toBe(role !== 'READ_ONLY');
+    }
+    if (role === 'STAFF') {
+      for (const path of ['/customers/suggestions', '/customers/export', '/marketing', '/team']) {
+        expect(decide(role, 'GET', path).allowed).toBe(false);
+      }
+    }
+  },
+);

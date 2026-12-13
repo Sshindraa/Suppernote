@@ -78,7 +78,7 @@ describe('BriefingPage', () => {
     expect(screen.queryByText('Bruno Dupont')).not.toBeInTheDocument();
     expect(screen.getByText('Réservations').nextElementSibling).toHaveTextContent('2');
     expect(screen.getByText('Couverts').nextElementSibling).toHaveTextContent('6');
-    expect(screen.getByText('Allergies').nextElementSibling).toHaveTextContent('1');
+    expect(screen.getByText('Allergies et restrictions').nextElementSibling).toHaveTextContent('1');
     expect(screen.getByText('Allergie')).toBeInTheDocument();
   });
 

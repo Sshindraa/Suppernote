@@ -45,7 +45,7 @@ export default function BriefingPage() {
     { label: 'Réservations', value: summary.reservations },
     { label: 'Couverts', value: summary.covers },
     { label: 'VIP', value: summary.vip },
-    { label: 'Allergies', value: summary.allergies, alert: true },
+    { label: 'Allergies et restrictions', value: summary.allergies, alert: true },
     { label: 'Occasions', value: summary.occasions },
     { label: 'Risque d’absence', value: summary.noShowRisks, alert: true },
   ];

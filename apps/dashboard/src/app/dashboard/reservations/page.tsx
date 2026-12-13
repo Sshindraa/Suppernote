@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSiteSelection } from '@/features/sites/site-context';
 import { StatusBadge as StatusPill } from '@/components/StatusBadge';
 import { ReportedDelayBadge } from '@/components/reservations/ReportedDelayBadge';
 import { VipBadge } from '@/components/reservations/VipBadge';
@@ -204,6 +205,8 @@ function matchesDaySearch(term: string, name: string, phone: string | null | und
 
 export default function ReservationsPage() {
   const { get, post, patch, del, orgId } = useApi();
+  const { activeSite } = useSiteSelection();
+  const readOnly = activeSite?.role === 'READ_ONLY';
   const isMobile = useIsMobile();
 
   const [creating, setCreating] = useState(false);
@@ -271,6 +274,7 @@ export default function ReservationsPage() {
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
+        readOnly ||
         event.repeat ||
         creating ||
         selectedReservation ||
@@ -284,14 +288,18 @@ export default function ReservationsPage() {
     };
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
-  }, [creating, selectedReservation]);
+  }, [creating, selectedReservation, readOnly]);
   useEffect(() => {
     if (!highlightedId) return;
     const timer = setTimeout(() => setHighlightedId(null), 5000);
     return () => clearTimeout(timer);
   }, [highlightedId]);
 
-  const serviceCards = useServiceCards(reservations.map((reservation) => reservation.id));
+  const [serviceCardRevision, setServiceCardRevision] = useState(0);
+  const serviceCards = useServiceCards(
+    reservations.map(({ id }) => id),
+    serviceCardRevision,
+  );
   const customerChanges = useCustomerChanges();
   const customerChangeById = latestChangeByReservation(customerChanges);
   const countedReservations = reservations.filter(
@@ -595,7 +603,7 @@ export default function ReservationsPage() {
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-3">
           <h1 className="text-xl md:text-2xl font-semibold tracking-tight">Réservations</h1>
-          <Button onClick={() => setCreating(true)}>+ Réservation</Button>
+          {!readOnly && <Button onClick={() => setCreating(true)}>+ Réservation</Button>}
         </div>
         {activeTab === 'reservations' && (
           <span className="text-sm text-muted-foreground">
@@ -754,7 +762,9 @@ export default function ReservationsPage() {
               {visibleReservations.map((res, index) =>
                 (() => {
                   const state = reservationState(res);
-                  const available = actionsForReservation(res);
+                  const available = readOnly
+                    ? { primary: null, secondary: [] }
+                    : actionsForReservation(res);
                   return (
                     <Fragment key={res.id}>
                       {startsService(index) && (
@@ -993,7 +1003,9 @@ export default function ReservationsPage() {
                                   onKeyDown={(event) => event.stopPropagation()}
                                 >
                                   {(() => {
-                                    const available = actionsForReservation(res);
+                                    const available = readOnly
+                                      ? { primary: null, secondary: [] }
+                                      : actionsForReservation(res);
                                     return (
                                       <div className="flex items-center justify-end gap-1">
                                         {available.primary && (
@@ -1103,7 +1115,7 @@ export default function ReservationsPage() {
                       { label: 'Section', value: entry.preferredSectionName || '—' },
                     ]}
                     primaryAction={
-                      entry.status === 'PENDING'
+                      !readOnly && entry.status === 'PENDING'
                         ? {
                             label:
                               promotingId === entry.id
@@ -1114,13 +1126,17 @@ export default function ReservationsPage() {
                           }
                         : undefined
                     }
-                    actions={[
-                      {
-                        label: 'Retirer',
-                        colorClass: 'bg-secondary text-secondary-foreground',
-                        onClick: () => setEntryToRemove(entry),
-                      },
-                    ]}
+                    actions={
+                      readOnly
+                        ? []
+                        : [
+                            {
+                              label: 'Retirer',
+                              colorClass: 'bg-secondary text-secondary-foreground',
+                              onClick: () => setEntryToRemove(entry),
+                            },
+                          ]
+                    }
                   />
                 </div>
               ))}
@@ -1169,7 +1185,7 @@ export default function ReservationsPage() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
-                            {entry.status === 'PENDING' && (
+                            {!readOnly && entry.status === 'PENDING' && (
                               <Button
                                 size="sm"
                                 className="h-8 whitespace-nowrap px-3 text-xs"
@@ -1187,7 +1203,7 @@ export default function ReservationsPage() {
                                   size="icon"
                                   variant="outline"
                                   className="h-8 w-8 shrink-0 transition-all duration-200"
-                                  disabled={removingId === entry.id}
+                                  disabled={readOnly || removingId === entry.id}
                                   aria-label={`Autres actions pour ${`${entry.customerFirstName} ${entry.customerLastName ?? ''}`.trim()}`}
                                 >
                                   <MoreHorizontal className="h-4 w-4" />
@@ -1211,7 +1227,7 @@ export default function ReservationsPage() {
         </div>
       )}
 
-      {creating && (
+      {creating && !readOnly && (
         <CreateReservation
           initialDate={dateParam}
           restaurantId={orgId!}
@@ -1230,10 +1246,12 @@ export default function ReservationsPage() {
       {drawerReservation && (
         <ReservationDetails
           reservation={drawerReservation}
+          serviceCards={serviceCards}
           onClose={closeReservation}
           onSaved={async () => {
             closeReservation();
             await fetchReservations();
+            setServiceCardRevision((current) => current + 1);
           }}
           post={post}
         />
@@ -1283,6 +1301,7 @@ function CreateReservation({
   onClose: () => void;
   onSaved: (id: string, date: string) => Promise<void>;
 }) {
+  const staff = useSiteSelection().activeSite?.role === 'STAFF';
   const [partySize, setPartySize] = useState('2');
   const [date, setDate] = useState(initialDate);
   const [slot, setSlot] = useState<{ time: string; available: boolean } | null>(null);
@@ -1356,7 +1375,7 @@ function CreateReservation({
 
   useEffect(() => {
     const term = search.trim();
-    if (term.length < 2) {
+    if (staff || term.length < 2) {
       setCustomers([]);
       setSearchError(false);
       return;
@@ -1383,7 +1402,7 @@ function CreateReservation({
       current = false;
       clearTimeout(timer);
     };
-  }, [get, search]);
+  }, [get, search, staff]);
 
   async function submit(selected = slot, forceNewKey = false) {
     if (
@@ -1735,11 +1754,13 @@ function CreateReservation({
 }
 
 function ReservationDetails({
+  serviceCards,
   reservation,
   onClose,
   onSaved,
   post,
 }: {
+  serviceCards: ReturnType<typeof useServiceCards>;
   reservation: Reservation;
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -1755,7 +1776,8 @@ function ReservationDetails({
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   // Addition rapprochée : lue seulement avec le droit pos.connect, absente sans ticket MATCHED.
-  const canSeeAddition = useCapabilities()?.['pos.connect'] === true;
+  const role = useSiteSelection().activeSite?.role;
+  const canSeeAddition = useCapabilities()?.['pos.connect'] === true && role !== 'STAFF';
   const addition = useReservationAddition(reservation.id, canSeeAddition);
   const validPartySize =
     Number.isInteger(partySize) && partySize >= 1 && partySize <= TEAM_MAX_PARTY_SIZE;
@@ -1874,17 +1896,21 @@ function ReservationDetails({
                 <dd className="whitespace-pre-wrap">{reservation.specialRequests || '—'}</dd>
               </div>
             </dl>
-            <ReservationCardGuarantee
-              reservation={{
-                id: reservation.id,
-                reservedAt: reservation.reservedAt,
-                state: reservationState(reservation),
-              }}
-            />
-            {(reservationState(reservation) === 'PENDING' ||
-              reservationState(reservation) === 'CONFIRMED') && (
-              <Button onClick={() => setEditing(true)}>Modifier</Button>
+            <ServiceCardBadges reservationId={reservation.id} state={serviceCards} />
+            {role !== 'STAFF' && role !== 'READ_ONLY' && (
+              <ReservationCardGuarantee
+                reservation={{
+                  id: reservation.id,
+                  reservedAt: reservation.reservedAt,
+                  state: reservationState(reservation),
+                }}
+              />
             )}
+            {role !== 'READ_ONLY' &&
+              (reservationState(reservation) === 'PENDING' ||
+                reservationState(reservation) === 'CONFIRMED') && (
+                <Button onClick={() => setEditing(true)}>Modifier</Button>
+              )}
           </div>
         ) : (
           <form className="space-y-4" onSubmit={save}>

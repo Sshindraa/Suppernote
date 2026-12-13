@@ -103,18 +103,45 @@ describe('buildServiceCard', () => {
   it.each([
     'Allergie aux fruits à coque.',
     'Mon fils est allergique aux œufs',
-    'Intolérance au lactose',
-    'Menu sans gluten',
+    'Allergie aux noix',
+    'Aucune intolérance, mais allergie aux arachides',
+
     'Pas d’allergie aux noix, mais allergie aux crustacés',
     "Pas d'allergie sauf les arachides",
     'Aucune allergie, à part Paul : crustacés',
-    "Pas d'allergie. Une intolérance au lactose.",
+
     "N'oubliez pas l'allergie aux noix",
   ])('allergie lue dans la demande, avec ou sans fiche client : %s', (specialRequests) => {
-    const badge = { kind: 'allergy', label: 'Allergie', detail: 'Indiqué dans la demande' };
+    const badge = { kind: 'allergy', label: 'Allergie', detail: specialRequests };
     expect(card({ specialRequests }).badges).toEqual([badge]);
     expect(card({ customer: null, specialRequests }).badges).toEqual([badge]);
   });
+
+  it.each([
+    'Sans noix',
+    'Arachides',
+    'Cacahuètes',
+    'Fruits à coque',
+    'Cœliaque',
+    'Coeliaque',
+    'Menu sans gluten',
+    'Crustacés',
+    'Fruits de mer',
+    'Sésame',
+  ])('restriction à confirmer : %s', (specialRequests) => {
+    expect(card({ specialRequests }).badges).toEqual([
+      { kind: 'allergy', label: 'À confirmer', detail: specialRequests },
+    ]);
+  });
+
+  it.each(['Intolérance au lactose', "Pas d'allergie. Une intolérance au lactose."])(
+    'intolérance : %s',
+    (specialRequests) => {
+      expect(card({ specialRequests }).badges).toEqual([
+        { kind: 'allergy', label: 'Intolérance', detail: specialRequests },
+      ]);
+    },
+  );
 
   it.each([
     "Pas d'allergie",
@@ -145,7 +172,7 @@ describe('buildServiceCard', () => {
       {
         kind: 'allergy',
         label: 'Allergie',
-        detail: 'Allergie aux arachides · Voir aussi la demande',
+        detail: 'Allergie aux arachides · Allergie aux crustacés',
       },
     ]);
   });

@@ -56,7 +56,11 @@ describe('reservation.routes', () => {
       (await getApp()).inject({
         method: 'POST',
         url: '/reservations/staff',
-        headers: { authorization: 'Bearer test' },
+        headers: {
+          authorization: 'Bearer test',
+          'x-test-site-role': 'STAFF',
+          'x-test-enforce-role-policy': '1',
+        },
         payload: body,
       });
     beforeEach(() => {
@@ -409,7 +413,11 @@ describe('reservation.routes', () => {
       (await getApp()).inject({
         method: 'POST',
         url: '/reservations/r1/staff-modification',
-        headers: { authorization: 'Bearer test' },
+        headers: {
+          authorization: 'Bearer test',
+          'x-test-site-role': 'STAFF',
+          'x-test-enforce-role-policy': '1',
+        },
         payload,
       });
 

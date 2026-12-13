@@ -20,7 +20,7 @@ export interface ServiceCardsState {
  * Service badges for a whole reservation list, in one request. A failure never
  * blocks the list: the badges simply show a discreet "unavailable" mark.
  */
-export function useServiceCards(reservationIds: string[]): ServiceCardsState {
+export function useServiceCards(reservationIds: string[], revision = 0): ServiceCardsState {
   const { get, orgId } = useApi();
   const key = orgId
     ? [...new Set(reservationIds)].sort().slice(0, MAX_IDS_PER_REQUEST).join(',')
@@ -29,6 +29,7 @@ export function useServiceCards(reservationIds: string[]): ServiceCardsState {
   // changes, the previous badges stay on screen and `loading` is derived.
   const [result, setResult] = useState<{
     key: string;
+    orgId?: string;
     cards: Map<string, ServiceCard>;
     error: boolean;
   }>({ key: '', cards: new Map(), error: false });
@@ -43,16 +44,18 @@ export function useServiceCards(reservationIds: string[]): ServiceCardsState {
         if (controller.signal.aborted) return;
         const cards = new Map<string, ServiceCard>();
         for (const card of response?.data ?? []) cards.set(card.reservationId, card);
-        setResult({ key, cards, error: false });
+        setResult({ key, orgId, cards, error: false });
       })
       .catch(() => {
         if (controller.signal.aborted) return;
-        setResult({ key, cards: new Map(), error: true });
+        setResult({ key, orgId, cards: new Map(), error: true });
       });
     return () => controller.abort();
-  }, [get, key]);
+  }, [get, key, orgId, revision]);
 
-  if (!key) return { cards: new Map(), loading: false, error: false };
+  if (!key || result.orgId !== orgId) {
+    return { cards: new Map(), loading: Boolean(key), error: false };
+  }
   return {
     cards: result.cards,
     loading: result.key !== key,
@@ -116,13 +119,17 @@ export function ServiceBadgeList({
             key={`${badge.kind}-${badge.label}`}
             title={badge.detail}
             className={cn(
-              'inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-all duration-200',
+              'inline-flex max-w-full items-center gap-1 rounded-xl border px-2 py-0.5 text-xs font-medium transition-all duration-200',
               BADGE_STYLES[badge.kind],
             )}
           >
             <Icon size={12} aria-hidden className="shrink-0" />
-            <span className="truncate">{badge.label}</span>
-            <span className="sr-only"> : {badge.detail}</span>
+            <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">
+              <span>{badge.label}</span>
+              <span className={badge.kind === 'allergy' ? 'block font-normal' : 'sr-only'}>
+                {badge.detail}
+              </span>
+            </span>
           </li>
         );
       })}

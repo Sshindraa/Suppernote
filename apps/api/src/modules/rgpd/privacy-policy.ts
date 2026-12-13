@@ -21,7 +21,7 @@ export const PRIVACY_POLICY_SUMMARY = {
   documentationRevision: PRIVACY_DOCUMENT.revision,
   status: 'under_review',
   retentionDaysMeaning:
-    'Seuil de création des réservations pour le traitement actif en production, sous réserve de la période sans réservation récente. Ce seuil ne vaut pas pour toutes les données.',
+    'Seuil de création des réservations pour le traitement actif en production, sous réserve de la période sans réservation récente. Ce seuil ne fixe pas une durée générale de conservation.',
   automaticAnonymizationGuaranteed: false,
   anonymizationReference: PRIVACY_ANONYMIZATION_REFERENCE,
   retentionRules: PRIVACY_RETENTION_RULES,

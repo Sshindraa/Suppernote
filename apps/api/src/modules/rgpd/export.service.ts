@@ -261,7 +261,7 @@ export class ExportService {
           orderBy: { occurredAt: 'desc' },
         },
         reservations: {
-          where: { restaurantId },
+          where: { restaurantId, isTest: false },
           select: {
             reservedAt: true,
             startsAt: true,

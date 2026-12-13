@@ -580,11 +580,12 @@ function dateInWindow(date: Date, start: Date, end: Date): boolean {
 }
 
 type MetricSnapshotCalculation = {
+  visitDates: Date[];
   values: CustomerMetricSnapshotRepairValues;
   reservationCount: number;
 };
 
-async function calculateCustomerMetricSnapshot(
+export async function calculateCustomerMetricSnapshot(
   input: CustomerMetricSnapshotInput,
   writer: CrmWriter,
 ): Promise<MetricSnapshotCalculation> {
@@ -596,7 +597,7 @@ async function calculateCustomerMetricSnapshot(
   const day365 = new Date(now.getTime() - 365 * 86_400_000);
 
   const reservations = await writer.reservation.findMany({
-    where: { restaurantId, customerId },
+    where: { restaurantId, customerId, isTest: false },
     select: {
       state: true,
       status: true,
@@ -608,6 +609,7 @@ async function calculateCustomerMetricSnapshot(
     },
   });
 
+  const visitDates: Date[] = [];
   let honored30d = 0;
   let honored90d = 0;
   let honored365d = 0;
@@ -628,6 +630,8 @@ async function calculateCustomerMetricSnapshot(
     const status = String(reservation.status);
     if (
       reservationDate >= now &&
+      status !== 'NO_SHOW' &&
+      status !== 'CANCELLED' &&
       ['PENDING', 'CONFIRMED', 'SEATED'].includes(state) &&
       (!nextReservationAt || reservationDate < nextReservationAt)
     ) {
@@ -636,6 +640,7 @@ async function calculateCustomerMetricSnapshot(
 
     // Same visit rule as the visit counts shown everywhere (customer-visit-rule.ts).
     if (isCountedVisit({ state, status }) && reservationDate < now) {
+      visitDates.push(reservationDate);
       if (!lastHonoredAt || reservationDate > lastHonoredAt) lastHonoredAt = reservationDate;
       if (dateInWindow(reservationDate, day30, now)) honored30d += 1;
       if (dateInWindow(reservationDate, day90, now)) honored90d += 1;
@@ -685,6 +690,7 @@ async function calculateCustomerMetricSnapshot(
       actualSpend365d: actual365dCount > 0 ? actualSpend365d : null,
       actualLifetimeSpend: actualLifetimeCount > 0 ? actualLifetimeSpend : null,
     },
+    visitDates,
     reservationCount: reservations.length,
   };
 }

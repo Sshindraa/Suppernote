@@ -78,7 +78,7 @@ function finalizeSessionCall(
           null,
         ttsProvider: observedTtsProvider(session),
         to: session.to,
-        customerPhone: session.from,
+        customerPhone: session.from || null,
       },
       callFinalizationDependencies(app),
     ).catch((err) => log.error({ err }, '[stream] finalizeVoiceCall failed'));

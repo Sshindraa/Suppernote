@@ -15,6 +15,9 @@
 import type { PrismaClient } from '@prisma/client';
 import { CURRENT_PRIVACY_POLICY_VERSION } from './privacy-policy';
 import { resolveRgpdSubject, rgpdSubjectEmails } from './subject';
+import { canViewSensitiveNotes } from '../customers/customer-privacy';
+import { customerPhoneLookupValues } from '../customers/customer-crm.service';
+import { ConsentService } from './consent.service';
 import { exportGiftCards } from './gift-card-export';
 
 export class ExportSubjectNotFoundError extends Error {
@@ -231,6 +234,80 @@ export type ExportPayload = {
 
 export class ExportService {
   constructor(private readonly prisma: PrismaClient) {}
+
+  // The dashboard exports an active CRM record only. Do not follow global
+  // subject aliases, group links or unscoped relations from exportSubject().
+  async exportRestaurantCustomer(restaurantId: string, customerId: string, phone: string) {
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: customerId, restaurantId, phone, archivedAt: null },
+      select: {
+        name: true,
+        phone: true,
+        emailNormalized: true,
+        birthMonth: true,
+        birthDay: true,
+        preferredLocale: true,
+        isVip: true,
+        notes: true,
+        specialOccasion: true,
+        restaurant: { select: { crmSensitiveNoteRoles: true } },
+        preferences: {
+          where: { restaurantId },
+          select: { key: true, value: true, confirmedAt: true, expiresAt: true },
+        },
+        timelineEvents: {
+          where: { restaurantId },
+          select: { eventType: true, occurredAt: true, summaryCode: true },
+          orderBy: { occurredAt: 'desc' },
+        },
+        reservations: {
+          where: { restaurantId },
+          select: {
+            reservedAt: true,
+            startsAt: true,
+            partySize: true,
+            status: true,
+            channel: true,
+            specialRequests: true,
+            createdAt: true,
+          },
+          orderBy: { reservedAt: 'desc' },
+        },
+      },
+    });
+    if (!customer) throw new ExportSubjectNotFoundError('Fiche introuvable.');
+    const { restaurant, reservations, notes, specialOccasion, ...profile } = customer;
+    const consents = await this.prisma.customerConsent.findMany({
+      where: {
+        restaurantId,
+        OR: [
+          { customerId },
+          {
+            customerId: null,
+            subjectHash: { in: customerPhoneLookupValues(phone).map(ConsentService.hashSubject) },
+          },
+        ],
+      },
+      select: {
+        channel: true,
+        reservationProcessing: true,
+        transactionalSms: true,
+        transactionalEmail: true,
+        marketingOptIn: true,
+        consentedAt: true,
+        privacyPolicyVersion: true,
+      },
+      orderBy: { consentedAt: 'desc' },
+    });
+    return {
+      exportedAt: new Date().toISOString(),
+      profile: canViewSensitiveNotes('OWNER', restaurant.crmSensitiveNoteRoles)
+        ? { ...profile, notes, specialOccasion }
+        : profile,
+      reservations,
+      consents,
+    };
+  }
 
   async exportSubject(args: { subject: string }): Promise<ExportPayload> {
     const {

@@ -160,7 +160,12 @@ export default function PrivacyPage() {
               le contactent. Pour ces demandes et leur suivi, Suppernote détermine les finalités du
               traitement.
             </p>
-            <p className="mt-4 text-muted-foreground">{PRIVACY_DOCUMENT.review}</p>
+            <p className="mt-4 text-muted-foreground">
+              {PRIVACY_DOCUMENT.review}{' '}
+              <a className="underline transition-all duration-200" href="/mes-donnees">
+                Gérer mes données
+              </a>
+            </p>
             <p className="mt-4 text-muted-foreground">
               Pour les réservations gérées pour le compte d’un restaurant, le restaurant détermine
               les finalités de gestion de sa clientèle ; Suppernote intervient comme prestataire

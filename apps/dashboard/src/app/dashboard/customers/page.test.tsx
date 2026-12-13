@@ -45,6 +45,20 @@ describe('CustomersPage', () => {
     return mocks.get.mock.calls.filter(([path]) => String(path).startsWith('customers'));
   }
 
+  it('garde la saisie lors du conflit et ne propose pas les notes sans autorisation', async () => {
+    mocks.post.mockRejectedValueOnce(toApiError(409, { error: 'PHONE_CONFLICT' }));
+    render(<CustomersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ajouter un client' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.queryByLabelText('Notes internes')).not.toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText('Téléphone'), { target: { value: '06 39 98 00 01' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('déjà associé');
+    expect(dialog.getByLabelText('Téléphone')).toHaveValue('06 39 98 00 01');
+    expect(mocks.post).toHaveBeenCalledWith('crm/customers', { phone: '+33639980001' });
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
   it('propose un nouvel essai sans afficher une liste vide après une panne API', async () => {
     mocks.get
       .mockRejectedValueOnce(new Error('Impossible de joindre le serveur API'))

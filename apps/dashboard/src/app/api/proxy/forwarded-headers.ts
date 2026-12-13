@@ -24,10 +24,7 @@ export function forwardedHeaders(req: NextRequest) {
     req.nextUrl.searchParams.get('siteId') ||
     '';
   const range = req.headers.get('range') || '';
-  // Preuve d'identité de l'export RGPD d'un client (code SMS saisi) : sans elle, l'API répond
-  // « identité requise » et l'export ne peut jamais aboutir.
-  const identityToken = req.headers.get('x-identity-token') || '';
-
+  // Un jeton RGPD personnel ne doit jamais transiter par le dashboard.
   const headers: Record<string, string> = {};
   if (cookie) headers.Cookie = cookie;
   if (authorization) headers.Authorization = authorization;
@@ -36,7 +33,6 @@ export function forwardedHeaders(req: NextRequest) {
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   if (siteId) headers['X-Suppernote-Site-ID'] = siteId;
   if (range) headers.Range = range;
-  if (identityToken) headers['X-Identity-Token'] = identityToken;
   return headers;
 }
 
@@ -76,5 +72,8 @@ export async function authenticatedHeaders(req: NextRequest) {
  */
 export function upstreamResponseHeaders(res: Response): Record<string, string> {
   const retryAfter = res.headers.get('retry-after');
-  return retryAfter ? { 'Retry-After': retryAfter } : {};
+  const headers: Record<string, string> = {};
+  if (retryAfter) headers['Retry-After'] = retryAfter;
+  if (res.headers.get('cache-control') === 'no-store') headers['Cache-Control'] = 'no-store';
+  return headers;
 }

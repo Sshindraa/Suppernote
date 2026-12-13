@@ -2,6 +2,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   GetBucketVersioningCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -73,6 +74,7 @@ export interface RecoverRecordingJobData {
 }
 
 interface TelnyxRecordingListItem {
+  call_leg_id?: string;
   id?: string;
   status?: string;
   download_urls?: { mp3?: string };
@@ -82,6 +84,7 @@ interface TelnyxRecordingListItem {
 
 interface TelnyxRecordingListResponse {
   data?: TelnyxRecordingListItem[];
+  meta?: { total_results?: number; total_pages?: number; page_number?: number };
 }
 
 function parseRecordingDate(value: string | undefined): Date | undefined {
@@ -234,20 +237,7 @@ export async function recoverPendingRecording(data: RecoverRecordingJobData): Pr
     return;
   }
 
-  const apiKey = process.env.TELNYX_API_KEY;
-  if (!apiKey) throw new Error('TELNYX_API_KEY not configured');
-
-  const url = new URL(`${process.env.TELNYX_API_URL ?? 'https://api.telnyx.com'}/v2/recordings`);
-  url.searchParams.set('filter[call_leg_id]', data.callLegId);
-  url.searchParams.set('page[size]', '10');
-  const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${apiKey}` },
-    keepalive: true,
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) throw new Error(`Telnyx recordings lookup failed: ${response.status}`);
-
-  const body = (await response.json()) as TelnyxRecordingListResponse;
+  const body = await listTelnyxRecordings(data.callLegId);
   const recording = body.data?.find(
     (item) => item.status === 'completed' && item.id && item.download_urls?.mp3,
   );
@@ -264,36 +254,152 @@ export async function recoverPendingRecording(data: RecoverRecordingJobData): Pr
   });
 }
 
+async function listTelnyxRecordings(
+  callLegId: string,
+  signal = AbortSignal.timeout(15_000),
+): Promise<TelnyxRecordingListResponse> {
+  const apiKey = process.env.TELNYX_API_KEY;
+  if (!apiKey) throw new Error('TELNYX_API_KEY not configured');
+
+  const url = new URL(`${process.env.TELNYX_API_URL ?? 'https://api.telnyx.com'}/v2/recordings`);
+  url.searchParams.set('filter[call_leg_id]', callLegId);
+  url.searchParams.set('page[size]', '10');
+  url.searchParams.set('page[number]', '1');
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    keepalive: true,
+    signal,
+  });
+  if (!response.ok) throw new Error(`Telnyx recordings lookup failed: ${response.status}`);
+
+  return (await response.json()) as TelnyxRecordingListResponse;
+}
+
+export const RECORDING_REVIEW = 'RGPD_RECORDING_ERASURE_REQUIRES_MANUAL_REVIEW';
+export const RECORDING_UNAVAILABLE = 'RGPD_RECORDING_ERASURE_UNAVAILABLE';
+
+// Un seul enregistrement attendu par jambe. Aucune suppression en cas de réponse partielle.
+async function hasRecording(callSid: string, id: string, signal: AbortSignal) {
+  const { data, meta } = await listTelnyxRecordings(callSid, signal);
+  if (
+    !Array.isArray(data) ||
+    data.length > 1 ||
+    meta?.page_number !== 1 ||
+    meta.total_results !== data.length ||
+    ![0, 1].includes(meta.total_pages ?? -1) ||
+    data.some((item) => item.id !== id || item.call_leg_id !== callSid)
+  ) {
+    throw new Error(RECORDING_REVIEW);
+  }
+  return data.length === 1;
+}
+
+/** À appeler sous le verrou des appels, partagé avec l’ingestion et la génération de rapports. */
+export async function eraseCallRecordings(
+  calls: Array<{
+    id: string;
+    restaurantId: string;
+    callSid: string;
+    recordingStatus: string;
+    recordingProviderId: string | null;
+    recordingStorageKey: string | null;
+    recordingExpiresAt?: Date | null;
+    recordingStartedAt?: Date | null;
+  }>,
+  signal: AbortSignal = AbortSignal.timeout(25_000),
+): Promise<void> {
+  const recordings = [];
+  for (const call of calls) {
+    const { recordingProviderId: id, recordingStorageKey: key, recordingStatus: status } = call;
+    if (
+      !id &&
+      !key &&
+      !call.recordingExpiresAt &&
+      !call.recordingStartedAt &&
+      (status === 'NOT_REQUESTED' || status === 'DELETED')
+    )
+      continue;
+    // L’ancienne expiration supprimait la clé mais gardait l’identifiant Telnyx.
+    const prefix = `call-recordings/${call.restaurantId}/${call.id}/`;
+    const audio = `${prefix}${id}.mp3`;
+    if (
+      !id ||
+      !/^[a-zA-Z0-9_-]+$/.test(id) ||
+      !['AVAILABLE', 'DELETED'].includes(status) ||
+      (key !== audio && !(status === 'DELETED' && key === null))
+    ) {
+      throw new Error(RECORDING_REVIEW);
+    }
+    recordings.push({ id, audio, prefix, callSid: call.callSid });
+  }
+  if (!recordings.length) return;
+  try {
+    if (recordings.length > 3 || signal.aborted) throw new Error(RECORDING_REVIEW);
+    await assertRecordingBucketUnversioned(signal);
+    for (const { id, audio, prefix, callSid } of recordings) {
+      const present = await hasRecording(callSid, id, signal);
+      const reports = reportStorageKeys(audio);
+      await Promise.all(
+        [audio, reports.json, reports.markdown].map((key) => deletePrivateRecording(key, signal)),
+      );
+      if (present) await deleteTelnyxRecording(id, signal);
+      const remaining = await recordingClient().send(
+        new ListObjectsV2Command({ Bucket: bucket(), Prefix: prefix, MaxKeys: 1 }),
+        { abortSignal: signal },
+      );
+      if (remaining.KeyCount !== 0 || remaining.IsTruncated || remaining.Contents?.length)
+        throw new Error(RECORDING_REVIEW);
+      if (await hasRecording(callSid, id, signal)) throw new Error(RECORDING_UNAVAILABLE);
+    }
+  } catch (error) {
+    if (
+      signal.aborted ||
+      (error instanceof Error && error.message.endsWith('REQUIRES_MANUAL_REVIEW'))
+    )
+      throw new Error(RECORDING_REVIEW);
+    throw new Error(RECORDING_UNAVAILABLE);
+  }
+}
+
 export async function getPrivateRecording(storageKey: string, range?: string) {
   return recordingClient().send(
     new GetObjectCommand({ Bucket: bucket(), Key: storageKey, ...(range ? { Range: range } : {}) }),
   );
 }
 
-export async function assertRecordingBucketUnversioned(): Promise<void> {
+export async function assertRecordingBucketUnversioned(
+  signal = AbortSignal.timeout(15000),
+): Promise<void> {
   const result = await recordingClient().send(
     new GetBucketVersioningCommand({ Bucket: bucket() }),
     {
-      abortSignal: AbortSignal.timeout(15000),
+      abortSignal: signal,
     },
   );
   if (result.Status) throw new Error('CALL_RECORDING_BUCKET_VERSIONING_REQUIRES_MANUAL_REVIEW');
 }
 
-export async function deleteTelnyxRecording(recordingId: string): Promise<void> {
+export async function deleteTelnyxRecording(
+  recordingId: string,
+  signal?: AbortSignal,
+): Promise<void> {
   const apiKey = process.env.TELNYX_API_KEY;
   if (!apiKey) throw new Error('TELNYX_API_KEY not configured');
   const response = await telnyxFetch(`/v2/recordings/${encodeURIComponent(recordingId)}`, {
     method: 'DELETE',
+    signal,
     headers: { Authorization: `Bearer ${apiKey}` },
   });
   if (!response.ok && response.status !== 404)
     throw new Error(`Telnyx recording deletion failed: ${response.status}`);
 }
 
-export async function deletePrivateRecording(storageKey: string): Promise<void> {
+export async function deletePrivateRecording(
+  storageKey: string,
+  signal = AbortSignal.timeout(15000),
+): Promise<void> {
   await recordingClient().send(new DeleteObjectCommand({ Bucket: bucket(), Key: storageKey }), {
-    abortSignal: AbortSignal.timeout(15000),
+    abortSignal: signal,
   });
 }
 
@@ -336,21 +442,29 @@ export async function purgeExpiredRecordings(): Promise<number> {
     });
 
     for (const call of expired) {
-      if (call.recordingStorageKey) {
-        await deletePrivateRecording(call.recordingStorageKey);
-        const reports = reportStorageKeys(call.recordingStorageKey);
-        await deletePrivateRecording(reports.json);
-        await deletePrivateRecording(reports.markdown);
-      }
-      await db.call.update({
-        where: { id: call.id },
-        data: {
-          recordingStatus: 'DELETED',
-          recordingStorageKey: null,
-          recordingError: null,
-        },
-      });
-      deleted++;
+      const key = call.recordingStorageKey;
+      // Le changement de statut prend le même verrou que l'écriture du rapport.
+      // Un échec du stockage annule le changement et laisse les clés pour la reprise.
+      const removed = await db.$transaction(async (tx) => {
+        // tenant-scoping: global — maintenance des enregistrements expirés.
+        const claim = await tx.call.updateMany({
+          where: {
+            id: call.id,
+            recordingStatus: 'AVAILABLE',
+            recordingStorageKey: key,
+            recordingExpiresAt: { lte: new Date() },
+          },
+          data: { recordingStatus: 'DELETED', recordingStorageKey: null, recordingError: null },
+        });
+        if (claim.count && key) {
+          const reports = reportStorageKeys(key);
+          await Promise.all(
+            [key, reports.json, reports.markdown].map((key) => deletePrivateRecording(key)),
+          );
+        }
+        return claim.count;
+      }, LONG_TRANSACTION_OPTIONS);
+      deleted += removed;
     }
 
     if (expired.length < 100) break;

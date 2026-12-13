@@ -1,3 +1,5 @@
+import { isValidE164Phone } from '@suppernote/shared';
+import { attachBookingEmail } from './booking-email';
 import { db } from '../../shared/db/client';
 import { getCachedContext, setCachedContext, redisCache } from '../../shared/redis/client';
 import { logger } from '../../shared/logger/pino';
@@ -40,15 +42,12 @@ export class CustomerService {
     restaurantId: string,
     phone: string,
     rawName?: string,
-    options?: { keepExistingName?: boolean },
   ): Promise<CustomerContext> {
     const name = rawName?.trim() || undefined;
-    // Chemins non vérifiés (Connect public, MCP) : le nom saisi ne remplace jamais un nom déjà
-    // enregistré, sinon n'importe qui connaissant un numéro réécrit l'identité de ce client.
-    const keepExistingName = options?.keepExistingName === true;
     const normalizedPhone = normalizeCustomerPhone(phone);
-    const cachePhone = normalizedPhone ?? phone;
-    const cacheKey = `customer:${restaurantId}:${cachePhone}`;
+    if (!normalizedPhone || !isValidE164Phone(normalizedPhone))
+      throw new Error('INVALID_CUSTOMER_PHONE');
+    const cacheKey = `customer:${restaurantId}:${normalizedPhone}`;
     // The cache only serves reads. A caller that brings a name (a reservation being created) must
     // reach the database: the context cached at call start has no name yet, and returning it here
     // silently dropped the name of every caller who books by phone.
@@ -56,38 +55,36 @@ export class CustomerService {
     if (cached) return cached;
 
     const existingId = (await findCustomerForPhone(restaurantId, phone, normalizedPhone))?.id;
-    const touch =
-      name && !keepExistingName ? { name, lastSeenAt: new Date() } : { lastSeenAt: new Date() };
+    const touch = { lastSeenAt: new Date() };
     // New profiles are stored in E.164 so a dashboard « 06… » and a caller « +336… » share one.
-    const storedPhone = normalizedPhone ?? phone;
+    const storedPhone = normalizedPhone;
     const customer = existingId
       ? await db.customer.update({ where: { id: existingId, restaurantId }, data: touch })
       : await db.customer.upsert({
           where: { restaurantId_phone: { restaurantId, phone: storedPhone } },
-          create: { restaurantId, phone: storedPhone, name: name ?? null },
+          create: { restaurantId, phone: storedPhone, name: name ?? null, ...touch },
           update: touch,
         });
-    if (keepExistingName && name && existingId) {
+    if (name && !customer.name) {
       // Remplit seulement un nom absent : jamais d'écrasement d'un nom déjà connu.
-      await db.customer.updateMany({
-        where: { id: existingId, restaurantId, name: null },
+      const filled = await db.customer.updateMany({
+        where: { id: customer.id, restaurantId, name: null },
         data: { name },
       });
+      if (filled.count) customer.name = name;
     }
 
-    if (normalizedPhone) {
-      try {
-        await upsertCustomerIdentity({
-          restaurantId,
-          customerId: customer.id,
-          type: 'PHONE',
-          value: phone,
-          source: 'VOICE',
-        });
-      } catch {
-        // Identity dual-write is additive. A legacy lookup must remain
-        // available while a backfill or another worker repairs the identity.
-      }
+    try {
+      await upsertCustomerIdentity({
+        restaurantId,
+        customerId: customer.id,
+        type: 'PHONE',
+        value: phone,
+        source: 'VOICE',
+      });
+    } catch {
+      // Identity dual-write is additive. A legacy lookup must remain
+      // available while a backfill or another worker repairs the identity.
     }
 
     const ctx: CustomerContext = {
@@ -110,12 +107,13 @@ export class CustomerService {
     phone: string,
     options?: { reservationId?: string; occurredAt?: Date },
   ): Promise<void> {
+    const normalizedPhone = normalizeCustomerPhone(phone);
+    if (!normalizedPhone || !isValidE164Phone(normalizedPhone)) return;
     await db.customer.updateMany({
       where: { restaurantId, phone },
       data: { lastSeenAt: new Date() },
     });
-    const normalizedPhone = normalizeCustomerPhone(phone);
-    await redisCache.del(`customer:${restaurantId}:${normalizedPhone ?? phone}`);
+    await redisCache.del(`customer:${restaurantId}:${normalizedPhone}`);
 
     if (options?.reservationId) {
       try {
@@ -157,10 +155,12 @@ export class CustomerService {
     customerId?: string | null;
     phone?: string | null;
     name?: string | null;
+    email?: string | null;
     occurredAt?: Date;
   }): Promise<void> {
     const normalizedPhone = input.phone ? normalizeCustomerPhone(input.phone) : null;
     let customerId = input.customerId ?? null;
+    if (!customerId && (!normalizedPhone || !isValidE164Phone(normalizedPhone))) return;
     if (!customerId && input.phone) {
       const existing = await findCustomerForPhone(input.restaurantId, input.phone, normalizedPhone);
       customerId = existing?.id ?? null;
@@ -174,6 +174,18 @@ export class CustomerService {
       customerId = created.id;
     }
     if (!customerId) return;
+    if (input.eventType === 'RESERVATION_CREATED' && input.email) {
+      try {
+        await attachBookingEmail({
+          restaurantId: input.restaurantId,
+          customerId,
+          email: input.email,
+          source: 'RESERVATION',
+        });
+      } catch {
+        logger.warn({ restaurantId: input.restaurantId }, '[crm] booking email unavailable');
+      }
+    }
 
     await appendCustomerTimelineEvent({
       restaurantId: input.restaurantId,
@@ -210,6 +222,7 @@ export class CustomerService {
     options?: { callId?: string; occurredAt?: Date },
   ): Promise<void> {
     const normalizedPhone = normalizeCustomerPhone(phone);
+    if (!normalizedPhone || !isValidE164Phone(normalizedPhone)) return;
     // Same resolution as lookupOrCreate: a legacy « 06… » profile still gets the call.
     const customer = await findCustomerForPhone(restaurantId, phone, normalizedPhone);
     if (!customer) return;
@@ -233,7 +246,7 @@ export class CustomerService {
       where: { id: customer.id, restaurantId },
       data,
     });
-    await redisCache.del(`customer:${restaurantId}:${normalizedPhone ?? phone}`);
+    await redisCache.del(`customer:${restaurantId}:${normalizedPhone}`);
 
     if (options?.callId) {
       try {

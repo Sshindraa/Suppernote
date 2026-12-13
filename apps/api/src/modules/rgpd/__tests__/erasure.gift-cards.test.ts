@@ -46,6 +46,7 @@ function makePrisma(overrides: {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     message: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    voiceTurnTelemetry: { updateMany: vi.fn() },
     voiceDebugTurn: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     $queryRaw: vi.fn(),
     giftCard: {

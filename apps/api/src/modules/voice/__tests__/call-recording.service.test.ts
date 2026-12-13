@@ -16,6 +16,7 @@ vi.mock('@aws-sdk/client-s3', () => {
     PutObjectCommand: Command,
     GetObjectCommand: Command,
     GetBucketVersioningCommand: Command,
+    ListObjectsV2Command: Command,
     DeleteObjectCommand: Command,
   };
 });
@@ -23,6 +24,7 @@ vi.mock('@aws-sdk/client-s3', () => {
 import { db } from '../../../shared/db/client';
 import {
   assertRecordingBucketUnversioned,
+  eraseCallRecordings,
   deleteTelnyxRecording,
   purgeExpiredRecordings,
   putPrivateObject,
@@ -90,6 +92,104 @@ describe('call recording service', () => {
     vi.stubGlobal('fetch', vi.fn());
     await startTestCallRecording(session);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  const recorded = {
+    id: 'call-1',
+    restaurantId: 'rest-1',
+    callSid: 'leg-1',
+    recordingProviderId: 'rec-1',
+    recordingStatus: 'AVAILABLE',
+    recordingStorageKey: 'call-recordings/rest-1/call-1/rec-1.mp3',
+  };
+
+  it.each([
+    { recordingStatus: 'PENDING' },
+    { recordingStatus: 'FAILED' },
+    { recordingProviderId: null },
+    { recordingStorageKey: 'call-recordings/rest-2/call-1/rec-1.mp3' },
+  ])('refuse la suppression automatique si les références sont ambiguës %o', async (invalid) => {
+    await expect(eraseCallRecordings([recorded, { ...recorded, ...invalid }])).rejects.toThrow(
+      'REQUIRES_MANUAL_REVIEW',
+    );
+    expect(s3Send).not.toHaveBeenCalled();
+  });
+
+  it('refuse les lots trop longs ou hors délai avant toute suppression', async () => {
+    await expect(eraseCallRecordings(Array(4).fill(recorded))).rejects.toThrow(
+      'REQUIRES_MANUAL_REVIEW',
+    );
+    await expect(eraseCallRecordings([recorded], AbortSignal.abort())).rejects.toThrow(
+      'REQUIRES_MANUAL_REVIEW',
+    );
+    expect(s3Send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { data: [], meta: { page_number: 1, total_pages: 2, total_results: 11 } },
+    {
+      data: [{ id: 'rec-1', call_leg_id: 'other' }],
+      meta: { page_number: 1, total_pages: 1, total_results: 1 },
+    },
+    { data: [] },
+  ])('refuse la liste incomplète ou incohérente de Telnyx %o', async (body) => {
+    const provider = vi.fn().mockResolvedValueOnce(Response.json(body));
+    vi.stubGlobal('fetch', provider);
+    await expect(eraseCallRecordings([recorded])).rejects.toThrow('REQUIRES_MANUAL_REVIEW');
+    expect(provider.mock.calls[0][0].searchParams.get('filter[call_leg_id]')).toBe('leg-1');
+    expect(s3Send).toHaveBeenCalledTimes(1);
+  });
+
+  it('efface aussi les rapports et reprend après une défaillance Telnyx, sans faux succès', async () => {
+    const present = () =>
+      Response.json({
+        data: [{ id: 'rec-1', call_leg_id: 'leg-1' }],
+        meta: { total_results: 1, total_pages: 1, page_number: 1 },
+      });
+    const empty = () =>
+      Response.json({ data: [], meta: { total_results: 0, total_pages: 0, page_number: 1 } });
+    const provider = vi
+      .fn()
+      .mockResolvedValueOnce(present())
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(present())
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(present())
+      .mockResolvedValueOnce(empty())
+      .mockResolvedValueOnce(empty());
+    vi.stubGlobal('fetch', provider);
+    s3Send.mockResolvedValue({ KeyCount: 0 });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(eraseCallRecordings([recorded])).rejects.toThrow(
+        'RGPD_RECORDING_ERASURE_UNAVAILABLE',
+      );
+    }
+    await eraseCallRecordings([
+      { ...recorded, recordingStatus: 'DELETED', recordingStorageKey: null },
+    ]);
+    expect(s3Send.mock.calls.flatMap(([command]) => command.input.Key ?? [])).toEqual(
+      Array(3)
+        .fill([
+          recorded.recordingStorageKey,
+          'call-recordings/rest-1/call-1/report.json',
+          'call-recordings/rest-1/call-1/report.md',
+        ])
+        .flat(),
+    );
+    expect(provider).toHaveBeenCalledTimes(7);
+  });
+
+  it('n’annonce pas de succès si une copie reste sous le préfixe privé', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json({ data: [], meta: { total_results: 0, total_pages: 0, page_number: 1 } }),
+        ),
+    );
+    s3Send.mockResolvedValue({ KeyCount: 1 });
+    await expect(eraseCallRecordings([recorded])).rejects.toThrow('REQUIRES_MANUAL_REVIEW');
   });
 
   it('deletes a Telnyx recording and treats a missing recording as already deleted', async () => {
@@ -346,7 +446,12 @@ describe('call report storage', () => {
     ] as never);
     vi.mocked(db.call.update).mockResolvedValue({} as never);
 
-    await purgeExpiredRecordings();
+    expect(await purgeExpiredRecordings()).toBe(1);
+    expect(db.call.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 'call-1', recordingStatus: 'AVAILABLE' }),
+      }),
+    );
 
     const deletedKeys = s3Send.mock.calls.map(
       (call) => (call[0] as { input: { Key: string } }).input.Key,

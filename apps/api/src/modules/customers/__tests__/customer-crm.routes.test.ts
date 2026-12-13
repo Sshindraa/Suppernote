@@ -6,6 +6,7 @@ import { db } from '../../../shared/db/client';
 describe('customer CRM routes', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    vi.mocked(db.reservation.findMany).mockResolvedValue([]);
     vi.mocked(db.restaurant.findUnique).mockResolvedValue({ plan: 'PRO' } as never);
     // Dépense réelle de la fiche : aucun ticket rapproché par défaut.
     vi.mocked(db.reservationCheckMatch.findMany).mockResolvedValue([] as never);
@@ -13,6 +14,57 @@ describe('customer CRM routes', () => {
 
   afterAll(async () => {
     await closeApp();
+  });
+
+  it.each(['STAFF', 'READ_ONLY', 'ORG_MEMBER'])(
+    'interdit la saisie manuelle au rôle %s',
+    async (role) => {
+      const app = await getApp();
+      const headers = { authorization: 'Bearer test', 'x-test-site-role': role };
+      for (const [method, url] of [
+        ['POST', '/crm/customers'],
+        ['PATCH', '/crm/customers/client'],
+      ] as const) {
+        const response = await app.inject({
+          method,
+          url,
+          headers,
+          payload: { phone: '+33639980001' },
+        });
+        expect(response.statusCode).toBe(403);
+      }
+    },
+  );
+
+  it('rejette les numéros et anniversaires non valides et les notes hors périmètre', async () => {
+    const app = await getApp();
+    const headers = { authorization: 'Bearer test', 'x-test-site-role': 'MANAGER' };
+    for (const payload of [
+      { phone: 'masqué' },
+      { phone: '0101' },
+      { phone: '0639980001', birthDay: 31, birthMonth: 4 },
+      { phone: '0639980001', birthDay: 10 },
+      { phone: '0639980001', marketingOptIn: true },
+    ]) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/crm/customers',
+        headers,
+        payload,
+      });
+      expect(response.statusCode).toBe(400);
+    }
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+      plan: 'PRO',
+      crmSensitiveNoteRoles: 'OWNER',
+    } as never);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/crm/customers',
+      headers,
+      payload: { phone: '0639980001', notes: 'Note privée' },
+    });
+    expect(response.statusCode).toBe(403);
   });
 
   it('ouvre le CRM avancé en production à tout restaurant dont la formule l’inclut', async () => {
@@ -517,7 +569,7 @@ describe('customer CRM routes', () => {
     expect(response.statusCode).toBe(403);
     expect(response.json()).toEqual({
       error: 'CRM_WRITE_ROLE_REQUIRED',
-      message: 'La modification des préférences et tags CRM est réservée aux responsables.',
+      message: 'La modification des fiches, préférences et tags CRM est réservée aux responsables.',
     });
     expect(db.customerTag.upsert).not.toHaveBeenCalled();
   });

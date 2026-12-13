@@ -9,3 +9,8 @@ it('renvoie Retry-After au navigateur quand l’API limite', () => {
   expect(upstreamResponseHeaders(limited)).toEqual({ 'Retry-After': '42' });
   expect(upstreamResponseHeaders(new Response('{}'))).toEqual({});
 });
+
+it('conserve la consigne de ne pas stocker un export', () => {
+  const personal = new Response('{}', { headers: { 'Cache-Control': 'no-store' } });
+  expect(upstreamResponseHeaders(personal)).toEqual({ 'Cache-Control': 'no-store' });
+});

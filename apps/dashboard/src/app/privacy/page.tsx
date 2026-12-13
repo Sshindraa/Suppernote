@@ -162,17 +162,13 @@ export default function PrivacyPage() {
           role="status"
           className="border-l-2 border-border pl-4 text-sm leading-6 text-muted-foreground"
         >
-          <p className="font-semibold text-white">Version en cours de vérification</p>
+          <p className="font-semibold text-white">Demander un effacement</p>
           <p className="mt-2">{PRIVACY_DOCUMENT.review}</p>
         </aside>
 
         {/* ── 1. RESPONSABLE DE TRAITEMENT ────────────────── */}
         <Section title="1. Responsable de traitement">
-          <p>
-            Suppernote est le nom commercial d’une entreprise individuelle. Les informations
-            disponibles sont les suivantes ; l’identification complète du responsable reste à
-            compléter.
-          </p>
+          <p>Suppernote est le nom commercial d’une entreprise individuelle.</p>
           <p className="mt-4">{PRIVACY_DOCUMENT.roles}</p>
           <DefList
             items={[

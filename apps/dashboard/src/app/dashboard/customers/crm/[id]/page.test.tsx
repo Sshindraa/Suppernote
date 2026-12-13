@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { within, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 import { toApiError } from '@/lib/api-error';
@@ -7,13 +7,16 @@ import CrmCustomerPage from './page';
 vi.mock('sonner', () => ({ toast: { success: vi.fn() } }));
 
 const apiMocks = vi.hoisted(() => ({
+  activeSite: { role: 'OWNER' },
   get: vi.fn(),
   post: vi.fn(),
   put: vi.fn(),
   del: vi.fn(),
   orgId: 'org_test_123' as string | undefined,
 }));
-const rgpdVerificationToken = ['verification', 'token'].join('-');
+vi.mock('@/features/sites/site-context', () => ({
+  useSiteSelection: () => ({ activeSite: apiMocks.activeSite }),
+}));
 
 vi.mock('@/lib/api', () => ({
   useApi: () => ({
@@ -41,6 +44,7 @@ function openExportMenu(): void {
 describe('CrmCustomerPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    apiMocks.activeSite = { role: 'OWNER' };
     apiMocks.put.mockResolvedValue({
       data: {
         id: 'preference-1',
@@ -62,9 +66,16 @@ describe('CrmCustomerPage', () => {
         notes: 'Table calme',
         identities: [{ id: 'identity-1', type: 'POS', value: 'C-42' }],
         metricSnapshot: null,
+        timezone: 'Europe/Paris',
+        visitSummary: {
+          covers365d: 12,
+          firstVisitAt: '2026-01-01T23:30:00Z',
+          nextReservationAt: '2026-12-24T18:45:00Z',
+          cancelled365d: 2,
+        },
         metrics: {
           honored365d: 6,
-          covers365d: 12,
+          covers365d: 10,
           noShow365d: 0,
           actualLifetimeSpend: null,
           lastHonoredAt: '2026-09-10T19:30:00.000Z',
@@ -92,7 +103,7 @@ describe('CrmCustomerPage', () => {
       },
     });
     apiMocks.post.mockImplementation((path: string) => {
-      if (path === 'api/rgpd/request-verification') {
+      if (path === 'crm/customers/customer-1/export/request-verification') {
         return Promise.resolve({
           channel: 'sms',
           expiresAt: '2026-09-14T10:10:00.000Z',
@@ -100,10 +111,7 @@ describe('CrmCustomerPage', () => {
           captchaRequired: false,
         });
       }
-      if (path === 'api/rgpd/confirm-verification') {
-        return Promise.resolve({ verificationToken: rgpdVerificationToken });
-      }
-      if (path === 'api/rgpd/export') {
+      if (path === 'crm/customers/customer-1/export') {
         return Promise.resolve({
           exportedAt: '2026-09-14T10:00:00.000Z',
           privacyPolicyVersion: '2026-01-01',
@@ -129,12 +137,30 @@ describe('CrmCustomerPage', () => {
     expect(screen.queryByText('Table calme')).not.toBeInTheDocument();
     expect(apiMocks.get).toHaveBeenCalledWith('crm/customers/customer-1');
     expect(screen.getByText('Couverts · 365 j').nextElementSibling).toHaveTextContent('12');
+    expect(screen.getByText('Annulations · 365 j').nextElementSibling).toHaveTextContent('2');
+    expect(screen.getByText('Première visite').nextElementSibling).toHaveTextContent(
+      '2 janv. 2026',
+    );
+    expect(screen.getByText('Prochaine réservation').nextElementSibling).toHaveTextContent('19:45');
     expect(screen.queryByText(/Exactitude des chiffres/)).not.toBeInTheDocument();
     // Les consentements ne se chargent qu'à l'ouverture de leur onglet.
     expect(apiMocks.get).not.toHaveBeenCalledWith('crm/customers/customer-1/marketing-permissions');
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Consentements' }));
     expect(await screen.findByText('Consentement marketing')).toBeInTheDocument();
     expect(apiMocks.get).toHaveBeenCalledWith('crm/customers/customer-1/marketing-permissions');
+  });
+
+  it('retire les commandes de modification en lecture seule', async () => {
+    apiMocks.activeSite = { role: 'READ_ONLY' };
+    render(<CrmCustomerPage />);
+    await screen.findByRole('heading', { name: 'Alice Martin' });
+    expect(screen.queryByRole('button', { name: 'Modifier' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Consentements' })).not.toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Préférences' }));
+    expect(screen.getByText('Langue préférée')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Ajouter|Modifier|Supprimer/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('montre l’offre CRM Pro, pas une erreur, quand la formule ne l’inclut pas', async () => {
@@ -187,7 +213,7 @@ describe('CrmCustomerPage', () => {
     expect(screen.getByText('No-show · 365 j').nextElementSibling).toHaveTextContent('2');
     expect(screen.queryByRole('tab', { name: 'Consentements' })).not.toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Préférences' }));
-    expect(screen.getByText('noix')).toBeInTheDocument();
+    expect(screen.getAllByText('noix')).toHaveLength(2);
     expect(screen.getByRole('button', { name: /Ajouter/ })).toBeInTheDocument();
     expect(screen.queryByText('Dépense encaissée')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Nom du tag')).not.toBeInTheDocument();
@@ -198,6 +224,16 @@ describe('CrmCustomerPage', () => {
     );
     expect(apiMocks.get).not.toHaveBeenCalledWith('crm/customers/customer-1/marketing-permissions');
   });
+
+  it.each(['MANAGER', 'READ_ONLY', 'STAFF', 'ORG_MEMBER'])(
+    'cache l’export pour %s',
+    async (role) => {
+      apiMocks.activeSite = { role };
+      render(<CrmCustomerPage />);
+      await screen.findByRole('heading', { name: 'Alice Martin' });
+      expect(screen.queryByRole('button', { name: 'Plus d’actions' })).not.toBeInTheDocument();
+    },
+  );
 
   it('protège et télécharge l’export CRM après code SMS', async () => {
     const createObjectUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:crm-export');
@@ -215,12 +251,9 @@ describe('CrmCustomerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Télécharger l’export' }));
 
     await waitFor(() =>
-      expect(apiMocks.post).toHaveBeenNthCalledWith(
-        3,
-        'api/rgpd/export',
-        { subject: '+33612345678' },
-        { headers: { 'X-Identity-Token': rgpdVerificationToken } },
-      ),
+      expect(apiMocks.post).toHaveBeenNthCalledWith(2, 'crm/customers/customer-1/export', {
+        code: '123456',
+      }),
     );
     expect(await screen.findByText('Export téléchargé.')).toBeInTheDocument();
     expect(createObjectUrl).toHaveBeenCalledOnce();
@@ -234,7 +267,11 @@ describe('CrmCustomerPage', () => {
 
     await screen.findByRole('heading', { name: 'Alice Martin' });
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Préférences/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Modifier' }));
+    fireEvent.click(
+      within(screen.getByRole('tabpanel', { name: 'Préférences' })).getByRole('button', {
+        name: 'Modifier',
+      }),
+    );
     fireEvent.change(screen.getByLabelText('Valeur de la préférence'), {
       target: { value: 'en' },
     });
@@ -355,7 +392,9 @@ describe('CrmCustomerPage', () => {
     await screen.findByRole('heading', { name: 'Alice Martin' });
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Préférences/ }));
     fireEvent.click(
-      screen.getByRole('button', { name: 'Écarter la suggestion Régimes alimentaires' }),
+      screen.getByRole('button', {
+        name: 'Écarter la suggestion Allergies et régimes alimentaires',
+      }),
     );
     await waitFor(() =>
       expect(apiMocks.del).toHaveBeenCalledWith(
@@ -439,7 +478,7 @@ describe('CrmCustomerPage', () => {
   it('bloque le double clic sur l’export et dit de redemander un code si l’export échoue', async () => {
     let releaseExport: (error: Error) => void = () => undefined;
     apiMocks.post.mockImplementation((path: string) => {
-      if (path === 'api/rgpd/request-verification') {
+      if (path === 'crm/customers/customer-1/export/request-verification') {
         return Promise.resolve({
           channel: 'sms',
           expiresAt: '2026-09-14T10:10:00.000Z',
@@ -447,10 +486,7 @@ describe('CrmCustomerPage', () => {
           captchaRequired: false,
         });
       }
-      if (path === 'api/rgpd/confirm-verification') {
-        return Promise.resolve({ verificationToken: rgpdVerificationToken });
-      }
-      if (path === 'api/rgpd/export') {
+      if (path === 'crm/customers/customer-1/export') {
         return new Promise((_resolve, reject) => {
           releaseExport = reject;
         });
@@ -471,7 +507,7 @@ describe('CrmCustomerPage', () => {
     expect(busy).toBeDisabled();
     fireEvent.click(busy);
     expect(
-      apiMocks.post.mock.calls.filter(([path]) => path === 'api/rgpd/confirm-verification'),
+      apiMocks.post.mock.calls.filter(([path]) => path === 'crm/customers/customer-1/export'),
     ).toHaveLength(1);
 
     releaseExport(
@@ -486,7 +522,7 @@ describe('CrmCustomerPage', () => {
 
   it('traduit un code de vérification refusé et garde le champ pour corriger', async () => {
     apiMocks.post.mockImplementation((path: string) => {
-      if (path === 'api/rgpd/request-verification') {
+      if (path === 'crm/customers/customer-1/export/request-verification') {
         return Promise.resolve({
           channel: 'sms',
           expiresAt: '2026-09-14T10:10:00.000Z',
@@ -494,7 +530,7 @@ describe('CrmCustomerPage', () => {
           captchaRequired: false,
         });
       }
-      if (path === 'api/rgpd/confirm-verification') {
+      if (path === 'crm/customers/customer-1/export') {
         return Promise.reject(toApiError(400, { code: 'INVALID_CODE', error: 'Invalid code' }));
       }
       return Promise.resolve({});

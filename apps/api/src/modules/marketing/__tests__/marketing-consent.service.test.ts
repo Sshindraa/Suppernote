@@ -82,7 +82,12 @@ describe('recordBookingMarketingConsent', () => {
       expect.objectContaining({ type: 'EMAIL', source: 'BOOKING_CONSENT' }),
     );
     expect(db.customer.updateMany).toHaveBeenCalledWith({
-      where: { id: 'customer-1', restaurantId: 'restaurant-1', emailNormalized: null },
+      where: {
+        id: 'customer-1',
+        restaurantId: 'restaurant-1',
+        archivedAt: null,
+        emailNormalized: null,
+      },
       data: { emailNormalized: 'client@example.com' },
     });
     expect(upsertMarketingPermission).toHaveBeenCalledWith({
@@ -383,7 +388,12 @@ describe('ligne « recevoir les offres » de l’e-mail de confirmation', () => 
 
     expect(await recordConfirmationEmailConsent(reservation)).toBe('RECORDED');
     expect(db.customer.updateMany).toHaveBeenCalledWith({
-      where: { id: 'customer-1', restaurantId: 'restaurant-1', emailNormalized: null },
+      where: {
+        id: 'customer-1',
+        restaurantId: 'restaurant-1',
+        archivedAt: null,
+        emailNormalized: null,
+      },
       data: { emailNormalized: address },
     });
 

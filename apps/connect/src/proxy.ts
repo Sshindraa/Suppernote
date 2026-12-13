@@ -244,6 +244,10 @@ function applySecurityHeaders(
     ...(process.env.NODE_ENV === 'development' ? ["'unsafe-eval'"] : []),
   ];
   const frameSources = ["'self'", 'https://js.stripe.com', 'https://hooks.stripe.com'];
+  if (request.nextUrl.pathname === '/mes-donnees' && process.env.TURNSTILE_SITE_KEY?.trim()) {
+    scriptSources.push('https://challenges.cloudflare.com');
+    frameSources.push('https://challenges.cloudflare.com');
+  }
   const apiConnectSources = [...connectSources, 'https://api.stripe.com', 'https://r.stripe.com'];
   const csp = [
     "default-src 'self'",

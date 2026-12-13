@@ -65,6 +65,7 @@ function setupPrismaMocks() {
       customerConsent: db.customerConsent,
       $queryRaw: db.$queryRaw,
       call: db.call,
+      voiceTurnTelemetry: { updateMany: vi.fn() },
       voiceDebugTurn: db.voiceDebugTurn,
       reservationAuditLog: db.reservationAuditLog,
       signedTokenUsage: db.signedTokenUsage,
@@ -221,6 +222,7 @@ describe('RGPD routes (with identity verification)', () => {
 
   beforeEach(() => {
     // Force redisCache.incr/expire to be vi.fn (mock ioredis global ne le fait pas toujours)
+    redisCache.eval = vi.fn().mockResolvedValue(2);
     vi.spyOn(redisCache, 'incr').mockResolvedValue(1);
     vi.spyOn(redisCache, 'expire').mockResolvedValue(1);
   });
@@ -235,13 +237,45 @@ describe('RGPD routes (with identity verification)', () => {
   });
 
   describe('POST /api/rgpd/request-verification', () => {
+    it('refuse les requêtes personnelles via le proxy du restaurant', async () => {
+      const app = await getApp();
+      for (const action of [
+        'erase',
+        'export',
+        'request-verification',
+        'confirm-verification',
+        'withdraw-marketing',
+      ]) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/rgpd/' + action,
+          headers: { 'x-suppernote-dashboard': '1' },
+          payload: {},
+        });
+        expect(res.statusCode).toBe(403);
+      }
+    });
+
+    it('échoue fermé sans Redis avant tout envoi', async () => {
+      const app = await getApp();
+      vi.mocked(redisCache.eval).mockRejectedValueOnce(new Error('offline'));
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/rgpd/request-verification',
+        payload: { subject: '+33639980001', intent: 'erase' },
+      });
+      expect(res.statusCode).toBe(503);
+      expect(res.json().code).toBe('PROTECTION_UNAVAILABLE');
+      expect(sendSms).not.toHaveBeenCalled();
+    });
+
     it('envoie un OTP SMS par défaut', async () => {
       setupPrismaMocks();
       const app = await getApp();
       const res = await app.inject({
         method: 'POST',
         url: '/api/rgpd/request-verification',
-        payload: { subject: '+33****0001', intent: 'erase' },
+        payload: { subject: '+33639980001', intent: 'erase' },
       });
       expect(res.statusCode).toBe(200);
       expect(res.json().channel).toBe('sms');
@@ -276,7 +310,7 @@ describe('RGPD routes (with identity verification)', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/rgpd/erase',
-        payload: { subject: '+33****0001' },
+        payload: { subject: '+33639980001' },
       });
       expect(res.statusCode).toBe(401);
       expect(res.json().code).toBe('IDENTITY_REQUIRED');
@@ -285,12 +319,12 @@ describe('RGPD routes (with identity verification)', () => {
     it('anonymise les résas sans conserver le motif libre dans l’audit', async () => {
       setupPrismaMocks();
       const app = await getApp();
-      const token = await getVerifiedToken(app, '+33****0001', 'erase');
+      const token = await getVerifiedToken(app, '+33639980001', 'erase');
       const res = await app.inject({
         method: 'POST',
         url: '/api/rgpd/erase',
         headers: { 'x-identity-token': token },
-        payload: { subject: '+33****0001', reason: 'Contact : fixture@example.invalid' },
+        payload: { subject: '+33639980001', reason: 'Contact : fixture@example.invalid' },
       });
       expect(res.statusCode).toBe(200);
       const body = res.json();
@@ -306,12 +340,12 @@ describe('RGPD routes (with identity verification)', () => {
     it('refuse le rejeu du jeton après un effacement réussi', async () => {
       setupPrismaMocks();
       const app = await getApp();
-      const token = await getVerifiedToken(app, '+33****0001', 'erase');
+      const token = await getVerifiedToken(app, '+33639980001', 'erase');
       const request = {
         method: 'POST' as const,
         url: '/api/rgpd/erase',
         headers: { 'x-identity-token': token },
-        payload: { subject: '+33****0001' },
+        payload: { subject: '+33639980001' },
       };
       expect((await app.inject(request)).statusCode).toBe(200);
       expect((await app.inject(request)).statusCode).toBe(401);
@@ -321,12 +355,12 @@ describe('RGPD routes (with identity verification)', () => {
       setupPrismaMocks();
       vi.mocked(db.call.updateMany).mockRejectedValueOnce(new Error('database unavailable'));
       const app = await getApp();
-      const token = await getVerifiedToken(app, '+33****0001', 'erase');
+      const token = await getVerifiedToken(app, '+33639980001', 'erase');
       const res = await app.inject({
         method: 'POST',
         url: '/api/rgpd/erase',
         headers: { 'x-identity-token': token },
-        payload: { subject: '+33****0001' },
+        payload: { subject: '+33639980001' },
       });
       expect(res.statusCode).toBe(500);
     });
@@ -334,12 +368,12 @@ describe('RGPD routes (with identity verification)', () => {
     it('refuse 403 si subject payload ≠ subject token', async () => {
       setupPrismaMocks();
       const app = await getApp();
-      const token = await getVerifiedToken(app, '+33****0001', 'erase');
+      const token = await getVerifiedToken(app, '+33639980001', 'erase');
       const res = await app.inject({
         method: 'POST',
         url: '/api/rgpd/erase',
         headers: { 'x-identity-token': token },
-        payload: { subject: '+33****0002' },
+        payload: { subject: '+33639980002' },
       });
       expect(res.statusCode).toBe(403);
     });
@@ -348,12 +382,12 @@ describe('RGPD routes (with identity verification)', () => {
       vi.mocked(db.reservation.findFirst).mockResolvedValue(null);
       vi.mocked(db.customerConsent.findFirst).mockResolvedValue(null);
       const app = await getApp();
-      const token = await getVerifiedToken(app, '+33****0003', 'erase');
+      const token = await getVerifiedToken(app, '+33639980003', 'erase');
       const res = await app.inject({
         method: 'POST',
         url: '/api/rgpd/erase',
         headers: { 'x-identity-token': token },
-        payload: { subject: '+33****0003' },
+        payload: { subject: '+33639980003' },
       });
       expect(res.statusCode).toBe(404);
     });
@@ -365,7 +399,7 @@ describe('RGPD routes (with identity verification)', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/rgpd/export',
-        payload: { subject: '+33****0001' },
+        payload: { subject: '+33639980001' },
       });
       expect(res.statusCode).toBe(401);
     });
@@ -382,19 +416,19 @@ describe('RGPD routes (with identity verification)', () => {
           state: 'CONFIRMED',
           channel: 'MCP',
           customerName: 'Jean',
-          customerPhone: '+33****0001',
+          customerPhone: '+33639980001',
           specialRequests: null,
           createdAt: new Date('2026-05-01T10:00:00Z'),
           restaurant: { name: 'Le Bistrot' },
         },
       ] as unknown as Awaited<ReturnType<typeof db.reservation.findMany>>);
       const app = await getApp();
-      const token = await getVerifiedToken(app, '+33****0001', 'export');
+      const token = await getVerifiedToken(app, '+33639980001', 'export');
       const res = await app.inject({
         method: 'POST',
         url: '/api/rgpd/export',
         headers: { 'x-identity-token': token },
-        payload: { subject: '+33****0001' },
+        payload: { subject: '+33639980001' },
       });
       expect(res.statusCode).toBe(200);
       const body = res.json();
@@ -408,7 +442,7 @@ describe('RGPD routes (with identity verification)', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/rgpd/withdraw-marketing',
-        payload: { subject: '+33****0001' },
+        payload: { subject: '+33639980001' },
       });
       expect(res.statusCode).toBe(401);
     });
@@ -416,12 +450,12 @@ describe('RGPD routes (with identity verification)', () => {
     it('update marketingOptIn à false avec token valide', async () => {
       setupPrismaMocks();
       const app = await getApp();
-      const token = await getVerifiedToken(app, '+33****0001', 'export');
+      const token = await getVerifiedToken(app, '+33639980001', 'export');
       const res = await app.inject({
         method: 'POST',
         url: '/api/rgpd/withdraw-marketing',
         headers: { 'x-identity-token': token },
-        payload: { subject: '+33****0001' },
+        payload: { subject: '+33639980001' },
       });
       expect(res.statusCode).toBe(200);
       expect(res.json().updated).toBe(2);

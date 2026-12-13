@@ -2,7 +2,7 @@
  * Constantes rate-limiting pour les routes RGPD sensibles.
  *
  * Ces limites viennent s'ajouter au rate-limit global 100 req/min/IP et au
- * rate-limit métier par (IP + subject) d'IdentityVerificationService.
+ * plafond Redis partagé (IP, numéro normalisé et total pour les SMS).
  */
 
 import type { FastifyRequest } from 'fastify';

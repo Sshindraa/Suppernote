@@ -20,6 +20,48 @@
 - Deploy scripts fail-fast if a critical `.env` is missing (API, dashboard, connect).
 - `packages/database/.env` is the only intentional duplicate: Prisma CLI does not follow symlinks and does not read `.env.local` from the root.
 
+### Export CRM et vérification RGPD
+
+Depuis une fiche, seul le propriétaire du site peut demander un code par
+`POST /crm/customers/:id/export/request-verification` (objet vide), puis envoyer le champ
+`code` à `POST /crm/customers/:id/export`. Le serveur détermine le site et le téléphone.
+L’export concerne la fiche active, ses préférences, son historique, les réservations liées et
+les consentements du site. Il ne comprend ni les données des autres établissements, ni les
+appels, ni les cartes cadeaux. L’export personnel via `/api/rgpd/export` conserve sa propre
+preuve SMS et son périmètre global. Aucune action personnelle, notamment l’effacement, ne doit
+transiter par le proxy du dashboard.
+
+Les instances API doivent partager le même Redis de cache et le même secret de vérification
+(`VERIFICATION_TOKEN_SECRET`, à défaut `CLERK_SECRET_KEY`). Les clés de quota masquent le
+numéro normalisé et l’IP par HMAC. Les demandes de SMS, tous parcours et intentions confondus,
+sont plafonnées sur une fenêtre glissante de 15 minutes. Un envoi réservé compte même si le
+fournisseur échoue. Redis indisponible ou sans réponse en 2 secondes entraîne un refus 503
+sans envoi. Un dépassement renvoie 429. Les limites Fastify par minute restent en vigueur.
+
+| Variable API                | Valeur par défaut | Portée                                        |
+| --------------------------- | ----------------: | --------------------------------------------- |
+| `RGPD_SMS_IP_MAX`           |                10 | IP cliente                                    |
+| `RGPD_SMS_PHONE_MAX`        |                 3 | Numéro                                        |
+| `RGPD_SMS_GLOBAL_MAX`       |               100 | Ensemble des instances de l’environnement     |
+| `RGPD_SMS_COOLDOWN_SECONDS` |                60 | Délai minimal entre deux codes pour un numéro |
+
+**Turnstile facultatif.** Pour un trafic automatisé persistant, préparer un widget limité au
+domaine exact de chaque environnement. Valider le recours à ce tiers et les mentions de
+confidentialité avant activation. Configurer d’abord la clé publique `TURNSTILE_SITE_KEY`
+dans Connect (page dynamique `/mes-donnees`), puis `TURNSTILE_SECRET_KEY` uniquement dans l’API.
+Vérifier que le nom d’hôte de `DASHBOARD_URL` est celui de la page. L’API vérifie aussi
+l’action `rgpd_erase`, `rgpd_withdraw_marketing` ou `rgpd_export` du jeton `captchaToken`.
+Les consommateurs directs de la route publique doivent donc aussi être prêts avant activation.
+Le dashboard est déjà authentifié et conserve la preuve SMS et les quotas. Tester chaque
+formulaire en staging avec les fournisseurs simulés, y compris un jeton expiré ou rejoué.
+Pour désactiver, retirer d’abord le secret API puis la clé publique Connect. En cas de panne,
+la page indique l’adresse de contact de la notice.
+
+Tests locaux avec une base migrée dédiée `sokar_rgpd_audit_*` et un Redis local. Définir
+`RGPD_AUDIT_TEST_DATABASE_URL` et `RGPD_SMS_TEST_REDIS_URL` puis lancer
+`pnpm --filter @suppernote/api exec vitest run src/modules/rgpd`. Les SMS sont simulés et les
+clés de test Redis expirent automatiquement.
+
 ### Recherche d'établissement Google Places
 
 - La recherche facultative d'établissement utilise `GOOGLE_PLACES_API_KEY` côté API uniquement.
@@ -1288,3 +1330,45 @@ API (Clerk, site, rôle, formule). Il ne confère pas la formule Pro : qualifier
 séparément. Ne jamais publier le restaurant fictif. Retirer l’ID après la recette et redémarrer
 le dashboard pour appliquer les changements d’environnement. La preuve P2_CRM exige toujours
 l’exécution réelle des exports, effacements et refus croisés avec deux identités Clerk.
+
+### Effacement des appels et conservation des transcriptions
+
+Le parcours d’effacement confirme la suppression active uniquement après suppression et
+vérification des copies référencées. Il traite jusqu’à trois enregistrements à la fois, sous verrou
+par appel. Le traitement ne confirme aucune suppression si les références historiques sont
+incomplètes, si le bucket conserve des versions, ou si le fournisseur renvoie un inventaire
+incohérent. Une indisponibilité transitoire conserve les références pour permettre une reprise.
+Le code de vérification ne doit jamais être demandé par le support.
+
+Pour une revue manuelle, vérifier l’identité du demandeur selon la procédure existante, ouvrir un
+ticket à accès restreint et consigner seulement les identifiants techniques nécessaires.
+Inventorier l’appel, ses enregistrements Telnyx, l’audio et les rapports dans le stockage privé,
+les copies sous rétention et les obligations de conservation. Utiliser les accès d’exploitation,
+vérifier les suppressions chez chaque détenteur et consigner les raisons de toute conservation
+résiduelle. Répondre au demandeur avec l’état réel et reprendre l’effacement applicatif après
+résolution. Conserver les oppositions marketing. Ne jamais modifier les statuts audio pour
+contourner une copie encore présente.
+
+`RGPD_TRANSCRIPT_RETENTION_MODE` prend les valeurs `off` (par défaut), `dry-run` et `apply`.
+`RGPD_TRANSCRIPT_RETENTION_DAYS` accepte de 1 à 30 jours et vaut 30 par défaut. Le worker RGPD
+dissocie cette configuration de l’anonymisation des réservations. La simulation compte les
+transcriptions, tours de diagnostic et empreintes concernés sans charger leur contenu.
+La rétention audio et celle des rapports, les messages utiles au service et les sauvegardes
+suivent leurs procédures propres. Qualifier les volumes avec `dry-run` et obtenir une validation
+explicite avant toute purge historique en production.
+
+Validation juridique restante avant ouverture commerciale : identité complète de l’éditeur
+et du responsable, durée applicable aux fiches et copies de sauvegarde, durées et garanties de
+transfert de chaque prestataire, traitements des diagnostics et des enregistrements de test, durées
+des cookies et notices remises aux clients des restaurants. La configuration technique de
+30 jours ne constitue pas un engagement publié. Inventorier et documenter les exceptions de
+conservation applicables avant traitement d’un dossier qui en relève.
+
+### Actualisation des statistiques CRM
+
+Le détail client recalcule les statistiques à la lecture sur les repas de l’établissement. Les
+dates de repas sont converties dans le fuseau du restaurant à l’affichage. Les fenêtres de 30, 90 et
+365 jours sont glissantes, en jours de 24 heures. La tâche BullMQ `crm-metrics` rattrape jusqu’à 250
+fiches toutes les cinq minutes. Elle traite les projections manquantes, les repas dont l’heure
+vient de passer et les compteurs glissants périmés. Surveiller les échecs et le délai des tâches
+dans la file `reconciliation`. Les valeurs changent à la lecture même si cette file est en retard.

@@ -39,6 +39,7 @@ function makePrisma() {
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     $queryRaw: vi.fn(),
+    voiceTurnTelemetry: { updateMany: vi.fn() },
     voiceDebugTurn: { deleteMany: vi.fn() },
     call: {
       findFirst: vi.fn().mockResolvedValue(null),
@@ -299,6 +300,7 @@ describe('ErasureService.eraseSubject', () => {
       eventOrder: { updateMany: vi.fn().mockResolvedValue({ count: 3 }) },
       eventWaitlistEntry: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       message: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      voiceTurnTelemetry: { updateMany: vi.fn() },
       voiceDebugTurn: { deleteMany: vi.fn() },
       call: {
         findFirst: vi.fn().mockResolvedValue(null),

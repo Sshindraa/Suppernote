@@ -12,6 +12,10 @@ describe('privacy disclosure compatibility', () => {
     expect(PRIVACY_ANONYMIZATION_REFERENCE.reservationAgeDays).toBe(ANONYMIZATION_RETENTION_DAYS);
     expect(PRIVACY_ANONYMIZATION_REFERENCE.noRecentReservationDays).toBe(ANONYMIZATION_GRACE_DAYS);
     expect(PRIVACY_ANONYMIZATION_REFERENCE.enabledByDefault).toBe(false);
+    expect(PRIVACY_POLICY_TEXT).toContain('730 jours');
+    expect(PRIVACY_POLICY_TEXT).toContain('180 jours');
+    expect(PRIVACY_POLICY_TEXT).toContain('intervention manuelle');
+    expect(PRIVACY_POLICY_TEXT).not.toMatch(/en cours de finalisation|désactivé par défaut/);
     expect(PRIVACY_POLICY_SUMMARY.automaticAnonymizationGuaranteed).toBe(false);
   });
 

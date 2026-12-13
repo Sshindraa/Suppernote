@@ -20,6 +20,9 @@
  * de téléphone dans Call (s'il existe en clair).
  */
 
+import { redisCache } from '../../shared/redis/client';
+import { normalizeCustomerPhone } from '../customers/customer-crm.service';
+import { eraseCallRecordings } from '../voice/call-recording.service';
 import type { PrismaClient } from '@prisma/client';
 import { logger } from '../../shared/logger/pino';
 import { LONG_TRANSACTION_OPTIONS } from '../../shared/db/transaction-options';
@@ -179,6 +182,8 @@ export class ErasureService {
     let callsAnonymized = 0;
     let consentsRetained = 0;
     const reservationsAnonymized = await this.prisma.$transaction(async (tx) => {
+      // Garder cinq secondes pour la clôture de la transaction ou son annulation.
+      const recordingDeadline = AbortSignal.timeout(LONG_TRANSACTION_OPTIONS.timeout - 5_000);
       if (args.verificationJti) {
         try {
           await tx.signedTokenUsage.create({
@@ -212,6 +217,13 @@ export class ErasureService {
           }),
         ]);
         subjectEmails = rgpdSubjectEmails(contacts);
+        // Le cache de l’accueil vocal contient aussi le nom et les notes de la fiche.
+        for (const { restaurantId, phone } of contacts) {
+          if (phone)
+            await redisCache.del(
+              `customer:${restaurantId}:${normalizeCustomerPhone(phone) ?? phone}`,
+            );
+        }
         for (const contact of contacts) {
           const oppositions = [
             ...complaints
@@ -276,25 +288,18 @@ export class ErasureService {
         where: callWhere,
         select: {
           id: true,
+          restaurantId: true,
+          callSid: true,
           recordingStatus: true,
           recordingStorageKey: true,
+          recordingStartedAt: true,
+          recordingExpiresAt: true,
           recordingProviderId: true,
         },
       });
       const lockedCallIds = new Set(candidates.map((call) => call.id));
       if (calls.some((call) => !lockedCallIds.has(call.id)))
         throw new Error('RGPD_CALL_SET_CHANGED');
-      if (
-        calls.some(
-          (call) =>
-            call.recordingStorageKey ||
-            call.recordingProviderId ||
-            !['NOT_REQUESTED', 'DELETED'].includes(call.recordingStatus),
-        )
-      ) {
-        // shortcut: recorded calls require manual erasure until every historical copy can be found.
-        throw new Error('RGPD_RECORDING_ERASURE_REQUIRES_MANUAL_REVIEW');
-      }
       const callIds = calls.map((call) => call.id);
       // Keep aggregate timeline/metrics rows for auditability, but remove every
       // direct identity and preference before archiving the customer profile.
@@ -540,6 +545,11 @@ export class ErasureService {
         data: { customerPhone: null, customerName: 'ANON', content: '[effacé]' },
       });
       // tenant-scoping: global — identifiants issus des appels du sujet vérifié.
+      await tx.voiceTurnTelemetry.updateMany({
+        where: { callId: { in: callIds } },
+        data: { transcriptFingerprint: null },
+      });
+      // tenant-scoping: global — identifiants issus des appels du sujet vérifié.
       await tx.voiceDebugTurn.deleteMany({ where: { callId: { in: callIds } } });
       // tenant-scoping: global — identifiants issus des appels du sujet vérifié.
       const callResult = await tx.call.updateMany({
@@ -715,6 +725,9 @@ export class ErasureService {
         tx,
       );
 
+      // Dernière étape avant le commit. Si une copie subsiste, le rollback garde
+      // les références et le jeton pour rejouer les suppressions idempotentes.
+      await eraseCallRecordings(calls, recordingDeadline);
       return result.count;
     }, LONG_TRANSACTION_OPTIONS);
     if (reservationsAnonymized > 0) {

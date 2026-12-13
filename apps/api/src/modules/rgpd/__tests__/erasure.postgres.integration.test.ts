@@ -4,6 +4,8 @@ import Fastify from 'fastify';
 vi.unmock('@prisma/client');
 import { db } from '../../../shared/db/client';
 import { redisCache } from '../../../shared/redis/client';
+import { retainVoiceTranscripts } from '../transcript-retention';
+import * as recordings from '../../voice/call-recording.service';
 import { ErasureService } from '../erasure.service';
 import { ConsentService } from '../consent.service';
 import { IdentityVerificationService } from '../identity-verification.service';
@@ -680,6 +682,138 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       expect(await db.marketingOptOut.count({ where: { restaurantId } })).toBe(3);
     }
   });
+  it('simule puis applique la rétention aux seules copies expirées, par lots et sans doublon', async () => {
+    const now = new Date('2025-03-31T12:00:00Z');
+    const cutoff = new Date('2025-03-01T12:00:00Z');
+    const restaurant = await db.restaurant.create({
+      data: {
+        name: 'Fictif rétention',
+        managerPhone: '',
+        managerEmail: '',
+        phoneNumber: randomUUID(),
+        openingHours: {},
+      },
+    });
+    const restaurantId = restaurant.id;
+    await db.call.createMany({
+      data: Array.from({ length: 251 }, () => ({
+        restaurantId,
+        callSid: randomUUID(),
+        createdAt: cutoff,
+        transcript: 'fictif',
+      })),
+    });
+    const trace = await db.call.create({
+      data: {
+        restaurantId,
+        callSid: randomUUID(),
+        createdAt: cutoff,
+        callerPhone: '+33600000001',
+        voiceTurns: {
+          create: {
+            turnId: randomUUID(),
+            sequence: 1,
+            startedAt: cutoff,
+            transcriptFingerprint: 'fictif',
+          },
+        },
+        voiceDebugTurns: {
+          create: {
+            restaurantId,
+            turnId: randomUUID(),
+            sequence: 1,
+            callerText: 'fictif',
+            expiresAt: now,
+          },
+        },
+      },
+    });
+    const recent = await db.call.create({
+      data: {
+        restaurantId,
+        callSid: randomUUID(),
+        createdAt: new Date(cutoff.getTime() + 1),
+        transcript: 'récent',
+      },
+    });
+    const counts = { transcripts: 251, fingerprints: 1, debugTurns: 1 };
+    expect(await retainVoiceTranscripts(db, 'dry-run', 30, now)).toMatchObject(counts);
+    expect(await retainVoiceTranscripts(db, 'apply', 30, now)).toMatchObject(counts);
+    expect(await retainVoiceTranscripts(db, 'apply', 30, now)).toMatchObject({
+      transcripts: 0,
+      fingerprints: 0,
+      debugTurns: 0,
+    });
+    expect(await db.call.findUnique({ where: { id: recent.id } })).toMatchObject({
+      transcript: 'récent',
+    });
+    expect(await db.call.findUnique({ where: { id: trace.id } })).toMatchObject({
+      callerPhone: '+33600000001',
+    });
+  });
+
+  it('reprend le même jeton après un échec audio et ne perd aucune référence', async () => {
+    const phone = '+33612345672';
+    const restaurant = await db.restaurant.create({
+      data: {
+        name: 'Fictif',
+        managerPhone: '',
+        managerEmail: '',
+        phoneNumber: randomUUID(),
+        openingHours: {},
+      },
+    });
+    const call = await db.call.create({
+      data: {
+        restaurantId: restaurant.id,
+        callSid: randomUUID(),
+        callerPhone: phone,
+        transcript: 'fictif',
+        recordingStatus: 'AVAILABLE',
+        recordingStorageKey: 'synthetic',
+        recordingProviderId: 'provider',
+      },
+    });
+    await db.voiceTurnTelemetry.create({
+      data: {
+        callId: call.id,
+        turnId: randomUUID(),
+        sequence: 1,
+        startedAt: new Date(),
+        transcriptFingerprint: 'synthetic',
+      },
+    });
+    const token = await verification.generateVerificationToken(phone, 'erase');
+    const review = await erase(phone, token);
+    expect(review.statusCode).toBe(409);
+    expect(review.json().code).toBe(recordings.RECORDING_REVIEW);
+    const remove = vi
+      .spyOn(recordings, 'eraseCallRecordings')
+      .mockRejectedValueOnce(new Error(recordings.RECORDING_UNAVAILABLE))
+      .mockResolvedValueOnce(undefined);
+    try {
+      expect((await erase(phone, token)).statusCode).toBe(503);
+      expect(await db.call.findUnique({ where: { id: call.id } })).toMatchObject({
+        transcript: 'fictif',
+        recordingStorageKey: 'synthetic',
+        recordingProviderId: 'provider',
+      });
+      expect((await erase(phone, token)).statusCode).toBe(200);
+      expect(await db.call.findUnique({ where: { id: call.id } })).toMatchObject({
+        transcript: null,
+        callerPhone: null,
+        recordingStatus: 'DELETED',
+        recordingProviderId: null,
+        recordingStorageKey: null,
+      });
+      expect(await db.voiceTurnTelemetry.findFirst({ where: { callId: call.id } })).toMatchObject({
+        transcriptFingerprint: null,
+      });
+    } finally {
+      remove.mockRestore();
+    }
+  });
+
   it('refuses recorded calls without consuming the token and clears linked call text after manual cleanup', async () => {
     const tag = randomUUID();
     const phone = '+33612345671';

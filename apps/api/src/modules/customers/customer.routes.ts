@@ -267,6 +267,7 @@ export async function customerRoutes(app: FastifyInstance) {
       const canViewNotes = canViewSensitiveNotes(req.siteRole, restaurant?.crmSensitiveNoteRoles);
       const withLifecycle = await withCustomerLifecycles(restaurantId, customers, now, loadedStats);
       return reply.send({
+        canWriteNotes: canWriteSensitiveNotes(req.siteRole, restaurant?.crmSensitiveNoteRoles),
         data: withLifecycle.map((customer) =>
           canViewNotes ? customer : redactSensitiveCustomerFields(customer),
         ),

@@ -6,9 +6,11 @@
  * or export. Legacy email links (destination not bound to the subject) stay refused.
  */
 
+import { isValidE164Phone } from '@suppernote/shared';
 import type { PrismaClient } from '@prisma/client';
 import crypto from 'crypto';
 import type Redis from 'ioredis';
+import { withTimeout, fetchWithTimeout } from '../../shared/resilience/timeout';
 import { logger } from '../../shared/logger/pino';
 import { sendSms } from '../../shared/telnyx/client';
 import { sendEmail } from '../../shared/email';
@@ -18,6 +20,7 @@ import { dataRightsPageUrl } from './constants';
 import {
   customerPhoneLookupValues,
   normalizeCustomerEmail,
+  normalizeCustomerPhone,
 } from '../customers/customer-crm.service';
 
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
@@ -33,11 +36,31 @@ export const EMAIL_LINK_INTENT = 'withdraw_marketing';
 const RATE_LIMIT_WINDOW_MIN = 15;
 const RATE_LIMIT_MAX_REQUESTS = 5;
 
+// The public API only accepts 'erase' and 'export'. A CRM code never authorises
+// a public export, another restaurant or another customer at the same number.
+type SmsIntent = 'erase' | 'export' | `crm-export:${string}:${string}`;
+
+const RESERVE_SMS = `
+local now = redis.call('TIME')
+local ms = tonumber(now[1]) * 1000 + math.floor(tonumber(now[2]) / 1000)
+if redis.call('EXISTS', KEYS[4]) == 1 then return -1 end
+for i = 1, 3 do
+  redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', ms - tonumber(ARGV[4]) * 1000)
+  if redis.call('ZCARD', KEYS[i]) >= tonumber(ARGV[i]) then return -1 end
+end
+for i = 1, 3 do
+  redis.call('ZADD', KEYS[i], ms, ARGV[6])
+  redis.call('EXPIRE', KEYS[i], ARGV[4])
+end
+redis.call('SET', KEYS[4], '1', 'EX', ARGV[5])
+return tonumber(ARGV[2]) - redis.call('ZCARD', KEYS[2])
+`;
+
 export type VerificationChannel = 'sms' | 'email';
 
 export type RequestVerificationInput = {
   subject: string; // téléphone à vérifier
-  intent: 'erase' | 'export';
+  intent: SmsIntent;
   email?: string; // accepté pour compatibilité ; la preuve reste un SMS
   ip?: string; // IP client pour le rate-limit (SEC-009)
   captchaToken?: string; // Captcha Cloudflare Turnstile (optionnel, validé si configuré)
@@ -53,7 +76,7 @@ export type RequestVerificationResult = {
 
 export type ConfirmVerificationInput = {
   subject: string;
-  intent: 'erase' | 'export';
+  intent: SmsIntent;
   code?: string; // OTP SMS
   token?: string; // token signé pour email
 };
@@ -72,6 +95,8 @@ export class IdentityVerificationError extends Error {
   constructor(
     public code:
       | 'EXPIRED'
+      | 'INVALID_PHONE'
+      | 'PROTECTION_UNAVAILABLE'
       | 'INVALID_CAPTCHA'
       | 'INVALID_CODE'
       | 'MAX_ATTEMPTS'
@@ -96,18 +121,15 @@ export class IdentityVerificationService {
    */
   async requestVerification(input: RequestVerificationInput): Promise<RequestVerificationResult> {
     verificationSecret();
-    // 0. Captcha (optionnel, validé seulement si TURNSTILE_SECRET_KEY est configuré)
-    const captchaRequired = this.isCaptchaRequired();
-    if (captchaRequired) {
-      await this.verifyTurnstileToken(input.captchaToken);
+    const destination = normalizeCustomerPhone(input.subject);
+    if (!destination || !isValidE164Phone(destination)) {
+      throw new IdentityVerificationError('INVALID_PHONE', 'Numéro de téléphone invalide.');
     }
-
-    // 1. Rate-limit check (par IP + subject, SEC-009)
-    const rateLimitRemaining = await this.checkRateLimit(input.subject, input.ip, input.intent);
-
-    // 2. Choisir le canal
+    const captchaRequired = !input.intent.startsWith('crm-export:') && this.isCaptchaRequired();
+    if (captchaRequired)
+      await this.verifyTurnstileToken('rgpd_' + input.intent, input.captchaToken);
+    const rateLimitRemaining = await this.reserveSms(destination, input.ip);
     const channel: VerificationChannel = 'sms';
-    const destination = input.subject;
 
     // 3. Générer et stocker
     const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
@@ -152,9 +174,7 @@ export class IdentityVerificationService {
 
   /**
    * Confirme une vérification (code OTP ou token signé).
-   * Renvoie `true` si valide, throw IdentityVerificationError sinon.
-   *
-   * Effet de bord : l'OTP est marqué consumedAt, le token est marqué used.
+   * Le code SMS est consommé lors de la confirmation.
    * Après confirmation, l'appelant peut appeler /erase ou /export avec un
    * `verificationToken` (one-shot, expire dans 10 min) pour prouver l'identité.
    */
@@ -162,7 +182,9 @@ export class IdentityVerificationService {
     input: ConfirmVerificationInput,
   ): Promise<{ verificationToken: string }> {
     if (input.code) {
-      return this.confirmOtp(input);
+      await this.consumeOtp({ ...input, code: input.code });
+      const verificationToken = await this.generateVerificationToken(input.subject, input.intent);
+      return { verificationToken };
     }
     if (input.token) {
       throw new IdentityVerificationError('INVALID_CODE', 'SMS verification required');
@@ -172,9 +194,7 @@ export class IdentityVerificationService {
 
   // ─── OTP SMS ──────────────────────────────────────────────
 
-  private async confirmOtp(
-    input: ConfirmVerificationInput,
-  ): Promise<{ verificationToken: string }> {
+  async consumeOtp(input: { subject: string; intent: SmsIntent; code: string }): Promise<void> {
     const record = await this.prisma.identityVerificationOtp.findUnique({
       where: { subject_intent: { subject: input.subject, intent: input.intent } },
     });
@@ -191,7 +211,7 @@ export class IdentityVerificationService {
       throw new IdentityVerificationError('MAX_ATTEMPTS', 'Too many attempts');
     }
 
-    const inputHash = hashOtp(input.code!);
+    const inputHash = hashOtp(input.code);
     if (inputHash !== record.otpHash) {
       // Incrémente attempts
       await this.prisma.identityVerificationOtp.updateMany({
@@ -221,8 +241,6 @@ export class IdentityVerificationService {
     });
     if (consumed.count !== 1)
       throw new IdentityVerificationError('EXPIRED', 'Code already consumed or expired');
-    const verificationToken = await this.generateVerificationToken(input.subject, input.intent);
-    return { verificationToken };
   }
 
   // ─── Signed link (email) ──────────────────────────────────
@@ -247,12 +265,9 @@ export class IdentityVerificationService {
   }): Promise<RequestVerificationResult> {
     verificationSecret();
     const captchaRequired = this.isCaptchaRequired();
-    if (captchaRequired) await this.verifyTurnstileToken(input.captchaToken);
-    const rateLimitRemaining = await this.checkRateLimit(
-      input.subject,
-      input.ip,
-      EMAIL_LINK_INTENT,
-    );
+    if (captchaRequired)
+      await this.verifyTurnstileToken('rgpd_' + EMAIL_LINK_INTENT, input.captchaToken);
+    const rateLimitRemaining = await this.checkEmailRateLimit(input.subject, input.ip);
     const expiresAt = new Date(Date.now() + EMAIL_LINK_TTL_MINUTES * 60 * 1000);
     const result = {
       channel: 'email' as const,
@@ -423,37 +438,96 @@ export class IdentityVerificationService {
     return !!env.TURNSTILE_SECRET_KEY && env.TURNSTILE_SECRET_KEY.length >= 1;
   }
 
-  private async verifyTurnstileToken(token?: string): Promise<void> {
-    if (!token) {
+  private async verifyTurnstileToken(action: string, token?: string): Promise<void> {
+    if (!token || token.length > 2048) {
       throw new IdentityVerificationError('INVALID_CAPTCHA', 'Captcha token is required');
     }
     const secret = env.TURNSTILE_SECRET_KEY;
     if (!secret) {
       return;
     }
-    const res = await fetch(TURNSTILE_VERIFY_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ secret, response: token }),
-    });
-    if (!res.ok) {
-      throw new IdentityVerificationError('INVALID_CAPTCHA', 'Captcha verification failed');
+    let data: unknown;
+    try {
+      const res = await fetchWithTimeout(TURNSTILE_VERIFY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret, response: token }),
+      });
+      if (!res.ok) throw new Error('Siteverify unavailable');
+      data = await res.json();
+    } catch {
+      throw new IdentityVerificationError(
+        'PROTECTION_UNAVAILABLE',
+        'Vérification temporairement indisponible.',
+      );
     }
-    const data: unknown = await res.json();
-    if (!isTurnstileSuccess(data)) {
+    const hostname = new URL(env.DASHBOARD_URL).hostname;
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !('success' in data) ||
+      data.success !== true ||
+      !('action' in data) ||
+      data.action !== action ||
+      !('hostname' in data) ||
+      data.hostname !== hostname
+    ) {
       throw new IdentityVerificationError('INVALID_CAPTCHA', 'Captcha challenge failed');
     }
   }
 
   // ─── Rate limit ───────────────────────────────────────────
 
-  private async checkRateLimit(
-    subject: string,
-    ip: string | undefined,
-    _intent: string,
-  ): Promise<number> {
-    const rateLimitKey = ip ? `${ip}:${subject}` : `unknown:${subject}`;
-    const key = `rgpd:verify:${rateLimitKey}`;
+  private async reserveSms(phone: string, ip?: string): Promise<number> {
+    const secret = verificationSecret();
+    const prefix = 'rgpd:{sms}:';
+    const phoneHash = signHmac(phone, secret);
+    let remaining: unknown;
+    try {
+      remaining = await withTimeout(
+        this.redis.eval(
+          RESERVE_SMS,
+          4,
+          prefix + 'ip:' + signHmac(ip ?? 'unknown', secret),
+          prefix + 'phone:' + phoneHash,
+          prefix + 'global',
+          prefix + 'cooldown:' + phoneHash,
+          env.RGPD_SMS_IP_MAX,
+          env.RGPD_SMS_PHONE_MAX,
+          env.RGPD_SMS_GLOBAL_MAX,
+          RATE_LIMIT_WINDOW_MIN * 60,
+          env.RGPD_SMS_COOLDOWN_SECONDS,
+          crypto.randomUUID(),
+        ),
+        2000,
+        'rgpd-sms-quota',
+      );
+    } catch {
+      // Never log a Redis error containing command arguments.
+      remaining = null;
+    }
+    if (remaining === -1) {
+      throw new IdentityVerificationError(
+        'RATE_LIMITED',
+        'Veuillez patienter avant de demander un autre code.',
+      );
+    }
+    if (
+      typeof remaining !== 'number' ||
+      !Number.isSafeInteger(remaining) ||
+      remaining < 0 ||
+      remaining >= env.RGPD_SMS_PHONE_MAX
+    ) {
+      throw new IdentityVerificationError(
+        'PROTECTION_UNAVAILABLE',
+        'Vérification temporairement indisponible.',
+      );
+    }
+    return remaining;
+  }
+
+  private async checkEmailRateLimit(subject: string, ip?: string): Promise<number> {
+    const key = 'rgpd:verify:' + signHmac(`${ip ?? 'unknown'}:${subject}`, verificationSecret());
     const count = await this.redis.incr(key);
     if (count === 1) {
       await this.redis.expire(key, RATE_LIMIT_WINDOW_MIN * 60);
@@ -474,9 +548,12 @@ export class IdentityVerificationService {
     const message =
       intent === 'erase'
         ? `[Suppernote] Code RGPD effacement : ${otp}. Valide 10 min. Pas demandé ? Ignorez.`
-        : `[Suppernote] Code RGPD export : ${otp}. Valide 10 min. Pas demandé ? Ignorez.`;
+        : intent === 'export'
+          ? `[Suppernote] Export personnel tous restaurants : ${otp}. Ne communiquez ce code à personne. Valide 10 min.`
+          : `[Suppernote] Export de votre fiche pour un seul restaurant : ${otp}. Valide 10 min. Pas demandé ? Ignorez.`;
     try {
-      await sendSms(phone, message);
+      const result = await sendSms(phone, message);
+      if (result && result.outcome !== 'success') throw new Error('SMS delivery failed');
     } catch (err) {
       logger.error(
         { err: err instanceof Error ? err.name : 'unknown', intent },
@@ -561,11 +638,5 @@ function isPrismaUniqueError(value: unknown): value is { code: 'P2002' } {
     typeof value === 'object' &&
     'code' in value &&
     (value as { code?: unknown }).code === 'P2002'
-  );
-}
-
-function isTurnstileSuccess(value: unknown): value is { success: true } {
-  return (
-    typeof value === 'object' && value !== null && (value as { success?: unknown }).success === true
   );
 }

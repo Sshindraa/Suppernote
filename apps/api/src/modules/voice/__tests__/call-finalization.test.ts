@@ -310,6 +310,23 @@ describe('finalizeVoiceCall — idempotence et ordre des événements', () => {
     }
   });
 
+  it('ignore une transcription tardive après effacement', async () => {
+    const db = makeFakeDb({});
+    vi.mocked(db.call.findUnique).mockResolvedValueOnce({
+      ...snapshot(),
+      recordingStatus: 'DELETED',
+    } as never);
+    const enqueueRecovery = vi.fn();
+    const result = await finalizeVoiceCall(
+      'leg-1',
+      hints({ transcript: 'texte fictif', customerPhone: '+33600000001' }),
+      { db, enqueueRecovery },
+    );
+    expect(result.updatedFields).toEqual([]);
+    expect(db.call.update).not.toHaveBeenCalled();
+    expect(enqueueRecovery).not.toHaveBeenCalled();
+  });
+
   it('ne réécrit pas une transcription plus courte ni une durée absente', async () => {
     const fake = makeFakeDb({
       transcript: 'Bonjour je voudrais réserver pour quatre personnes',

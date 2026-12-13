@@ -1,6 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { CustomerProfileDialog, type EditableCustomer } from '../../customer-profile-dialog';
+import { ReservationHistory, type Meal } from './reservation-history';
+import { useSiteSelection } from '@/features/sites/site-context';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
@@ -55,7 +58,7 @@ import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError, type FeatureLock } from '@/lib/api-error';
 import { getErrorMessage, type CustomerVisitSummary } from '@/types/api';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
-import { formatPhone } from '@/lib/utils';
+import { cn, formatPhone } from '@/lib/utils';
 import { toast } from 'sonner';
 
 type CustomerIdentity = {
@@ -104,13 +107,11 @@ type TimelineEvent = {
   metadata?: Record<string, unknown>;
 };
 
-type CrmCustomerDetail = {
-  id: string;
-  name: string | null;
-  phone: string;
-  emailNormalized: string | null;
+type CrmCustomerDetail = EditableCustomer & {
+  canWriteNotes: boolean;
+  timezone: string;
+  reservations?: Meal[];
   isVip: boolean;
-  notes: string | null;
   visitSummary?: CustomerVisitSummary | null;
   // Absent sans ticket de caisse rapproché ou sans droit pos.connect.
   realSpend?: CustomerRealSpend | null;
@@ -132,31 +133,32 @@ type ExportVerificationResponse = {
   captchaRequired: boolean;
 };
 
-type ExportConfirmationResponse = { verificationToken: string };
-
 type ExportPayload = {
-  exportedAt?: string;
-  privacyPolicyVersion?: string;
-  reservations?: unknown[];
-  crmProfiles?: unknown[];
-  crmMergeAudits?: unknown[];
-  marketingPermissions?: unknown[];
+  exportedAt: string;
+  profile: unknown;
+  reservations: unknown[];
+  consents: unknown[];
 };
 
-function formatDate(value: string | null | undefined): string {
+function formatDate(value: string | null | undefined, timeZone?: string): string {
   if (!value) return '—';
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? '—'
-    : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+    : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone });
 }
 
-function formatDay(value: string | null | undefined): string {
+function formatDay(value: string | null | undefined, timeZone?: string): string {
   if (!value) return '—';
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? '—'
-    : date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+    : date.toLocaleDateString('fr-FR', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone,
+      });
 }
 
 function formatNumber(value: number | string | null | undefined): string {
@@ -182,7 +184,7 @@ function displayValue(value: unknown): string {
 const PREFERENCE_LABELS: Record<string, string> = {
   preferred_section: 'Zone préférée',
   preferred_table: 'Table préférée',
-  dietary_restrictions: 'Régimes alimentaires',
+  dietary_restrictions: 'Allergies et régimes alimentaires',
   accessibility_needs: 'Accessibilité',
   preferred_language: 'Langue préférée',
   occasion_type: 'Occasion habituelle',
@@ -287,7 +289,7 @@ function initials(name: string | null): string {
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="min-w-[9rem] flex-1 bg-card px-4 py-3">
+    <div className="min-w-0 bg-card px-4 py-3">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-xl font-semibold tabular-nums tracking-tight">{value}</dd>
     </div>
@@ -303,6 +305,7 @@ const IDENTITY_LABELS: Record<string, string> = {
 };
 
 export default function CrmCustomerPage() {
+  const { activeSite } = useSiteSelection();
   const params = useParams<{ id: string }>();
   const customerId = params?.id;
   const { get, post, put, del, orgId } = useApi();
@@ -382,10 +385,10 @@ export default function CrmCustomerPage() {
     setExportError('');
     setExportPayload(null);
     try {
-      const response = await post<ExportVerificationResponse>('api/rgpd/request-verification', {
-        subject: customer.phone,
-        intent: 'export',
-      });
+      const response = await post<ExportVerificationResponse>(
+        `crm/customers/${customerId}/export/request-verification`,
+        {},
+      );
       setExportRequest(response);
       setExportCode('');
       setExportStep('confirming');
@@ -399,32 +402,16 @@ export default function CrmCustomerPage() {
     if (!customer?.phone || !exportCode.trim() || exportSubmitting) return;
     setExportSubmitting(true);
     setExportError('');
-    let confirmation: ExportConfirmationResponse;
     try {
-      confirmation = await post<ExportConfirmationResponse>('api/rgpd/confirm-verification', {
-        subject: customer.phone,
-        intent: 'export',
+      const payload = await post<ExportPayload>(`crm/customers/${customerId}/export`, {
         code: exportCode.trim(),
       });
-    } catch (err: unknown) {
-      // Code refusé : il reste saisissable, le restaurateur peut corriger ou demander un nouveau code.
-      setExportError(getErrorMessage(err, 'Le code n’a pas pu être vérifié.'));
-      setExportSubmitting(false);
-      return;
-    }
-    try {
-      const payload = await post<ExportPayload>(
-        'api/rgpd/export',
-        { subject: customer.phone },
-        { headers: { 'X-Identity-Token': confirmation.verificationToken } },
-      );
       setExportPayload(payload);
       setExportStep('done');
       downloadExport(payload);
     } catch (err: unknown) {
-      // Le code est à usage unique et vient d'être consommé : il faut en demander un nouveau.
       setExportError(getErrorMessage(err, 'L’export n’a pas pu être généré.'));
-      setExportStep('idle');
+      if (!(err instanceof ApiError && err.code === 'INVALID_CODE')) setExportStep('idle');
     } finally {
       setExportSubmitting(false);
     }
@@ -447,6 +434,12 @@ export default function CrmCustomerPage() {
 
   async function savePreference(): Promise<void> {
     if (!customerId) return;
+    if (!editingPreferenceId && visiblePreferences.some((p) => p.key === preferenceKey)) {
+      setCrmMutationError(
+        'Cette préférence existe déjà. Utilisez Modifier pour conserver les informations utiles.',
+      );
+      return;
+    }
     const value = preferenceValueFromInput(preferenceKey, preferenceValue);
     if (Array.isArray(value) ? value.length === 0 : !value) {
       setCrmMutationError('Indiquez une valeur pour cette préférence.');
@@ -654,17 +647,21 @@ export default function CrmCustomerPage() {
     );
   }
 
+  const canEdit = activeSite?.role === 'OWNER' || activeSite?.role === 'MANAGER';
   const metrics = customer.metrics ?? customer.metricSnapshot;
   const isPro = customer.crmAccess !== 'basic';
   const visiblePreferences = customer.preferences.filter((preference) =>
     isVisiblePreference(preference),
+  );
+  const dietary = visiblePreferences.find(
+    (p) => p.key === 'dietary_restrictions' && !isPendingVoiceSuggestion(p),
   );
   const pendingSuggestions = visiblePreferences.filter(isPendingVoiceSuggestion).length;
   const spend = metrics?.actualLifetimeSpend;
   const tabs: { id: ProfileTab; label: string; badge?: number }[] = [
     { id: 'activity', label: 'Activité' },
     { id: 'preferences', label: 'Préférences', badge: pendingSuggestions || undefined },
-    ...(isPro ? [{ id: 'consents' as const, label: 'Consentements' }] : []),
+    ...(isPro && canEdit ? [{ id: 'consents' as const, label: 'Consentements' }] : []),
   ];
 
   return (
@@ -707,110 +704,157 @@ export default function CrmCustomerPage() {
                 {customer.emailNormalized ? (
                   <a
                     href={`mailto:${customer.emailNormalized}`}
-                    className="inline-flex items-center gap-1.5 transition-all duration-200 hover:text-foreground"
+                    className="inline-flex max-w-full items-center gap-1.5 break-all transition-all duration-200 hover:text-foreground"
                   >
                     <Mail size={14} />
                     {customer.emailNormalized}
                   </a>
                 ) : null}
-                {customer.identities.map((identity) => (
-                  <span key={identity.id}>
-                    {IDENTITY_LABELS[identity.type] ?? 'Autre coordonnée'} · {identity.value}
-                  </span>
-                ))}
+                {customer.identities
+                  .filter(
+                    (identity) =>
+                      !(identity.type === 'PHONE' && identity.normalizedValue === customer.phone) &&
+                      !(
+                        identity.type === 'EMAIL' &&
+                        identity.normalizedValue === customer.emailNormalized
+                      ),
+                  )
+                  .map((identity) => (
+                    <span className="break-all" key={identity.id}>
+                      {IDENTITY_LABELS[identity.type] ?? 'Autre coordonnée'} · {identity.value}
+                    </span>
+                  ))}
               </div>
+              {customer.birthDay && customer.birthMonth ? (
+                <p className="text-sm">
+                  Anniversaire · {customer.birthDay}/{customer.birthMonth}
+                </p>
+              ) : null}
               {isPro ? (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {customer.tags.map((tag) => (
                     <Badge key={tag.id} variant="secondary" className="gap-1 pr-1">
                       {tag.label}
-                      <button
-                        type="button"
-                        aria-label={`Retirer le tag ${tag.label}`}
-                        onClick={() => void removeTag(tag)}
-                        disabled={crmMutationLoading}
-                        className="rounded-sm p-0.5 text-muted-foreground transition-all duration-200 hover:bg-background hover:text-foreground"
-                      >
-                        <X size={12} />
-                      </button>
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          aria-label={`Retirer le tag ${tag.label}`}
+                          onClick={() => void removeTag(tag)}
+                          disabled={crmMutationLoading}
+                          className="rounded-sm p-0.5 text-muted-foreground transition-all duration-200 hover:bg-background hover:text-foreground"
+                        >
+                          <X size={12} />
+                        </button>
+                      ) : null}
                     </Badge>
                   ))}
-                  <form
-                    className="inline-flex items-center gap-1"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void saveTag();
-                    }}
-                  >
-                    <Input
-                      value={tagLabel}
-                      onChange={(event) => setTagLabel(event.target.value)}
-                      placeholder="Nouveau tag"
-                      aria-label="Nom du tag"
-                      maxLength={80}
-                      disabled={crmMutationLoading}
-                      className="h-7 w-32 text-xs"
-                    />
-                    {tagLabel.trim() ? (
-                      <Button
-                        type="submit"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-xs"
+                  {canEdit ? (
+                    <form
+                      className="inline-flex items-center gap-1"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void saveTag();
+                      }}
+                    >
+                      <Input
+                        value={tagLabel}
+                        onChange={(event) => setTagLabel(event.target.value)}
+                        placeholder="Nouveau tag"
+                        aria-label="Nom du tag"
+                        maxLength={80}
                         disabled={crmMutationLoading}
-                      >
-                        <Plus size={12} />
-                        Ajouter
-                      </Button>
-                    ) : null}
-                  </form>
+                        className="h-7 w-32 text-xs"
+                      />
+                      {tagLabel.trim() ? (
+                        <Button
+                          type="submit"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          disabled={crmMutationLoading}
+                        >
+                          <Plus size={12} />
+                          Ajouter
+                        </Button>
+                      ) : null}
+                    </form>
+                  ) : null}
                 </div>
               ) : null}
             </div>
           </div>
-          <div className="flex flex-none gap-2">
-            {isPro ? (
+          <div className="flex flex-none flex-wrap gap-2">
+            {canEdit ? (
+              <CustomerProfileDialog
+                key={customer.id}
+                customer={customer}
+                canWriteNotes={customer.canWriteNotes}
+                onSaved={() => void load()}
+              />
+            ) : null}
+            {isPro && canEdit ? (
               <Button asChild variant="outline" size="sm" className="transition-all duration-200">
                 <Link href="/dashboard/customers/crm/duplicates">Doublons</Link>
               </Button>
             ) : null}
             {/* Export RGPD est rare : on le range dans un menu. Menu non modal : il ouvre un dialogue,
                 et deux couches modales se disputent le focus. */}
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="transition-all duration-200"
-                  aria-label="Plus d’actions"
+            {activeSite?.role === 'OWNER' && customer.phone ? (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="transition-all duration-200"
+                    aria-label="Plus d’actions"
+                  >
+                    <MoreHorizontal size={16} />
+                  </Button>
+                </DropdownMenuTrigger>
+                {/* Le dialogue doit garder le focus : le menu ne le rend pas au bouton à la fermeture. */}
+                <DropdownMenuContent
+                  align="end"
+                  onCloseAutoFocus={(event) => event.preventDefault()}
                 >
-                  <MoreHorizontal size={16} />
-                </Button>
-              </DropdownMenuTrigger>
-              {/* Le dialogue doit garder le focus : le menu ne le rend pas au bouton à la fermeture. */}
-              <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
-                <DropdownMenuItem
-                  onSelect={() => {
-                    setExportOpen(true);
-                    setExportError('');
-                  }}
-                >
-                  Export RGPD
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setExportStep('idle');
+                      setExportPayload(null);
+                      setExportOpen(true);
+                      setExportError('');
+                    }}
+                  >
+                    Export RGPD
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </div>
         </div>
       </div>
 
-      <dl className="flex flex-wrap gap-px overflow-hidden rounded-lg border border-border bg-border">
+      {dietary ? (
+        <p className="break-words rounded-lg border border-warning bg-warning/10 p-4 text-sm">
+          <strong>Alimentation · </strong>
+          {displayValue(dietary.value)}
+        </p>
+      ) : null}
+      <dl
+        className={cn(
+          'grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border',
+          isPro ? 'md:grid-cols-4 2xl:grid-cols-8' : 'md:grid-cols-5',
+        )}
+      >
         <Stat
           label="Visites · 365 j"
           value={customer.visitSummary?.visits365d ?? metrics?.honored365d ?? 0}
         />
         {isPro ? (
-          <Stat label="Couverts · 365 j" value={formatNumber(metrics?.covers365d ?? 0)} />
+          <Stat
+            label="Couverts · 365 j"
+            value={formatNumber(customer.visitSummary?.covers365d ?? metrics?.covers365d ?? 0)}
+          />
         ) : null}
         <Stat
           label="No-show · 365 j"
@@ -822,9 +866,31 @@ export default function CrmCustomerPage() {
             value={spend === null || spend === undefined ? '—' : `${formatNumber(spend)} €`}
           />
         ) : null}
+        {isPro ? (
+          <Stat
+            label="Annulations · 365 j"
+            value={customer.visitSummary?.cancelled365d ?? metrics?.cancelled365d ?? 0}
+          />
+        ) : null}
+        <Stat
+          label="Première visite"
+          value={formatDay(customer.visitSummary?.firstVisitAt, customer.timezone)}
+        />
         <Stat
           label="Dernière visite"
-          value={formatDay(customer.visitSummary?.lastVisitAt ?? metrics?.lastHonoredAt)}
+          value={formatDay(
+            customer.visitSummary ? customer.visitSummary.lastVisitAt : metrics?.lastHonoredAt,
+            customer.timezone,
+          )}
+        />
+        <Stat
+          label="Prochaine réservation"
+          value={formatDate(
+            customer.visitSummary
+              ? customer.visitSummary.nextReservationAt
+              : metrics?.nextReservationAt,
+            customer.timezone,
+          )}
         />
       </dl>
 
@@ -860,8 +926,16 @@ export default function CrmCustomerPage() {
         </TabsList>
 
         <TabsContent value="activity">
+          {customer.reservations?.length ? (
+            <ReservationHistory meals={customer.reservations} timeZone={customer.timezone} />
+          ) : null}
+          {customer.reservations?.length && customer.timeline.length ? (
+            <h2 className="mb-3 font-semibold">Journal d’activité</h2>
+          ) : null}
           {customer.timeline.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">Aucune activité.</p>
+            customer.reservations?.length ? null : (
+              <p className="py-10 text-center text-sm text-muted-foreground">Aucune activité.</p>
+            )
           ) : (
             <ol className="rounded-lg border border-border bg-card px-4">
               {customer.timeline.map((event) => {
@@ -878,7 +952,7 @@ export default function CrmCustomerPage() {
                       {timelineLabel(event.summaryCode)}
                     </p>
                     <p className="flex-none text-xs tabular-nums text-muted-foreground">
-                      {formatDate(event.occurredAt)}
+                      {formatDate(event.occurredAt, customer.timezone)}
                     </p>
                   </li>
                 );
@@ -889,22 +963,24 @@ export default function CrmCustomerPage() {
 
         <TabsContent value="preferences">
           <div className="rounded-lg border border-border bg-card p-4">
-            <div className="mb-2 flex justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setPreferenceFormOpen(true);
-                  setEditingPreferenceId(null);
-                  setCrmMutationError('');
-                }}
-                disabled={crmMutationLoading}
-              >
-                <Plus size={14} />
-                Ajouter
-              </Button>
-            </div>
+            {canEdit ? (
+              <div className="mb-2 flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setPreferenceFormOpen(true);
+                    setEditingPreferenceId(null);
+                    setCrmMutationError('');
+                  }}
+                  disabled={crmMutationLoading}
+                >
+                  <Plus size={14} />
+                  Ajouter
+                </Button>
+              </div>
+            ) : null}
             {visiblePreferences.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">Aucune préférence.</p>
             ) : (
@@ -925,31 +1001,33 @@ export default function CrmCustomerPage() {
                           </Badge>
                         </dd>
                       </div>
-                      <div className="flex shrink-0 gap-1">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="transition-all duration-200"
-                          onClick={() => void confirmPreference(preference)}
-                          disabled={crmMutationLoading}
-                        >
-                          <Check size={14} />
-                          Confirmer
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="transition-all duration-200"
-                          aria-label={`Écarter la suggestion ${preferenceLabel(preference.key)}`}
-                          onClick={() => void removePreference(preference)}
-                          disabled={crmMutationLoading}
-                        >
-                          <X size={14} />
-                          Écarter
-                        </Button>
-                      </div>
+                      {canEdit ? (
+                        <div className="flex shrink-0 gap-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="transition-all duration-200"
+                            onClick={() => void confirmPreference(preference)}
+                            disabled={crmMutationLoading}
+                          >
+                            <Check size={14} />
+                            Confirmer
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="transition-all duration-200"
+                            aria-label={`Écarter la suggestion ${preferenceLabel(preference.key)}`}
+                            onClick={() => void removePreference(preference)}
+                            disabled={crmMutationLoading}
+                          >
+                            <X size={14} />
+                            Écarter
+                          </Button>
+                        </div>
+                      ) : null}
                     </div>
                   ) : (
                     <div
@@ -958,36 +1036,40 @@ export default function CrmCustomerPage() {
                     >
                       <div className="grid min-w-0 flex-1 gap-1 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-4">
                         <dt className="text-muted-foreground">{preferenceLabel(preference.key)}</dt>
-                        <dd className="truncate font-medium">{displayValue(preference.value)}</dd>
+                        <dd className="break-words font-medium">
+                          {displayValue(preference.value)}
+                        </dd>
                       </div>
-                      <div className="flex shrink-0 gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => editPreference(preference)}
-                          disabled={crmMutationLoading}
-                        >
-                          Modifier
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          aria-label={`Supprimer la préférence ${preferenceLabel(preference.key)}`}
-                          onClick={() => void removePreference(preference)}
-                          disabled={crmMutationLoading}
-                        >
-                          <Trash2 size={14} />
-                        </Button>
-                      </div>
+                      {canEdit ? (
+                        <div className="flex shrink-0 gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => editPreference(preference)}
+                            disabled={crmMutationLoading}
+                          >
+                            Modifier
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            aria-label={`Supprimer la préférence ${preferenceLabel(preference.key)}`}
+                            onClick={() => void removePreference(preference)}
+                            disabled={crmMutationLoading}
+                          >
+                            <Trash2 size={14} />
+                          </Button>
+                        </div>
+                      ) : null}
                     </div>
                   ),
                 )}
               </dl>
             )}
-            {preferenceFormOpen ? (
+            {canEdit && preferenceFormOpen ? (
               <div className="mt-3 space-y-2 rounded-lg border border-border bg-muted/20 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium">
@@ -1049,7 +1131,7 @@ export default function CrmCustomerPage() {
           </div>
         </TabsContent>
 
-        {isPro ? (
+        {isPro && canEdit ? (
           <TabsContent value="consents">
             <MarketingConsentCard customerId={customer.id} email={customer.emailNormalized} />
           </TabsContent>
@@ -1057,7 +1139,7 @@ export default function CrmCustomerPage() {
       </Tabs>
 
       <Dialog
-        open={exportOpen}
+        open={exportOpen && activeSite?.role === 'OWNER'}
         onOpenChange={(open) => {
           setExportOpen(open);
           setExportError('');
@@ -1067,7 +1149,8 @@ export default function CrmCustomerPage() {
           <DialogHeader>
             <DialogTitle>Export RGPD</DialogTitle>
             <DialogDescription>
-              Réservations, profil et consentements de ce client, après vérification par code.
+              Fiche, historique, réservations et consentements de ce restaurant uniquement. Le
+              client confirme la demande par SMS.
             </DialogDescription>
           </DialogHeader>
 

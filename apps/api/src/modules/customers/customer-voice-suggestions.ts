@@ -6,6 +6,7 @@
  *
  * Jamais pendant l'appel, jamais bloquant : toute erreur est journalisée sans texte d'appel et absorbée.
  */
+import { isValidE164Phone } from '@suppernote/shared';
 import { z } from 'zod';
 import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
@@ -262,20 +263,19 @@ async function findActiveCustomerByPhone(
   phone: string,
 ): Promise<{ id: string } | null> {
   const normalized = normalizeCustomerPhone(phone);
-  if (normalized) {
-    const identity = await db.customerIdentity.findUnique({
-      where: {
-        restaurantId_type_normalizedValue: {
-          restaurantId,
-          type: 'PHONE',
-          normalizedValue: normalized,
-        },
+  if (!normalized || !isValidE164Phone(normalized)) return null;
+  const identity = await db.customerIdentity.findUnique({
+    where: {
+      restaurantId_type_normalizedValue: {
+        restaurantId,
+        type: 'PHONE',
+        normalizedValue: normalized,
       },
-      select: { customer: { select: { id: true, archivedAt: true, mergedIntoId: true } } },
-    });
-    if (identity && !identity.customer.archivedAt && !identity.customer.mergedIntoId) {
-      return { id: identity.customer.id };
-    }
+    },
+    select: { customer: { select: { id: true, archivedAt: true, mergedIntoId: true } } },
+  });
+  if (identity && !identity.customer.archivedAt && !identity.customer.mergedIntoId) {
+    return { id: identity.customer.id };
   }
   const customer = await db.customer.findUnique({
     where: { restaurantId_phone: { restaurantId, phone } },

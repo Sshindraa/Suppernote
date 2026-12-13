@@ -2,6 +2,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 vi.unmock('@prisma/client');
+import { CustomerService } from '../customer.service';
+import { rebuildCustomerMetricSnapshot } from '../customer-crm.service';
+import { refreshDueMetrics } from '../refresh-due-metrics';
 import { db } from '../../../shared/db/client';
 import { customerRoutes } from '../customer.routes';
 import { customerCrmRoutes } from '../customer-crm.routes';
@@ -215,5 +218,212 @@ describe.skipIf(!url)('P2 CRM : isolation entre deux restaurants sur PostgreSQL'
     expect(untouched.phone).toBe(bobPhone);
     expect(untouched.name).toBe('Bob Durand');
     expect(await db.customerPreference.count({ where: { customerId: bob } })).toBe(1);
+  });
+
+  it('crée sans fusion, protège les modifications concurrentes et ne transfère aucun accord', async () => {
+    const headers = as(restA);
+    const payload = {
+      name: 'Luc Exemple',
+      phone: '06 39 98 00 01',
+      email: 'Luc@example.test',
+      birthDay: 29,
+      birthMonth: 2,
+      notes: 'Salle',
+    };
+    const create = await app.inject({ method: 'POST', url: '/crm/customers', headers, payload });
+    expect(create.statusCode, create.body).toBe(201);
+    const { id } = create.json().data;
+    const url = '/crm/customers/' + id;
+    const read = async () => (await app.inject({ method: 'GET', url, headers })).json().data;
+    const first = await read();
+    expect(first).toMatchObject({
+      name: 'Luc Exemple',
+      phone: '+33639980001',
+      emailNormalized: 'luc@example.test',
+      birthMonth: 2,
+      birthDay: 29,
+      notes: 'Salle',
+    });
+    expect(await db.marketingPermission.count({ where: { customerId: id } })).toBe(0);
+    const duplicate = await app.inject({
+      method: 'POST',
+      url: '/crm/customers',
+      headers,
+      payload: { name: 'Intrus', phone: first.phone },
+    });
+    expect(duplicate.statusCode).toBe(409);
+    expect((await read()).name).toBe(first.name);
+    const samePhoneAsB = await app.inject({
+      method: 'PATCH',
+      url,
+      headers,
+      payload: { phone: bobPhone, updatedAt: first.updatedAt },
+    });
+    expect(samePhoneAsB.statusCode).toBe(200); // Le même numéro est libre sur A.
+    const current = await read();
+    expect(current.phone).toBe(bobPhone);
+    const other = await app.inject({
+      method: 'PATCH',
+      url,
+      headers: as(restB),
+      payload: { name: 'Intrus', updatedAt: current.updatedAt },
+    });
+    expect(other.statusCode).toBe(404);
+    await db.customer.create({
+      data: { restaurantId: restA, phone: '0639980003', emailNormalized: 'reserve@example.test' },
+    });
+    for (const coord of [{ phone: '+33639980003' }, { email: 'Reserve@example.test' }]) {
+      const collision = await app.inject({
+        method: 'PATCH',
+        url,
+        headers,
+        payload: { ...coord, name: 'Intrus', updatedAt: current.updatedAt },
+      });
+      expect(collision.statusCode).toBe(409);
+      expect((await read()).name).toBe(first.name);
+    }
+    const restored = await app.inject({
+      method: 'PATCH',
+      url,
+      headers,
+      payload: { phone: payload.phone, updatedAt: current.updatedAt },
+    });
+    expect(restored.statusCode).toBe(200);
+    const before = await read();
+    const parallel = await Promise.all(
+      ['Luc Martin', 'Luc Lambert'].map((name) =>
+        app.inject({
+          method: 'PATCH',
+          url,
+          headers,
+          payload: { name, updatedAt: before.updatedAt },
+        }),
+      ),
+    );
+    expect(parallel.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    await db.marketingPermission.createMany({
+      data: [
+        { restaurantId: restA, customerId: id, channel: 'SMS', status: 'OPTED_IN', source: 'TEST' },
+        {
+          restaurantId: restA,
+          customerId: id,
+          channel: 'EMAIL',
+          status: 'OPTED_OUT',
+          source: 'TEST',
+        },
+      ],
+    });
+    const edit = await app.inject({
+      method: 'PATCH',
+      url,
+      headers,
+      payload: {
+        name: 'Luc Martin',
+        email: 'martin@example.test',
+        phone: '+33639980002',
+        updatedAt: (await read()).updatedAt,
+      },
+    });
+    expect(edit.statusCode, edit.body).toBe(200);
+    expect(
+      await db.marketingPermission.findMany({
+        where: { customerId: id },
+        select: { status: true },
+        orderBy: { channel: 'asc' },
+      }),
+    ).toEqual([{ status: 'UNKNOWN' }, { status: 'OPTED_OUT' }]);
+    const pref = await app.inject({
+      method: 'PUT',
+      url: url + '/preferences/dietary_restrictions',
+      headers,
+      payload: { value: ['Végétarien', 'Allergie au sésame'] },
+    });
+    expect(pref.statusCode, pref.body).toBe(200);
+    const meal = {
+      customerId: id,
+      restaurantId: restA,
+      partySize: 2,
+      reservedAt: new Date('2026-02-01T20:00:00Z'),
+      customerName: 'Luc Martin',
+      specialRequests: 'Terrasse',
+    };
+    await db.reservation.createMany({
+      data: [
+        meal,
+        { ...meal, isTest: true },
+        { ...meal, restaurantId: restB, specialRequests: 'Privé' },
+      ],
+    });
+    const final = await read();
+    expect(final).toMatchObject({
+      name: 'Luc Martin',
+      phone: '+33639980002',
+      emailNormalized: 'martin@example.test',
+      notes: 'Salle',
+      preferences: [{ value: ['Végétarien', 'Allergie au sésame'] }],
+    });
+    expect(
+      final.identities.map((i: { normalizedValue: string }) => i.normalizedValue).sort(),
+    ).toEqual(['+33639980002', 'martin@example.test']);
+    expect(final.visitSummary).toMatchObject({ visits: 1, covers365d: expect.any(Number) });
+    expect(final.reservations).toEqual([
+      expect.objectContaining({ specialRequests: 'Terrasse', partySize: 2 }),
+    ]);
+  });
+  it('protège les coordonnées entre trois canaux et recalcule quand le repas devient passé', async () => {
+    const phone = '+33639980004';
+    const customer = await db.customer.create({
+      data: { restaurantId: restA, phone, name: 'Nom corrigé' },
+    });
+    const date = new Date('2032-03-28T18:30:00Z');
+    for (const [channel, email, days] of [
+      ['PHONE', null, -2],
+      ['WEB', 'contact@example.test', -1],
+      ['ADMIN', 'autre@example.test', 0],
+    ] as const) {
+      const match = await CustomerService.lookupOrCreate(restA, phone, 'Nom saisi par le canal');
+      expect(match.id).toBe(customer.id);
+      const meal = await db.reservation.create({
+        data: {
+          restaurantId: restA,
+          customerId: match.id,
+          customerPhone: phone,
+          customerName: 'Nom saisi',
+          customerEmail: email,
+          channel,
+          partySize: 2,
+          reservedAt: new Date(date.getTime() + days * 86400000),
+        },
+      });
+      await CustomerService.recordReservationEvent({
+        restaurantId: restA,
+        customerId: match.id,
+        reservationId: meal.id,
+        email,
+        eventType: 'RESERVATION_CREATED',
+      });
+    }
+    expect(await db.customer.findUnique({ where: { id: customer.id } })).toMatchObject({
+      name: 'Nom corrigé',
+      emailNormalized: 'contact@example.test',
+    });
+    expect(await db.customer.count({ where: { restaurantId: restA, phone } })).toBe(1);
+    expect(
+      await db.marketingPermission.count({
+        where: { restaurantId: restA, customerId: customer.id },
+      }),
+    ).toBe(0);
+    const before = new Date(date.getTime() - 1);
+    let metrics = await rebuildCustomerMetricSnapshot({
+      restaurantId: restA,
+      customerId: customer.id,
+      now: before,
+    });
+    expect(metrics).toMatchObject({ honored365d: 2, covers365d: 4, nextReservationAt: date });
+    await refreshDueMetrics(db, new Date(date.getTime() + 1));
+    metrics = await db.customerMetricSnapshot.findUniqueOrThrow({
+      where: { customerId: customer.id },
+    });
+    expect(metrics).toMatchObject({ honored365d: 3, covers365d: 6, nextReservationAt: null });
   });
 });

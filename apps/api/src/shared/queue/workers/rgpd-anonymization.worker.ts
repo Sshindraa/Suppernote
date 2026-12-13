@@ -1,13 +1,5 @@
-/**
- * Worker d'anonymisation RGPD (rétention 2 ans).
- *
- * La logique vit dans `modules/rgpd/anonymization.service.ts`. Le worker est
- * câblé et planifié, mais l'exécution reste fermée par défaut :
- * `RGPD_ANONYMIZATION_ENABLED=false`. L'opération est destructive et n'a jamais
- * tourné en production — l'activer demande une validation explicite du prédicat
- * de rétention et une revue juridique.
- */
-
+/** Maintenance quotidienne. Les réservations et les textes d'appel ont deux activations distinctes. */
+import { retainVoiceTranscripts } from '../../../modules/rgpd/transcript-retention';
 import { Worker } from 'bullmq';
 import { db } from '../../db/client';
 import { env } from '../../../env';
@@ -20,6 +12,12 @@ export const rgpdAnonymizationWorker = new Worker(
   'rgpd-anonymization',
   async (job) => {
     const log = jobLogger(job);
+
+    const mode = env.RGPD_TRANSCRIPT_RETENTION_MODE;
+    if (mode === 'dry-run' || mode === 'apply') {
+      const counts = await retainVoiceTranscripts(db, mode, env.RGPD_TRANSCRIPT_RETENTION_DAYS);
+      log.info(counts, 'rgpd transcript retention');
+    }
 
     if (env.RGPD_ANONYMIZATION_ENABLED !== 'true') {
       log.info('rgpd anonymization disabled — job skipped');

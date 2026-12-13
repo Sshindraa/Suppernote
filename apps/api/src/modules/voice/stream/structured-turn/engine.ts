@@ -1,3 +1,4 @@
+import { declaredBookingPhone } from '../../caller-phone';
 /**
  * Moteur de tour structuré (canary). Un appel au modèle comprend le tour,
  * tient le brouillon, choisit une action et formule la réponse. Le code valide
@@ -687,6 +688,10 @@ export async function runStructuredTurn(
   let firstPhraseSpoken = false;
 
   session.turnCount++;
+  if (!session.from) {
+    const phone = declaredBookingPhone(transcript);
+    if (phone) session.conversation.slots.customerPhone = phone;
+  }
   session.history.push({ role: 'user', content: transcript });
   mgr.transition(session, 'PROCESSING');
   recordVoiceTurnEvent(session, 'llm_started', { mode: 'structured' });
@@ -1421,7 +1426,11 @@ export async function runStructuredTurn(
       first.output.interpretation === 'affirmation' &&
       !first.output.say.trim()
     ) {
-      const phrase = confirmationSay(state.draft, session.smsConfirmEnabled === true);
+      const phrase = confirmationSay(
+        state.draft,
+        session.smsConfirmEnabled === true &&
+          Boolean(session.from || session.conversation.slots.customerPhone),
+      );
       replyAwaiting = 'none';
       recordVoiceTurnEvent(session, 'structured_turn', { pass: 1, confirmation: 'built' });
       speakPhrase(phrase);

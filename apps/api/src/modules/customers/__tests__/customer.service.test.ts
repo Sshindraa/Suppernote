@@ -202,6 +202,20 @@ describe('CustomerService', () => {
       vi.mocked(db.customer.upsert).mockResolvedValue(row as never);
     });
 
+    it.each(['anonymous', '+33****0001', '0000000000', '+33000000000'])(
+      'refuse la valeur de repli %s avant même le cache',
+      async (phone) => {
+        await expect(CustomerService.lookupOrCreate('r1', phone)).rejects.toThrow(
+          'INVALID_CUSTOMER_PHONE',
+        );
+        await CustomerService.recordCallActivity('r1', phone, 2);
+        await CustomerService.incrementVisit('r1', phone);
+        expect(getCachedContext).not.toHaveBeenCalled();
+        expect(db.customer.updateMany).not.toHaveBeenCalled();
+        expect(db.customer.upsert).not.toHaveBeenCalled();
+      },
+    );
+
     it('sans nom, sert la fiche gardée en mémoire', async () => {
       const result = await CustomerService.lookupOrCreate('r1', '+33600000000');
       expect(result).toBe(cachedWithoutName);
@@ -211,7 +225,10 @@ describe('CustomerService', () => {
     it('avec un nom, écrit toujours le nom en base même si la fiche est en mémoire', async () => {
       const result = await CustomerService.lookupOrCreate('r1', '+33600000000', '  Hamza ');
       expect(db.customer.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({ update: expect.objectContaining({ name: 'Hamza' }) }),
+        expect.objectContaining({
+          create: expect.objectContaining({ name: 'Hamza' }),
+          update: { lastSeenAt: expect.any(Date) },
+        }),
       );
       expect(result.name).toBe('Hamza');
     });
@@ -239,22 +256,29 @@ describe('CustomerService', () => {
       expect(result.id).toBe('legacy-1');
     });
 
+    it('complète seulement un nom manquant, même en cas de création concurrente', async () => {
+      vi.mocked(db.customer.findFirst).mockResolvedValueOnce(null);
+      vi.mocked(db.customer.upsert).mockResolvedValue({ ...row, name: null } as never);
+      vi.mocked(db.customer.updateMany).mockResolvedValue({ count: 1 });
+      const profile = await CustomerService.lookupOrCreate('r1', '+33600000000', 'Nom');
+      expect(profile.name).toBe('Nom');
+      expect(db.customer.updateMany).toHaveBeenCalledWith({
+        where: { id: 'c1', restaurantId: 'r1', name: null },
+        data: { name: 'Nom' },
+      });
+    });
+
     it('chemin non vérifié : un nom saisi ne remplace jamais un nom déjà enregistré', async () => {
       vi.mocked(db.customer.findFirst).mockResolvedValue({ id: 'legacy-1' } as never);
       vi.mocked(db.customer.update).mockResolvedValue({ ...row, id: 'legacy-1' } as never);
       vi.mocked(db.customer.updateMany).mockResolvedValue({ count: 0 } as never);
 
-      await CustomerService.lookupOrCreate('r1', '+33612345678', 'Attaquant', {
-        keepExistingName: true,
-      });
+      await CustomerService.lookupOrCreate('r1', '+33612345678', 'Attaquant');
 
       expect(db.customer.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: { lastSeenAt: expect.any(Date) } }),
       );
-      expect(db.customer.updateMany).toHaveBeenCalledWith({
-        where: { id: 'legacy-1', restaurantId: 'r1', name: null },
-        data: { name: 'Attaquant' },
-      });
+      expect(db.customer.updateMany).not.toHaveBeenCalled();
     });
 
     it("un nom vide n'efface rien et sert la mémoire", async () => {
@@ -336,7 +360,7 @@ describe('CustomerService', () => {
         ReturnType<typeof db.customer.updateMany>
       >);
 
-      await CustomerService.recordCallActivity('rest-1', '+336****1111', 2);
+      await CustomerService.recordCallActivity('rest-1', '+33611111111', 2);
 
       const dataArg = vi.mocked(db.customer.updateMany).mock.calls[0][0].data as unknown as Record<
         string,

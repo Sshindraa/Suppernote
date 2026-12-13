@@ -1,4 +1,11 @@
-import type { FastifyInstance } from 'fastify';
+import { Prisma } from '@prisma/client';
+import {
+  CreateProfileSchema,
+  EditProfileSchema,
+  ProfileConflict,
+  saveCustomerProfile,
+} from './customer-profile';
+import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { requireOrg } from '../../plugins/clerk';
 import { db } from '../../shared/db/client';
@@ -8,6 +15,7 @@ import {
   appendCustomerTimelineEvent,
   assignCustomerTag,
   buildCustomerTimelineDedupeKey,
+  calculateCustomerMetricSnapshot,
   CUSTOMER_PREFERENCE_KEYS,
   CustomerMetricSnapshotRepairError,
   deleteCustomerPreference,
@@ -28,12 +36,14 @@ import {
 } from './customer-merge.service';
 import {
   canViewSensitiveNotes,
+  canWriteSensitiveNotes,
   effectiveSensitiveNoteRoles,
   hasSensitiveNoteRoleOverride,
   redactSensitiveCustomerFields,
   SENSITIVE_NOTE_ROLE_ORDER,
 } from './customer-privacy';
 import {
+  computeCustomerLifecycle,
   filterCustomerIdsByVisits,
   loadComputedCustomerVisits,
   withCustomerLifecycles,
@@ -168,7 +178,7 @@ async function requireCrmWriteRole(
   if (request.siteRole === 'OWNER' || request.siteRole === 'MANAGER') return;
   return reply.status(403).send({
     error: 'CRM_WRITE_ROLE_REQUIRED',
-    message: 'La modification des préférences et tags CRM est réservée aux responsables.',
+    message: 'La modification des fiches, préférences et tags CRM est réservée aux responsables.',
   });
 }
 
@@ -256,7 +266,34 @@ async function findActiveCustomer(id: string, restaurantId: string): Promise<boo
   return Boolean(customer);
 }
 
-/** Read-only CRM profile endpoints backed by the additive M03 projections. */
+async function saveProfile(request: FastifyRequest, reply: FastifyReply) {
+  const restaurantId = request.restaurantId!;
+  const id =
+    request.method === 'PATCH' ? CustomerIdParamsSchema.parse(request.params).id : undefined;
+  const input = (id ? EditProfileSchema : CreateProfileSchema).parse(request.body);
+  if (input.notes !== undefined) {
+    const site = await db.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { crmSensitiveNoteRoles: true },
+    });
+    if (!canWriteSensitiveNotes(request.siteRole, site?.crmSensitiveNoteRoles))
+      return reply.status(403).send({ error: 'CUSTOMER_NOTES_WRITE_ROLE_REQUIRED' });
+  }
+  try {
+    const data = await saveCustomerProfile(restaurantId, input, id);
+    if (!data) return reply.status(404).send({ error: 'CUSTOMER_NOT_FOUND' });
+    return reply.status(id ? 200 : 201).send({ data });
+  } catch (error) {
+    if (error instanceof ProfileConflict) return reply.status(409).send({ error: error.message });
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      ['P2002', 'P2034', 'P2025'].includes(error.code)
+    )
+      return reply.status(409).send({ error: 'PROFILE_CONFLICT' });
+    throw error;
+  }
+}
+
 export async function customerCrmRoutes(app: FastifyInstance) {
   app.get('/crm/privacy', { preHandler: requireCrmPrivacy }, async (request, reply) => {
     const site = await db.restaurant.findUnique({
@@ -507,13 +544,34 @@ export async function customerCrmRoutes(app: FastifyInstance) {
     });
   });
 
+  app.post('/crm/customers', { preHandler: requireCrmBasicWrite }, saveProfile);
+  app.patch('/crm/customers/:id', { preHandler: requireCrmBasicWrite }, saveProfile);
+
   app.get('/crm/customers/:id', { preHandler: requireCrmBasic }, async (request, reply) => {
     const { id } = CustomerIdParamsSchema.parse(request.params);
     const customer = await db.customer.findFirst({
       where: { id, restaurantId: request.restaurantId, archivedAt: null },
       include: {
-        restaurant: { select: { crmSensitiveNoteRoles: true } },
+        restaurant: { select: { crmSensitiveNoteRoles: true, timezone: true } },
+        reservations: {
+          where: { restaurantId: request.restaurantId, isTest: false },
+          orderBy: [{ reservedAt: 'desc' }, { id: 'desc' }],
+          take: 50,
+          select: {
+            id: true,
+            reservedAt: true,
+            startsAt: true,
+            createdAt: true,
+            partySize: true,
+            channel: true,
+            status: true,
+            state: true,
+            specialRequests: true,
+            table: { select: { name: true, floorPlan: { select: { restaurantId: true } } } },
+          },
+        },
         identities: {
+          where: { restaurantId: request.restaurantId },
           select: {
             id: true,
             type: true,
@@ -524,15 +582,18 @@ export async function customerCrmRoutes(app: FastifyInstance) {
           },
           orderBy: { createdAt: 'asc' },
         },
-        metricSnapshot: true,
+        metricSnapshot: { where: { restaurantId: request.restaurantId } },
         preferences: {
+          where: { restaurantId: request.restaurantId },
           orderBy: { key: 'asc' },
         },
         tagAssignments: {
+          where: { tag: { restaurantId: request.restaurantId } },
           include: { tag: true },
           orderBy: { assignedAt: 'asc' },
         },
         timelineEvents: {
+          where: { restaurantId: request.restaurantId },
           orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
           take: 50,
         },
@@ -546,13 +607,36 @@ export async function customerCrmRoutes(app: FastifyInstance) {
       request.siteRole,
       customer.restaurant?.crmSensitiveNoteRoles,
     );
-    const [{ lifecycle, visitSummary }] = await withCustomerLifecycles(request.restaurantId!, [
-      { id: customer.id },
-    ]);
-    const { restaurant: _restaurant, ...profile } = customer;
+    // La fiche lit toutes les dates, indépendamment des 50 repas affichés ou de la dernière tâche.
+    const now = new Date();
+    const { values, visitDates } = await calculateCustomerMetricSnapshot(
+      { restaurantId: request.restaurantId!, customerId: customer.id, now },
+      db,
+    );
+    const lifecycle = computeCustomerLifecycle(visitDates, now);
+    const visitSummary = {
+      visits: visitDates.length,
+      visits365d: values.honored365d,
+      noShows365d: values.noShow365d,
+      firstVisitAt: visitDates.sort((a, b) => a.getTime() - b.getTime())[0] ?? null,
+      lastVisitAt: values.lastHonoredAt,
+      nextReservationAt: values.nextReservationAt,
+    };
+    const { restaurant, reservations, ...fields } = customer;
+    const profile = {
+      ...fields,
+      canWriteNotes: canWriteSensitiveNotes(request.siteRole, restaurant?.crmSensitiveNoteRoles),
+      timezone: restaurant?.timezone,
+      reservations: reservations?.map(({ table, specialRequests, ...meal }) => ({
+        ...meal,
+        tableName: table?.floorPlan.restaurantId === request.restaurantId ? table?.name : null,
+        specialRequests: canViewNotes ? specialRequests : null,
+      })),
+    };
     const timeline = customer.timelineEvents.map((event) =>
       canViewNotes ? event : { ...event, metadata: {} },
     );
+    profile.timelineEvents = timeline;
     const { allowed: isPro } = await evaluateCapability(request.restaurantId, 'customers.advanced');
     // Additif : absent sans droit pos.connect ou sans ticket rapproché.
     const realSpend = await getCustomerRealSpend(request.restaurantId!, customer.id);
@@ -580,7 +664,11 @@ export async function customerCrmRoutes(app: FastifyInstance) {
         ...(canViewNotes ? profile : redactSensitiveCustomerFields(profile)),
         crmAccess: 'pro',
         lifecycle,
-        visitSummary,
+        visitSummary: {
+          ...visitSummary,
+          covers365d: values.covers365d,
+          cancelled365d: values.cancelled365d,
+        },
         ...(realSpend ? { realSpend } : {}),
         metrics: customer.metricSnapshot,
         preferences: customer.preferences,

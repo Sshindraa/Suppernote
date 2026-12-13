@@ -339,10 +339,10 @@ const EnvSchema = z
     // force `false` sur `suppernote-api` et les workers tournent dans `dist/worker.js`
     // (PM2 `suppernote-workers`). Cf. docs/PROJECT_MAP.md.
     RUN_WORKERS_IN_PROCESS: z.enum(['true', 'false']).default('true'),
-    // Anonymisation RGPD (rétention 2 ans) : opération destructive, jamais
-    // exécutée en production. Le worker et son scheduler existent, mais le job
-    // sort immédiatement tant que ce flag n'est pas explicitement activé.
+    // Deux opérations destructives, activées séparément.
     RGPD_ANONYMIZATION_ENABLED: z.enum(['true', 'false']).default('false'),
+    RGPD_TRANSCRIPT_RETENTION_MODE: z.enum(['off', 'dry-run', 'apply']).default('off'),
+    RGPD_TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().min(1).max(30).default(30),
     // Liste CSV des seuls restaurants de test autorisés à lancer un enregistrement.
     CALL_RECORDING_TEST_RESTAURANT_IDS: z.string().optional(),
     // Rapport automatique de chaque appel enregistré (docs/runbooks/call-reports.md).
@@ -396,6 +396,10 @@ const EnvSchema = z
     STRIPE_PRICE_MULTI_SITE_ADDON_ANNUAL: z.string().optional(),
     // Captcha Cloudflare Turnstile pour les flux sensibles (SEC-009). Optionnel ; si défini, /api/rgpd/request-verification exige un token Turnstile.
     TURNSTILE_SECRET_KEY: z.string().optional(),
+    RGPD_SMS_IP_MAX: z.coerce.number().int().positive().default(10),
+    RGPD_SMS_PHONE_MAX: z.coerce.number().int().positive().default(3),
+    RGPD_SMS_GLOBAL_MAX: z.coerce.number().int().positive().default(100),
+    RGPD_SMS_COOLDOWN_SECONDS: z.coerce.number().int().positive().default(60),
     // Resend HTTP API pour l'envoi des emails transactionnels (port 443,
     // bypass SMTP block sur Frankfurt VPS). L'ancienne config SMTP_* est
     // dépréciée — RESEND_API_KEY est la seule clé nécessaire.

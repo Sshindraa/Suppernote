@@ -37,6 +37,7 @@ function makeMockPrisma() {
       updateMany: vi.fn(),
     },
     $queryRaw: vi.fn(),
+    voiceTurnTelemetry: { updateMany: vi.fn() },
     voiceDebugTurn: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     call: {
       findFirst: vi.fn().mockResolvedValue(null),

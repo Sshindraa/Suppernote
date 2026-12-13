@@ -12,7 +12,8 @@
  * ont tous une issue, sans opérateur : le rattrapage de fin d'appel ne les voit pas.
  *
  * Rejouable : supprime d'abord ses lignes, puis recrée.
- * - Reservation.createdByClient, WaitingListEntry.source, GiftCard.purchaseReference = MARKER ;
+ * - Reservation.createdByClient (sauf celles modifiées à la main, gardées avec leur journal),
+ *   WaitingListEntry.source, GiftCard.purchaseReference = MARKER ;
  * - Call.callSid et ReputationFeedbackRequest.tokenHash préfixés MARKER (avis par cascade) ;
  * - Customer.phone préfixé PHONE_PREFIX ; plans « Grande salle » et « Véranda » (tables par cascade).
  * Les autres plans du restaurant sont conservés, mais perdent `isDefault` au profit de la Grande salle.
@@ -110,6 +111,11 @@ function parisInstant(dayKey: string, minutes: number): Date {
 
 type Period = { open: string; close: string };
 type OpeningHours = Record<string, (Period & { slots?: Period[] }) | undefined>;
+/** Démo ouverte 7 j/7 : jours que le seed laisse fermés. Les horaires déjà saisis sont conservés. */
+const EXTRA_HOURS = {
+  sun: { open: '12:00', close: '22:00' },
+  mon: { open: '12:00', close: '22:00' },
+};
 const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const LUNCH = [12 * 60, 13 * 60 + 45];
 const DINNER = [19 * 60, 21 * 60 + 30];
@@ -299,7 +305,8 @@ async function main() {
     process.exit(1);
   }
   const restaurantId = restaurant.id;
-  const hours = (restaurant.openingHours ?? {}) as OpeningHours;
+  const openingHours = { ...EXTRA_HOURS, ...((restaurant.openingHours ?? {}) as object) };
+  const hours: OpeningHours = openingHours;
   const now = new Date();
   const today = dayFormat.format(now);
   const tomorrow = addDays(today, 1);
@@ -653,7 +660,16 @@ async function main() {
   });
   const roomNames = ROOMS.map((r) => r.name);
   await prisma.$transaction([
-    prisma.reservation.deleteMany({ where: { restaurantId, createdByClient: MARKER } }),
+    prisma.restaurant.update({ where: { id: restaurantId }, data: { openingHours } }),
+    // Une réservation modifiée à la main a une trace dans le journal, en ajout seul : la base refuse
+    // de la supprimer. On la garde, sinon toute relance échouerait.
+    prisma.reservation.deleteMany({
+      where: { restaurantId, createdByClient: MARKER, auditLog: { none: {} } },
+    }),
+    // La trace d'une fusion de doublons bloque la suppression du client fictif conservé.
+    prisma.customerMergeAudit.deleteMany({
+      where: { restaurantId, targetCustomer: { phone: { startsWith: PHONE_PREFIX } } },
+    }),
     prisma.call.deleteMany({ where: { restaurantId, callSid: { startsWith: MARKER } } }),
     prisma.waitingListEntry.deleteMany({ where: { restaurantId, source: MARKER } }),
     prisma.giftCard.deleteMany({ where: { restaurantId, purchaseReference: MARKER } }),

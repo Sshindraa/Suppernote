@@ -1,0 +1,33 @@
+name: Refresh staging demo
+
+# « Ce soir et demain » est calculé au lancement du script : sans relance quotidienne, la démo
+# « Chez Suppernote » s'ouvre sur un carnet vide. Staging seulement : le script refuse la production.
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-staging-demo
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Carnet de démo
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Relancer la vitrine Chez Suppernote
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: deploy
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          command_timeout: 5m
+          script: |
+            set -euo pipefail
+            cd /opt/suppernote-staging
+            pnpm --filter @suppernote/database seed:demo-showcase --staging

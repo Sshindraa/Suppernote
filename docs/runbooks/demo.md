@@ -34,7 +34,13 @@ pnpm --filter @suppernote/database seed:demo-showcase --staging
 
 Résultat attendu : une ligne `Vitrine Chez Suppernote (…/sokar_staging) : 150 clients, … 2 salles.`
 
-Relancer chaque matin de démo : le carnet « ce soir et demain » est calculé à partir de l'heure d'exécution. Le restaurant est fermé le dimanche et le lundi (horaires du seed) : ces jours-là, le carnet du soir reste vide.
+Le carnet « ce soir et demain » est calculé à partir de l'heure d'exécution. En staging, le workflow `Refresh staging demo` relance donc le script chaque matin à 4 h UTC (5 h ou 6 h à Paris). Pour remettre la démo à neuf à la demande :
+
+```zsh
+gh workflow run refresh-staging-demo.yml
+```
+
+Le script ouvre le restaurant 7 j/7 : il ajoute le dimanche et le lundi (12 h à 22 h) s'ils manquent et conserve les autres horaires.
 
 ## Garde-fous
 
@@ -49,8 +55,7 @@ Relancer chaque matin de démo : le carnet « ce soir et demain » est calculé 
 - Réservations à venir déjà confirmées (`confirmationSentAt` rempli) : le rappel J-1 de 17 h ne les prend pas.
 - Appels tous aboutis et sans opérateur : le rattrapage de fin d'appel ne les voit pas.
 - Cartes cadeaux à 12 mois d'échéance : aucun rappel d'expiration.
-
-Limite : une action manuelle dans le dashboard (promouvoir une demande de liste d'attente, créer une réservation) déclenche les envois habituels vers ces numéros fictifs. Ne pas le faire pendant une démo.
+- Actions manuelles (promouvoir une demande, créer une réservation) : l'API ignore les numéros et e-mails fictifs (`shared/messaging/fictional-recipient.ts`). Un client ajouté à la main avec un vrai numéro reçoit, lui, les messages.
 
 ## Rejouer et retirer
 
@@ -58,3 +63,5 @@ Chaque exécution supprime puis recrée ses propres lignes, sans toucher au rest
 réservations `createdByClient = 'seed-demo-showcase'` (avis par cascade), appels `callSid` préfixé `seed-demo-showcase`, liste d'attente `source = 'seed-demo-showcase'`, cartes cadeaux `purchaseReference = 'seed-demo-showcase'`, clients dont le téléphone commence par `+33639983`, plans « Grande salle » et « Véranda ».
 
 Les autres plans du restaurant sont conservés mais perdent `isDefault` au profit de la Grande salle. Le réglage `waitingListEnabled` est activé.
+
+Une réservation modifiée à la main (« Installer », annulation…) est gardée : son journal est en ajout seul et la base refuse de la supprimer. Elle perd seulement sa fiche client et sa table.

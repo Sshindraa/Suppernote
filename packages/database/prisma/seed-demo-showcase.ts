@@ -340,12 +340,15 @@ async function main() {
   // ─── Réservations ─────────────────────────────────────────────────────────
   const reservations: Prisma.ReservationCreateManyInput[] = [];
   const noShowTurns = new Map<string, number>();
+  const bookedOn = new Set<string>(); // un client ne réserve qu'une fois par jour
   const book = (
     day: string,
     minute: number,
     overrides: Partial<Prisma.ReservationCreateManyInput> = {},
   ) => {
-    const customer = weighted(customerWeights);
+    let customer = weighted(customerWeights);
+    while (bookedOn.has(`${day}-${customer.id}`)) customer = weighted(customerWeights);
+    bookedOn.add(`${day}-${customer.id}`);
     const partySize = weighted(PARTY_SIZES);
     const channel = weighted(CHANNELS);
     const startsAt = parisInstant(day, minute);

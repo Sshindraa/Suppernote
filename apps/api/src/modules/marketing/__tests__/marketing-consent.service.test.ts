@@ -18,15 +18,18 @@ import {
 } from '../marketing-consent.service';
 import { marketingOptOutHash } from '../marketing-opt-out.service';
 
-vi.mock('../../../shared/db/client', () => ({
-  db: {
+vi.mock('../../../shared/db/client', () => {
+  const prismaMock = {
     customer: { findFirst: vi.fn(), updateMany: vi.fn() },
     restaurant: { findUnique: vi.fn() },
     marketingPermission: { findFirst: vi.fn() },
     marketingOptOut: { findMany: vi.fn() },
     reservation: { findFirst: vi.fn() },
-  },
-}));
+  };
+  return {
+    db: { ...prismaMock, $transaction: (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock) },
+  };
+});
 vi.mock('../../customers/customer-crm.service', async (importActual) => ({
   ...(await importActual<typeof import('../../customers/customer-crm.service')>()),
   upsertCustomerIdentity: vi.fn(),
@@ -80,6 +83,7 @@ describe('recordBookingMarketingConsent', () => {
     expect(result.EMAIL).toBe('RECORDED');
     expect(upsertCustomerIdentity).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'EMAIL', source: 'BOOKING_CONSENT' }),
+      expect.any(Object),
     );
     expect(db.customer.updateMany).toHaveBeenCalledWith({
       where: {
@@ -159,7 +163,9 @@ describe('recordBookingMarketingConsent', () => {
     expect(mismatch.EMAIL).toBe('EMAIL_MISMATCH');
 
     vi.mocked(db.customer.findFirst).mockResolvedValue({ emailNormalized: null } as never);
-    vi.mocked(upsertCustomerIdentity).mockResolvedValue({ status: 'conflict' } as never);
+    vi.mocked(db.customer.findFirst)
+      .mockResolvedValueOnce({ emailNormalized: null } as never)
+      .mockResolvedValueOnce({ id: 'other' } as never);
     const conflict = await recordBookingMarketingConsent({
       ...base,
       consent: { email: true, version: MARKETING_CONSENT_VERSION },

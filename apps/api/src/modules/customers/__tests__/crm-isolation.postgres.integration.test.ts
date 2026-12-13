@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 vi.unmock('@prisma/client');
+import { attachBookingEmail } from '../booking-email';
 import { CustomerService } from '../customer.service';
 import { rebuildCustomerMetricSnapshot } from '../customer-crm.service';
 import { refreshDueMetrics } from '../refresh-due-metrics';
@@ -425,5 +426,24 @@ describe.skipIf(!url)('P2 CRM : isolation entre deux restaurants sur PostgreSQL'
       where: { customerId: customer.id },
     });
     expect(metrics).toMatchObject({ honored365d: 3, covers365d: 6, nextReservationAt: null });
+  });
+  it('ne stocke que l’adresse gagnante lorsque deux réservations complètent la fiche', async () => {
+    const restaurantId = restA;
+    const { id: customerId } = await db.customer.create({
+      data: { restaurantId, phone: '+33639980005' },
+    });
+    const results = await Promise.all(
+      ['premiere@example.test', 'seconde@example.test'].map((email) =>
+        attachBookingEmail({ restaurantId, customerId, email, source: 'RESERVATION' }),
+      ),
+    );
+    expect(results.sort()).toEqual(['EMAIL_MISMATCH', 'OK']);
+    const profile = await db.customer.findUniqueOrThrow({
+      where: { id: customerId },
+      include: { identities: true },
+    });
+    expect(profile.identities.map((identity) => identity.normalizedValue)).toEqual([
+      profile.emailNormalized,
+    ]);
   });
 });

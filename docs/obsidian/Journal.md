@@ -4433,3 +4433,5 @@ Faille trouvée pendant l'audit de lancement : depuis la suppression du mode out
 - Aucune modification d'API.
 
 2026-12-10 — [RGPD, Connect] **Délai d'effacement de `/mes-donnees`.** La page coupait la requête à 10 s alors que la transaction peut durer 40 s (attente comprise) : un effacement réussi pouvait s'afficher en échec. Délai porté à 45 s (`apps/connect/src/lib/api/rgpd.ts`). La PR 877, d'abord un second parcours sur `/privacy`, doublonnait #864 et a été réduite à ce correctif.
+
+2026-12-13 — [démo, staging] **La démo « Chez Suppernote » est pleine chaque jour.** Workflow `refresh-staging-demo.yml` (4 h UTC et à la demande) qui relance `seed:demo-showcase --staging` ; le script ajoute dimanche et lundi aux horaires s'ils manquent. Deux pannes de relance corrigées, reproduites sur une base locale migrée : une réservation modifiée à la main (journal en ajout seul, la base refuse la suppression) est désormais gardée, et la trace d'une fusion de doublons de clients fictifs est effacée avant eux. Production toujours refusée par le script.

@@ -21,7 +21,9 @@ import {
   previewMarketingCampaign,
   scheduleMarketingCampaign,
   startMarketingCampaign,
+  sendMarketingCampaignTest,
   testMarketingCampaign,
+  unscheduleMarketingCampaign,
   updateMarketingCampaign,
 } from './marketing-campaign.service';
 import {
@@ -238,7 +240,8 @@ function statusForError(error: unknown): number {
     error.message === 'AUDIENCE_EMPTY' ||
     error.message === 'CAMPAIGN_NOT_READY' ||
     error.message === 'CAMPAIGN_ALREADY_RUNNING' ||
-    error.message === 'CAMPAIGN_NOT_DUE'
+    error.message === 'CAMPAIGN_NOT_DUE' ||
+    error.message === 'CAMPAIGN_NOT_SCHEDULED'
   ) {
     return 409;
   }
@@ -258,12 +261,22 @@ function statusForError(error: unknown): number {
 
 /** Messages français pour les refus d'état d'une campagne (le texte du service reste un code interne). */
 const CAMPAIGN_CONFLICT_MESSAGES: Record<string, string> = {
-  AUDIENCE_EMPTY: 'Aucun destinataire n’a donné son consentement : il n’y a rien à préparer.',
+  AUDIENCE_EMPTY: 'Aucun destinataire n’a donné son consentement : il n’y a rien à envoyer.',
   CAMPAIGN_NOT_DRAFT: 'Cette campagne n’est plus un brouillon.',
   CAMPAIGN_NOT_CANCELLABLE: 'Cette campagne ne peut plus être annulée.',
   CAMPAIGN_NOT_READY: 'Cette campagne n’est pas encore prête à partir.',
   CAMPAIGN_ALREADY_RUNNING: 'Cette campagne est déjà en cours d’envoi.',
   CAMPAIGN_NOT_DUE: 'Cette campagne n’est pas encore à l’heure de son envoi.',
+  CAMPAIGN_NOT_SCHEDULED: 'Cette campagne n’est plus programmée : son envoi a peut-être commencé.',
+  CAMPAIGN_CHANNEL_NOT_OPEN:
+    'Les campagnes partent par e-mail pour le moment. Le SMS et WhatsApp ne sont pas encore ouverts.',
+  CAMPAIGN_OUTSIDE_HOURS:
+    'Les campagnes partent entre 8 h et 20 h. Programmez l’envoi dans ce créneau.',
+  CAMPAIGN_NOT_EDITABLE: 'Cette campagne ne peut plus être modifiée.',
+  CAMPAIGN_AUDIENCE_FROZEN: 'Les destinataires de cette campagne ne peuvent plus changer.',
+  CAMPAIGN_TEST_NO_RECIPIENT:
+    'Aucune adresse e-mail valide n’est enregistrée pour votre restaurant.',
+  CAMPAIGN_TEST_FAILED: 'Le message de test n’est pas parti. Réessayez dans quelques minutes.',
   MARKETING_DAILY_BUDGET_EXCEEDED:
     'Audience trop grande pour aujourd’hui : le budget d’e-mails marketing du jour ne couvre pas cette campagne. Réessayez demain ou choisissez un segment plus petit.',
 };
@@ -314,6 +327,20 @@ function marketingContentProblem(error: unknown): string | null {
     return 'Le fuseau horaire n’est pas valide. Exemple : Europe/Paris.';
   }
   return null;
+}
+
+/**
+ * Un ancien travail échoué ou programmé garde le même identifiant : BullMQ ignorerait alors `add` et la
+ * campagne ne partirait jamais. On le retire d'abord.
+ */
+async function enqueueCampaign(campaignId: string, restaurantId: string, delay?: number) {
+  const jobId = `marketing-campaign-${campaignId}`;
+  await queues.marketingCampaign.remove(jobId);
+  await queues.marketingCampaign.add(
+    'send-campaign',
+    { campaignId, restaurantId },
+    { jobId, ...(delay === undefined ? {} : { delay }) },
+  );
 }
 
 /** Channel-specific permission and durable campaign control plane. */
@@ -649,12 +676,11 @@ export async function marketingRoutes(app: FastifyInstance) {
       } catch (error) {
         const status = statusForError(error);
         if (status === 404) return reply.status(status).send({ error: 'CAMPAIGN_NOT_FOUND' });
-        if (error instanceof Error && error.message === 'CAMPAIGN_NOT_EDITABLE') {
-          return reply.status(409).send({ error: error.message });
-        }
-        if (error instanceof Error && error.message === 'CAMPAIGN_AUDIENCE_FROZEN') {
-          return reply.status(409).send({ error: error.message });
-        }
+        if (status === 413) return reply.status(status).send({ error: 'AUDIENCE_TOO_LARGE' });
+        const conflict = campaignConflict(error);
+        if (conflict) return reply.status(409).send(conflict);
+        const problem = marketingContentProblem(error);
+        if (problem) return reply.status(400).send({ error: 'INVALID_CAMPAIGN', message: problem });
         throw error;
       }
     },
@@ -695,6 +721,34 @@ export async function marketingRoutes(app: FastifyInstance) {
         if (error instanceof Error && error.message === 'CAMPAIGN_NOT_FOUND') {
           return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });
         }
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    '/marketing/campaigns/:id/test-send',
+    {
+      preHandler: requireMarketingCampaigns,
+      config: { rateLimit: { max: 10, timeWindow: '1 hour' } },
+    },
+    async (request, reply) => {
+      const { id } = CampaignIdParamsSchema.parse(request.params);
+      if (process.env.MARKETING_SENDS_ENABLED !== 'true') {
+        return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
+      }
+      try {
+        const result = await sendMarketingCampaignTest({
+          restaurantId: request.restaurantId!,
+          campaignId: id,
+        });
+        return reply.send({ data: result });
+      } catch (error) {
+        if (statusForError(error) === 404) {
+          return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });
+        }
+        const conflict = campaignConflict(error);
+        if (conflict) return reply.status(409).send(conflict);
         throw error;
       }
     },
@@ -802,11 +856,7 @@ export async function marketingRoutes(app: FastifyInstance) {
         });
         const delay = Math.max(body.scheduledAt.getTime() - Date.now(), 0);
         try {
-          await queues.marketingCampaign.add(
-            'send-campaign',
-            { campaignId: id, restaurantId: request.restaurantId! },
-            { jobId: `marketing-campaign-${id}`, delay },
-          );
+          await enqueueCampaign(id, request.restaurantId!, delay);
         } catch (error) {
           await db.marketingCampaign.update({
             where: { id: campaign.id },
@@ -832,6 +882,38 @@ export async function marketingRoutes(app: FastifyInstance) {
   );
 
   app.post(
+    '/marketing/campaigns/:id/unschedule',
+    { preHandler: requireMarketingCampaigns },
+    async (request, reply) => {
+      const { id } = CampaignIdParamsSchema.parse(request.params);
+      try {
+        if (
+          !(await getMarketingCampaign({ restaurantId: request.restaurantId!, campaignId: id }))
+        ) {
+          return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });
+        }
+        // Le travail part en premier : s'il restait, il enverrait la campagne redevenue prête.
+        // 0 = travail verrouillé, donc envoi déjà commencé.
+        if ((await queues.marketingCampaign.remove(`marketing-campaign-${id}`)) === 0) {
+          throw new Error('CAMPAIGN_NOT_SCHEDULED');
+        }
+        const campaign = await unscheduleMarketingCampaign({
+          restaurantId: request.restaurantId!,
+          campaignId: id,
+        });
+        return reply.send({ data: campaign });
+      } catch (error) {
+        if (statusForError(error) === 404) {
+          return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });
+        }
+        const conflict = campaignConflict(error);
+        if (conflict) return reply.status(409).send(conflict);
+        throw error;
+      }
+    },
+  );
+
+  app.post(
     '/marketing/campaigns/:id/send',
     { preHandler: requireMarketingCampaigns },
     async (request, reply) => {
@@ -845,11 +927,7 @@ export async function marketingRoutes(app: FastifyInstance) {
           campaignId: id,
         });
         try {
-          await queues.marketingCampaign.add(
-            'send-campaign',
-            { campaignId: id, restaurantId: request.restaurantId! },
-            { jobId: `marketing-campaign-${id}` },
-          );
+          await enqueueCampaign(id, request.restaurantId!);
         } catch (error) {
           await db.marketingCampaign.update({
             where: { id: campaign.id },

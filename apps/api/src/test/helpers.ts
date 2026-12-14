@@ -1347,6 +1347,7 @@ vi.mock('../shared/queue/queues', () => ({
     },
     marketingCampaign: {
       add: vi.fn().mockResolvedValue({}),
+      remove: vi.fn().mockResolvedValue(1),
     },
     marketingAutomation: {
       add: vi.fn().mockResolvedValue({}),

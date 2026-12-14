@@ -77,4 +77,32 @@ describe('marketing automation worker', () => {
       { jobId: 'marketing-campaign-campaign-1' },
     );
   });
+
+  it('la nuit, laisse la campagne prête selon l’heure de son fuseau', async () => {
+    const enqueueCampaign = vi.fn().mockResolvedValue({});
+    const deps: MarketingAutomationWorkerDependencies = {
+      db: {
+        marketingAutomation: {},
+        marketingCampaign: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'paris', restaurantId: 'r', timezone: 'Europe/Paris' },
+            { id: 'martinique', restaurantId: 'r', timezone: 'America/Martinique' },
+          ]),
+        },
+      } as never,
+      enqueueCampaign,
+      sendsEnabled: true,
+      // 23 h 15 à Paris, 17 h 15 en Martinique.
+      now: () => new Date('2026-09-13T21:15:00.000Z'),
+    };
+
+    await expect(processMarketingAutomationJob(makeJob(), deps)).resolves.toMatchObject({
+      queued: 1,
+    });
+    expect(enqueueCampaign).toHaveBeenCalledWith(
+      'send-campaign',
+      { campaignId: 'martinique', restaurantId: 'r' },
+      expect.anything(),
+    );
+  });
 });

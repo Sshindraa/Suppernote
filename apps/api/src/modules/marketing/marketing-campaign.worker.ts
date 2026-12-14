@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Worker, type Job } from 'bullmq';
+import { UnrecoverableError, Worker, type Job } from 'bullmq';
 import { MarketingCampaignStatus, MarketingMessageStatus, type PrismaClient } from '@prisma/client';
 import { env } from '../../env';
 import { db } from '../../shared/db/client';
@@ -15,6 +15,7 @@ import { setupWorkerListeners, jobLogger } from '../../shared/queue/workers/help
 import { normalizeCustomerEmail } from '../customers/customer-crm.service';
 import type { MessagingUsageContext } from '../usage/messaging-usage.service';
 import {
+  buildMarketingReservationLink,
   dayWindow,
   ensureCampaignMessages,
   MAX_SENDS_PER_FREQUENCY_WINDOW,
@@ -22,6 +23,8 @@ import {
   TARGET_SERVICE_FULL,
   renderMarketingTemplate,
   marketingEmailFooter,
+  marketingFromHeader,
+  marketingRecipientAllowlist,
   toMarketingHtml,
 } from './marketing-campaign.service';
 import { isTargetServiceFull } from './fill-service.service';
@@ -257,52 +260,6 @@ async function failStaleMessageClaims(
     });
   }
   return result.count;
-}
-
-export function buildMarketingReservationLink(
-  slug: string | null | undefined,
-  attributionToken?: string,
-): string {
-  // `/book/:slug` is the canonical public booking URL. The dashboard
-  // middleware rewrites it to the reservation widget while preserving query
-  // parameters, so the signed token reaches the API creation route.
-  const base =
-    process.env.DASHBOARD_URL?.trim() ||
-    process.env.SITE_URL?.trim() ||
-    process.env.PUBLIC_URL?.trim() ||
-    'https://suppernote.com';
-  const path = slug ? `/book/${encodeURIComponent(slug)}` : '/';
-  try {
-    const url = new URL(path, base);
-    if (attributionToken) url.searchParams.set('marketingAttributionToken', attributionToken);
-    return url.toString();
-  } catch {
-    const suffix = attributionToken
-      ? `?marketingAttributionToken=${encodeURIComponent(attributionToken)}`
-      : '';
-    return `${base.replace(/\/$/, '')}${path}${suffix}`;
-  }
-}
-
-/**
- * Interrupteur global de sécurité du pilote : `MARKETING_RECIPIENT_ALLOWLIST` (adresses e-mail ou
- * numéros, séparés par des virgules). Renseigné, seuls ces contacts reçoivent un message marketing,
- * tous restaurants confondus ; vide ou absent, aucune restriction. Contrairement à
- * `EMAIL_TEST_ALLOWLIST`, il ne touche ni les confirmations ni les alertes.
- */
-export function marketingRecipientAllowlist(
-  environment: NodeJS.ProcessEnv = process.env,
-): Set<string> | null {
-  const entries = (environment.MARKETING_RECIPIENT_ALLOWLIST ?? '')
-    .split(',')
-    .map((entry) => entry.trim().toLowerCase())
-    .filter((entry) => entry.length > 0);
-  return entries.length > 0 ? new Set(entries) : null;
-}
-
-/** Nom affiché = restaurant, entre guillemets : une virgule dans le nom ne casse pas l'en-tête. */
-function marketingFromHeader(restaurantName: string, address: string): string {
-  return `"${restaurantName.replaceAll(/["\\\r\n]/g, '')}" <${address}>`;
 }
 
 async function eligibility(
@@ -549,7 +506,7 @@ export async function processMarketingCampaignJob(
         lastErrorCode: 'MARKETING_EMAIL_FROM_MISSING',
       },
     });
-    throw new Error('MARKETING_EMAIL_FROM_MISSING');
+    throw new UnrecoverableError('MARKETING_EMAIL_FROM_MISSING');
   }
 
   if (campaign.status !== MarketingCampaignStatus.SENDING) {
@@ -586,7 +543,8 @@ export async function processMarketingCampaignJob(
             lastErrorCode: 'MARKETING_DAILY_BUDGET_EXCEEDED',
           },
         });
-        throw new Error('MARKETING_DAILY_BUDGET_EXCEEDED');
+        // Sans relance : la campagne est redevenue prête, une relance l'enverrait sans ce contrôle.
+        throw new UnrecoverableError('MARKETING_DAILY_BUDGET_EXCEEDED');
       }
       if (verdict === 'LOST') return { processed: 0, accepted: 0, failed: 0 };
     } else {

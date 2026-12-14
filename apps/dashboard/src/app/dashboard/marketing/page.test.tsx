@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import { toApiError } from '@/lib/api-error';
 import MarketingPage from './page';
 
@@ -18,6 +19,8 @@ vi.mock('@/lib/api', () => ({
     post: apiMocks.post,
   }),
 }));
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const automation = {
   id: 'automation-1',
@@ -94,7 +97,9 @@ describe('MarketingPage', () => {
     expect(screen.getByText('Anniversaire')).toBeInTheDocument();
     expect(screen.getByText('Merci première visite')).toBeInTheDocument();
     expect(screen.getByText('Envoyée')).toBeInTheDocument();
-    expect(screen.getByText('SMS · Email prêts — WhatsApp bientôt disponible')).toBeInTheDocument();
+    expect(
+      screen.getByText('E-mail prêt — SMS et WhatsApp bientôt disponibles'),
+    ).toBeInTheDocument();
     expect(
       screen.getByText("Envois désactivés : aucun message ne part pour l'instant."),
     ).toBeInTheDocument();
@@ -134,7 +139,7 @@ describe('MarketingPage', () => {
         }),
       ),
     );
-    expect(await screen.findByText('Après la première visite enregistré.')).toBeInTheDocument();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Modifications enregistrées.'));
   });
 
   it('dit calmement que le marketing n’est pas dans la formule, sans formulaire ni bouton Enregistrer', async () => {
@@ -193,7 +198,9 @@ describe('MarketingPage', () => {
     await screen.findByRole('heading', { name: 'Marketing' });
     expect(screen.queryByText('Modifications non enregistrées')).toBeNull();
 
-    fireEvent.click(screen.getByLabelText('Activer Client dormant'));
+    const edit = screen.getAllByRole('button', { name: 'Modifier' })[0]!;
+    fireEvent.click(edit);
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: 'Autre texte' } });
 
     expect(await screen.findByText('Modifications non enregistrées')).toBeInTheDocument();
   });
@@ -222,13 +229,13 @@ describe('MarketingPage', () => {
     );
   });
 
-  it('ne propose pas de préparer un brouillon sans destinataire et traduit les incidents', async () => {
+  it('ne propose pas d’envoyer un brouillon sans destinataire et traduit les incidents', async () => {
     apiMocks.get.mockImplementation((path: string) => {
       if (path.startsWith('marketing/automations')) return Promise.resolve({ data: [automation] });
       if (path.startsWith('marketing/providers/readiness')) return Promise.resolve({ data: null });
       return Promise.resolve({
         data: [
-          { ...campaign, id: 'c-draft', status: 'DRAFT', audienceCount: 0 },
+          { ...campaign, id: 'c-draft', channel: 'EMAIL', status: 'DRAFT', audienceCount: 0 },
           {
             ...campaign,
             id: 'c-failed',
@@ -241,7 +248,7 @@ describe('MarketingPage', () => {
     });
     render(<MarketingPage />);
 
-    expect(await screen.findByRole('button', { name: /Préparer/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Envoyer' })).toBeDisabled();
     expect(screen.getByText(/Aucun destinataire consentant pour le moment/)).toBeInTheDocument();
     expect(screen.getByText(/Envoi non démarré, vous pouvez réessayer/)).toBeInTheDocument();
     expect(screen.queryByText(/MARKETING_QUEUE_ENQUEUE_UNKNOWN/)).toBeNull();
@@ -259,5 +266,117 @@ describe('MarketingPage', () => {
 
     expect(await screen.findByText(/Budget d’e-mails du jour atteint/)).toBeInTheDocument();
     expect(screen.queryByText(/MARKETING_DAILY_BUDGET_EXCEEDED/)).toBeNull();
+  });
+
+  describe('envoi d’une campagne', () => {
+    function mockCampaign(patch: object) {
+      const item = { ...campaign, channel: 'EMAIL', status: 'DRAFT', ...patch };
+      apiMocks.get.mockImplementation((path: string) => {
+        if (path.startsWith('marketing/automations')) return Promise.resolve({ data: [] });
+        if (path.startsWith('marketing/providers')) return Promise.resolve({ data: null });
+        return Promise.resolve({ data: [item] });
+      });
+      apiMocks.post.mockImplementation((path: string) =>
+        Promise.resolve({
+          data: { ...item, status: path.endsWith('/send') ? 'SENDING' : 'SCHEDULED' },
+        }),
+      );
+    }
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-14T10:00:00.000Z'));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('part seulement après confirmation du nombre de destinataires', async () => {
+      mockCampaign({});
+      render(<MarketingPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Envoyer' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('12 destinataires');
+      expect(apiMocks.post).not.toHaveBeenCalled();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Envoyer' }));
+      expect(await screen.findByText('Envoi en cours')).toBeInTheDocument();
+      expect(apiMocks.post).toHaveBeenCalledTimes(1);
+      expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/campaign-1/send');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('programme à l’heure du restaurant, pas à celle du navigateur', async () => {
+      mockCampaign({ timezone: 'Pacific/Noumea' });
+      render(<MarketingPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Envoyer' }));
+      const dialog = await screen.findByRole('dialog');
+      // 21 h à Nouméa : l'envoi immédiat est fermé.
+      expect(within(dialog).getByRole('radio', { name: /Maintenant/ })).toBeDisabled();
+      const date = within(dialog).getByLabelText(/Date et heure/);
+
+      fireEvent.change(date, { target: { value: '2026-12-16T22:00' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Programmer' }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('entre 8 h et 20 h');
+      expect(apiMocks.post).not.toHaveBeenCalled();
+
+      fireEvent.change(date, { target: { value: '2026-12-16T10:00' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Programmer' }));
+      await waitFor(() =>
+        expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/campaign-1/schedule', {
+          scheduledAt: '2026-12-15T23:00:00.000Z',
+        }),
+      );
+    });
+
+    it('garde la fenêtre ouverte et dit pourquoi l’envoi est refusé', async () => {
+      mockCampaign({});
+      apiMocks.post.mockRejectedValue(
+        toApiError(409, { error: 'X', message: 'Audience trop grande pour aujourd’hui.' }),
+      );
+      render(<MarketingPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Envoyer' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Envoyer' }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('Audience trop grande');
+    });
+
+    it('ne laisse pas partir une campagne SMS', async () => {
+      mockCampaign({ channel: 'SMS' });
+      render(<MarketingPage />);
+      expect(await screen.findByRole('button', { name: 'Envoyer' })).toBeDisabled();
+      expect(screen.getByText(/par SMS n’est pas encore\s+ouvert/)).toBeInTheDocument();
+    });
+
+    it('présente un service rempli comme une réussite, pas comme un incident', async () => {
+      mockCampaign({ status: 'PAUSED', lastErrorCode: 'TARGET_SERVICE_FULL' });
+      render(<MarketingPage />);
+      expect(await screen.findByText('Service complet')).toBeInTheDocument();
+      expect(screen.queryByText(/incident|En pause/)).toBeNull();
+    });
+  });
+
+  it('l’interrupteur active la règle tout de suite, mais jamais en SMS', async () => {
+    apiMocks.put.mockResolvedValue({
+      data: { ...automation, type: 'DORMANT', channel: 'EMAIL', enabled: true },
+    });
+    render(<MarketingPage />);
+    fireEvent.click(await screen.findByLabelText('Activer Client dormant'));
+    await waitFor(() =>
+      expect(apiMocks.put).toHaveBeenCalledWith(
+        'marketing/automations/DORMANT',
+        expect.objectContaining({ enabled: true, channel: 'EMAIL' }),
+      ),
+    );
+
+    // Une règle SMS active peut être coupée…
+    apiMocks.put.mockClear();
+    apiMocks.put.mockResolvedValue({ data: { ...automation, enabled: false } });
+    const sms = screen.getByLabelText('Activer Après la première visite');
+    fireEvent.click(sms);
+    await waitFor(() => expect(sms).not.toBeChecked());
+    expect(apiMocks.put).toHaveBeenCalledTimes(1);
+    // … mais pas rallumée.
+    await waitFor(() => expect(sms).toBeEnabled());
+    fireEvent.click(sms);
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('en e-mail'));
+    expect(apiMocks.put).toHaveBeenCalledTimes(1);
   });
 });

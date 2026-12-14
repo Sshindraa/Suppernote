@@ -9,6 +9,8 @@ import type { ServiceCard, ServiceCardBadge } from '@/types/api';
 
 /** Same maximum as the service-card API. */
 const MAX_IDS_PER_REQUEST = 200;
+// Le proxy public peut rejeter les URL longues avant d’atteindre la limite de l’API.
+const MAX_RESERVATION_IDS_LENGTH = 2_800;
 
 export interface ServiceCardsState {
   cards: Map<string, ServiceCard>;
@@ -28,9 +30,21 @@ export function useServiceCards(reservationIds: string[], revision = 0): Service
     const controller = new AbortController();
     const ids = key.split(',');
     const batches: string[][] = [];
-    for (let i = 0; i < ids.length; i += MAX_IDS_PER_REQUEST) {
-      batches.push(ids.slice(i, i + MAX_IDS_PER_REQUEST));
+    let batch: string[] = [];
+    let length = 0;
+    for (const id of ids) {
+      if (
+        batch.length === MAX_IDS_PER_REQUEST ||
+        length + id.length + 1 > MAX_RESERVATION_IDS_LENGTH
+      ) {
+        batches.push(batch);
+        batch = [];
+        length = 0;
+      }
+      batch.push(id);
+      length += id.length + 1;
     }
+    batches.push(batch);
     void Promise.allSettled(
       batches.map((batch) =>
         get<{ data: ServiceCard[] }>(`customers/service-cards?reservationIds=${batch.join(',')}`, {

@@ -589,33 +589,9 @@ export default function MarketingPage() {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Marketing</h1>
           </div>
-          {providerReadiness && (
+          {providerReadiness?.email.configured && (
             <p className="mt-1 text-sm text-muted-foreground">
-              {[
-                [
-                  ['SMS', providerReadiness.sms],
-                  ['Email', providerReadiness.email],
-                  ['WhatsApp', providerReadiness.whatsapp],
-                ]
-                  .filter(([, channel]) => (channel as ProviderReadiness['sms']).configured)
-                  .map(([name]) => name)
-                  .join(' · '),
-                [
-                  ['SMS', providerReadiness.sms],
-                  ['Email', providerReadiness.email],
-                  ['WhatsApp', providerReadiness.whatsapp],
-                ]
-                  .filter(([, channel]) => !(channel as ProviderReadiness['sms']).configured)
-                  .map(([name]) => name)
-                  .join(' · '),
-              ]
-                .map((names, index) =>
-                  names
-                    ? `${names} ${index === 0 ? (names.includes(' · ') ? 'prêts' : 'prêt') : names.includes(' · ') ? 'bientôt disponibles' : 'bientôt disponible'}`
-                    : null,
-                )
-                .filter(Boolean)
-                .join(' — ')}
+              E-mail prêt — SMS et WhatsApp bientôt disponibles
             </p>
           )}
         </div>

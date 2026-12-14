@@ -97,7 +97,9 @@ describe('MarketingPage', () => {
     expect(screen.getByText('Anniversaire')).toBeInTheDocument();
     expect(screen.getByText('Merci première visite')).toBeInTheDocument();
     expect(screen.getByText('Envoyée')).toBeInTheDocument();
-    expect(screen.getByText('SMS · Email prêts — WhatsApp bientôt disponible')).toBeInTheDocument();
+    expect(
+      screen.getByText('E-mail prêt — SMS et WhatsApp bientôt disponibles'),
+    ).toBeInTheDocument();
     expect(
       screen.getByText("Envois désactivés : aucun message ne part pour l'instant."),
     ).toBeInTheDocument();

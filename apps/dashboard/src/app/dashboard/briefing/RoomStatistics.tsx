@@ -11,7 +11,7 @@ import {
 import { getTableStatus } from '../floor-plan/_components/table-status';
 import { StatsPanel } from './StatsPanel';
 
-export function RoomStatistics({ today }: { today: string }) {
+export function RoomStatistics({ today, revision }: { today: string; revision: number }) {
   const { get, orgId } = useApi();
   const [date, setDate] = useState(today);
   const [planId, setPlanId] = useState('');
@@ -35,7 +35,6 @@ export function RoomStatistics({ today }: { today: string }) {
   }, [get, orgId, attempt]);
 
   useEffect(() => {
-    setResult(null);
     if (!orgId) return;
     const controller = new AbortController();
     const base = `restaurants/${orgId}`;
@@ -53,14 +52,13 @@ export function RoomStatistics({ today }: { today: string }) {
         if (!controller.signal.aborted) setResult({ plan, reservations });
       })
       .catch((err: unknown) => {
-        if (!controller.signal.aborted) {
-          setResult({
-            error: getErrorMessage(err, 'Impossible de charger les statistiques de salle.'),
-          });
-        }
+        if (controller.signal.aborted) return;
+        const error = getErrorMessage(err, 'Impossible de charger les statistiques de salle.');
+        // Une relecture ratée garde les chiffres affichés ; la suivante réessaie.
+        setResult((current) => (current && 'plan' in current ? current : { error }));
       });
     return () => controller.abort();
-  }, [get, orgId, date, planId, attempt]);
+  }, [get, orgId, date, planId, attempt, revision]);
 
   const data = result && 'plan' in result ? result : null;
   const tables = data
@@ -93,7 +91,10 @@ export function RoomStatistics({ today }: { today: string }) {
               aria-label="Plan des statistiques"
               className="h-9 max-w-full rounded-md border border-input bg-background px-2 text-sm"
               value={planId}
-              onChange={(event) => setPlanId(event.target.value)}
+              onChange={(event) => {
+                setResult(null);
+                setPlanId(event.target.value);
+              }}
             >
               <option value="">Plan par défaut</option>
               {plans
@@ -110,7 +111,10 @@ export function RoomStatistics({ today }: { today: string }) {
             aria-label="Date des statistiques"
             className="h-9 w-auto"
             value={date}
-            onChange={(event) => setDate(event.target.value || today)}
+            onChange={(event) => {
+              setResult(null);
+              setDate(event.target.value || today);
+            }}
           />
         </div>
       </div>
@@ -121,7 +125,10 @@ export function RoomStatistics({ today }: { today: string }) {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setAttempt((count) => count + 1)}
+            onClick={() => {
+              setResult(null);
+              setAttempt((count) => count + 1);
+            }}
           >
             Réessayer les statistiques
           </Button>

@@ -48,7 +48,12 @@ export function useServiceCards(reservationIds: string[], revision = 0): Service
       })
       .catch(() => {
         if (controller.signal.aborted) return;
-        setResult({ key, orgId, cards: new Map(), error: true });
+        // Relecture ratée de la même liste : les badges déjà lus (allergies) restent à l'écran.
+        setResult((current) =>
+          current.key === key && current.orgId === orgId && !current.error
+            ? current
+            : { key, orgId, cards: new Map(), error: true },
+        );
       });
     return () => controller.abort();
   }, [get, key, orgId, revision]);

@@ -62,6 +62,7 @@ describe('BriefingPage', () => {
               lifecycle: null,
               badges: [{ kind: 'allergy', label: 'Allergie', detail: 'noix' }],
             },
+            { reservationId: 'r3', customerId: null, lifecycle: null, badges: [] },
           ],
         });
       }
@@ -173,7 +174,8 @@ describe('BriefingPage', () => {
       day = () => Promise.reject(new Error('panne'));
       cards = () => Promise.reject(new Error('panne'));
       await tick();
-      expect(screen.getByRole('alert')).toHaveTextContent(/Mise à jour impossible. Données de/);
+      expect(screen.getByText(/Mise à jour impossible. Données de/)).toBeInTheDocument();
+      expect(screen.getByText('Fiche indisponible')).toBeInTheDocument();
       expect(screen.getByText('Alice Martin')).toBeInTheDocument();
       expect(tile('Allergies et restrictions')).toHaveTextContent('1');
     });

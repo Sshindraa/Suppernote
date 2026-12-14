@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarketingCampaignStatus, MarketingMessageStatus } from '@prisma/client';
-import type { Job } from 'bullmq';
+import { UnrecoverableError, type Job } from 'bullmq';
 import type { PrismaClient } from '@prisma/client';
 import { marketingOptOutHash } from '../marketing-opt-out.service';
 import { isTargetServiceFull } from '../fill-service.service';
+import { marketingRecipientAllowlist } from '../marketing-campaign.service';
 import {
-  marketingRecipientAllowlist,
   processMarketingCampaignJob,
   type MarketingCampaignWorkerDependencies,
 } from '../marketing-campaign.worker';
@@ -466,9 +466,10 @@ describe('marketing campaign worker', () => {
     deps.sendEmail = sendEmail as never;
     deps.now = () => new Date('2030-01-10T10:00:00.000Z');
 
-    await expect(processMarketingCampaignJob(makeJob(), deps)).rejects.toThrow(
-      'MARKETING_DAILY_BUDGET_EXCEEDED',
-    );
+    const refusal = await processMarketingCampaignJob(makeJob(), deps).catch((error) => error);
+    expect(refusal.message).toBe('MARKETING_DAILY_BUDGET_EXCEEDED');
+    // Relancé par la file, le travail trouverait une campagne prête et l'enverrait sans contrôle.
+    expect(refusal).toBeInstanceOf(UnrecoverableError);
     expect(sendEmail).not.toHaveBeenCalled();
     expect(db.campaignMessage.updateMany).not.toHaveBeenCalled();
     expect(db.marketingCampaign.updateMany).toHaveBeenCalledWith(

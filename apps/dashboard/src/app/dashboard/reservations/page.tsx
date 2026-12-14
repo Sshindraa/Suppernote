@@ -376,6 +376,9 @@ export default function ReservationsPage() {
         })
         .catch(() => {
           /* silencieux : la liste affichée reste à l'écran */
+        })
+        .finally(() => {
+          if (current) setServiceCardRevision((revision) => revision + 1);
         });
       get<unknown[]>(`restaurants/${orgId}/waiting-list?date=${dateParam}`)
         .then((data) => {
@@ -422,6 +425,7 @@ export default function ReservationsPage() {
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Impossible de charger les réservations'));
     } finally {
+      setServiceCardRevision((revision) => revision + 1);
       setReservationsLoading(false);
       setInitialLoading(false);
     }
@@ -847,7 +851,7 @@ export default function ReservationsPage() {
                               ]
                             : []),
                           ...(serviceCards.loading ||
-                          serviceCards.error ||
+                          serviceCards.unavailable.has(res.id) ||
                           (serviceCards.cards.get(res.id)?.badges.length ?? 0) > 0
                             ? [
                                 {
@@ -1251,7 +1255,6 @@ export default function ReservationsPage() {
           onSaved={async () => {
             closeReservation();
             await fetchReservations();
-            setServiceCardRevision((current) => current + 1);
           }}
           post={post}
         />

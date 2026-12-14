@@ -2305,7 +2305,7 @@ Toutes les routes dashboard utilisent `requireOrg()` puis une capability. Le `re
 | PATCH   | `/marketing/campaigns/:id`            | modifie seulement `DRAFT`/`READY`                                 |
 | POST    | `/marketing/campaigns/:id/preview`    | rendu + snapshot + unités + coût transparent                      |
 | POST    | `/marketing/campaigns/:id/test`       | dry-run gérant ; provider bloqué jusqu'au pilote                  |
-| POST    | `/marketing/campaigns/:id/schedule`   | `READY → SCHEDULED`                                               |
+| POST    | `/marketing/campaigns/:id/schedule`   | `DRAFT/READY → SCHEDULED`                                         |
 | POST    | `/marketing/campaigns/:id/pause`      | `SCHEDULED/SENDING → PAUSED`                                      |
 | POST    | `/marketing/campaigns/:id/cancel`     | état terminal, messages non réclamés supprimés                    |
 | GET     | `/marketing/campaigns/:id/report`     | agrégats et conversions                                           |

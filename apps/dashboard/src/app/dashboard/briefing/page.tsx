@@ -68,7 +68,8 @@ export default function BriefingPage() {
     revision,
   );
   // Sans les fiches, un zéro serait faux : « aucune allergie » ne s'affiche que si on le sait.
-  const cardsUnknown = serviceCards.error || serviceCards.loading;
+  const cardsUnavailable = rows.some((row) => serviceCards.unavailable.has(row.id));
+  const cardsUnknown = rows.some((row) => !serviceCards.cards.has(row.id));
   const summary = summarizeBriefing(
     rows.map((reservation) => ({ reservation, card: serviceCards.cards.get(reservation.id) })),
   );
@@ -138,7 +139,7 @@ export default function BriefingPage() {
       ) : (
         <>
           {staleNotice}
-          {serviceCards.error && (
+          {cardsUnavailable && (
             <p role="alert" className="text-sm text-destructive">
               Les fiches clients ne se chargent pas : les allergies peuvent manquer. Vérifiez-les
               auprès des clients. Nouvel essai automatique dans quelques instants.
@@ -164,7 +165,7 @@ export default function BriefingPage() {
                       <>
                         <span aria-hidden>—</span>
                         <span className="sr-only">
-                          {serviceCards.error ? 'Indisponible' : 'Chargement'}
+                          {cardsUnavailable ? 'Indisponible' : 'Chargement'}
                         </span>
                       </>
                     )}

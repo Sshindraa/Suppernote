@@ -115,10 +115,7 @@ describe('call recording service', () => {
     expect(s3Send).not.toHaveBeenCalled();
   });
 
-  it('refuse les lots trop longs ou hors délai avant toute suppression', async () => {
-    await expect(eraseCallRecordings(Array(4).fill(recorded))).rejects.toThrow(
-      'REQUIRES_MANUAL_REVIEW',
-    );
+  it('refuse une demande déjà hors délai avant toute suppression', async () => {
     await expect(eraseCallRecordings([recorded], AbortSignal.abort())).rejects.toThrow(
       'REQUIRES_MANUAL_REVIEW',
     );

@@ -1,10 +1,17 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
+import {
+  S3Client,
+  GetBucketVersioningCommand,
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+} from '@aws-sdk/client-s3';
 vi.unmock('@prisma/client');
 import { db } from '../../../shared/db/client';
 import { redisCache } from '../../../shared/redis/client';
 import { retainVoiceTranscripts } from '../transcript-retention';
+import { attachBookingEmail } from '../../customers/booking-email';
 import * as recordings from '../../voice/call-recording.service';
 import { ErasureService } from '../erasure.service';
 import { ConsentService } from '../consent.service';
@@ -157,6 +164,107 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       expect((await exportFor(subject)).giftCardsSent).toMatchObject([
         { id: card.id, senderName: card.senderName, senderPhone: null },
       ]);
+    });
+
+    it('does not export or erase another restaurant’s gifts through an unverified booking email', async () => {
+      const [venue, otherVenue] = await Promise.all([restaurant(), restaurant()]);
+      const subject = '+33639984321';
+      const otherPhone = '+33639984322';
+      const email = `shared-${randomUUID()}@example.invalid`;
+      const [customer, otherCustomer] = await Promise.all([
+        db.customer.create({ data: { restaurantId: venue.id, phone: subject } }),
+        db.customer.create({
+          data: { restaurantId: otherVenue.id, phone: otherPhone, emailNormalized: email },
+        }),
+      ]);
+      await db.reservation.create({
+        data: {
+          restaurantId: venue.id,
+          customerId: customer.id,
+          reservedAt: purchasedAt,
+          channel: 'WEB',
+          partySize: 2,
+          customerName: 'Convive fictif',
+          customerPhone: subject,
+          customerEmail: email,
+        },
+      });
+      expect(
+        await attachBookingEmail({
+          restaurantId: venue.id,
+          customerId: customer.id,
+          email,
+          source: 'RESERVATION',
+        }),
+      ).toBe('OK');
+      expect(
+        await db.customerIdentity.findFirst({
+          where: { customerId: customer.id, restaurantId: venue.id, type: 'EMAIL' },
+        }),
+      ).toMatchObject({ normalizedValue: email, source: 'RESERVATION', verifiedAt: null });
+
+      const card = await giftCard(otherVenue.id, otherPhone, '+33639984323');
+      await db.giftCard.update({
+        where: { id: card.id },
+        data: { customerId: otherCustomer.id, senderEmail: email, recipientEmail: email },
+      });
+      const contribution = await db.giftCardContribution.create({
+        data: {
+          giftCardId: card.id,
+          contributorEmail: email,
+          contributorName: 'Contributeur fictif',
+          amount: 10,
+          message: 'Participation fictive',
+        },
+      });
+      const checkout = await db.giftCardCheckout.create({
+        data: {
+          restaurantId: otherVenue.id,
+          giftCardId: card.id,
+          kind: 'PURCHASE',
+          status: 'PENDING',
+          stripeAccountId: 'fixture-account',
+          amountCents: 5000,
+          commissionRate: 0.1,
+          payloadHash: randomUUID(),
+          accessTokenHash: randomUUID(),
+          idempotencyKey: randomUUID(),
+          payload: { senderEmail: email, recipientEmail: email, message: 'En cours' },
+        },
+      });
+      const own = await giftCard(venue.id, subject, '+33639984324');
+
+      const payload = await exportFor(subject);
+      expect.soft(payload.giftCardsSent.map(({ id }) => id)).toEqual([own.id]);
+      expect.soft(payload.giftCardsReceived).toEqual([]);
+      expect.soft(payload.giftCardContributions).toEqual([]);
+      expect.soft(payload.giftCardCheckouts).toEqual([]);
+
+      const token = await verification.generateVerificationToken(subject, 'erase');
+      expect((await erase(subject, token)).statusCode).toBe(200);
+      expect(await db.giftCard.findUnique({ where: { id: own.id } })).toMatchObject({
+        senderPhone: null,
+        message: null,
+      });
+      expect.soft(await db.giftCard.findUnique({ where: { id: card.id } })).toMatchObject({
+        senderPhone: otherPhone,
+        senderEmail: email,
+        recipientPhone: card.recipientPhone,
+        recipientEmail: email,
+        message: card.message,
+        remainingAmount: card.remainingAmount,
+      });
+      expect
+        .soft(await db.giftCardContribution.findUnique({ where: { id: contribution.id } }))
+        .toMatchObject({
+          contributorEmail: email,
+          message: contribution.message,
+        });
+      expect
+        .soft(await db.giftCardCheckout.findUnique({ where: { id: checkout.id } }))
+        .toMatchObject({
+          payload: checkout.payload,
+        });
     });
 
     it('exports received cards with only the recipient contact and the card details', async () => {
@@ -750,6 +858,112 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
     expect(await db.call.findUnique({ where: { id: trace.id } })).toMatchObject({
       callerPhone: '+33600000001',
     });
+  });
+
+  it('clôture quatre enregistrements après une panne partielle et refuse le rejeu du jeton', async () => {
+    const phone = '+33612345673';
+    const { id: restaurantId } = await db.restaurant.create({
+      data: {
+        name: 'Audio fictif',
+        managerPhone: '',
+        managerEmail: '',
+        phoneNumber: randomUUID(),
+        openingHours: {},
+      },
+    });
+    const copies = Array.from({ length: 4 }, () => {
+      const id = randomUUID();
+      const callSid = randomUUID();
+      const recordingProviderId = randomUUID();
+      const recordingStorageKey = `call-recordings/${restaurantId}/${id}/${recordingProviderId}.mp3`;
+      return { id, callSid, recordingProviderId, recordingStorageKey };
+    });
+    await db.call.createMany({
+      data: copies.map((copy) => ({
+        ...copy,
+        restaurantId,
+        callerPhone: phone,
+        transcript: 'Texte fictif',
+        recordingStatus: 'AVAILABLE',
+      })),
+    });
+    const external = new Map<string, string>(copies.map((c) => [c.callSid, c.recordingProviderId]));
+    const objects = new Set(
+      copies.flatMap((c) => {
+        const { json, markdown } = recordings.reportStorageKeys(c.recordingStorageKey);
+        return [c.recordingStorageKey, json, markdown];
+      }),
+    );
+    const storage = vi
+      .spyOn(S3Client.prototype, 'send')
+      .mockImplementation(async (command: unknown) => {
+        if (command instanceof GetBucketVersioningCommand) return {};
+        if (command instanceof DeleteObjectCommand) {
+          objects.delete(command.input.Key!);
+          return {};
+        }
+        if (command instanceof ListObjectsV2Command) {
+          return {
+            KeyCount: [...objects].filter((key) => key.startsWith(command.input.Prefix!)).length,
+          };
+        }
+        throw new Error('Opération de stockage inattendue dans le test');
+      });
+    let failDeletion = true;
+    vi.stubEnv('TELNYX_API_KEY', randomBytes(32).toString('hex'));
+    vi.stubEnv('CALL_RECORDINGS_BUCKET', 'fixture-test');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const url = new URL(input);
+        if (init?.method === 'DELETE') {
+          const id = url.pathname.split('/').at(-1);
+          if (failDeletion && id === copies[3].recordingProviderId)
+            return new Response(null, { status: 503 });
+          for (const [leg, providerId] of external) if (providerId === id) external.delete(leg);
+          return new Response(null, { status: 204 });
+        }
+        const leg = url.searchParams.get('filter[call_leg_id]')!;
+        const id = external.get(leg);
+        return Response.json({
+          data: id ? [{ id, call_leg_id: leg }] : [],
+          meta: { page_number: 1, total_pages: id ? 1 : 0, total_results: id ? 1 : 0 },
+        });
+      }),
+    );
+    try {
+      const token = await verification.generateVerificationToken(phone, 'erase');
+      expect((await erase(phone, token)).statusCode).toBe(503);
+      expect(
+        await db.call.count({
+          where: { restaurantId, callerPhone: phone, recordingStatus: 'AVAILABLE' },
+        }),
+      ).toBe(4);
+      expect(external.size).toBeLessThan(4);
+      expect(external.size).toBeGreaterThan(0);
+      failDeletion = false;
+      expect((await erase(phone, token)).statusCode).toBe(200);
+      expect(external.size).toBe(0);
+      expect(objects.size).toBe(0);
+      expect(
+        await db.call.count({
+          where: {
+            restaurantId,
+            callerPhone: null,
+            transcript: null,
+            recordingStatus: 'DELETED',
+            recordingProviderId: null,
+            recordingStorageKey: null,
+          },
+        }),
+      ).toBe(4);
+      await expect(verification.verifyVerificationToken(token, 'erase')).rejects.toMatchObject({
+        code: 'EXPIRED',
+      });
+    } finally {
+      storage.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('reprend le même jeton après un échec audio et ne perd aucune référence', async () => {

@@ -334,22 +334,32 @@ export async function eraseCallRecordings(
   }
   if (!recordings.length) return;
   try {
-    if (recordings.length > 3 || signal.aborted) throw new Error(RECORDING_REVIEW);
+    if (signal.aborted) throw new Error(RECORDING_REVIEW);
     await assertRecordingBucketUnversioned(signal);
-    for (const { id, audio, prefix, callSid } of recordings) {
-      const present = await hasRecording(callSid, id, signal);
-      const reports = reportStorageKeys(audio);
-      await Promise.all(
-        [audio, reports.json, reports.markdown].map((key) => deletePrivateRecording(key, signal)),
+    // Garder les verrous jusqu’à la fin des opérations déjà lancées, même si une copie échoue.
+    for (let offset = 0; offset < recordings.length; offset += 3) {
+      signal.throwIfAborted();
+      const results = await Promise.allSettled(
+        recordings.slice(offset, offset + 3).map(async ({ id, audio, prefix, callSid }) => {
+          const present = await hasRecording(callSid, id, signal);
+          const reports = reportStorageKeys(audio);
+          const deletes = await Promise.allSettled(
+            [audio, reports.json, reports.markdown].map((key) =>
+              deletePrivateRecording(key, signal),
+            ),
+          );
+          for (const deletion of deletes) if (deletion.status === 'rejected') throw deletion.reason;
+          if (present) await deleteTelnyxRecording(id, signal);
+          const remaining = await recordingClient().send(
+            new ListObjectsV2Command({ Bucket: bucket(), Prefix: prefix, MaxKeys: 1 }),
+            { abortSignal: signal },
+          );
+          if (remaining.KeyCount !== 0 || remaining.IsTruncated || remaining.Contents?.length)
+            throw new Error(RECORDING_REVIEW);
+          if (await hasRecording(callSid, id, signal)) throw new Error(RECORDING_UNAVAILABLE);
+        }),
       );
-      if (present) await deleteTelnyxRecording(id, signal);
-      const remaining = await recordingClient().send(
-        new ListObjectsV2Command({ Bucket: bucket(), Prefix: prefix, MaxKeys: 1 }),
-        { abortSignal: signal },
-      );
-      if (remaining.KeyCount !== 0 || remaining.IsTruncated || remaining.Contents?.length)
-        throw new Error(RECORDING_REVIEW);
-      if (await hasRecording(callSid, id, signal)) throw new Error(RECORDING_UNAVAILABLE);
+      for (const result of results) if (result.status === 'rejected') throw result.reason;
     }
   } catch (error) {
     if (

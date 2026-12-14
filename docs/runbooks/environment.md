@@ -1334,8 +1334,8 @@ l’exécution réelle des exports, effacements et refus croisés avec deux iden
 ### Effacement des appels et conservation des transcriptions
 
 Le parcours d’effacement confirme la suppression active uniquement après suppression et
-vérification des copies référencées. Il traite jusqu’à trois enregistrements à la fois, sous verrou
-par appel. Le traitement ne confirme aucune suppression si les références historiques sont
+vérification des copies référencées. Le traitement parcourt tous les enregistrements par lots
+de trois, sous verrou par appel et dans le délai de la transaction. Le traitement ne confirme aucune suppression si les références historiques sont
 incomplètes, si le bucket conserve des versions, ou si le fournisseur renvoie un inventaire
 incohérent. Une indisponibilité transitoire conserve les références pour permettre une reprise.
 Le code de vérification ne doit jamais être demandé par le support.

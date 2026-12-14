@@ -39,6 +39,7 @@ beforeEach(() => {
 });
 
 const apiMocks = vi.hoisted(() => ({
+  orgId: 'org_test',
   get: vi.fn(),
   post: vi.fn(),
   patch: vi.fn(),
@@ -1303,6 +1304,41 @@ describe('FloorPlanCanvas — actions Live service', () => {
       seatedAt: state === 'SEATED' ? new Date(now - 10 * 60_000).toISOString() : null,
     };
   }
+
+  it('actualise la fiche d’une réservation sans changement de table ni d’identifiant', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const reservations = [makeReservation('CONFIRMED')];
+    let detail = 'Noix';
+    apiMocks.get.mockImplementation(async (path: string) => {
+      if (path.includes('/floor-plan/reservations')) return reservations;
+      if (path.includes('/waiting-list')) return [];
+      if (path.startsWith('customers/service-cards')) {
+        return {
+          data: [
+            {
+              reservationId: reservations[0].id,
+              badges: [{ kind: 'allergy', label: 'Allergie', detail }],
+            },
+          ],
+        };
+      }
+      return floorPlan;
+    });
+
+    try {
+      render(<FloorPlanCanvas orgId="org_test" mode="service" />);
+      fireEvent.click(await screen.findByRole('button', { name: /Martin Dupont/ }));
+      expect((await screen.findAllByText('Noix'))[0]).toBeVisible();
+
+      detail = 'Arachides';
+      await act(async () => vi.advanceTimersByTime(10_000));
+
+      expect(screen.queryByText('Noix')).not.toBeInTheDocument();
+      expect(screen.getAllByText('Arachides')[0]).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('laisse le service Essential utilisable sans charger ni ouvrir les plans avancés', async () => {
     accessMocks.allowed = false;

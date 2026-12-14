@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { ServiceCardBadges, useServiceCards } from '@/components/reservation/service-card-badges';
 
 const mocks = vi.hoisted(() => ({ orgId: 'org_test', get: vi.fn() }));
@@ -17,6 +17,8 @@ function Harness({ ids }: { ids: string[] }) {
     </div>
   );
 }
+
+const reservationIds = (path: string) => path.split('reservationIds=')[1].split(',');
 
 describe('ServiceCardBadges', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -50,6 +52,68 @@ describe('ServiceCardBadges', () => {
     mocks.get.mockRejectedValue(new Error('boom'));
     render(<Harness ids={['r1']} />);
     expect(await screen.findByText('Fiche indisponible')).toBeInTheDocument();
+  });
+
+  it.each([200, 201, 401])(
+    'charge tous les lots pour %i réservations, y compris l’allergie du dernier lot',
+    async (total) => {
+      const ids = Array.from({ length: total }, (_, i) => `r${String(i).padStart(3, '0')}`);
+      const last = ids.at(-1)!;
+      mocks.get.mockImplementation(async (path: string) => ({
+        data: reservationIds(path).map((reservationId) => ({
+          reservationId,
+          badges:
+            reservationId === last
+              ? [{ kind: 'allergy', label: 'Allergie', detail: 'Sésame' }]
+              : [],
+        })),
+      }));
+
+      render(<Harness ids={ids} />);
+
+      await waitFor(() => {
+        expect(mocks.get.mock.calls.flatMap(([path]) => reservationIds(path))).toEqual(ids);
+      });
+      expect(mocks.get).toHaveBeenCalledTimes(Math.ceil(total / 200));
+      expect(await within(screen.getByTestId(`row-${last}`)).findByText('Sésame')).toBeVisible();
+    },
+  );
+
+  it('signale seulement les fiches du lot indisponible', async () => {
+    const ids = Array.from({ length: 201 }, (_, i) => `r${String(i).padStart(3, '0')}`);
+    mocks.get.mockImplementation(async (path: string) => {
+      const batch = reservationIds(path);
+      if (batch.includes('r200')) throw new Error('offline');
+      return {
+        data: [...batch, 'r200'].map((reservationId) => ({
+          reservationId,
+          badges:
+            reservationId === 'r000' || reservationId === 'r200'
+              ? [{ kind: 'allergy', label: 'Allergie', detail: 'Noix' }]
+              : [],
+        })),
+      };
+    });
+
+    render(<Harness ids={ids} />);
+
+    expect(await within(screen.getByTestId('row-r000')).findByText('Noix')).toBeVisible();
+    expect(
+      await within(screen.getByTestId('row-r200')).findByText('Fiche indisponible'),
+    ).toBeVisible();
+    expect(screen.getAllByText('Fiche indisponible')).toHaveLength(1);
+    expect(within(screen.getByTestId('row-r200')).queryByText('Noix')).not.toBeInTheDocument();
+  });
+
+  it('signale une fiche omise même si le serveur répond avec succès', async () => {
+    mocks.get.mockResolvedValue({ data: [{ reservationId: 'r1', badges: [] }] });
+
+    render(<Harness ids={['r1', 'r2']} />);
+
+    expect(
+      await within(screen.getByTestId('row-r2')).findByText('Fiche indisponible'),
+    ).toBeVisible();
+    expect(screen.getByTestId('row-r1')).toBeEmptyDOMElement();
   });
 
   it('ne lance aucune requête sans réservation', async () => {

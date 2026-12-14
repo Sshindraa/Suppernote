@@ -988,6 +988,57 @@ describe('ReservationsPage — carnet en service', () => {
     expect(dayReads()).toBe(4);
   });
 
+  it('relit les allergies modifiées ailleurs sans changement d’identifiant de réservation', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let allergy: string | null = null;
+    let serviceCardsOffline = false;
+    const reservations = [makeReservation()];
+    mocks.get.mockImplementation(async (path: string) => {
+      if (path.startsWith('v2/reservations/day')) return reservations;
+      if (!path.startsWith('customers/service-cards')) return [];
+      if (serviceCardsOffline) throw new Error('offline');
+      return {
+        data: [
+          {
+            reservationId: 'r1',
+            badges: allergy ? [{ kind: 'allergy', label: 'Allergie', detail: allergy }] : [],
+          },
+        ],
+      };
+    });
+
+    render(<ReservationsPage />);
+    await screen.findByText('Alice');
+    expect(screen.queryByText('Allergie')).not.toBeInTheDocument();
+
+    allergy = 'Noix';
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(screen.getByText('Noix')).toBeVisible();
+
+    hidden = true;
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    allergy = 'Arachides';
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(screen.getByText('Noix')).toBeVisible();
+
+    hidden = false;
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(screen.queryByText('Noix')).not.toBeInTheDocument();
+    expect(screen.getByText('Arachides')).toBeVisible();
+
+    serviceCardsOffline = true;
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(screen.getByText('Arachides')).toBeVisible();
+    expect(screen.getByText('Fiche indisponible')).toBeVisible();
+    expect(screen.getByText('Alice')).toBeVisible();
+
+    serviceCardsOffline = false;
+    allergy = null;
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(screen.queryByText('Arachides')).not.toBeInTheDocument();
+    expect(screen.queryByText('Fiche indisponible')).not.toBeInTheDocument();
+  });
+
   it('garde la liste à l’écran pendant une relecture, puis après une erreur de relecture', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     let reads = 0;

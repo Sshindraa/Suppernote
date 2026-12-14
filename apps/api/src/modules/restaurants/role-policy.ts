@@ -51,6 +51,9 @@ export const STAFF_RULES: readonly Rule[] = [
   // existant, mais un refus ferait une erreur à chaque ouverture.
   { methods: ['POST'], path: '/api/auth/sync' },
   // Écriture : seulement les gestes d'un service.
+  { methods: ['GET', 'HEAD'], path: '/reservations/staff-availability' },
+  { methods: ['POST'], path: '/reservations/staff' },
+  { methods: ['POST'], path: '/reservations/:id/staff-modification' },
   { methods: ['POST'], path: '/reservations' },
   { methods: ['PATCH'], path: '/reservations/:id' },
   { methods: ['POST'], path: '/reservations/:id/allocate-table' },

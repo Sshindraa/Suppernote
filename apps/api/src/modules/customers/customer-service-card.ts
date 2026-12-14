@@ -40,7 +40,8 @@ const MAX_DETAIL_LENGTH = 120;
 
 const OCCASION_PATTERN =
   /\b(anniversaire|fian[cç]ailles|demande en mariage|mariage|bapt[eê]me|retraite|f[eê]te|saint[- ]valentin)\b/i;
-const ALLERGY_PATTERN = /allerg|intol[ée]ran|c[œo]eliaqu|sans gluten/i;
+const RESTRICTION_PATTERN =
+  /c(?:œ|oe)liaqu|sans[ -]+gluten|\bnoix\b|arachide|cacaho?u[èeé]te|fruits? (?:à coque|de mer)|crustac[ée]|s[ée]same|sans lactose/i;
 /**
  * "Pas d'allergie", "aucune allergie ni intolérance"... An exception later in the
  * sentence ("sauf les noix") keeps the text: better a badge too many than a missed allergy.
@@ -96,22 +97,21 @@ export function buildServiceCard(input: ServiceCardInput): ReservationServiceCar
     const value = preferenceText(preference.value);
     if (!value) continue;
     if (preference.key === 'dietary_restrictions') {
-      const allergy = ALLERGY_PATTERN.test(value);
-      badges.push({
-        kind: allergy ? 'allergy' : 'diet',
-        label: allergy ? 'Allergie' : 'Régime',
-        detail: value,
-      });
+      badges.push(
+        allergyFromRequests(value) ?? { kind: 'diet', label: 'Régime', detail: truncate(value) },
+      );
     } else if (preference.key === 'accessibility_needs') {
-      badges.push({ kind: 'accessibility', label: 'Accessibilité', detail: value });
+      badges.push({ kind: 'accessibility', label: 'Accessibilité', detail: truncate(value) });
     }
   }
 
   const requestAllergy = allergyFromRequests(input.specialRequests);
   if (requestAllergy) {
     const known = badges.find((badge) => badge.kind === 'allergy');
-    if (known) known.detail += ' · Voir aussi la demande';
-    else badges.push(requestAllergy);
+    if (known) {
+      if (known.detail !== requestAllergy.detail) known.detail += ' · ' + requestAllergy.detail;
+      if (requestAllergy.label === 'Allergie') known.label = 'Allergie';
+    } else badges.push(requestAllergy);
   }
 
   const occasion =
@@ -150,7 +150,7 @@ function preferenceText(value: unknown): string | null {
     text = value.join(', ');
   }
   const trimmed = text?.replace(/\s+/g, ' ').trim();
-  return trimmed ? truncate(trimmed) : null;
+  return trimmed || null;
 }
 
 function truncate(text: string): string {
@@ -159,8 +159,16 @@ function truncate(text: string): string {
 
 function allergyFromRequests(specialRequests: string | null): ServiceCardBadge | null {
   if (!specialRequests) return null;
-  if (!ALLERGY_PATTERN.test(specialRequests.replace(NO_ALLERGY_PATTERN, ''))) return null;
-  return { kind: 'allergy', label: 'Allergie', detail: 'Indiqué dans la demande' };
+  const text = specialRequests.replace(NO_ALLERGY_PATTERN, '');
+  const label = /allerg/i.test(text)
+    ? 'Allergie'
+    : /intol[ée]ran/i.test(text)
+      ? 'Intolérance'
+      : RESTRICTION_PATTERN.test(text)
+        ? 'À confirmer'
+        : null;
+  if (!label) return null;
+  return { kind: 'allergy', label, detail: specialRequests.trim() };
 }
 
 function occasionFromRequests(specialRequests: string | null): ServiceCardBadge | null {

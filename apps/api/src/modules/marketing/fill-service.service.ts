@@ -36,6 +36,7 @@ import {
   MAX_CAMPAIGN_AUDIENCE,
   buildAudience,
   createMarketingCampaign,
+  costSampleLinks,
   estimateCampaignCost,
   readRemainingDailyEmailBudget,
   renderMarketingTemplate,
@@ -487,8 +488,7 @@ export function estimateFillCost(args: {
   const body = renderMarketingTemplate(DEFAULT_FILL_BODY, {
     customer: { firstName: 'Client', name: 'Client' },
     restaurant: { name: args.restaurantName ?? 'Votre restaurant' },
-    reservationLink: 'https://suppernote.com/book/restaurant',
-    unsubscribeUrl: 'https://suppernote.com/marketing/unsubscribe?token=preview',
+    ...costSampleLinks('restaurant'),
   });
   return estimateCampaignCost({
     channel: args.channel,

@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarketingCampaignStatus, MarketingPermissionStatus, Prisma } from '@prisma/client';
 import { db } from '../../../shared/db/client';
 import { marketingOptOutHash } from '../marketing-opt-out.service';
+import { randomUUID } from 'node:crypto';
 import {
   cancelMarketingCampaign,
   createMarketingCampaign,
   assertDailyEmailBudget,
   readRemainingDailyEmailBudget,
+  buildMarketingReservationLink,
+  costSampleLinks,
   prepareMarketingCampaign,
   scheduleMarketingCampaign,
   startMarketingCampaign,
@@ -27,6 +30,7 @@ vi.mock('../../../shared/db/client', () => ({
     marketingFrequencyWindow: { findMany: vi.fn() },
     marketingOptOut: { findMany: vi.fn() },
     usageTariff: { findFirst: vi.fn() },
+    marketingAttributionLink: { upsert: vi.fn().mockResolvedValue({}) },
     marketingCampaign: {
       findFirst: vi.fn(),
       create: vi.fn(),
@@ -426,7 +430,7 @@ describe('marketing campaign control plane', () => {
       scheduleMarketingCampaign({
         restaurantId: 'restaurant-1',
         campaignId: 'campaign-same-day',
-        scheduledAt: new Date('2030-01-10T20:00:00.000Z'),
+        scheduledAt: new Date('2030-01-10T17:00:00.000Z'),
       }),
     ).rejects.toThrow('MARKETING_DAILY_BUDGET_EXCEEDED');
     expect(db.marketingCampaign.update).toHaveBeenCalledTimes(1);
@@ -453,6 +457,103 @@ describe('marketing campaign control plane', () => {
     ).resolves.toMatchObject({ status: MarketingCampaignStatus.READY });
   });
 
+  it('chiffre le SMS avec des liens aussi longs que les vrais jetons', async () => {
+    vi.stubEnv('MARKETING_ATTRIBUTION_SECRET', 'a'.repeat(48));
+    vi.stubEnv('MARKETING_UNSUBSCRIBE_SECRET', 'u'.repeat(48));
+    const { createMarketingUnsubscribeToken, buildMarketingUnsubscribeUrl } =
+      await import('../marketing-unsubscribe.service');
+    const { createMarketingAttributionLink } = await import('../marketing-attribution.service');
+    const ids = { restaurantId: randomUUID(), customerId: randomUUID(), campaignId: randomUUID() };
+    vi.mocked(db.customer.findFirst).mockResolvedValue({ id: ids.customerId } as never);
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({ id: ids.campaignId } as never);
+
+    const { token } = await createMarketingAttributionLink(ids);
+    const unsubscribe = await createMarketingUnsubscribeToken({ ...ids, channel: 'SMS' });
+
+    const sample = costSampleLinks('chez-suppernote');
+    expect(sample.reservationLink).toHaveLength(
+      buildMarketingReservationLink('chez-suppernote', token).length,
+    );
+    expect(sample.unsubscribeUrl).toHaveLength(buildMarketingUnsubscribeUrl(unsubscribe).length);
+  });
+
+  it.each([
+    ['SMS', '2030-01-10T10:00:00.000Z', 'CAMPAIGN_CHANNEL_NOT_OPEN'],
+    ['WHATSAPP', '2030-01-10T10:00:00.000Z', 'CAMPAIGN_CHANNEL_NOT_OPEN'],
+    // 7 h 59 et 20 h à Paris (UTC+1 en janvier).
+    ['EMAIL', '2030-01-10T06:59:00.000Z', 'CAMPAIGN_OUTSIDE_HOURS'],
+    ['EMAIL', '2030-01-10T19:00:00.000Z', 'CAMPAIGN_OUTSIDE_HOURS'],
+  ])('refuse un départ %s à %s : %s', async (channel, at, code) => {
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+      id: 'campaign-1',
+      status: MarketingCampaignStatus.READY,
+      channel,
+      timezone: 'Europe/Paris',
+      audienceCount: 1,
+    } as never);
+    const args = { restaurantId: 'restaurant-1', campaignId: 'campaign-1' };
+    await expect(startMarketingCampaign({ ...args, now: new Date(at) })).rejects.toThrow(code);
+    await expect(scheduleMarketingCampaign({ ...args, scheduledAt: new Date(at) })).rejects.toThrow(
+      code,
+    );
+    expect(db.marketingCampaign.update).not.toHaveBeenCalled();
+    expect(db.marketingCampaign.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('lance un brouillon en une fois ; refusé, il reste un brouillon', async () => {
+    const args = { restaurantId: 'restaurant-1', campaignId: 'campaign-b', now: BUDGET_NOW };
+    mockCampaigns([{ id: 'campaign-b', status: MarketingCampaignStatus.DRAFT, audienceCount: 41 }]);
+    mockMessages([]);
+    vi.mocked(db.campaignAudienceMember.findMany).mockResolvedValue([
+      { customerId: 'customer-1' },
+    ] as never);
+    vi.mocked(db.marketingCampaign.updateMany).mockResolvedValue({ count: 1 } as never);
+
+    await expect(startMarketingCampaign(args)).rejects.toThrow('MARKETING_DAILY_BUDGET_EXCEEDED');
+    expect(db.campaignMessage.createMany).not.toHaveBeenCalled();
+
+    mockCampaigns([{ id: 'campaign-b', status: MarketingCampaignStatus.DRAFT, audienceCount: 1 }]);
+    await startMarketingCampaign(args);
+    expect(db.campaignMessage.createMany).toHaveBeenCalledTimes(1);
+    expect(db.marketingCampaign.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: MarketingCampaignStatus.DRAFT }),
+        data: expect.objectContaining({ status: MarketingCampaignStatus.SENDING }),
+      }),
+    );
+  });
+
+  it('changer le canal d’un brouillon recalcule ses destinataires', async () => {
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+      id: 'campaign-1',
+      name: 'Nom',
+      objective: 'Objectif',
+      channel: 'SMS',
+      status: MarketingCampaignStatus.DRAFT,
+      subject: null,
+      bodyTemplate: 'Bonjour {{unsubscribeUrl}}',
+      timezone: 'Europe/Paris',
+      audienceVersion: 1,
+      audienceCount: 12,
+      segmentId: 'segment-1',
+    } as never);
+    vi.mocked(db.customerSegment.findFirst).mockResolvedValue({ definition: DEFINITION } as never);
+    vi.mocked(db.customer.findMany).mockResolvedValue([]);
+    vi.mocked(db.marketingCampaign.update).mockResolvedValue({} as never);
+
+    await updateMarketingCampaign({
+      restaurantId: 'restaurant-1',
+      campaignId: 'campaign-1',
+      changes: { channel: 'EMAIL', subject: 'Objet' },
+    });
+    expect(db.campaignAudienceMember.deleteMany).toHaveBeenCalled();
+    expect(db.marketingCampaign.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ audienceCount: 0, segmentId: 'segment-1' }),
+      }),
+    );
+  });
+
   it('renders a campaign from its immutable snapshot and reports billable units', async () => {
     vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
       id: 'campaign-1',
@@ -466,7 +567,7 @@ describe('marketing campaign control plane', () => {
       scheduledAt: null,
       timezone: 'Europe/Paris',
       audienceCount: 3,
-      restaurant: { name: 'Chez Suppernote' },
+      restaurant: { name: 'Chez Suppernote', slug: 'chez-suppernote' },
     } as never);
     vi.mocked(db.campaignAudienceMember.findMany).mockResolvedValue([
       { customerId: 'customer-1' },
@@ -484,8 +585,9 @@ describe('marketing campaign control plane', () => {
       render: { body: expect.stringContaining('Bonjour Alice'), usedFallbackCustomer: false },
       usage: {
         category: 'SMS_SEGMENTS',
-        unitsPerMessage: 1,
-        totalUnits: 3,
+        // Les vrais liens signés, pas ceux de l'aperçu : 5 SMS par client.
+        unitsPerMessage: 5,
+        totalUnits: 15,
         encoding: 'gsm7',
       },
       costEstimate: { amount: null, status: 'NOT_AVAILABLE' },
@@ -531,7 +633,7 @@ describe('marketing campaign control plane', () => {
     });
 
     expect(preview.costEstimate).toEqual({
-      amount: '0.022500',
+      amount: '0.045000',
       currency: 'EUR',
       status: 'PRICED',
       reason: 'PROVIDER_TARIFF_RECONCILED',

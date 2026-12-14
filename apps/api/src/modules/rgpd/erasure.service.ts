@@ -30,27 +30,13 @@ import { AuditLogService } from '../agentic-reservations/core/audit-log.service'
 import { trackRgpdEvent } from '../analytics/events.service';
 import { observeReservationMutation } from '../../shared/observability/reservation-contract';
 import { resolveRgpdSubject, rgpdReservationWhere, rgpdVerifiedSubjectEmails } from './subject';
-import { giftCardCheckoutSubjectFilters, giftCardSubjectFilters } from './gift-card-subject';
+import type { GiftCardSubject } from './gift-card-subject';
+import { findSubjectGiftCardCheckouts, giftCardSubjectFilters } from './gift-card-subject';
 import { IdentityVerificationError } from './identity-verification.service';
 import {
   isMarketingOptedOut,
   registerMarketingOptOut,
 } from '../marketing/marketing-opt-out.service';
-
-// Champs de payload de checkout cadeau qui identifient une personne (les montants et codes restent).
-const GIFT_CARD_CHECKOUT_PII_KEYS = [
-  'senderName',
-  'senderEmail',
-  'senderPhone',
-  'recipientName',
-  'recipientEmail',
-  'recipientPhone',
-  'creatorName',
-  'creatorEmail',
-  'contributorName',
-  'contributorEmail',
-  'message',
-];
 
 export class ErasureSubjectNotFoundError extends Error {
   constructor(message: string) {
@@ -126,9 +112,12 @@ export class ErasureService {
       where: { callerPhone: subjectPhones },
       select: { id: true },
     });
+    const giftSubject: GiftCardSubject = { phones, customers: subject.customers, emails: [] };
+    const giftFilters = giftCardSubjectFilters(giftSubject);
     const sampleGiftCard = this.prisma.giftCard
-      ? await this.prisma.giftCard.findFirst({
-          where: { OR: [{ senderPhone: subjectPhones }, { recipientPhone: subjectPhones }] },
+      ? // tenant-scoping: global — trace de carte attribuée au sujet vérifié, tous établissements.
+        await this.prisma.giftCard.findFirst({
+          where: { OR: [giftFilters.sender, giftFilters.recipient] },
           select: { id: true },
         })
       : null;
@@ -174,7 +163,6 @@ export class ErasureService {
     let giftCardDeliveriesCancelled = 0;
     let loyaltyGrantNotesRemoved = 0;
     let reputationFeedbackTextsRemoved = 0;
-    let subjectEmails: string[] = [];
     let callsAnonymized = 0;
     let consentsRetained = 0;
     const reservationsAnonymized = await this.prisma.$transaction(async (tx) => {
@@ -234,7 +222,7 @@ export class ErasureService {
             select: { customerId: true, channel: true, withdrawnAt: true },
           }),
         ]);
-        subjectEmails = rgpdVerifiedSubjectEmails(contacts);
+        giftSubject.emails = rgpdVerifiedSubjectEmails(contacts);
         // Le cache de l’accueil vocal contient aussi le nom et les notes de la fiche.
         for (const { restaurantId, phone } of contacts) {
           if (phone)
@@ -582,7 +570,7 @@ export class ErasureService {
         sender: senderWhere,
         recipient: recipientWhere,
         contribution,
-      } = giftCardSubjectFilters(phones, crmCustomerIds, subjectEmails);
+      } = giftCardSubjectFilters(giftSubject);
       if (txWithCrm.giftCard) {
         giftCardIds = (
           await txWithCrm.giftCard.findMany({
@@ -590,9 +578,25 @@ export class ErasureService {
             select: { id: true },
           })
         ).map((card) => card.id);
+      }
+      // Les paiements conservent leurs références et les coordonnées des autres rôles.
+      const checkouts = await findSubjectGiftCardCheckouts(tx, giftSubject, giftCardIds);
+      for (const { checkout, payload, keys } of checkouts) {
+        const toRemove = [...keys, 'message'];
+        if (!toRemove.some((key) => key in payload)) continue;
+        const scrubbed = Object.fromEntries(
+          Object.entries(payload).filter(([key]) => !toRemove.includes(key)),
+        );
+        await tx.giftCardCheckout.update({
+          where: { id: checkout.id, restaurantId: checkout.restaurantId },
+          data: { payload: scrubbed },
+        });
+        giftCardCheckoutsScrubbed += 1;
+      }
+      if (txWithCrm.giftCard) {
         if (giftCardIds.length > 0) {
           await txWithCrm.giftCard.updateMany({
-            where: { id: { in: giftCardIds }, OR: senderWhere.OR },
+            where: { id: { in: giftCardIds }, ...senderWhere },
             data: {
               senderName: null,
               senderEmail: null,
@@ -602,7 +606,7 @@ export class ErasureService {
             },
           });
           await txWithCrm.giftCard.updateMany({
-            where: { id: { in: giftCardIds }, OR: recipientWhere.OR },
+            where: { id: { in: giftCardIds }, ...recipientWhere },
             data: {
               recipientName: null,
               recipientEmail: null,
@@ -622,40 +626,13 @@ export class ErasureService {
           }
         }
       }
-      if (subjectEmails.length > 0 && txWithCrm.giftCardContribution) {
+      if (giftSubject.emails.length > 0 && txWithCrm.giftCardContribution) {
         giftCardContributionsAnonymized = (
           await txWithCrm.giftCardContribution.updateMany({
             where: contribution,
             data: { contributorName: null, contributorEmail: null, message: null },
           })
         ).count;
-      }
-      if (txWithCrm.giftCardCheckout) {
-        // Les checkouts gardent leur montant et leur référence de paiement ; seul le payload perd les contacts.
-        const checkoutFilters = await giftCardCheckoutSubjectFilters(tx, phones, subjectEmails);
-        const checkouts = await txWithCrm.giftCardCheckout.findMany({
-          where: {
-            OR: [
-              ...(giftCardIds.length > 0 ? [{ giftCardId: { in: giftCardIds } }] : []),
-              ...checkoutFilters,
-            ],
-          },
-          select: { id: true, payload: true },
-        });
-        for (const checkout of checkouts) {
-          const payload = checkout.payload as Record<string, unknown> | null;
-          if (!payload || typeof payload !== 'object' || Array.isArray(payload)) continue;
-          if (!Object.keys(payload).some((key) => GIFT_CARD_CHECKOUT_PII_KEYS.includes(key)))
-            continue;
-          const scrubbed = Object.fromEntries(
-            Object.entries(payload).filter(([key]) => !GIFT_CARD_CHECKOUT_PII_KEYS.includes(key)),
-          );
-          await txWithCrm.giftCardCheckout.update({
-            where: { id: checkout.id },
-            data: { payload: scrubbed },
-          });
-          giftCardCheckoutsScrubbed += 1;
-        }
       }
       // Fidélité : la ligne reste rattachée à la fiche archivée (sans identité), la note libre part.
       if (crmCustomerIds.length > 0 && txWithCrm.loyaltyGrant) {

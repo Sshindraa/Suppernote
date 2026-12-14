@@ -39,6 +39,8 @@ export function rgpdReservationWhere({
   };
 }
 
+export type VerifiedSubjectEmail = { restaurantId: string; email: string };
+
 export function rgpdVerifiedSubjectEmails(
   profiles: ReadonlyArray<{
     restaurantId: string;
@@ -50,8 +52,8 @@ export function rgpdVerifiedSubjectEmails(
       verifiedAt: Date | null;
     }>;
   }>,
-): string[] {
-  const emails = new Set<string>();
+): VerifiedSubjectEmail[] {
+  const emails: VerifiedSubjectEmail[] = [];
   for (const profile of profiles) {
     const email = profile.emailNormalized?.toLowerCase();
     // Une réservation ou une saisie peut compléter le contact sans vérifier sa propriété.
@@ -65,8 +67,8 @@ export function rgpdVerifiedSubjectEmails(
           identity.normalizedValue.toLowerCase() === email,
       )
     ) {
-      emails.add(email);
+      emails.push({ restaurantId: profile.restaurantId, email });
     }
   }
-  return [...emails];
+  return emails;
 }

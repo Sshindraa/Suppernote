@@ -128,7 +128,12 @@ describe('Gérer mes données', () => {
     const erase = await screen.findByRole('button', { name: 'Effacer définitivement' });
     expect(eraseData).not.toHaveBeenCalled();
     fireEvent.click(erase);
-    expect(await screen.findByText(/L’effacement automatique est terminé/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Les données que nous avons pu vous attribuer/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Si vous pensez qu’une réservation/)).toHaveTextContent(
+      /privacy@.*vérification manuelle/,
+    );
     expect(confirmErasureCode).toHaveBeenCalledWith('+33600000001', '123456');
     expect(eraseData).toHaveBeenCalledWith('+33600000001', 'e-vt');
   });

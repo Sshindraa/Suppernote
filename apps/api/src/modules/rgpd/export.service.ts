@@ -611,12 +611,11 @@ export class ExportService {
         : Promise.resolve([]),
     ]);
 
-    const giftCards = await exportGiftCards(
-      this.prisma,
+    const giftCards = await exportGiftCards(this.prisma, {
       phones,
-      crmCustomerIds,
-      rgpdVerifiedSubjectEmails(crmProfiles),
-    );
+      customers: crmProfiles,
+      emails: rgpdVerifiedSubjectEmails(crmProfiles),
+    });
     if (
       reservations.length === 0 &&
       calls.length === 0 &&

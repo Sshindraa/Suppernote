@@ -186,106 +186,178 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       ]);
     });
 
-    it('does not export or erase another restaurant’s gifts through an unverified booking email', async () => {
-      const [venue, otherVenue] = await Promise.all([restaurant(), restaurant()]);
-      const subject = '+33639984321';
-      const otherPhone = '+33639984322';
-      const email = `shared-${randomUUID()}@example.invalid`;
-      const [customer, otherCustomer] = await Promise.all([
-        db.customer.create({ data: { restaurantId: venue.id, phone: subject } }),
-        db.customer.create({
-          data: { restaurantId: otherVenue.id, phone: otherPhone, emailNormalized: email },
-        }),
-      ]);
-      await db.reservation.create({
-        data: {
-          restaurantId: venue.id,
-          customerId: customer.id,
-          reservedAt: purchasedAt,
-          channel: 'WEB',
-          partySize: 2,
-          customerName: 'Convive fictif',
-          customerPhone: subject,
-          customerEmail: email,
-        },
-      });
-      expect(
-        await attachBookingEmail({
-          restaurantId: venue.id,
-          customerId: customer.id,
-          email,
-          source: 'RESERVATION',
-        }),
-      ).toBe('OK');
-      expect(
-        await db.customerIdentity.findFirst({
-          where: { customerId: customer.id, restaurantId: venue.id, type: 'EMAIL' },
-        }),
-      ).toMatchObject({ normalizedValue: email, source: 'RESERVATION', verifiedAt: null });
-
-      const card = await giftCard(otherVenue.id, otherPhone, '+33639984323');
-      await db.giftCard.update({
-        where: { id: card.id },
-        data: { customerId: otherCustomer.id, senderEmail: email, recipientEmail: email },
-      });
-      const contribution = await db.giftCardContribution.create({
-        data: {
-          giftCardId: card.id,
-          contributorEmail: email,
-          contributorName: 'Contributeur fictif',
-          amount: 10,
-          message: 'Participation fictive',
-        },
-      });
-      const checkout = await db.giftCardCheckout.create({
-        data: {
-          restaurantId: otherVenue.id,
-          giftCardId: card.id,
-          kind: 'PURCHASE',
-          status: 'PENDING',
-          stripeAccountId: 'fixture-account',
-          amountCents: 5000,
-          commissionRate: 0.1,
-          payloadHash: randomUUID(),
-          accessTokenHash: randomUUID(),
-          idempotencyKey: randomUUID(),
-          payload: { senderEmail: email, recipientEmail: email, message: 'En cours' },
-        },
-      });
-      const own = await giftCard(venue.id, subject, '+33639984324');
-
-      const payload = await exportFor(subject);
-      expect.soft(payload.giftCardsSent.map(({ id }) => id)).toEqual([own.id]);
-      expect.soft(payload.giftCardsReceived).toEqual([]);
-      expect.soft(payload.giftCardContributions).toEqual([]);
-      expect.soft(payload.giftCardCheckouts).toEqual([]);
-
-      const token = await verification.generateVerificationToken(subject, 'erase');
-      expect((await erase(subject, token)).statusCode).toBe(200);
-      expect(await db.giftCard.findUnique({ where: { id: own.id } })).toMatchObject({
-        senderPhone: null,
-        message: null,
-      });
-      expect.soft(await db.giftCard.findUnique({ where: { id: card.id } })).toMatchObject({
-        senderPhone: otherPhone,
-        senderEmail: email,
-        recipientPhone: card.recipientPhone,
-        recipientEmail: email,
-        message: card.message,
-        remainingAmount: card.remainingAmount,
-      });
-      expect
-        .soft(await db.giftCardContribution.findUnique({ where: { id: contribution.id } }))
-        .toMatchObject({
-          contributorEmail: email,
-          message: contribution.message,
+    it.each([false, true])(
+      'isolates a shared booking email across restaurants (verified locally: %s)',
+      async (verified) => {
+        const [venue, otherVenue] = await Promise.all([restaurant(), restaurant()]);
+        const subject = '+33639984321';
+        const otherPhone = '+33639984322';
+        const email = `shared-${randomUUID()}@example.invalid`;
+        const [customer, otherCustomer] = await Promise.all([
+          db.customer.create({ data: { restaurantId: venue.id, phone: subject } }),
+          db.customer.create({
+            data: { restaurantId: otherVenue.id, phone: otherPhone, emailNormalized: email },
+          }),
+        ]);
+        await db.reservation.create({
+          data: {
+            restaurantId: venue.id,
+            customerId: customer.id,
+            reservedAt: purchasedAt,
+            channel: 'WEB',
+            partySize: 2,
+            customerName: 'Convive fictif',
+            customerPhone: subject,
+            customerEmail: email,
+          },
         });
-      expect
-        .soft(await db.giftCardCheckout.findUnique({ where: { id: checkout.id } }))
-        .toMatchObject({
-          payload: checkout.payload,
+        expect(
+          await attachBookingEmail({
+            restaurantId: venue.id,
+            customerId: customer.id,
+            email,
+            source: 'RESERVATION',
+          }),
+        ).toBe('OK');
+        expect(
+          await db.customerIdentity.findFirst({
+            where: { customerId: customer.id, restaurantId: venue.id, type: 'EMAIL' },
+          }),
+        ).toMatchObject({ normalizedValue: email, source: 'RESERVATION', verifiedAt: null });
+
+        if (verified) {
+          await db.customerIdentity.updateMany({
+            where: { customerId: customer.id, restaurantId: venue.id, type: 'EMAIL' },
+            data: { verifiedAt: new Date() },
+          });
+        }
+
+        const card = await giftCard(otherVenue.id, otherPhone, '+33639984323');
+        await db.giftCard.update({
+          where: { id: card.id },
+          data: { customerId: otherCustomer.id, senderEmail: email, recipientEmail: email },
         });
-    });
+        const contribution = await db.giftCardContribution.create({
+          data: {
+            giftCardId: card.id,
+            contributorEmail: email,
+            contributorName: 'Contributeur fictif',
+            amount: 10,
+            message: 'Participation fictive',
+          },
+        });
+        const createCheckout = (
+          restaurantId: string,
+          giftCardId: string | null,
+          recipientEmail: string,
+        ) =>
+          db.giftCardCheckout.create({
+            data: {
+              restaurantId,
+              giftCardId,
+              kind: 'PURCHASE',
+              status: 'PENDING',
+              stripeAccountId: 'fixture-account',
+              amountCents: 5000,
+              commissionRate: 0.1,
+              payloadHash: randomUUID(),
+              accessTokenHash: randomUUID(),
+              idempotencyKey: randomUUID(),
+              payload: { senderEmail: email, recipientEmail, message: 'En cours' },
+            },
+          });
+        const checkout = await createCheckout(otherVenue.id, card.id, email);
+        const openCheckout = await createCheckout(otherVenue.id, null, email);
+        const own = await giftCard(otherVenue.id, subject, '+33639984324');
+
+        const localCard = await giftCard(venue.id, '+33639984325', '+33639984326');
+        await db.giftCard.update({
+          where: { id: localCard.id },
+          data: { senderEmail: email.toUpperCase(), senderPhone: null },
+        });
+
+        const localOtherPhone = '+33639984327';
+        const localOther = await db.customer.create({
+          data: { restaurantId: venue.id, phone: localOtherPhone },
+        });
+        const localOtherCard = await giftCard(venue.id, localOtherPhone, '+33639984328');
+        await db.giftCard.update({
+          where: { id: localOtherCard.id },
+          data: { customerId: localOther.id, senderEmail: email, senderPhone: null },
+        });
+        const localContribution = await db.giftCardContribution.create({
+          data: {
+            giftCardId: localCard.id,
+            contributorEmail: email,
+            amount: 10,
+            message: 'Participation locale',
+          },
+        });
+        const recipientEmail = 'recipient@example.invalid';
+        const ownCheckout = await createCheckout(venue.id, localCard.id, recipientEmail);
+        const localOtherCheckout = await createCheckout(
+          venue.id,
+          localOtherCard.id,
+          recipientEmail,
+        );
+
+        const payload = await exportFor(subject);
+        expect
+          .soft(payload.giftCardsSent.map(({ id }) => id))
+          .toEqual(expect.arrayContaining(verified ? [own.id, localCard.id] : [own.id]));
+        expect.soft(payload.giftCardsSent).toHaveLength(verified ? 2 : 1);
+        expect.soft(payload.giftCardsReceived).toEqual([]);
+        expect
+          .soft(payload.giftCardContributions.map(({ id }) => id))
+          .toEqual(verified ? [localContribution.id] : []);
+        expect
+          .soft(payload.giftCardCheckouts.map(({ id }) => id))
+          .toEqual(verified ? [ownCheckout.id] : []);
+
+        const token = await verification.generateVerificationToken(subject, 'erase');
+        expect((await erase(subject, token)).statusCode).toBe(200);
+        expect(await db.giftCard.findUnique({ where: { id: own.id } })).toMatchObject({
+          senderPhone: null,
+          message: null,
+        });
+        expect.soft(await db.giftCard.findUnique({ where: { id: localCard.id } })).toMatchObject({
+          senderEmail: verified ? null : email.toUpperCase(),
+        });
+        expect
+          .soft(await db.giftCard.findUnique({ where: { id: localOtherCard.id } }))
+          .toMatchObject({
+            customerId: localOther.id,
+            senderEmail: email,
+            message: localOtherCard.message,
+          });
+        expect
+          .soft(await db.giftCardContribution.findUnique({ where: { id: localContribution.id } }))
+          .toMatchObject({
+            contributorEmail: verified ? null : email,
+          });
+        for (const row of [ownCheckout, localOtherCheckout, checkout, openCheckout]) {
+          const saved = await db.giftCardCheckout.findUniqueOrThrow({ where: { id: row.id } });
+          expect
+            .soft(saved.payload)
+            .toEqual(verified && row === ownCheckout ? { recipientEmail } : row.payload);
+        }
+        expect.soft(await db.giftCard.findUnique({ where: { id: card.id } })).toMatchObject({
+          customerId: otherCustomer.id,
+          senderPhone: otherPhone,
+          senderEmail: email,
+          recipientPhone: card.recipientPhone,
+          recipientEmail: email,
+          message: card.message,
+          remainingAmount: card.remainingAmount,
+        });
+        expect
+          .soft(await db.giftCardContribution.findUnique({ where: { id: contribution.id } }))
+          .toMatchObject({
+            contributorEmail: email,
+            message: contribution.message,
+          });
+      },
+    );
 
     it('exports received cards with only the recipient contact and the card details', async () => {
       const venue = await restaurant();

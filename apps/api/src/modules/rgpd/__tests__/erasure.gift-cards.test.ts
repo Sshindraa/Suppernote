@@ -8,7 +8,7 @@ import { ErasureService, ErasureSubjectNotFoundError } from '../erasure.service'
 
 function makePrisma(overrides: {
   giftCards?: { id: string }[];
-  checkouts?: { id: string; payload: unknown }[];
+  checkouts?: { id: string; restaurantId: string; payload: unknown }[];
   crmCustomers?: {
     id: string;
     restaurantId: string;
@@ -110,12 +110,13 @@ describe('ErasureService — cartes cadeaux, checkouts et fidélité', () => {
     }
   });
 
-  it('retire le payload de checkout (contacts, message) et garde montant et packSnapshot', async () => {
+  it('retire les contacts du sujet sur le checkout et garde le destinataire, le montant et le pack', async () => {
     const prisma = makePrisma({
       giftCards: [{ id: 'gc-1' }],
       checkouts: [
         {
           id: 'co-1',
+          restaurantId: 'rest-1',
           payload: {
             senderName: 'Camille',
             senderPhone: SUBJECT,
@@ -132,8 +133,14 @@ describe('ErasureService — cartes cadeaux, checkouts et fidélité', () => {
     await service.eraseSubject({ subject: SUBJECT, reason: 'user_request', actor: 'rgpd:user' });
 
     expect(prisma.giftCardCheckout.update).toHaveBeenCalledWith({
-      where: { id: 'co-1' },
-      data: { payload: { amount: 50, packSnapshot: { name: 'Pack dîner' } } },
+      where: { id: 'co-1', restaurantId: 'rest-1' },
+      data: {
+        payload: {
+          recipientEmail: 'lea@example.com',
+          amount: 50,
+          packSnapshot: { name: 'Pack dîner' },
+        },
+      },
     });
   });
 

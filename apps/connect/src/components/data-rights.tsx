@@ -416,8 +416,9 @@ function Erasure({ siteKey }: { siteKey?: string }) {
       {step === 'confirm' && (
         <div className="mt-4 space-y-3">
           <p className="text-sm font-medium">
-            L’effacement est définitif. Vos réservations passées restent comptées, sans votre
-            identité ; une réservation à venir ne pourra plus être retrouvée à votre nom.
+            L’effacement est définitif pour les données que nous pouvons vous attribuer. Les
+            réservations anonymisées restent comptées et ne pourront plus être retrouvées à votre
+            nom.
           </p>
           {error && <Alert>{error}</Alert>}
           <button type="button" className={DANGER} disabled={busy} onClick={erase}>
@@ -428,8 +429,10 @@ function Erasure({ siteKey }: { siteKey?: string }) {
       {step === 'done' && (
         <div className="mt-4">
           <Done>
-            L’effacement automatique est terminé. Pour vérifier les autres copies, notamment les
-            photos de cartes cadeaux, contactez {PRIVACY_DOCUMENT.contact}.
+            Les données que nous avons pu vous attribuer ont été traitées automatiquement.
+            <br />
+            Si vous pensez qu’une réservation ou une autre copie doit encore être traitée, contactez
+            {PRIVACY_DOCUMENT.contact} pour une vérification manuelle.
           </Done>
         </div>
       )}

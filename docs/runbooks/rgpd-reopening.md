@@ -14,10 +14,10 @@ Les journaux API ne montrent pas ces 503 : `access_log off` sur ces locations, e
 
 ## Comportement de l’API
 
-- **Export** (`POST /api/rgpd/export`) : le JSON comprend `giftCardsSent`, `giftCardsReceived`, `giftCardContributions` et `giftCardCheckouts`. Les fiches CRM et les variantes du numéro sont retrouvées comme pour l’effacement. Pour retrouver les données des cartes par e-mail, seule l’adresse courante avec une identité CRM vérifiée sur le même établissement sert de preuve. La comparaison ignore la casse. Une adresse de contact issue d’une réservation ne suffit pas. Les cartes contiennent les coordonnées du demandeur dans son rôle, avec les montants, dates et message de la carte. Pour les checkouts, seuls les champs du rôle identifié dans le payload sont repris. Un demandeur connu uniquement par ses cartes peut obtenir son export. Les coordonnées de tiers, codes cadeaux, références de paiement, commissions, photos et données techniques des checkouts sont exclus.
+- **Export** (`POST /api/rgpd/export`) : le JSON comprend `giftCardsSent`, `giftCardsReceived`, `giftCardContributions` et `giftCardCheckouts`. Les fiches CRM et les variantes du numéro sont retrouvées comme pour l’effacement. Pour retrouver les données des cartes par e-mail, seule l’adresse courante avec une identité CRM vérifiée dans l’établissement de la carte, de sa contribution ou du checkout sert de preuve. Le rattachement du rôle d’expéditeur à une autre fiche fait foi. La comparaison ignore la casse. Une adresse de contact issue d’une réservation ne suffit pas. Les cartes contiennent les coordonnées du demandeur dans son rôle, avec les montants, dates et message de la carte. Pour les checkouts, seuls les champs du rôle identifié dans le payload sont repris. Un demandeur connu uniquement par ses cartes peut obtenir son export. Les coordonnées de tiers, codes cadeaux, références de paiement, commissions, photos et données techniques des checkouts sont exclus.
 - **Effacement** (`apps/api/src/modules/rgpd/erasure.service.ts`) :
   - cartes cadeaux : noms, téléphones, e-mails et messages de l'expéditeur et du destinataire sont effacés ; montant, solde, code, statut et paiements restent ;
-  - checkouts cadeaux : les champs personnels du `payload` sont retirés, la correspondance d’e-mail est exacte et ignore la casse. Le montant, le `packSnapshot` et la référence de paiement sont conservés ;
+  - checkouts cadeaux : les champs personnels du `payload` sont retirés, chaque rôle est traité selon ses propres coordonnées. La correspondance d’e-mail est exacte et ignore la casse. Le montant, le `packSnapshot` et la référence de paiement sont conservés ;
   - contributions : nom, e-mail et message du contributeur sont effacés (correspondance par e-mail uniquement) ;
   - livraisons de cartes en `PENDING` des cartes concernées passent en `SKIPPED` (`lastErrorCode: RGPD_ERASURE`) ;
   - fidélité : la note libre de `LoyaltyGrant` est retirée ; la ligne reste rattachée à la fiche archivée, sans identité.
@@ -86,7 +86,7 @@ présenté. En cas de demande les concernant, le support et le restaurant vérif
 à partir d’éléments indépendants de la possession du numéro (preuve de réservation ou historique
 de rectification vérifié). Un rapprochement par nom, par téléphone réattribué ou par une simple
 modification du contact ne suffit pas. Documenter la décision et traiter uniquement les données
-attribuées au demandeur.
+attribuées au demandeur. La confirmation publique rappelle la procédure manuelle à tous les demandeurs, y compris si aucun dossier ne nécessite de vérification supplémentaire.
 
 ## Diff Nginx pour une ouverture ultérieure décidée par Hamza
 

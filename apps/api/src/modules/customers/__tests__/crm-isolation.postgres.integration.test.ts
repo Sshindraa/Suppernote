@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
+import type { PrismaClient } from '@prisma/client';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 vi.unmock('@prisma/client');
 import { attachBookingEmail } from '../booking-email';
@@ -9,8 +10,8 @@ import { refreshDueMetrics } from '../refresh-due-metrics';
 import { db } from '../../../shared/db/client';
 import { customerRoutes } from '../customer.routes';
 import { customerCrmRoutes } from '../customer-crm.routes';
-import { ExportService } from '../../rgpd/export.service';
-import { ErasureService } from '../../rgpd/erasure.service';
+import { ExportService, ExportSubjectNotFoundError } from '../../rgpd/export.service';
+import { ErasureService, ErasureSubjectNotFoundError } from '../../rgpd/erasure.service';
 
 // Preuve P2_CRM sur une vraie base : deux restaurants Pro, chacun connecté avec sa propre identité
 // (le restaurant vient de l'organisation Clerk, simulée ici par en-tête), export, refus croisés,
@@ -219,6 +220,131 @@ describe.skipIf(!url)('P2 CRM : isolation entre deux restaurants sur PostgreSQL'
     expect(untouched.phone).toBe(bobPhone);
     expect(untouched.name).toBe('Bob Durand');
     expect(await db.customerPreference.count({ where: { customerId: bob } })).toBe(1);
+  });
+
+  it('isole le repas historique après une correction de numéro et une réattribution', async () => {
+    const suffix = String(randomInt(10_000_000)).padStart(7, '0');
+    const historicalPhone = '+3360' + suffix;
+    const correctedPhone = '+3361' + suffix;
+    const createProfile = async (value: string) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/crm/customers',
+        headers: as(restA),
+        payload: { phone: value, name: 'Fiche fictive' },
+      });
+      expect(response.statusCode).toBe(201);
+      return response.json().data.id as string;
+    };
+    const id = await createProfile(historicalPhone);
+    const reserve = (customerPhone: string, customerId: string | null, restaurantId = restA) =>
+      db.reservation.create({
+        data: {
+          customerId,
+          restaurantId,
+          customerPhone,
+          reservedAt: new Date(),
+          partySize: 2,
+          customerName: 'Fiche fictive',
+          specialRequests: 'Demande à préserver',
+        },
+      });
+    const historical = await reserve(historicalPhone, id);
+    const exporter = new ExportService(db);
+    const erasure = new ErasureService(db);
+    const readIds = async (subject: string) =>
+      (await exporter.exportSubject({ subject })).reservations.map(({ id }) => id);
+    const erase = (subject: string) =>
+      erasure.eraseSubject({ subject, reason: 'fictif', actor: 'test:p2' });
+    expect(await readIds(historicalPhone)).toEqual([historical.id]);
+
+    const { updatedAt } = await db.customer.findUniqueOrThrow({ where: { id } });
+    const edited = await app.inject({
+      method: 'PATCH',
+      url: '/crm/customers/' + id,
+      headers: as(restA),
+      payload: { phone: correctedPhone, updatedAt: updatedAt.toISOString() },
+    });
+    expect(edited.statusCode).toBe(200);
+    expect(await exporter.exportRestaurantCustomer(restA, id, correctedPhone)).toMatchObject({
+      reservations: [{ specialRequests: 'Demande à préserver' }],
+    });
+    const staleAlias = await db.customerIdentity.create({
+      data: {
+        restaurantId: restA,
+        customerId: id,
+        type: 'PHONE',
+        value: historicalPhone,
+        normalizedValue: historicalPhone,
+        verifiedAt: new Date(),
+        source: 'TEST_LEGACY',
+      },
+    });
+    await expect(readIds(historicalPhone)).rejects.toBeInstanceOf(ExportSubjectNotFoundError);
+    await expect(erase(historicalPhone)).rejects.toBeInstanceOf(ErasureSubjectNotFoundError);
+    expect(await readIds(correctedPhone)).toEqual([]);
+
+    await db.customerIdentity.delete({ where: { id: staleAlias.id } });
+    const reassigned = await createProfile(historicalPhone);
+    const theirBooking = await reserve('0' + historicalPhone.slice(3), reassigned);
+    const unlinked = await reserve(historicalPhone, null);
+    const current = await reserve(correctedPhone, id);
+    const crossSite = await reserve(correctedPhone, id, restB);
+    expect((await readIds(historicalPhone)).sort()).toEqual([theirBooking.id, unlinked.id].sort());
+    expect(await readIds(correctedPhone)).toEqual([current.id]);
+
+    expect((await erase(historicalPhone)).reservationsAnonymized).toBe(2);
+    expect(await db.customer.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      phone: correctedPhone,
+      archivedAt: null,
+    });
+    expect((await erase(correctedPhone)).reservationsAnonymized).toBe(1);
+    expect(await db.reservation.findUniqueOrThrow({ where: { id: historical.id } })).toMatchObject({
+      customerId: id,
+      customerPhone: historicalPhone,
+      specialRequests: 'Demande à préserver',
+    });
+    expect(await db.reservation.findUniqueOrThrow({ where: { id: crossSite.id } })).toMatchObject({
+      customerId: id,
+      specialRequests: 'Demande à préserver',
+    });
+    for (const booking of [theirBooking, unlinked, current]) {
+      expect(await db.reservation.findUniqueOrThrow({ where: { id: booking.id } })).toMatchObject({
+        customerId: null,
+        customerPhone: null,
+        specialRequests: null,
+      });
+    }
+  }, 45_000);
+
+  it('ne transmet pas la fiche si son téléphone change pendant l’export', async () => {
+    const suffix = String(randomInt(10_000_000)).padStart(7, '0');
+    const before = '+3362' + suffix;
+    const after = '+3363' + suffix;
+    const { id } = await db.customer.create({
+      data: { restaurantId: restA, phone: before, emailNormalized: 'fictif@example.test' },
+    });
+    let updated = false;
+    const racingClient = db.$extends({
+      query: {
+        customer: {
+          async findMany({ args, query }) {
+            if (!updated && args.select?.emailNormalized) {
+              await db.customer.update({
+                where: { id, restaurantId: restA },
+                data: { phone: after },
+              });
+              updated = true;
+            }
+            return query(args);
+          },
+        },
+      },
+    });
+    await expect(
+      new ExportService(racingClient as unknown as PrismaClient).exportSubject({ subject: before }),
+    ).rejects.toBeInstanceOf(ExportSubjectNotFoundError);
+    expect(updated).toBe(true);
   });
 
   it('crée sans fusion, protège les modifications concurrentes et ne transfère aucun accord', async () => {

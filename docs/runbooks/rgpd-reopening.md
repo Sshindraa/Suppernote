@@ -14,7 +14,7 @@ Les journaux API ne montrent pas ces 503 : `access_log off` sur ces locations, e
 
 ## Comportement de l’API
 
-- **Export** (`POST /api/rgpd/export`) : le JSON comprend `giftCardsSent`, `giftCardsReceived`, `giftCardContributions` et `giftCardCheckouts`. Les fiches CRM et les variantes du numéro sont retrouvées comme pour l’effacement. Les e-mails sont comparés sans tenir compte de la casse. Les cartes contiennent les coordonnées du demandeur dans son rôle, avec les montants, dates et message de la carte. Pour les checkouts, seuls les champs du rôle identifié dans le payload sont repris. Un demandeur connu uniquement par ses cartes peut obtenir son export. Les coordonnées de tiers, codes cadeaux, références de paiement, commissions, photos et données techniques des checkouts sont exclus.
+- **Export** (`POST /api/rgpd/export`) : le JSON comprend `giftCardsSent`, `giftCardsReceived`, `giftCardContributions` et `giftCardCheckouts`. Les fiches CRM et les variantes du numéro sont retrouvées comme pour l’effacement. Pour retrouver les données des cartes par e-mail, seule l’adresse courante avec une identité CRM vérifiée sur le même établissement sert de preuve. La comparaison ignore la casse. Une adresse de contact issue d’une réservation ne suffit pas. Les cartes contiennent les coordonnées du demandeur dans son rôle, avec les montants, dates et message de la carte. Pour les checkouts, seuls les champs du rôle identifié dans le payload sont repris. Un demandeur connu uniquement par ses cartes peut obtenir son export. Les coordonnées de tiers, codes cadeaux, références de paiement, commissions, photos et données techniques des checkouts sont exclus.
 - **Effacement** (`apps/api/src/modules/rgpd/erasure.service.ts`) :
   - cartes cadeaux : noms, téléphones, e-mails et messages de l'expéditeur et du destinataire sont effacés ; montant, solde, code, statut et paiements restent ;
   - checkouts cadeaux : les champs personnels du `payload` sont retirés, la correspondance d’e-mail est exacte et ignore la casse. Le montant, le `packSnapshot` et la référence de paiement sont conservés ;
@@ -67,11 +67,26 @@ Préparer un jeton `export` pour l’opposition, puis un jeton `erase` séparé.
 
 ### Parcours à exécuter
 
-1. Créer deux fiches CRM synthétiques pour le même téléphone sous ses formes `+33…` et `06…`, avec consentements historiques et adresses de test. Ajouter une carte offerte et une carte reçue, un checkout `PURCHASE` simulé payé avec un e-mail en casse différente, une contribution et une note de fidélité. Écrire ces fixtures directement, sans paiement ni notification.
+1. Créer deux fiches CRM synthétiques pour le même téléphone sous ses formes `+33…` et `06…`, avec consentements historiques et adresses de test. Ajouter une carte offerte et une carte reçue, un checkout `PURCHASE` simulé payé avec un e-mail en casse différente, une contribution et une note de fidélité. Écrire ces fixtures directement, sans paiement ni notification. Pour la recette de rapprochement par e-mail, renseigner l’identité `EMAIL` vérifiée qui correspond à l’adresse courante sur le même établissement.
 2. Avec le jeton `export`, appeler `withdraw-marketing`. Attendre 200, les consentements historiques à false et les permissions `OPTED_OUT` pour SMS, EMAIL et WHATSAPP sur chaque fiche. Vérifier le registre par établissement et canal avec adresse.
 3. Avec le jeton `erase`, envoyer deux requêtes simultanées pour le même sujet et le même jeton. Attendre 200 et 401 `EXPIRED`. Un rejeu ultérieur de ce jeton doit aussi être refusé.
 4. Vérifier les deux fiches archivées, les identités effacées, les cartes sans les coordonnées du sujet, le payload du checkout et la contribution purgés, la note de fidélité nulle, les montants et codes inchangés et les oppositions conservées. Pour le stockage, utiliser un objet synthétique dédié si Hamza souhaite qualifier la procédure manuelle.
 5. La panne du registre se qualifie sur PostgreSQL local. Sur staging, contrôler l’absence du numéro, des e-mails, des noms synthétiques, des codes et des jetons dans les logs des requêtes. Consigner uniquement le verdict et les identifiants techniques nécessaires, puis retirer les fixtures.
+
+### Historique de réservation après correction du téléphone
+
+L’export et l’effacement personnels utilisent le numéro de la réservation. Si la réservation est
+liée à une fiche, le numéro actuel de cette fiche doit aussi correspondre et le lien doit rester
+dans le même établissement. Une réservation sans fiche peut toujours être traitée par son numéro.
+Corriger le téléphone dans le CRM laisse le numéro historique et le lien de la réservation en
+place. Un alias ancien, même vérifié à l’époque, ne suffit pas pour donner accès à la fiche.
+
+Les réservations en contradiction restent hors du traitement automatique, quel que soit le numéro
+présenté. En cas de demande les concernant, le support et le restaurant vérifient l’attribution
+à partir d’éléments indépendants de la possession du numéro (preuve de réservation ou historique
+de rectification vérifié). Un rapprochement par nom, par téléphone réattribué ou par une simple
+modification du contact ne suffit pas. Documenter la décision et traiter uniquement les données
+attribuées au demandeur.
 
 ## Diff Nginx pour une ouverture ultérieure décidée par Hamza
 

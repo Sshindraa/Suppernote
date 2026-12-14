@@ -54,7 +54,9 @@ describe('ExportService.exportSubject', () => {
     const result = await service.exportSubject({ subject: '+33601020304' });
     const phoneFilter = { in: ['+33601020304', '0601020304'] };
     expect(prisma.reservation.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { customerPhone: phoneFilter } }),
+      expect.objectContaining({
+        where: { customerPhone: phoneFilter, OR: [{ customerId: null }] },
+      }),
     );
     expect(prisma.call.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { callerPhone: phoneFilter } }),

@@ -62,6 +62,26 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       payload: { subject },
     });
 
+  function verifiedContact(restaurantId: string, phone: string, emailNormalized: string) {
+    return db.customer.create({
+      data: {
+        restaurantId,
+        phone,
+        emailNormalized,
+        identities: {
+          create: {
+            restaurantId,
+            type: 'EMAIL',
+            source: 'TEST',
+            value: emailNormalized,
+            normalizedValue: emailNormalized,
+            verifiedAt: new Date(),
+          },
+        },
+      },
+    });
+  }
+
   describe('gift-card export through the verified HTTP route', () => {
     const purchasedAt = new Date('2026-10-25T18:00:00Z');
     const expiresAt = new Date('2027-10-25T18:00:00Z');
@@ -294,9 +314,7 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       expect(JSON.stringify(result)).not.toContain(card.senderPhone);
 
       const email = 'gift_recipient%fixture@example.invalid';
-      await db.customer.create({
-        data: { restaurantId: venue.id, phone: '+33639984154', emailNormalized: email },
-      });
+      await verifiedContact(venue.id, '+33639984154', email);
       await db.giftCard.update({
         where: { id: card.id },
         data: { recipientPhone: null, recipientEmail: email.toUpperCase() },
@@ -315,9 +333,7 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       const venue = await restaurant();
       const subject = '+33639984155';
       const email = 'contribution_owner@example.invalid';
-      await db.customer.create({
-        data: { restaurantId: venue.id, phone: subject, emailNormalized: email },
-      });
+      await verifiedContact(venue.id, subject, email);
       const card = await giftCard(venue.id, '+33639984156', '+33639984157');
       const details = {
         giftCardId: card.id,
@@ -351,12 +367,10 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       const recipientPhone = '+33639984159';
       const senderEmail = 'checkout_sender@example.invalid';
       const recipientEmail = 'checkout_recipient@example.invalid';
-      await db.customer.createMany({
-        data: [
-          { restaurantId: venue.id, phone: senderPhone, emailNormalized: senderEmail },
-          { restaurantId: venue.id, phone: recipientPhone, emailNormalized: recipientEmail },
-        ],
-      });
+      await Promise.all([
+        verifiedContact(venue.id, senderPhone, senderEmail),
+        verifiedContact(venue.id, recipientPhone, recipientEmail),
+      ]);
       const card = await giftCard(venue.id, senderPhone, recipientPhone);
       const checkout = (payload: Record<string, string | boolean>, kind = 'PURCHASE') =>
         db.giftCardCheckout.create({
@@ -678,9 +692,7 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
         openingHours: {},
       },
     });
-    await db.customer.create({
-      data: { restaurantId: restaurant.id, phone, emailNormalized: email },
-    });
+    await verifiedContact(restaurant.id, phone, email);
     const checkout = (key: string, address: string) => ({
       restaurantId: restaurant.id,
       kind: 'PURCHASE',

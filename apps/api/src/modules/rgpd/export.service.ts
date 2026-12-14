@@ -14,7 +14,7 @@
 
 import type { PrismaClient } from '@prisma/client';
 import { CURRENT_PRIVACY_POLICY_VERSION } from './privacy-policy';
-import { resolveRgpdSubject, rgpdSubjectEmails } from './subject';
+import { resolveRgpdSubject, rgpdReservationWhere, rgpdVerifiedSubjectEmails } from './subject';
 import { canViewSensitiveNotes } from '../customers/customer-privacy';
 import { customerPhoneLookupValues } from '../customers/customer-crm.service';
 import { ConsentService } from './consent.service';
@@ -310,17 +310,14 @@ export class ExportService {
   }
 
   async exportSubject(args: { subject: string }): Promise<ExportPayload> {
-    const {
-      hash: subjectHash,
-      hashes,
-      phones,
-      customerIds: crmProfileIds,
-    } = await resolveRgpdSubject(this.prisma, args.subject);
+    const subject = await resolveRgpdSubject(this.prisma, args.subject);
+    const { hash: subjectHash, hashes, phones, customers } = subject;
+    const reservationWhere = rgpdReservationWhere(subject);
     const phoneFilter = phones.length === 1 ? phones[0] : { in: phones };
 
-    // Récupérer les résas (toutes les résas avec ce téléphone)
+    // tenant-scoping: global — réservations attribuées au sujet vérifié.
     const reservations = await this.prisma.reservation.findMany({
-      where: { customerPhone: phoneFilter },
+      where: reservationWhere,
       select: {
         id: true,
         restaurantId: true,
@@ -371,7 +368,10 @@ export class ExportService {
 
     const crmProfiles = this.prisma.customer
       ? ((await this.prisma.customer.findMany({
-          where: { id: { in: crmProfileIds } },
+          // Une correction intervenue depuis la résolution du sujet invalide cette fiche.
+          where: {
+            OR: customers.map(({ id, restaurantId, phone }) => ({ id, restaurantId, phone })),
+          },
           select: {
             id: true,
             restaurantId: true,
@@ -385,6 +385,7 @@ export class ExportService {
             identities: {
               select: {
                 id: true,
+                restaurantId: true,
                 type: true,
                 value: true,
                 normalizedValue: true,
@@ -489,8 +490,9 @@ export class ExportService {
             OR: [
               ...(crmCustomerIds.length > 0 ? [{ customerId: { in: crmCustomerIds } }] : []),
               { customer: { phone: phoneFilter } },
-              { reservation: { customerPhone: phoneFilter } },
+              { reservation: { is: reservationWhere } },
             ],
+            AND: [{ OR: [{ reservationId: null }, { reservation: { is: reservationWhere } }] }],
           },
           select: {
             id: true,
@@ -613,7 +615,7 @@ export class ExportService {
       this.prisma,
       phones,
       crmCustomerIds,
-      rgpdSubjectEmails(crmProfiles),
+      rgpdVerifiedSubjectEmails(crmProfiles),
     );
     if (
       reservations.length === 0 &&

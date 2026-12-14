@@ -101,7 +101,7 @@ describe('ErasureService.eraseSubject', () => {
     });
 
     expect(prisma.reservation.updateMany).toHaveBeenCalledWith({
-      where: { customerPhone: { in: ['+336****1111'] } },
+      where: { customerPhone: { in: ['+336****1111'] }, OR: [{ customerId: null }] },
       data: {
         customerName: 'ANON',
         customerPhone: null,
@@ -128,12 +128,18 @@ describe('ErasureService.eraseSubject', () => {
     });
 
     expect(prisma.reservation.findFirst).toHaveBeenCalledWith({
-      where: { customerPhone: { in: expect.arrayContaining(['+33612345678', '0612345678']) } },
+      where: {
+        customerPhone: { in: expect.arrayContaining(['+33612345678', '0612345678']) },
+        OR: [{ customerId: null }],
+      },
       select: { id: true },
     });
     expect(prisma.reservation.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { customerPhone: { in: expect.arrayContaining(['+33612345678', '0612345678']) } },
+        where: {
+          customerPhone: { in: expect.arrayContaining(['+33612345678', '0612345678']) },
+          OR: [{ customerId: null }],
+        },
       }),
     );
   });

@@ -29,7 +29,7 @@ import { LONG_TRANSACTION_OPTIONS } from '../../shared/db/transaction-options';
 import { AuditLogService } from '../agentic-reservations/core/audit-log.service';
 import { trackRgpdEvent } from '../analytics/events.service';
 import { observeReservationMutation } from '../../shared/observability/reservation-contract';
-import { resolveRgpdSubject, rgpdSubjectEmails } from './subject';
+import { resolveRgpdSubject, rgpdReservationWhere, rgpdVerifiedSubjectEmails } from './subject';
 import { giftCardCheckoutSubjectFilters, giftCardSubjectFilters } from './gift-card-subject';
 import { IdentityVerificationError } from './identity-verification.service';
 import {
@@ -108,21 +108,17 @@ export class ErasureService {
     actor: string;
     verificationJti?: string;
   }): Promise<ErasureResult> {
-    const {
-      hash: subjectHash,
-      phones,
-      hashes,
-      customerIds: crmCustomerIds,
-    } = await resolveRgpdSubject(this.prisma, args.subject);
+    const subject = await resolveRgpdSubject(this.prisma, args.subject);
+    const { hash: subjectHash, phones, hashes, customerIds: crmCustomerIds } = subject;
+    const reservationWhere = rgpdReservationWhere(subject);
     const subjectPhones = { in: phones };
     const subjectHashes = { in: hashes };
     const erasedAt = new Date();
 
     // 1. Vérifier qu'on a au moins une trace du sujet (sinon 404).
-    // On matche par téléphone car Reservation n'a pas de colonne subjectHash
-    // (le hash vit dans CustomerConsent).
+    // tenant-scoping: global — réservations attribuées au sujet vérifié.
     const sampleReservation = await this.prisma.reservation.findFirst({
-      where: { customerPhone: subjectPhones },
+      where: reservationWhere,
       select: { id: true },
     });
     // tenant-scoping: global — droit du sujet vérifié sur tous ses établissements.
@@ -200,10 +196,32 @@ export class ErasureService {
         await tx.$queryRaw`SELECT id FROM customers WHERE id = ${customerId} FOR UPDATE`;
       }
       if (crmCustomerIds.length > 0) {
+        const lockedSubject = await resolveRgpdSubject(tx, args.subject);
+        if (
+          lockedSubject.customerIds.length !== crmCustomerIds.length ||
+          crmCustomerIds.some((id) => !lockedSubject.customerIds.includes(id))
+        ) {
+          throw new ErasureSubjectNotFoundError('The verified subject changed during erasure');
+        }
+
         const [contacts, complaints, withdrawals] = await Promise.all([
           tx.customer.findMany({
             where: { id: { in: crmCustomerIds } },
-            select: { id: true, restaurantId: true, phone: true, emailNormalized: true },
+            select: {
+              id: true,
+              restaurantId: true,
+              phone: true,
+              emailNormalized: true,
+              identities: {
+                where: { type: 'EMAIL', verifiedAt: { not: null } },
+                select: {
+                  restaurantId: true,
+                  type: true,
+                  normalizedValue: true,
+                  verifiedAt: true,
+                },
+              },
+            },
           }),
           // tenant-scoping: global — effacement d'un sujet sur tous ses restaurants.
           tx.marketingSuppression.findMany({
@@ -216,7 +234,7 @@ export class ErasureService {
             select: { customerId: true, channel: true, withdrawnAt: true },
           }),
         ]);
-        subjectEmails = rgpdSubjectEmails(contacts);
+        subjectEmails = rgpdVerifiedSubjectEmails(contacts);
         // Le cache de l’accueil vocal contient aussi le nom et les notes de la fiche.
         for (const { restaurantId, phone } of contacts) {
           if (phone)
@@ -271,10 +289,6 @@ export class ErasureService {
           }
         }
       }
-      const reservationWhere = crmCustomerIds.length
-        ? { OR: [{ customerPhone: subjectPhones }, { customerId: { in: crmCustomerIds } }] }
-        : { customerPhone: subjectPhones };
-
       // tenant-scoping: global — appels du sujet vérifié et de ses réservations.
       const callWhere = {
         OR: [{ callerPhone: subjectPhones }, { reservation: { is: reservationWhere } }],
@@ -351,16 +365,12 @@ export class ErasureService {
       if (txWithCrm.experienceReservation) {
         const experienceReservationWhere = {
           OR: [
-            ...(crmCustomerIds.length > 0
-              ? [
-                  { customerId: { in: crmCustomerIds } },
-                  { reservation: { customerId: { in: crmCustomerIds } } },
-                ]
-              : []),
+            ...(crmCustomerIds.length > 0 ? [{ customerId: { in: crmCustomerIds } }] : []),
             { customer: { phone: subjectPhones } },
-            { reservation: { customerPhone: subjectPhones } },
+            { reservation: { is: reservationWhere } },
             { customerPhone: subjectPhones },
           ],
+          AND: [{ OR: [{ reservationId: null }, { reservation: { is: reservationWhere } }] }],
         };
         experienceReservationsDetached = (
           await txWithCrm.experienceReservation.updateMany({

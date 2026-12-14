@@ -65,7 +65,7 @@ function FillServiceView() {
     params?.get('service') === 'midi' ? 'midi' : 'soir',
   );
   const [channel, setChannel] = useState<Channel>(
-    params?.get('channel') === 'EMAIL' ? 'EMAIL' : 'SMS',
+    params?.get('channel') === 'SMS' ? 'SMS' : 'EMAIL',
   );
   // Texte modifié par le gérant ; `null` tant qu'il n'a rien touché : on affiche le modèle par défaut.
   const [subject, setSubject] = useState<string | null>(null);
@@ -218,6 +218,9 @@ function FillServiceView() {
                 </Button>
               ))}
             </div>
+            {channel === 'SMS' && (
+              <p className="text-xs text-muted-foreground">{t('smsNotOpen')}</p>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -312,7 +315,12 @@ function FillServiceView() {
                   className="w-full rounded-md border border-input bg-background p-3 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               </label>
-              <p className="text-xs text-muted-foreground">{t('bodyHelp')}</p>
+              <p className="text-xs text-muted-foreground">
+                {t('bodyHelp', {
+                  reservationLink: '{{reservationLink}}',
+                  unsubscribeUrl: '{{unsubscribeUrl}}',
+                })}
+              </p>
               {createError && (
                 <p role="alert" className="flex items-center gap-2 text-sm text-destructive">
                   <AlertCircle className="h-4 w-4" aria-hidden="true" />

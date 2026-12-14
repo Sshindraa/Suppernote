@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import { toApiError } from '@/lib/api-error';
 import NewMarketingCampaignPage from './page';
 
 const apiMocks = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
+  patch: vi.fn(),
   orgId: 'org_test_123' as string | undefined,
 }));
 
@@ -14,8 +16,26 @@ vi.mock('@/lib/api', () => ({
     orgId: apiMocks.orgId,
     get: apiMocks.get,
     post: apiMocks.post,
+    patch: apiMocks.patch,
   }),
 }));
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+const saved = {
+  id: 'campaign-1',
+  name: 'Relance midi',
+  objective: 'Remplir le service',
+  channel: 'EMAIL',
+  status: 'DRAFT',
+  segmentId: 'segment-1',
+  subject: 'Une table pour vous',
+  bodyTemplate: 'Bonjour {{customer.firstName}} {{unsubscribeUrl}}',
+  timezone: 'Europe/Paris',
+  scheduledAt: null,
+  audienceCount: 12,
+};
 
 const segment = {
   id: 'segment-1',
@@ -69,24 +89,18 @@ const campaignPreview = {
 describe('NewMarketingCampaignPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState(null, '', '/');
+    apiMocks.patch.mockResolvedValue({ data: saved });
     apiMocks.orgId = 'org_test_123';
     apiMocks.get.mockResolvedValue({ data: [segment] });
     apiMocks.post.mockImplementation((path: string) => {
       if (path === 'marketing/campaigns/audience-preview') return Promise.resolve(audience);
-      if (path === 'marketing/campaigns') return Promise.resolve({ data: { id: 'campaign-1' } });
+      if (path === 'marketing/campaigns') return Promise.resolve({ data: saved });
       if (path === 'marketing/campaigns/campaign-1/preview') {
         return Promise.resolve({ data: campaignPreview });
       }
-      if (path === 'marketing/campaigns/campaign-1/test') {
-        return Promise.resolve({
-          data: {
-            mode: 'DRY_RUN',
-            providerContacted: false,
-            recipient: 'MANAGER',
-            reason: 'PROVIDER_TEST_NOT_WIRED',
-            preview: campaignPreview,
-          },
-        });
+      if (path === 'marketing/campaigns/campaign-1/test-send') {
+        return Promise.resolve({ data: { sentTo: 'gerant@example.test' } });
       }
       return Promise.resolve({});
     });
@@ -104,7 +118,7 @@ describe('NewMarketingCampaignPage', () => {
     expect(screen.queryByText('NO_CONSENT')).toBeNull();
     expect(apiMocks.post).toHaveBeenCalledWith(
       'marketing/campaigns/audience-preview',
-      expect.objectContaining({ channel: 'SMS', segmentId: 'segment-1', sampleLimit: 5 }),
+      expect.objectContaining({ channel: 'EMAIL', segmentId: 'segment-1', sampleLimit: 5 }),
     );
   });
 
@@ -118,6 +132,9 @@ describe('NewMarketingCampaignPage', () => {
     fireEvent.change(screen.getByPlaceholderText('Remplir le service du midi'), {
       target: { value: 'Remplir le service' },
     });
+    fireEvent.change(screen.getByPlaceholderText('Une attention pour votre prochaine visite'), {
+      target: { value: 'Une table pour vous' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Créer et prévisualiser' }));
 
     await waitFor(() =>
@@ -127,7 +144,7 @@ describe('NewMarketingCampaignPage', () => {
           name: 'Relance midi',
           objective: 'Remplir le service',
           segmentId: 'segment-1',
-          channel: 'SMS',
+          channel: 'EMAIL',
         }),
       ),
     );
@@ -137,15 +154,6 @@ describe('NewMarketingCampaignPage', () => {
     expect(screen.queryByText(/PROVIDER_TARIFF_NOT_RECONCILED/)).toBeNull();
     expect(screen.queryByText(/campaign-1/)).toBeNull();
     expect(screen.getByText('SMS standard')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Tester l’aperçu' }));
-    await waitFor(() =>
-      expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/campaign-1/test'),
-    );
-    expect(
-      await screen.findByText('Test effectué : aucun message n’a été envoyé.'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/PROVIDER_TEST_NOT_WIRED/)).toBeNull();
   });
 
   async function fillRequiredFields() {
@@ -155,6 +163,9 @@ describe('NewMarketingCampaignPage', () => {
     });
     fireEvent.change(screen.getByPlaceholderText('Remplir le service du midi'), {
       target: { value: 'Remplir le service' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Une attention pour votre prochaine visite'), {
+      target: { value: 'Une table pour vous' },
     });
   }
 
@@ -228,26 +239,68 @@ describe('NewMarketingCampaignPage', () => {
     ).toHaveLength(0);
   });
 
-  it('ne crée jamais deux brouillons : le formulaire se fige après la création', async () => {
+  it('après la création, enregistre la même campagne au lieu d’en créer une seconde', async () => {
     render(<NewMarketingCampaignPage />);
     await fillRequiredFields();
-
     fireEvent.click(screen.getByRole('button', { name: 'Créer et prévisualiser' }));
     await screen.findByText(/Bonjour Alice/);
 
-    expect(screen.getByRole('button', { name: 'Créer et prévisualiser' })).toBeDisabled();
-    expect(screen.getByRole('link', { name: 'Voir dans Marketing' })).toHaveAttribute(
-      'href',
-      '/dashboard/marketing',
+    fireEvent.change(screen.getByPlaceholderText('Relance déjeuner de septembre'), {
+      target: { value: 'Relance corrigée' },
+    });
+    // Le texte affiché n'est plus celui qui partirait.
+    expect(screen.getByRole('button', { name: 'Envoyer' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'M’envoyer un test' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et prévisualiser' }));
+
+    await waitFor(() =>
+      expect(apiMocks.patch).toHaveBeenCalledWith(
+        'marketing/campaigns/campaign-1',
+        expect.objectContaining({ name: 'Relance corrigée' }),
+      ),
     );
-    const creations = apiMocks.post.mock.calls.filter(([path]) => path === 'marketing/campaigns');
-    expect(creations).toHaveLength(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Envoyer' })).toBeEnabled());
+    expect(
+      apiMocks.post.mock.calls.filter(([path]) => path === 'marketing/campaigns'),
+    ).toHaveLength(1);
+  });
+
+  it('envoie un vrai test au gérant et dit à quelle adresse', async () => {
+    render(<NewMarketingCampaignPage />);
+    await fillRequiredFields();
+    fireEvent.click(screen.getByRole('button', { name: 'Créer et prévisualiser' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'M’envoyer un test' }));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Test envoyé à gerant@example.test.'),
+    );
+    expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/campaign-1/test-send');
+  });
+
+  it('rouvre une campagne de remplissage sans laisser changer ses destinataires', async () => {
+    window.history.replaceState(null, '', '?id=campaign-1');
+    apiMocks.get.mockImplementation((path: string) =>
+      Promise.resolve({
+        data: path === 'marketing/campaigns/campaign-1' ? { ...saved, segmentId: null } : [segment],
+      }),
+    );
+    render(<NewMarketingCampaignPage />);
+
+    expect(await screen.findByRole('heading', { name: 'Modifier la campagne' })).toBeVisible();
+    expect(screen.getByLabelText('Canal')).toBeDisabled();
+    expect(screen.getByLabelText('Segment')).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Envoyer' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et prévisualiser' }));
+    await waitFor(() => expect(apiMocks.patch).toHaveBeenCalled());
+    expect(apiMocks.patch.mock.calls[0]![1]).not.toHaveProperty('segmentId');
+    expect(apiMocks.patch.mock.calls[0]![1]).not.toHaveProperty('channel');
   });
 
   it('si l’aperçu échoue après la création, propose de relancer l’aperçu sans recréer', async () => {
     let previewCalls = 0;
     apiMocks.post.mockImplementation((path: string) => {
-      if (path === 'marketing/campaigns') return Promise.resolve({ data: { id: 'campaign-1' } });
+      if (path === 'marketing/campaigns') return Promise.resolve({ data: saved });
       if (path === 'marketing/campaigns/campaign-1/preview') {
         previewCalls += 1;
         return previewCalls === 1
@@ -261,7 +314,7 @@ describe('NewMarketingCampaignPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Créer et prévisualiser' }));
     expect(
-      await screen.findByText(/Brouillon créé, mais l’aperçu n’a pas pu être généré/),
+      await screen.findByText(/Campagne enregistrée, mais l’aperçu n’a pas pu être généré/),
     ).toBeInTheDocument();
     expect(screen.queryByText('Impossible de créer cette campagne.')).toBeNull();
 

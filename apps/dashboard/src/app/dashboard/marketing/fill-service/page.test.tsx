@@ -86,28 +86,29 @@ describe('FillServicePage', () => {
     expect(apiMocks.post).toHaveBeenCalledWith('marketing/fill-service/preview', {
       date: '2026-11-04',
       service: 'midi',
-      channel: 'SMS',
+      channel: 'EMAIL',
     });
+    expect(screen.getByText(/Gardez \{\{reservationLink\}\}/)).toBeInTheDocument();
   });
 
-  it('?channel=EMAIL ouvre l’aperçu en e-mail ; sans paramètre, il reste en SMS', async () => {
-    renderPage();
-    await waitFor(() =>
-      expect(apiMocks.post).toHaveBeenCalledWith('marketing/fill-service/preview', {
-        date: '2026-11-04',
-        service: 'midi',
-        channel: 'SMS',
-      }),
-    );
-
-    apiMocks.post.mockClear();
-    apiMocks.search = 'date=2026-11-04&service=midi&channel=EMAIL';
+  it('sans paramètre, l’aperçu s’ouvre en e-mail ; ?channel=SMS est respecté', async () => {
     renderPage();
     await waitFor(() =>
       expect(apiMocks.post).toHaveBeenCalledWith('marketing/fill-service/preview', {
         date: '2026-11-04',
         service: 'midi',
         channel: 'EMAIL',
+      }),
+    );
+
+    apiMocks.post.mockClear();
+    apiMocks.search = 'date=2026-11-04&service=midi&channel=SMS';
+    renderPage();
+    await waitFor(() =>
+      expect(apiMocks.post).toHaveBeenCalledWith('marketing/fill-service/preview', {
+        date: '2026-11-04',
+        service: 'midi',
+        channel: 'SMS',
       }),
     );
   });
@@ -235,6 +236,7 @@ describe('FillServicePage', () => {
   });
 
   it('crée la campagne sans envoyer, puis mène à la campagne créée', async () => {
+    apiMocks.search = 'date=2026-11-04&service=midi&channel=SMS';
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Créer la campagne' }));
 

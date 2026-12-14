@@ -4,6 +4,8 @@ import { MARKETING_CONSENT_VERSION } from '@suppernote/shared';
 import { closeApp, getApp } from '../../../test/helpers';
 import { db } from '../../../shared/db/client';
 import { marketingOptOutHash } from '../marketing-opt-out.service';
+import { env } from '../../../env';
+import { sendEmail } from '../../../shared/email';
 import { queues } from '../../../shared/queue/queues';
 import { createServiceFillDraft, previewServiceFill } from '../fill-service.service';
 import {
@@ -16,6 +18,11 @@ vi.mock('../fill-service.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../fill-service.service')>()),
   createServiceFillDraft: vi.fn(),
   previewServiceFill: vi.fn(),
+}));
+
+vi.mock('../../../shared/email', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../shared/email')>()),
+  sendEmail: vi.fn(),
 }));
 
 vi.mock('../fill-suggestions.service', () => ({
@@ -395,7 +402,7 @@ describe('marketing control plane routes', () => {
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual({
       error: 'AUDIENCE_EMPTY',
-      message: 'Aucun destinataire n’a donné son consentement : il n’y a rien à préparer.',
+      message: 'Aucun destinataire n’a donné son consentement : il n’y a rien à envoyer.',
     });
   });
 
@@ -537,7 +544,7 @@ describe('marketing control plane routes', () => {
         campaign: { id: 'campaign-1', channel: 'SMS' },
         audience: { captured: 2, sampleCustomer: 'Alice Martin' },
         render: { body: expect.stringContaining('Bonjour Alice') },
-        usage: { category: 'SMS_SEGMENTS', totalUnits: 2 },
+        usage: { category: 'SMS_SEGMENTS', totalUnits: 6 },
         costEstimate: { status: 'NOT_AVAILABLE' },
       },
     });
@@ -639,7 +646,7 @@ describe('marketing control plane routes', () => {
       payload: { channel: 'EMAIL', subject: 'Objet' },
     });
     expect(frozen.statusCode).toBe(409);
-    expect(frozen.json()).toEqual({ error: 'CAMPAIGN_AUDIENCE_FROZEN' });
+    expect(frozen.json()).toMatchObject({ error: 'CAMPAIGN_AUDIENCE_FROZEN' });
   });
 
   it('télécharge le rapport CSV agrégé avec un content-disposition', async () => {
@@ -727,6 +734,8 @@ describe('marketing control plane routes', () => {
       id: 'campaign-1',
       restaurantId: 'test-rest-1',
       status: MarketingCampaignStatus.READY,
+      channel: 'EMAIL',
+      audienceCount: 1,
     } as never);
     vi.mocked(db.marketingCampaign.update).mockResolvedValue({
       id: 'campaign-1',
@@ -748,6 +757,89 @@ describe('marketing control plane routes', () => {
         delay: expect.any(Number),
       }),
     );
+    // Un ancien travail de même identifiant ferait ignorer l'ajout : il est retiré avant.
+    expect(vi.mocked(queues.marketingCampaign.remove).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(queues.marketingCampaign.add).mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('retire une programmation, mais jamais celle d’un autre restaurant', async () => {
+    const app = await getApp();
+    const request = {
+      method: 'POST' as const,
+      url: '/marketing/campaigns/campaign-1/unschedule',
+      headers: AUTH,
+    };
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue(null as never);
+    expect((await app.inject(request)).statusCode).toBe(404);
+    expect(queues.marketingCampaign.remove).not.toHaveBeenCalled();
+
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({ id: 'campaign-1' } as never);
+    vi.mocked(db.marketingCampaign.updateMany).mockResolvedValue({ count: 1 } as never);
+    expect((await app.inject(request)).statusCode).toBe(200);
+
+    // Travail verrouillé : l'envoi a commencé.
+    vi.mocked(db.marketingCampaign.updateMany).mockClear();
+    vi.mocked(queues.marketingCampaign.remove).mockResolvedValueOnce(0);
+    expect((await app.inject(request)).statusCode).toBe(409);
+    expect(db.marketingCampaign.updateMany).not.toHaveBeenCalled();
+  });
+
+  describe('test envoyé au gérant', () => {
+    const request = {
+      method: 'POST' as const,
+      url: '/marketing/campaigns/campaign-1/test-send',
+      headers: AUTH,
+    };
+    beforeEach(() => {
+      process.env.MARKETING_SENDS_ENABLED = 'true';
+      env.MARKETING_EMAIL_FROM = 'bonjour@news.example.test';
+      vi.mocked(sendEmail).mockResolvedValue({ outcome: 'success' } as never);
+      vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+        id: 'campaign-1',
+        channel: 'EMAIL',
+        status: MarketingCampaignStatus.DRAFT,
+        subject: 'La truffe est là',
+        bodyTemplate: 'Bonjour {{customer.firstName}} {{reservationLink}} {{unsubscribeUrl}}',
+        timezone: 'Europe/Paris',
+        audienceCount: 1,
+        restaurant: { name: 'Chez Suppernote', slug: 'chez-suppernote' },
+      } as never);
+      vi.mocked(db.campaignAudienceMember.findMany).mockResolvedValue([]);
+      vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+        plan: 'PRO',
+        name: 'Chez Suppernote',
+        managerEmail: 'gerant@example.test',
+      } as never);
+    });
+
+    it('part à la seule adresse du gérant, marqué comme test, sans message de campagne', async () => {
+      const response = await (await getApp()).inject(request);
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ data: { sentTo: 'gerant@example.test' } });
+      expect(sendEmail).toHaveBeenCalledTimes(1);
+      expect(sendEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'gerant@example.test',
+          subject: '[Test] La truffe est là',
+          html: expect.stringContaining('>Réserver une table</a>'),
+        }),
+      );
+      expect(db.campaignMessage.createMany).not.toHaveBeenCalled();
+    });
+
+    it('ne part pas quand les envois sont coupés', async () => {
+      process.env.MARKETING_SENDS_ENABLED = 'false';
+      expect((await (await getApp()).inject(request)).statusCode).toBe(503);
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it('dit l’échec du fournisseur au lieu d’annoncer un envoi', async () => {
+      vi.mocked(sendEmail).mockResolvedValue({ outcome: 'failure_certain' } as never);
+      const response = await (await getApp()).inject(request);
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ error: 'CAMPAIGN_TEST_FAILED' });
+    });
   });
 
   it('marque la campagne en échec si l enqueue Redis est ambigu', async () => {

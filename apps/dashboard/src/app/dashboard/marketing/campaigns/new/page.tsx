@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowLeft, Check, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,6 +15,7 @@ import { takeCampaignDraft } from '@/features/companion/campaign-draft';
 import { useApi } from '@/lib/api';
 import { featureLockFromError, type FeatureLock } from '@/lib/api-error';
 import { getErrorMessage } from '@/types/api';
+import { LaunchCampaignDialog } from '../../LaunchCampaignDialog';
 
 type MarketingChannel = 'SMS' | 'EMAIL' | 'WHATSAPP';
 
@@ -64,12 +67,18 @@ type CampaignPreview = {
   };
 };
 
-type CampaignTestPreview = {
-  mode: 'DRY_RUN';
-  providerContacted: false;
-  recipient: 'MANAGER';
-  reason: string;
-  preview: CampaignPreview;
+type SavedCampaign = {
+  id: string;
+  name: string;
+  objective: string;
+  channel: MarketingChannel;
+  status: string;
+  segmentId: string | null;
+  subject: string | null;
+  bodyTemplate: string;
+  timezone: string;
+  scheduledAt: string | null;
+  audienceCount: number;
 };
 
 type Draft = {
@@ -80,7 +89,6 @@ type Draft = {
   subject: string;
   bodyTemplate: string;
   timezone: string;
-  scheduledAt: string;
 };
 
 const CHANNEL_LABELS: Record<MarketingChannel, string> = {
@@ -96,14 +104,6 @@ const DEFAULT_BODY: Record<MarketingChannel, string> = {
   WHATSAPP:
     'Bonjour {{customer.firstName}}, vous nous manquez chez {{restaurant.name}}. Réservez ici : {{reservationLink}} {{unsubscribeUrl}}',
 };
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
-}
 
 function formatEur(value: number | string | null): string {
   if (value === null) return '—';
@@ -123,6 +123,7 @@ const EXCLUSION_LABELS: Record<string, string> = {
   NO_CONTACT: 'Sans coordonnées pour ce canal',
   NO_CONSENT: 'Consentement non recueilli',
   OPTED_OUT: 'Désinscrits',
+  OPTED_OUT_REGISTER: 'Désinscrits',
   FREQUENCY_CAP: 'Déjà contactés récemment',
 };
 
@@ -161,12 +162,11 @@ function initialDraft(): Draft {
   return {
     name: '',
     objective: '',
-    channel: 'SMS',
+    channel: 'EMAIL',
     segmentId: '',
     subject: '',
-    bodyTemplate: DEFAULT_BODY.SMS,
+    bodyTemplate: DEFAULT_BODY.EMAIL,
     timezone: 'Europe/Paris',
-    scheduledAt: '',
   };
 }
 
@@ -174,7 +174,7 @@ function initialDraft(): Draft {
 const PENDING_PLACEHOLDER = /\[[^\]]*\]/;
 
 /** Contrôles avant l'appel API : on dit quoi corriger plutôt que d'attendre un refus en anglais. */
-function draftProblem(draft: Draft): string | null {
+function draftProblem(draft: Draft, audienceLocked: boolean): string | null {
   if (
     [draft.name, draft.objective, draft.subject, draft.bodyTemplate].some((text) =>
       PENDING_PLACEHOLDER.test(text),
@@ -182,7 +182,7 @@ function draftProblem(draft: Draft): string | null {
   ) {
     return 'Le texte contient encore un passage entre crochets, comme « [à compléter] » ou « [à vérifier] ». Complétez-le avant l’envoi.';
   }
-  if (!draft.name.trim() || !draft.objective.trim() || !draft.segmentId) {
+  if (!draft.name.trim() || !draft.objective.trim() || (!audienceLocked && !draft.segmentId)) {
     return 'Renseignez le nom, l’objectif et le segment de la campagne.';
   }
   if (draft.channel === 'EMAIL' && !draft.subject.trim()) return 'Ajoutez un objet à votre e-mail.';
@@ -208,21 +208,44 @@ function campaignErrorMessage(err: unknown, fallback: string): string {
 }
 
 export default function NewMarketingCampaignPage() {
-  const { get, post, orgId } = useApi();
+  const router = useRouter();
+  const { get, post, patch, orgId } = useApi();
   const [segments, setSegments] = useState<Segment[]>([]);
   const [draft, setDraft] = useState<Draft>(initialDraft);
   const [audience, setAudience] = useState<AudiencePreview | null>(null);
   const [campaignPreview, setCampaignPreview] = useState<CampaignPreview | null>(null);
-  const [testPreview, setTestPreview] = useState<CampaignTestPreview | null>(null);
-  const [createdCampaignId, setCreatedCampaignId] = useState<string | null>(null);
+  const [campaign, setCampaign] = useState<SavedCampaign | null>(null);
+  const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
+  const [sendsEnabled, setSendsEnabled] = useState(true);
+  const [launching, setLaunching] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [action, setAction] = useState<'audience' | 'create' | 'test' | null>(null);
+  const [action, setAction] = useState<'audience' | 'save' | 'test' | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   // Échec du chargement des segments : séparé de `error` (actions) pour rester affiché avec son « Réessayer ».
   const [segmentsError, setSegmentsError] = useState('');
   const [lock, setLock] = useState<FeatureLock | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+
+  const generatePreview = useCallback(
+    async (id: string) => {
+      setAction('save');
+      setPreviewFailed(false);
+      try {
+        const previewResponse = await post<{ data: CampaignPreview }>(
+          `marketing/campaigns/${id}/preview`,
+        );
+        setCampaignPreview(previewResponse.data ?? null);
+      } catch {
+        // Le brouillon existe déjà : on ne refait jamais « Créer », on propose de relancer l'aperçu.
+        setPreviewFailed(true);
+        setNotice('');
+      } finally {
+        setAction(null);
+      }
+    },
+    [post],
+  );
 
   const loadSegments = useCallback(async () => {
     if (!orgId) {
@@ -233,20 +256,44 @@ export default function NewMarketingCampaignPage() {
     setSegmentsError('');
     setLock(null);
     try {
-      const response = await get<{ data: Segment[] }>('marketing/segments');
+      const id = new URLSearchParams(window.location.search).get('id');
+      const [response, existing, readiness] = await Promise.all([
+        get<{ data: Segment[] }>('marketing/segments'),
+        id ? get<{ data: SavedCampaign }>(`marketing/campaigns/${encodeURIComponent(id)}`) : null,
+        get<{ data: { sendsEnabled: boolean } }>('marketing/providers/readiness').catch(() => null),
+      ]);
+      // Réglage illisible : on laisse le bouton, l'API refuse avec sa propre explication.
+      setSendsEnabled(readiness?.data?.sendsEnabled !== false);
       const loaded = Array.isArray(response.data) ? response.data : [];
       setSegments(loaded);
-      setDraft((previous) => ({
-        ...previous,
-        segmentId: previous.segmentId || loaded[0]?.id || '',
-      }));
+      if (existing?.data) {
+        const fields = existing.data;
+        const opened: Draft = {
+          name: fields.name,
+          objective: fields.objective,
+          channel: fields.channel,
+          segmentId: fields.segmentId ?? '',
+          subject: fields.subject ?? '',
+          bodyTemplate: fields.bodyTemplate,
+          timezone: fields.timezone,
+        };
+        setCampaign(existing.data);
+        setDraft(opened);
+        setSavedDraft(opened);
+        void generatePreview(existing.data.id);
+      } else {
+        setDraft((previous) => ({
+          ...previous,
+          segmentId: previous.segmentId || loaded[0]?.id || '',
+        }));
+      }
     } catch (err: unknown) {
       setLock(featureLockFromError(err));
       setSegmentsError(getErrorMessage(err, 'Impossible de charger les segments marketing.'));
     } finally {
       setLoading(false);
     }
-  }, [get, orgId]);
+  }, [get, orgId, generatePreview]);
 
   useEffect(() => {
     void loadSegments();
@@ -265,6 +312,14 @@ export default function NewMarketingCampaignPage() {
       bodyTemplate: stored.body,
     }));
   }, []);
+
+  // Une campagne prête, ou créée pour remplir un service, garde ses destinataires et son canal.
+  const audienceLocked =
+    campaign !== null && (campaign.status !== 'DRAFT' || campaign.segmentId === null);
+  const editable = campaign === null || ['DRAFT', 'READY'].includes(campaign.status);
+  const dirty =
+    savedDraft !== null &&
+    (Object.keys(draft) as Array<keyof Draft>).some((key) => draft[key] !== savedDraft[key]);
 
   const selectedSegment = useMemo(
     () => segments.find((segment) => segment.id === draft.segmentId) ?? null,
@@ -289,7 +344,6 @@ export default function NewMarketingCampaignPage() {
     setNotice('');
     setAudience(null);
     setCampaignPreview(null);
-    setTestPreview(null);
   }
 
   async function previewAudience() {
@@ -315,71 +369,54 @@ export default function NewMarketingCampaignPage() {
     }
   }
 
-  async function generatePreview(id: string) {
-    setAction('create');
-    setPreviewFailed(false);
-    try {
-      const previewResponse = await post<{ data: CampaignPreview }>(
-        `marketing/campaigns/${id}/preview`,
-      );
-      setCampaignPreview(previewResponse.data ?? null);
-      setTestPreview(null);
-      setNotice('Brouillon enregistré. Vérifiez le rendu ci-contre.');
-    } catch {
-      // Le brouillon existe déjà : on ne refait jamais « Créer », on propose de relancer l'aperçu.
-      setPreviewFailed(true);
-      setNotice('');
-    } finally {
-      setAction(null);
-    }
-  }
-
-  async function createCampaign(event: FormEvent<HTMLFormElement>) {
+  async function saveCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (createdCampaignId) return;
-    const problem = draftProblem(draft);
+    const problem = draftProblem(draft, audienceLocked);
     if (problem) {
       setError(problem);
       return;
     }
-    setAction('create');
+    setAction('save');
     setError('');
     setNotice('');
-    let id: string | undefined;
+    const content = {
+      name: draft.name.trim(),
+      objective: draft.objective.trim(),
+      subject: draft.channel === 'EMAIL' ? draft.subject.trim() || null : null,
+      bodyTemplate: draft.bodyTemplate,
+      timezone: draft.timezone,
+      ...(audienceLocked ? {} : { channel: draft.channel, segmentId: draft.segmentId }),
+    };
+    let saved: SavedCampaign;
     try {
-      const response = await post<{ data: { id: string } }>('marketing/campaigns', {
-        name: draft.name.trim(),
-        objective: draft.objective.trim(),
-        channel: draft.channel,
-        segmentId: draft.segmentId,
-        subject: draft.channel === 'EMAIL' ? draft.subject.trim() || null : null,
-        bodyTemplate: draft.bodyTemplate,
-        timezone: draft.timezone.trim() || 'Europe/Paris',
-        scheduledAt: draft.scheduledAt ? new Date(draft.scheduledAt).toISOString() : null,
-      });
-      id = response.data?.id;
-      if (!id) throw new Error('La campagne créée ne possède pas d’identifiant.');
-      setCreatedCampaignId(id);
+      const response = campaign
+        ? await patch<{ data: SavedCampaign }>(`marketing/campaigns/${campaign.id}`, content)
+        : await post<{ data: SavedCampaign }>('marketing/campaigns', content);
+      saved = response.data;
+      if (!saved?.id) throw new Error('La campagne n’a pas pu être enregistrée.');
+      setCampaign(saved);
+      setSavedDraft(draft);
+      // Recharger la page doit rouvrir cette campagne, pas en commencer une autre.
+      window.history.replaceState(null, '', `?id=${encodeURIComponent(saved.id)}`);
     } catch (err: unknown) {
-      setError(campaignErrorMessage(err, 'Impossible de créer cette campagne.'));
+      setError(campaignErrorMessage(err, 'Impossible d’enregistrer cette campagne.'));
       setAction(null);
       return;
     }
-    await generatePreview(id);
+    setNotice('Campagne enregistrée. Vérifiez le rendu.');
+    await generatePreview(saved.id);
   }
 
-  async function testForManager() {
-    if (!createdCampaignId) return;
+  async function sendTest() {
+    if (!campaign) return;
     setAction('test');
-    setError('');
-    setNotice('');
     try {
-      const response = await post<{ data: CampaignTestPreview }>(
-        `marketing/campaigns/${createdCampaignId}/test`,
+      const response = await post<{ data: { sentTo: string } }>(
+        `marketing/campaigns/${campaign.id}/test-send`,
       );
-      setTestPreview(response.data ?? null);
+      toast.success(`Test envoyé à ${response.data.sentTo}.`);
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Impossible de générer le test gérant'));
+      toast.error(getErrorMessage(err, 'Le message de test n’est pas parti.'));
     } finally {
       setAction(null);
     }
@@ -393,8 +430,6 @@ export default function NewMarketingCampaignPage() {
       </div>
     );
   }
-
-  const frozen = createdCampaignId !== null;
 
   return (
     <div className="space-y-6">
@@ -410,7 +445,9 @@ export default function NewMarketingCampaignPage() {
             Retour au marketing
           </Link>
         </Button>
-        <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Nouvelle campagne</h1>
+        <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
+          {campaign ? 'Modifier la campagne' : 'Nouvelle campagne'}
+        </h1>
       </header>
 
       {lock && <FeatureLockCard lock={lock} feature="Campagnes" />}
@@ -449,18 +486,20 @@ export default function NewMarketingCampaignPage() {
         </div>
       )}
 
-      <form className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]" onSubmit={createCampaign}>
+      <form className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]" onSubmit={saveCampaign}>
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Contenu et ciblage</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {frozen && (
+            {!editable && (
               <p className="rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
-                Brouillon enregistré : les modifications se font depuis la liste des campagnes.
+                {campaign?.status === 'SCHEDULED'
+                  ? 'Cette campagne est programmée. Déprogrammez-la pour la modifier.'
+                  : 'Cette campagne ne peut plus être modifiée.'}
               </p>
             )}
-            <fieldset disabled={frozen} className="space-y-4 border-0 p-0">
+            <fieldset disabled={!editable || action === 'save'} className="space-y-4 border-0 p-0">
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-1 text-sm font-medium">
                   Nom
@@ -475,6 +514,7 @@ export default function NewMarketingCampaignPage() {
                   Canal
                   <select
                     aria-label="Canal"
+                    disabled={audienceLocked}
                     value={draft.channel}
                     onChange={(event) => updateChannel(event.target.value as MarketingChannel)}
                     className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
@@ -485,6 +525,12 @@ export default function NewMarketingCampaignPage() {
                       </option>
                     ))}
                   </select>
+                  {draft.channel !== 'EMAIL' && (
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      L’envoi de campagnes par {CHANNEL_LABELS[draft.channel]} n’est pas encore
+                      ouvert.
+                    </span>
+                  )}
                 </label>
               </div>
 
@@ -502,17 +548,21 @@ export default function NewMarketingCampaignPage() {
                 Segment
                 <select
                   aria-label="Segment"
+                  disabled={audienceLocked}
                   value={draft.segmentId}
                   onChange={(event) => {
                     updateDraft({ segmentId: event.target.value });
                     setAudience(null);
                     setCampaignPreview(null);
-                    setTestPreview(null);
                   }}
                   className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
                 >
                   <option value="">
-                    {segmentsError ? 'Segments indisponibles' : 'Sélectionner un segment'}
+                    {segmentsError
+                      ? 'Segments indisponibles'
+                      : campaign && !campaign.segmentId
+                        ? 'Clients choisis pour ce service'
+                        : 'Sélectionner un segment'}
                   </option>
                   {segments.map((segment) => (
                     <option key={segment.id} value={segment.id}>
@@ -573,14 +623,6 @@ export default function NewMarketingCampaignPage() {
                     ))}
                   </select>
                 </label>
-                <label className="space-y-1 text-sm font-medium">
-                  Date indicative (facultative)
-                  <Input
-                    type="datetime-local"
-                    value={draft.scheduledAt}
-                    onChange={(event) => updateDraft({ scheduledAt: event.target.value })}
-                  />
-                </label>
               </div>
 
               <div className="flex flex-wrap gap-2 pt-2">
@@ -588,7 +630,7 @@ export default function NewMarketingCampaignPage() {
                   type="button"
                   variant="outline"
                   onClick={() => void previewAudience()}
-                  disabled={action !== null || !draft.segmentId || frozen}
+                  disabled={action !== null || !draft.segmentId || audienceLocked}
                   className="transition-all duration-200"
                 >
                   {action === 'audience' && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
@@ -596,16 +638,16 @@ export default function NewMarketingCampaignPage() {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={action !== null || frozen || segmentsError !== ''}
+                  disabled={action !== null || segmentsError !== ''}
                   className="transition-all duration-200"
                 >
-                  {action === 'create' && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
-                  Créer et prévisualiser
+                  {action === 'save' && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                  {campaign ? 'Enregistrer et prévisualiser' : 'Créer et prévisualiser'}
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">Rien n&apos;est envoyé à cette étape.</p>
             </fieldset>
-            {frozen && (
+            {campaign && (
               <Button asChild variant="outline" className="transition-all duration-200">
                 <Link href="/dashboard/marketing">Voir dans Marketing</Link>
               </Button>
@@ -700,43 +742,63 @@ export default function NewMarketingCampaignPage() {
                         ? 'L’aperçu utilise un client fictif, faute de client dans l’audience.'
                         : `Exemple basé sur ${campaignPreview.audience.sampleCustomer ?? 'un client de l’audience'}.`}
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                      Brouillon enregistré · prévu le{' '}
-                      {formatDate(campaignPreview.campaign.scheduledAt)}
-                    </p>
-                    {createdCampaignId && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void testForManager()}
-                        disabled={action !== null}
-                        className="transition-all duration-200"
-                      >
-                        {action === 'test' && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
-                        Tester l’aperçu
-                      </Button>
+                    {campaign && editable && campaign.channel === 'EMAIL' && (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void sendTest()}
+                          disabled={action !== null || dirty}
+                          className="transition-all duration-200"
+                        >
+                          {action === 'test' && (
+                            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                          )}
+                          M’envoyer un test
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => setLaunching(true)}
+                          disabled={
+                            action !== null ||
+                            dirty ||
+                            campaign.audienceCount === 0 ||
+                            !sendsEnabled
+                          }
+                          className="transition-all duration-200"
+                        >
+                          Envoyer
+                        </Button>
+                      </div>
                     )}
-                    {testPreview && (
-                      <p className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
-                        Test effectué : aucun message n’a été envoyé.
-                      </p>
-                    )}
+                    {campaign &&
+                      editable &&
+                      (dirty || !sendsEnabled || campaign.channel !== 'EMAIL') && (
+                        <p className="text-xs text-muted-foreground">
+                          {campaign.channel !== 'EMAIL'
+                            ? `L’envoi de campagnes par ${CHANNEL_LABELS[campaign.channel]} n’est pas encore ouvert.`
+                            : dirty
+                              ? 'Enregistrez vos modifications avant d’envoyer.'
+                              : 'Les envois ne sont pas encore ouverts sur votre compte.'}
+                        </p>
+                      )}
                   </div>
                 ) : null}
               </CardContent>
             </Card>
           )}
-          {previewFailed && createdCampaignId && (
+          {previewFailed && campaign && (
             <div className="space-y-3 text-sm">
               <p className="text-muted-foreground">
-                Brouillon créé, mais l’aperçu n’a pas pu être généré.
+                Campagne enregistrée, mais l’aperçu n’a pas pu être généré.
               </p>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => void generatePreview(createdCampaignId)}
+                onClick={() => void generatePreview(campaign.id)}
                 disabled={action !== null}
                 className="transition-all duration-200"
               >
@@ -746,6 +808,16 @@ export default function NewMarketingCampaignPage() {
           )}
         </div>
       </form>
+
+      {campaign && launching && (
+        <LaunchCampaignDialog
+          campaign={campaign}
+          onClose={() => setLaunching(false)}
+          onLaunched={({ id }) =>
+            router.push(`/dashboard/marketing?campaign=${encodeURIComponent(id)}`)
+          }
+        />
+      )}
     </div>
   );
 }

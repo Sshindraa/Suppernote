@@ -3306,9 +3306,10 @@ export function FloorPlanCanvas({
   const liveDateRef = useRef(liveDate);
   liveDateRef.current = liveDate;
   const [reservations, setReservations] = useState<PlanningReservation[]>([]);
-  // Fiche de service (habitué, allergie, occasion, absences) : une seule lecture pour tout le service.
+  const [serviceCardRevision, setServiceCardRevision] = useState(0);
   const serviceCards = useServiceCards(
     live ? reservations.map((reservation) => reservation.id) : [],
+    serviceCardRevision,
   );
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>([]);
   const [waitingListLoading, setWaitingListLoading] = useState(false);
@@ -4002,9 +4003,8 @@ export function FloorPlanCanvas({
       } finally {
         if (pollAbortRef.current === controller) {
           setWaitingListLoading(false);
-        }
-        if (pollAbortRef.current === controller) {
           pollInFlightRef.current = false;
+          if (!controller.signal.aborted) setServiceCardRevision((revision) => revision + 1);
         }
       }
     },

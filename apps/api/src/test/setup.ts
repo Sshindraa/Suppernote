@@ -594,12 +594,14 @@ vi.mock('ioredis', () => {
 
 // ── Mock BullMQ ──
 vi.mock('bullmq', () => {
+  class UnrecoverableError extends Error {}
   class Queue {
     name: string;
     constructor(name: string) {
       this.name = name;
     }
     add = vi.fn().mockResolvedValue({});
+    remove = vi.fn().mockResolvedValue(1);
     getJob = vi.fn().mockResolvedValue(undefined);
     getDelayed = vi.fn().mockResolvedValue([]);
     upsertJobScheduler = vi.fn().mockResolvedValue({});
@@ -608,7 +610,11 @@ vi.mock('bullmq', () => {
     on = vi.fn();
     close = vi.fn();
   }
-  return { Queue, Worker };
+  return {
+    UnrecoverableError,
+    Queue,
+    Worker,
+  };
 });
 
 // ── Mock Sentry ──

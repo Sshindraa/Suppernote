@@ -7,60 +7,70 @@ import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ServiceCard, ServiceCardBadge } from '@/types/api';
 
-/** Same cap as the API: one request covers a whole service list. */
+/** Same maximum as the service-card API. */
 const MAX_IDS_PER_REQUEST = 200;
 
 export interface ServiceCardsState {
   cards: Map<string, ServiceCard>;
   loading: boolean;
-  error: boolean;
+  unavailable: Set<string>;
 }
 
-/**
- * Service badges for a whole reservation list, in one request. A failure never
- * blocks the list: the badges simply show a discreet "unavailable" mark.
- */
 export function useServiceCards(reservationIds: string[], revision = 0): ServiceCardsState {
   const { get, orgId } = useApi();
-  const key = orgId
-    ? [...new Set(reservationIds)].sort().slice(0, MAX_IDS_PER_REQUEST).join(',')
-    : '';
-  // Result of the latest finished request, tagged with its list: while the list
-  // changes, the previous badges stay on screen and `loading` is derived.
-  const [result, setResult] = useState<{
-    key: string;
-    orgId?: string;
-    cards: Map<string, ServiceCard>;
-    error: boolean;
-  }>({ key: '', cards: new Map(), error: false });
+  const key = orgId ? [...new Set(reservationIds)].sort().join(',') : '';
+  const [result, setResult] = useState<
+    (ServiceCardsState & { key: string; orgId?: string }) | null
+  >(null);
 
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
-    get<{ data: ServiceCard[] }>(`customers/service-cards?reservationIds=${key}`, {
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (controller.signal.aborted) return;
+    const ids = key.split(',');
+    const batches: string[][] = [];
+    for (let i = 0; i < ids.length; i += MAX_IDS_PER_REQUEST) {
+      batches.push(ids.slice(i, i + MAX_IDS_PER_REQUEST));
+    }
+    void Promise.allSettled(
+      batches.map((batch) =>
+        get<{ data: ServiceCard[] }>(`customers/service-cards?reservationIds=${batch.join(',')}`, {
+          signal: controller.signal,
+        }),
+      ),
+    ).then((responses) => {
+      if (controller.signal.aborted) return;
+      setResult((previous) => {
         const cards = new Map<string, ServiceCard>();
-        for (const card of response?.data ?? []) cards.set(card.reservationId, card);
-        setResult({ key, orgId, cards, error: false });
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setResult({ key, orgId, cards: new Map(), error: true });
+        const unavailable = new Set<string>();
+        responses.forEach((response, i) => {
+          const batchCards = new Map(
+            (response.status === 'fulfilled' && Array.isArray(response.value?.data)
+              ? response.value.data
+              : []
+            ).map((card) => [card.reservationId, card]),
+          );
+          for (const id of batches[i]) {
+            const card = batchCards.get(id);
+            if (card) {
+              cards.set(id, card);
+            } else {
+              unavailable.add(id);
+              // L’alerte connue reste visible si sa nouvelle lecture échoue.
+              const prior = previous?.orgId === orgId ? previous?.cards.get(id) : undefined;
+              if (prior) cards.set(id, prior);
+            }
+          }
+        });
+        return { key, orgId, cards, unavailable, loading: false };
       });
+    });
     return () => controller.abort();
   }, [get, key, orgId, revision]);
 
-  if (!key || result.orgId !== orgId) {
-    return { cards: new Map(), loading: Boolean(key), error: false };
+  if (!key || !result || result.orgId !== orgId) {
+    return { cards: new Map(), loading: Boolean(key), unavailable: new Set() };
   }
-  return {
-    cards: result.cards,
-    loading: result.key !== key,
-    error: result.key === key && result.error,
-  };
+  return { cards: result.cards, loading: result.key !== key, unavailable: result.unavailable };
 }
 
 const BADGE_STYLES: Record<ServiceCardBadge['kind'], string> = {
@@ -90,16 +100,20 @@ export function ServiceCardBadges({
   state: ServiceCardsState;
   className?: string;
 }) {
-  if (state.loading && state.cards.size === 0) {
+  const card = state.cards.get(reservationId);
+  const unavailable = state.unavailable.has(reservationId);
+  if (state.loading && !card && !unavailable) {
     return <Skeleton className={cn('h-5 w-24 rounded-full', className)} aria-hidden />;
   }
-  if (state.error) {
-    return (
-      <span className={cn('text-xs text-muted-foreground', className)}>Fiche indisponible</span>
-    );
+  if (!unavailable) {
+    return <ServiceBadgeList badges={card?.badges ?? []} className={className} />;
   }
-  const badges = state.cards.get(reservationId)?.badges ?? [];
-  return <ServiceBadgeList badges={badges} className={className} />;
+  return (
+    <div className={cn('space-y-1', className)}>
+      <ServiceBadgeList badges={card?.badges ?? []} />
+      <span className="text-xs text-muted-foreground">Fiche indisponible</span>
+    </div>
+  );
 }
 
 export function ServiceBadgeList({

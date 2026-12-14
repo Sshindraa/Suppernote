@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   MarketingCampaignStatus,
   MarketingChannel,
@@ -12,6 +12,7 @@ import {
   compileCustomerSegmentWhere,
   parseCustomerSegmentDefinition,
 } from '../customers/customer-segment.service';
+import { buildMarketingUnsubscribeUrl } from './marketing-unsubscribe.service';
 import { loadOptedOutCustomerIds } from './marketing-opt-out.service';
 import {
   loadLegacyMarketingOptIns,
@@ -20,6 +21,8 @@ import {
 } from './marketing-permission.service';
 import { countSmsSegments, countSmsUnits } from '../usage/messaging-usage.service';
 import { resolveUsageTariff } from '../usage/usage-tariff.service';
+import { sendEmail } from '../../shared/email';
+import { normalizeCustomerEmail } from '../customers/customer-crm.service';
 
 export const CAMPAIGN_CHANNELS = ['SMS', 'EMAIL', 'WHATSAPP'] as const;
 export const MAX_CAMPAIGN_AUDIENCE = 10_000;
@@ -209,6 +212,52 @@ export function toMarketingHtml(text: string, linkLabels: Record<string, string>
     return `<a href="${url}">${labels.get(url) ?? url}</a>${trailing}`;
   });
   return linked.replaceAll(/\r?\n/g, '<br>');
+}
+
+export function buildMarketingReservationLink(
+  slug: string | null | undefined,
+  attributionToken?: string,
+): string {
+  // `/book/:slug` is the canonical public booking URL. The dashboard
+  // middleware rewrites it to the reservation widget while preserving query
+  // parameters, so the signed token reaches the API creation route.
+  const base =
+    process.env.DASHBOARD_URL?.trim() ||
+    process.env.SITE_URL?.trim() ||
+    process.env.PUBLIC_URL?.trim() ||
+    'https://suppernote.com';
+  const path = slug ? `/book/${encodeURIComponent(slug)}` : '/';
+  try {
+    const url = new URL(path, base);
+    if (attributionToken) url.searchParams.set('marketingAttributionToken', attributionToken);
+    return url.toString();
+  } catch {
+    const suffix = attributionToken
+      ? `?marketingAttributionToken=${encodeURIComponent(attributionToken)}`
+      : '';
+    return `${base.replace(/\/$/, '')}${path}${suffix}`;
+  }
+}
+
+/**
+ * Interrupteur global de sécurité du pilote : `MARKETING_RECIPIENT_ALLOWLIST` (adresses e-mail ou
+ * numéros, séparés par des virgules). Renseigné, seuls ces contacts reçoivent un message marketing,
+ * tous restaurants confondus ; vide ou absent, aucune restriction. Contrairement à
+ * `EMAIL_TEST_ALLOWLIST`, il ne touche ni les confirmations ni les alertes.
+ */
+export function marketingRecipientAllowlist(
+  environment: NodeJS.ProcessEnv = process.env,
+): Set<string> | null {
+  const entries = (environment.MARKETING_RECIPIENT_ALLOWLIST ?? '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry.length > 0);
+  return entries.length > 0 ? new Set(entries) : null;
+}
+
+/** Nom affiché = restaurant, entre guillemets : une virgule dans le nom ne casse pas l'en-tête. */
+export function marketingFromHeader(restaurantName: string, address: string): string {
+  return `"${restaurantName.replaceAll(/["\\\r\n]/g, '')}" <${address}>`;
 }
 
 export async function ensureCampaignMessages(
@@ -590,6 +639,25 @@ export async function estimateCampaignCost(args: {
       };
 }
 
+/**
+ * Liens aussi longs que les vrais, pour chiffrer un SMS : les jetons signés font l'essentiel de sa
+ * longueur. Longueurs des jetons `v1` vérifiées par test (identifiants UUID).
+ */
+const ATTRIBUTION_TOKEN_LENGTH = 279;
+const UNSUBSCRIBE_TOKEN_LENGTH = 242;
+export function costSampleLinks(slug: string | null | undefined): {
+  reservationLink: string;
+  unsubscribeUrl: string;
+} {
+  return {
+    reservationLink: buildMarketingReservationLink(
+      slug,
+      slug ? 'x'.repeat(ATTRIBUTION_TOKEN_LENGTH) : undefined,
+    ),
+    unsubscribeUrl: buildMarketingUnsubscribeUrl('x'.repeat(UNSUBSCRIBE_TOKEN_LENGTH)),
+  };
+}
+
 function previewContext(
   customerName: string | null | undefined,
   restaurantName: string,
@@ -635,7 +703,7 @@ export async function previewMarketingCampaign(args: {
       scheduledAt: true,
       timezone: true,
       audienceCount: true,
-      restaurant: { select: { name: true } },
+      restaurant: { select: { name: true, slug: true } },
     },
   });
   if (!campaign) throw new Error('CAMPAIGN_NOT_FOUND');
@@ -661,14 +729,18 @@ export async function previewMarketingCampaign(args: {
   const rendered = previewContext(sampleCustomer?.name, campaign.restaurant.name);
   const body = renderMarketingTemplate(content.bodyTemplate, rendered.context);
   const isSms = campaign.channel === 'SMS';
-  const smsUnits = isSms ? countSmsUnits(body) : null;
-  const unitsPerMessage = isSms ? countSmsSegments(body) : 1;
+  const billedBody = renderMarketingTemplate(content.bodyTemplate, {
+    ...rendered.context,
+    ...costSampleLinks(campaign.restaurant.slug),
+  });
+  const smsUnits = isSms ? countSmsUnits(billedBody) : null;
+  const unitsPerMessage = isSms ? countSmsSegments(billedBody) : 1;
   const encoding = isSms ? smsUnits!.encoding : 'message';
   // A scheduled campaign is priced against its execution window. An
   // unscheduled draft uses the preview instant and is recalculated on send.
   const costEstimate = await estimateCampaignCost({
     channel: campaign.channel as CampaignChannelCode,
-    body,
+    body: billedBody,
     audienceCount: campaign.audienceCount,
     occurredAt: campaign.scheduledAt ?? new Date(),
   });
@@ -728,6 +800,47 @@ export async function testMarketingCampaign(args: {
   };
 }
 
+/**
+ * Envoie un vrai exemplaire de test à l'adresse du gérant. Aucun message de campagne n'est créé et
+ * aucun client n'est touché ; les liens sont ceux de l'aperçu, donc sans effet.
+ */
+export async function sendMarketingCampaignTest(args: {
+  restaurantId: string;
+  campaignId: string;
+}): Promise<{ sentTo: string }> {
+  const { campaign, render } = await previewMarketingCampaign(args);
+  if (campaign.channel !== 'EMAIL') throw new Error('CAMPAIGN_CHANNEL_NOT_OPEN');
+  const from = env.MARKETING_EMAIL_FROM;
+  if (!from) throw new Error('CAMPAIGN_TEST_FAILED');
+  const restaurant = await db.restaurant.findUnique({
+    where: { id: args.restaurantId },
+    select: { name: true, managerEmail: true, formattedAddress: true },
+  });
+  const to = normalizeCustomerEmail(restaurant?.managerEmail ?? '');
+  if (!restaurant || !to) throw new Error('CAMPAIGN_TEST_NO_RECIPIENT');
+  const allowlist = marketingRecipientAllowlist();
+  if (allowlist && !allowlist.has(to.toLowerCase())) throw new Error('CAMPAIGN_TEST_FAILED');
+  const links = previewContext(null, restaurant.name).context;
+  const result = await sendEmail({
+    to,
+    subject: `[Test] ${render.subject ?? restaurant.name}`,
+    html: toMarketingHtml(`${render.body}\n\n${marketingEmailFooter(restaurant)}`, {
+      [links.reservationLink]: 'Réserver une table',
+      [links.unsubscribeUrl]: 'Se désinscrire',
+    }),
+    from: marketingFromHeader(restaurant.name, from),
+    replyTo: to,
+    usage: {
+      restaurantId: args.restaurantId,
+      sourceType: 'marketing_campaign_test',
+      sourceId: randomUUID(),
+      metadata: { messageType: 'marketing_campaign_test', campaignId: args.campaignId },
+    },
+  });
+  if (result && result.outcome !== 'success') throw new Error('CAMPAIGN_TEST_FAILED');
+  return { sentTo: to };
+}
+
 export type MarketingCampaignUpdateInput = {
   name?: string;
   objective?: string;
@@ -766,6 +879,13 @@ export async function updateMarketingCampaign(args: {
   if (campaign.status !== MarketingCampaignStatus.DRAFT && (channelChanged || segmentChanged)) {
     throw new Error('CAMPAIGN_AUDIENCE_FROZEN');
   }
+  // Campagne de remplissage : audience calculée par canal, sans segment pour la recalculer.
+  if (channelChanged && !campaign.segmentId && !args.changes.segmentId) {
+    throw new Error('CAMPAIGN_AUDIENCE_FROZEN');
+  }
+  // L'accord et les coordonnées dépendent du canal : en changer recalcule aussi l'audience.
+  const audienceChanged = segmentChanged || channelChanged;
+  const nextSegmentId = args.changes.segmentId ?? campaign.segmentId ?? undefined;
   const nextBody = args.changes.bodyTemplate ?? campaign.bodyTemplate;
   const nextSubject = args.changes.subject === undefined ? campaign.subject : args.changes.subject;
   const content = validateMarketingTemplate({
@@ -790,11 +910,11 @@ export async function updateMarketingCampaign(args: {
   }
 
   let audience: CampaignAudiencePreview | null = null;
-  if (segmentChanged) {
+  if (audienceChanged) {
     audience = await buildAudience({
       restaurantId: args.restaurantId,
       channel: nextChannel,
-      segmentId: args.changes.segmentId,
+      segmentId: nextSegmentId,
     });
   }
 
@@ -825,9 +945,9 @@ export async function updateMarketingCampaign(args: {
         bodyTemplate: content.bodyTemplate,
         scheduledAt: nextScheduledAt,
         timezone: nextTimezone,
-        ...(segmentChanged
+        ...(audienceChanged
           ? {
-              segmentId: args.changes.segmentId,
+              segmentId: nextSegmentId,
               audienceVersion: campaign.audienceVersion + 1,
               audienceCount: audience?.eligibleCount ?? 0,
             }
@@ -929,6 +1049,36 @@ export async function prepareMarketingCampaign(args: {
   });
 }
 
+export const SEND_HOURS = { start: 8, end: 20 } as const;
+
+/** Vrai entre 8 h et 20 h, heure locale de la campagne. */
+export function withinSendHours(timezone: string | null | undefined, at: Date): boolean {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: timezone || 'Europe/Paris',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    }).format(at),
+  );
+  return hour >= SEND_HOURS.start && hour < SEND_HOURS.end;
+}
+
+/**
+ * Contrôles communs à « envoyer » et « programmer » pour une campagne lancée à la main. Un brouillon est
+ * accepté et préparé dans la même transaction : refusé, il reste un brouillon modifiable.
+ * shortcut: e-mail seulement, les liens signés rendent les SMS trop longs ; rouvrir le SMS avec des
+ * liens courts et l'accord du fournisseur.
+ */
+function assertCampaignCanLaunch(campaign: MarketingCampaign, sendAt: Date): void {
+  if (campaign.status === MarketingCampaignStatus.DRAFT && campaign.audienceCount < 1) {
+    throw new Error('AUDIENCE_EMPTY');
+  }
+  if (campaign.channel === MarketingChannel.SMS || campaign.channel === MarketingChannel.WHATSAPP) {
+    throw new Error('CAMPAIGN_CHANNEL_NOT_OPEN');
+  }
+  if (!withinSendHours(campaign.timezone, sendAt)) throw new Error('CAMPAIGN_OUTSIDE_HOURS');
+}
+
 export async function scheduleMarketingCampaign(args: {
   restaurantId: string;
   campaignId: string;
@@ -939,18 +1089,44 @@ export async function scheduleMarketingCampaign(args: {
   if (scheduledAt.getTime() <= Date.now()) throw new Error('scheduledAt must be in the future');
   const campaign = await getMarketingCampaign(args);
   if (!campaign) throw new Error('CAMPAIGN_NOT_FOUND');
-  if (campaign.status !== MarketingCampaignStatus.READY) {
+  if (
+    campaign.status !== MarketingCampaignStatus.READY &&
+    campaign.status !== MarketingCampaignStatus.DRAFT
+  ) {
     throw new Error('CAMPAIGN_NOT_READY');
   }
+  assertCampaignCanLaunch(campaign, scheduledAt);
   return db.$transaction(async (tx) => {
     if (campaign.channel === MarketingChannel.EMAIL) {
       await assertDailyEmailBudget(tx, campaign.audienceCount, scheduledAt);
+    }
+    if (campaign.status === MarketingCampaignStatus.DRAFT) {
+      await ensureCampaignMessages(campaign.id, campaign.channel, tx);
     }
     return tx.marketingCampaign.update({
       where: { id: campaign.id },
       data: { status: MarketingCampaignStatus.SCHEDULED, scheduledAt, lastErrorCode: null },
     });
   });
+}
+
+/** Retire une programmation : la campagne redevient prête, donc modifiable. */
+export async function unscheduleMarketingCampaign(args: {
+  restaurantId: string;
+  campaignId: string;
+}): Promise<MarketingCampaign> {
+  const released = await db.marketingCampaign.updateMany({
+    where: {
+      id: args.campaignId,
+      restaurantId: args.restaurantId,
+      status: MarketingCampaignStatus.SCHEDULED,
+    },
+    data: { status: MarketingCampaignStatus.READY, scheduledAt: null },
+  });
+  const campaign = await getMarketingCampaign(args);
+  if (!campaign) throw new Error('CAMPAIGN_NOT_FOUND');
+  if (released.count !== 1) throw new Error('CAMPAIGN_NOT_SCHEDULED');
+  return campaign;
 }
 
 /** Atomically claims a READY/SCHEDULED campaign for a worker. */
@@ -964,6 +1140,7 @@ export async function startMarketingCampaign(args: {
   const campaign = await getMarketingCampaign(args);
   if (!campaign) throw new Error('CAMPAIGN_NOT_FOUND');
   if (
+    campaign.status !== MarketingCampaignStatus.DRAFT &&
     campaign.status !== MarketingCampaignStatus.READY &&
     campaign.status !== MarketingCampaignStatus.SCHEDULED
   ) {
@@ -977,16 +1154,21 @@ export async function startMarketingCampaign(args: {
       throw new Error('CAMPAIGN_NOT_DUE');
     }
   }
+  assertCampaignCanLaunch(campaign, now);
   // Le lancement repasse le contrôle pour le jour réel d'envoi, sans compter ses propres messages.
   await db.$transaction(async (tx) => {
     if (campaign.channel === MarketingChannel.EMAIL) {
       await assertDailyEmailBudget(tx, campaign.audienceCount, now, campaign.id);
     }
+    if (campaign.status === MarketingCampaignStatus.DRAFT) {
+      await ensureCampaignMessages(campaign.id, campaign.channel, tx);
+    }
     const claimed = await tx.marketingCampaign.updateMany({
       where: {
         id: campaign.id,
         restaurantId: args.restaurantId,
-        status: { in: [MarketingCampaignStatus.READY, MarketingCampaignStatus.SCHEDULED] },
+        // Statut lu plus haut : deux lancements simultanés ne passent pas tous les deux.
+        status: campaign.status,
       },
       data: {
         status: MarketingCampaignStatus.SENDING,

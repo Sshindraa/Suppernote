@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Check, MoreHorizontal } from 'lucide-react';
+import { AlertCircle, MoreHorizontal } from 'lucide-react';
+import { toast } from 'sonner';
 import { useApi } from '@/lib/api';
 import { featureLockFromError, type FeatureLock } from '@/lib/api-error';
 import { getErrorMessage } from '@/types/api';
@@ -15,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
+import { LaunchCampaignDialog, recipientsLabel } from './LaunchCampaignDialog';
 import { ServiceFillReport, type ServiceFillReportData } from './ServiceFillReport';
 import {
   DropdownMenu,
@@ -57,6 +59,7 @@ type Campaign = {
   deliveredCount: number;
   failedCount: number;
   conversionCount: number;
+  timezone?: string;
   scheduledAt: string | null;
   completedAt: string | null;
   lastErrorCode: string | null;
@@ -142,14 +145,19 @@ const AUTOMATION_ORDER: AutomationType[] = ['AFTER_FIRST_HONORED', 'DORMANT', 'B
 function emptyDraft(type: AutomationType): Draft {
   return {
     enabled: false,
-    channel: 'SMS',
+    channel: 'EMAIL',
     bodyTemplate:
       type === 'AFTER_FIRST_HONORED'
         ? 'Merci {{customer.firstName}} pour votre visite chez {{restaurant.name}}. {{unsubscribeUrl}}'
         : type === 'DORMANT'
           ? 'Bonjour {{customer.firstName}}, vous nous manquez. {{unsubscribeUrl}}'
           : 'Joyeux anniversaire {{customer.firstName}} ! {{unsubscribeUrl}}',
-    subject: '',
+    subject:
+      type === 'AFTER_FIRST_HONORED'
+        ? 'Merci pour votre visite'
+        : type === 'DORMANT'
+          ? 'Au plaisir de vous revoir'
+          : 'Joyeux anniversaire',
     timezone: 'Europe/Paris',
     delayHours: '24',
     inactiveDays: '90',
@@ -173,12 +181,12 @@ function draftFromAutomation(automation: Automation): Draft {
   };
 }
 
-function formatDate(value: string | null | undefined): string {
+function formatDate(value: string | null | undefined, timeZone?: string): string {
   if (!value) return 'Jamais';
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? '—'
-    : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+    : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone });
 }
 
 function formatEur(value: number | string | null): string {
@@ -206,13 +214,28 @@ function statusLabel(status: string): string {
   return labels[status] ?? status;
 }
 
-// Niveau par sens : envoyée = terminée ; programmée ou en envoi = en cours ; prête ou en pause = action ; échec ou annulée = erreur.
+// Niveau par sens : envoyée = terminée ; programmée ou en envoi = en cours ; prête ou en pause = action ; échec = erreur ; annulée = neutre.
 function campaignStatusLevel(status: string): StatusLevel {
+  if (status === 'CANCELLED') return 'neutral';
   if (status === 'SENT') return 'done';
   if (status === 'SCHEDULED' || status === 'SENDING') return 'progress';
   if (status === 'READY' || status === 'PAUSED') return 'action';
-  if (status === 'FAILED' || status === 'CANCELLED') return 'error';
+  if (status === 'FAILED') return 'error';
   return 'neutral';
+}
+
+/**
+ * Statut vu par le restaurateur. Deux cas où le statut interne dit l'inverse de la réalité : une
+ * campagne arrêtée parce que le service s'est rempli, et un envoi où seuls quelques messages ont échoué.
+ */
+function campaignState(campaign: Campaign): { label: string; level: StatusLevel } {
+  if (campaign.status === 'PAUSED' && campaign.lastErrorCode === 'TARGET_SERVICE_FULL') {
+    return { label: 'Service complet', level: 'done' };
+  }
+  if (campaign.status === 'FAILED' && campaign.acceptedCount > 0) {
+    return { label: 'Envoyée en partie', level: 'action' };
+  }
+  return { label: statusLabel(campaign.status), level: campaignStatusLevel(campaign.status) };
 }
 
 /** Explication lisible d'un incident de campagne : le code interne ne dit rien au restaurateur. */
@@ -225,6 +248,8 @@ function campaignErrorLabel(code: string): string {
     AUTOMATION_ALREADY_DISPATCHED: 'Campagne déjà envoyée pour cette règle',
     NO_CONTACT_OR_UNAVAILABLE: 'Aucun destinataire consentant joignable',
     LEGACY_REACTIVATION_AUDIENCE_EMPTY: 'Aucun destinataire consentant joignable',
+    TARGET_SERVICE_FULL: 'Votre service est complet : les messages restants ne sont pas partis',
+    MARKETING_EMAIL_FROM_MISSING: 'L’envoi d’e-mails n’est pas encore ouvert sur votre compte',
     MARKETING_DAILY_BUDGET_EXCEEDED: 'Budget d’e-mails du jour atteint : reprogrammez l’envoi',
   };
   return labels[code] ?? 'Un incident est survenu';
@@ -286,7 +311,7 @@ function validateDraft(type: AutomationType, draft: Draft): DraftErrors {
   }
   if (type === 'BIRTHDAY') {
     if (!integerInRange(draft.daysBefore, 0, 30)) errors.daysBefore = 'Entre 0 et 30 jours.';
-    if (!integerInRange(draft.sendHour, 0, 23)) errors.sendHour = 'Entre 0 et 23 h.';
+    if (!integerInRange(draft.sendHour, 8, 19)) errors.sendHour = 'Entre 8 et 19 h.';
   }
   return errors;
 }
@@ -304,6 +329,10 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
+function launchable(campaign: Campaign): boolean {
+  return campaign.status === 'DRAFT' || campaign.status === 'READY';
+}
+
 export default function MarketingPage() {
   const { get, put, post, orgId } = useApi();
   const [automations, setAutomations] = useState<Automation[]>([]);
@@ -319,13 +348,13 @@ export default function MarketingPage() {
   const [saving, setSaving] = useState<AutomationType | null>(null);
   const [action, setAction] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   // Le chargement initial a échoué : on n'affiche ni règles par défaut, ni « 0/3 », ni liste vide.
   const [loadError, setLoadError] = useState<{ message: string; lock: FeatureLock | null } | null>(
     null,
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<AutomationType, DraftErrors>>>({});
   const [editingAutomation, setEditingAutomation] = useState<AutomationType | null>(null);
+  const [campaignToLaunch, setCampaignToLaunch] = useState<Campaign | null>(null);
   const [campaignToCancel, setCampaignToCancel] = useState<Campaign | null>(null);
   // Campagne créée depuis le remplissage de service : mise en évidence et amenée à l'écran.
   const [highlightedCampaign, setHighlightedCampaign] = useState<string | null>(null);
@@ -385,7 +414,6 @@ export default function MarketingPage() {
   function updateDraft(type: AutomationType, patch: Partial<Draft>) {
     setDrafts((previous) => ({ ...previous, [type]: { ...previous[type], ...patch } }));
     setFieldErrors((previous) => ({ ...previous, [type]: undefined }));
-    setNotice('');
   }
 
   /** Brouillon enregistré (ou valeurs de départ) : sert à repérer les modifications en attente. */
@@ -408,14 +436,30 @@ export default function MarketingPage() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [hasUnsavedChanges]);
 
-  async function saveAutomation(type: AutomationType) {
+  /**
+   * L'interrupteur agit tout de suite : activer enregistre le message affiché, couper repart du dernier
+   * message enregistré, pour toujours pouvoir arrêter une règle.
+   */
+  function toggleAutomation(type: AutomationType, enabled: boolean) {
+    if (enabled && drafts[type].channel !== 'EMAIL') {
+      toast.error(
+        `L’envoi par ${channelLabel(drafts[type].channel)} n’est pas encore ouvert. Passez cette règle en e-mail pour l’activer.`,
+      );
+      return;
+    }
+    void saveAutomation(type, { ...(enabled ? drafts[type] : baselineFor(type)), enabled });
+  }
+
+  async function saveAutomation(type: AutomationType, draft = drafts[type]) {
     if (loadError) return;
-    const draft = drafts[type];
-    const problems = validateDraft(type, draft);
+    const stopping = !draft.enabled && baselineFor(type).enabled;
+    const problems = stopping ? {} : validateDraft(type, draft);
     setError('');
-    setNotice('');
     setFieldErrors((previous) => ({ ...previous, [type]: problems }));
-    if (Object.keys(problems).length > 0) return;
+    if (Object.keys(problems).length > 0) {
+      setEditingAutomation(type);
+      return;
+    }
     setSaving(type);
     const config: Record<string, unknown> = {
       bodyTemplate: draft.bodyTemplate,
@@ -442,30 +486,42 @@ export default function MarketingPage() {
               AUTOMATION_ORDER.indexOf(left.type) - AUTOMATION_ORDER.indexOf(right.type),
           );
         });
-        setDrafts((previous) => ({ ...previous, [type]: draftFromAutomation(response.data!) }));
+        setDrafts((previous) => ({
+          ...previous,
+          [type]: stopping
+            ? { ...previous[type], enabled: false }
+            : draftFromAutomation(response.data!),
+        }));
       }
-      setNotice(`${AUTOMATION_META[type].title} enregistré.`);
+      toast.success(
+        draft.enabled === baselineFor(type).enabled
+          ? 'Modifications enregistrées.'
+          : draft.enabled
+            ? 'Automation activée.'
+            : 'Automation désactivée.',
+      );
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Impossible d’enregistrer cette automation'));
+      toast.error(getErrorMessage(err, 'Impossible d’enregistrer cette automation.'));
     } finally {
       setSaving(null);
     }
   }
 
-  async function campaignAction(campaign: Campaign, operation: 'prepare' | 'cancel') {
+  function replaceCampaign(updated: Campaign) {
+    setCampaigns((previous) => previous.map((item) => (item.id === updated.id ? updated : item)));
+  }
+
+  async function campaignAction(campaign: Campaign, operation: 'unschedule' | 'cancel') {
     setAction(`${operation}:${campaign.id}`);
     setError('');
     try {
       const response = await post<{ data: Campaign }>(
         `marketing/campaigns/${campaign.id}/${operation}`,
       );
-      if (response.data) {
-        setCampaigns((previous) =>
-          previous.map((item) => (item.id === campaign.id ? response.data! : item)),
-        );
-      }
+      if (response.data) replaceCampaign(response.data);
+      toast.success(operation === 'cancel' ? 'Campagne annulée.' : 'Campagne déprogrammée.');
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Impossible de modifier la campagne'));
+      toast.error(getErrorMessage(err, 'Impossible de modifier la campagne.'));
     } finally {
       setAction(null);
     }
@@ -533,33 +589,9 @@ export default function MarketingPage() {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Marketing</h1>
           </div>
-          {providerReadiness && (
+          {providerReadiness?.email.configured && (
             <p className="mt-1 text-sm text-muted-foreground">
-              {[
-                [
-                  ['SMS', providerReadiness.sms],
-                  ['Email', providerReadiness.email],
-                  ['WhatsApp', providerReadiness.whatsapp],
-                ]
-                  .filter(([, channel]) => (channel as ProviderReadiness['sms']).configured)
-                  .map(([name]) => name)
-                  .join(' · '),
-                [
-                  ['SMS', providerReadiness.sms],
-                  ['Email', providerReadiness.email],
-                  ['WhatsApp', providerReadiness.whatsapp],
-                ]
-                  .filter(([, channel]) => !(channel as ProviderReadiness['sms']).configured)
-                  .map(([name]) => name)
-                  .join(' · '),
-              ]
-                .map((names, index) =>
-                  names
-                    ? `${names} ${index === 0 ? (names.includes(' · ') ? 'prêts' : 'prêt') : names.includes(' · ') ? 'bientôt disponibles' : 'bientôt disponible'}`
-                    : null,
-                )
-                .filter(Boolean)
-                .join(' — ')}
+              E-mail prêt — SMS et WhatsApp bientôt disponibles
             </p>
           )}
         </div>
@@ -583,12 +615,6 @@ export default function MarketingPage() {
         <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
           <AlertCircle className="h-4 w-4" />
           {error}
-        </div>
-      )}
-      {notice && (
-        <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success">
-          <Check className="h-4 w-4" />
-          {notice}
         </div>
       )}
 
@@ -629,20 +655,23 @@ export default function MarketingPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-medium">{campaign.name}</p>
-                        <StatusBadge level={campaignStatusLevel(campaign.status)}>
-                          {statusLabel(campaign.status)}
+                        <StatusBadge level={campaignState(campaign).level}>
+                          {campaignState(campaign).label}
                         </StatusBadge>
                         <span className="text-xs text-muted-foreground">
-                          {channelLabel(campaign.channel)} · {campaign.audienceCount} destinataires
+                          {channelLabel(campaign.channel)} ·{' '}
+                          {recipientsLabel(campaign.audienceCount)}
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Mise à jour {formatDate(campaign.updatedAt)}
+                        {campaign.status === 'SCHEDULED' && campaign.scheduledAt
+                          ? `Départ le ${formatDate(campaign.scheduledAt, campaign.timezone)}`
+                          : `Mise à jour ${formatDate(campaign.updatedAt)}`}
                         {campaign.lastErrorCode
                           ? ` · ${campaignErrorLabel(campaign.lastErrorCode)}`
                           : ''}
                       </p>
-                      {campaign.status !== 'DRAFT' && (
+                      {!['DRAFT', 'READY', 'SCHEDULED'].includes(campaign.status) && (
                         <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
                           <span>
                             <strong className="text-foreground">{campaign.acceptedCount}</strong>{' '}
@@ -662,9 +691,15 @@ export default function MarketingPage() {
                           </span>
                         </div>
                       )}
-                      {campaign.status === 'DRAFT' && campaign.audienceCount === 0 && (
+                      {launchable(campaign) && campaign.audienceCount === 0 && (
                         <p className="mt-2 text-xs text-muted-foreground">
-                          Aucun destinataire consentant pour le moment : rien à préparer.
+                          Aucun destinataire consentant pour le moment : rien à envoyer.
+                        </p>
+                      )}
+                      {launchable(campaign) && campaign.channel !== 'EMAIL' && (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          L’envoi de campagnes par {channelLabel(campaign.channel)} n’est pas encore
+                          ouvert : créez-la en e-mail pour l’envoyer.
                         </p>
                       )}
                       {report && (
@@ -695,16 +730,42 @@ export default function MarketingPage() {
                       {report?.serviceFill && <ServiceFillReport fill={report.serviceFill} />}
                     </div>
                     <div className="flex flex-wrap gap-2 md:justify-end">
-                      {campaign.status === 'DRAFT' ? (
+                      {launchable(campaign) ? (
+                        <>
+                          <Button
+                            asChild
+                            size="sm"
+                            variant="outline"
+                            className="transition-all duration-200"
+                          >
+                            <Link
+                              href={`/dashboard/marketing/campaigns/new?id=${encodeURIComponent(campaign.id)}`}
+                            >
+                              Modifier
+                            </Link>
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => setCampaignToLaunch(campaign)}
+                            disabled={
+                              campaign.audienceCount === 0 ||
+                              campaign.channel !== 'EMAIL' ||
+                              providerReadiness?.sendsEnabled === false
+                            }
+                            className="transition-all duration-200"
+                          >
+                            Envoyer
+                          </Button>
+                        </>
+                      ) : campaign.status === 'SCHEDULED' ? (
                         <Button
                           size="sm"
-                          onClick={() => void campaignAction(campaign, 'prepare')}
-                          disabled={
-                            action === `prepare:${campaign.id}` || campaign.audienceCount === 0
-                          }
+                          variant="outline"
+                          onClick={() => void campaignAction(campaign, 'unschedule')}
+                          disabled={action === `unschedule:${campaign.id}`}
                           className="transition-all duration-200"
                         >
-                          Préparer
+                          Déprogrammer
                         </Button>
                       ) : (
                         <Button
@@ -729,14 +790,6 @@ export default function MarketingPage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          {campaign.status === 'DRAFT' && (
-                            <DropdownMenuItem
-                              disabled={action === `report:${campaign.id}`}
-                              onSelect={() => void loadReport(campaign.id)}
-                            >
-                              Rapport
-                            </DropdownMenuItem>
-                          )}
                           <DropdownMenuItem asChild>
                             <a
                               href={`/api/proxy/marketing/campaigns/${encodeURIComponent(campaign.id)}/report.csv${orgId ? `?siteId=${encodeURIComponent(orgId)}` : ''}`}
@@ -787,7 +840,8 @@ export default function MarketingPage() {
                     </div>
                     <Switch
                       checked={draft.enabled}
-                      onCheckedChange={(enabled) => updateDraft(type, { enabled })}
+                      onCheckedChange={(enabled) => toggleAutomation(type, enabled)}
+                      disabled={saving === type}
                       aria-label={`Activer ${AUTOMATION_META[type].title}`}
                     />
                   </div>
@@ -925,8 +979,8 @@ export default function MarketingPage() {
                               Heure locale
                               <input
                                 type="number"
-                                min={0}
-                                max={23}
+                                min={8}
+                                max={19}
                                 value={draft.sendHour}
                                 onChange={(event) =>
                                   updateDraft(type, { sendHour: event.target.value })
@@ -996,6 +1050,14 @@ export default function MarketingPage() {
         </div>
       </section>
 
+      {campaignToLaunch && (
+        <LaunchCampaignDialog
+          key={campaignToLaunch.id}
+          campaign={campaignToLaunch}
+          onClose={() => setCampaignToLaunch(null)}
+          onLaunched={replaceCampaign}
+        />
+      )}
       <ConfirmDialog
         open={campaignToCancel !== null}
         title="Annuler cette campagne ?"

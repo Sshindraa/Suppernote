@@ -79,6 +79,32 @@ describe('ServiceCardBadges', () => {
     },
   );
 
+  it('charge le dernier UUID même si le proxy refuse une URL trop longue', async () => {
+    const ids = Array.from(
+      { length: 401 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    );
+    const last = ids.at(-1)!;
+    mocks.get.mockImplementation(async (path: string) => {
+      if (path.length > 3072) throw new Error('URL trop longue');
+      return {
+        data: reservationIds(path).map((reservationId) => ({
+          reservationId,
+          badges:
+            reservationId === last
+              ? [{ kind: 'allergy', label: 'Allergie', detail: 'Sésame' }]
+              : [],
+        })),
+      };
+    });
+
+    render(<Harness ids={ids} />);
+
+    expect(await within(screen.getByTestId(`row-${last}`)).findByText('Sésame')).toBeVisible();
+    expect(mocks.get.mock.calls.flatMap(([path]) => reservationIds(path))).toEqual(ids);
+    expect(screen.queryByText('Fiche indisponible')).not.toBeInTheDocument();
+  });
+
   it('signale seulement les fiches du lot indisponible', async () => {
     const ids = Array.from({ length: 201 }, (_, i) => `r${String(i).padStart(3, '0')}`);
     mocks.get.mockImplementation(async (path: string) => {

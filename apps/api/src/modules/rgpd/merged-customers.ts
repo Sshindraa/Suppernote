@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 
-interface CustomerRef {
+export interface CustomerRef {
   id: string;
   restaurantId?: string;
   phone: string;

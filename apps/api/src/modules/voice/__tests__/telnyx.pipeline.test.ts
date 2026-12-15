@@ -145,7 +145,7 @@ function makeInitiatedPayload(
       payload: {
         call_control_id: 'cc-1',
         call_leg_id: 'leg-1',
-        from: '+33****0001',
+        from: '+33600000001',
         to: '+33****0000',
         direction: 'incoming',
         ...overrides,
@@ -169,7 +169,7 @@ function makeHangupPayload(
       payload: {
         call_control_id: 'cc-1',
         call_leg_id: 'leg-1',
-        from: '+33****0001',
+        from: '+33600000001',
         to: '+33****0000',
         direction: 'incoming',
         duration_sec: 42,
@@ -189,7 +189,7 @@ function makeEndPayload(overrides: Record<string, unknown> = {}) {
     stt_provider: null,
     llm_provider: null,
     tts_provider: null,
-    from: '+33****0001',
+    from: '+33600000001',
     to: '+33****0000',
     ...overrides,
   };
@@ -228,6 +228,33 @@ describe('POST /voice/telnyx — call.initiated', () => {
     lastCallAt: null,
     partySizeTypical: null,
   };
+
+  it('ne partage aucun profil entre deux appels anonymes, y compris au raccrochage', async () => {
+    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
+    mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockLookupOrCreate.mockResolvedValue(knownCaller);
+    for (const from of ['anonymous', 'anonymous', '+33****0001', '0000000000', 'private', '']) {
+      const ids = { from, call_control_id: crypto.randomUUID(), call_leg_id: crypto.randomUUID() };
+      const response = await app.inject({
+        method: 'POST',
+        url: '/voice/telnyx',
+        payload: makeInitiatedPayload(ids),
+      });
+      expect(response.statusCode).toBe(200);
+      expect(CallSessionManager.getInstance().get(ids.call_control_id)).toMatchObject({
+        from: '',
+        isVip: false,
+      });
+      expect(db.call.create).toHaveBeenLastCalledWith({
+        data: expect.objectContaining({ callerPhone: null }),
+      });
+      await app.inject({ method: 'POST', url: '/voice/telnyx', payload: makeHangupPayload(ids) });
+    }
+    expect(mockLookupOrCreate).not.toHaveBeenCalled();
+    expect(CustomerService.withVoiceProfile).not.toHaveBeenCalled();
+    expect(CustomerService.recordCallActivity).not.toHaveBeenCalled();
+    expect(CustomerService.incrementVisit).not.toHaveBeenCalled();
+  });
 
   it('tout restaurant : profil CRM chargé et contexte client', async () => {
     mockLoadContext.mockResolvedValue(makeRestaurantCtx());
@@ -280,7 +307,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
     expect(mockLoadContext).toHaveBeenCalledWith('+33****0000');
     expect(mockRecordMonthlyCall).toHaveBeenCalledWith('rest-1');
     expect(mockIsVoicePipelineEnabled).toHaveBeenCalledWith('rest-1');
-    expect(mockLookupOrCreate).toHaveBeenCalledWith('rest-1', '+33****0001');
+    expect(mockLookupOrCreate).toHaveBeenCalledWith('rest-1', '+33600000001');
 
     expect(db.call.create).toHaveBeenCalledWith({
       data: {
@@ -289,7 +316,7 @@ describe('POST /voice/telnyx — call.initiated', () => {
         carrier: 'telnyx',
         // Le numéro d'appelant est persisté dès l'init : le rattrapage des
         // appels incomplets en a besoin pour la récupération commerciale.
-        callerPhone: '+33****0001',
+        callerPhone: '+33600000001',
       },
     });
 
@@ -1280,7 +1307,7 @@ describe('POST /voice/telnyx — call.hangup', () => {
 
     expect(res.statusCode).toBe(200);
     expect(mockLoadContext).toHaveBeenCalledWith('+33****0000');
-    expect(mockIncrementVisit).toHaveBeenCalledWith('rest-1', '+33****0001', {
+    expect(mockIncrementVisit).toHaveBeenCalledWith('rest-1', '+33600000001', {
       reservationId: 'res-1',
       occurredAt: expect.any(Date),
     });
@@ -1324,7 +1351,7 @@ describe('POST /voice/telnyx — unhandled event types', () => {
           payload: {
             call_control_id: 'cc-x',
             call_leg_id: 'leg-x',
-            from: '+33****0001',
+            from: '+33600000001',
             to: '+33****0000',
             direction: 'incoming',
           },
@@ -1363,7 +1390,7 @@ describe('POST /voice/telnyx — call.recording.saved', () => {
           payload: {
             call_control_id: 'cc-1',
             call_leg_id: 'leg-1',
-            from: '+33****0001',
+            from: '+33600000001',
             to: '+33****0000',
             direction: 'incoming',
             recording_id: 'rec-1',

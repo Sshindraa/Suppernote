@@ -1,3 +1,4 @@
+import { callerPhone } from './caller-phone';
 import { FastifyInstance } from 'fastify';
 import { telnyxWebhookGuard, webhookEventLabel } from './telnyx.guard';
 import { RATE_LIMIT_PROVIDER_WEBHOOK } from '../../plugins/rate-limit.policy';
@@ -297,6 +298,7 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
     const body = req.body as TelnyxCallPayload;
     const eventType = body.data.event_type;
     const payload = body.data.payload;
+    const phone = callerPhone(payload.from);
 
     // Appel de test sortant du provisioning : le numéro appelé est celui du gérant, pas celui d'un restaurant.
     // Ses événements sont traités ici, avant la résolution du restaurant par le numéro appelé.
@@ -635,8 +637,8 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
 
         const [, customer] = await Promise.all([
           RestaurantService.recordMonthlyCall(ctx.id),
-          payload.from
-            ? CustomerService.lookupOrCreate(ctx.id, payload.from).then((caller) =>
+          phone
+            ? CustomerService.lookupOrCreate(ctx.id, phone).then((caller) =>
                 CustomerService.withVoiceProfile(ctx.id, caller),
               )
             : Promise.resolve(null),
@@ -699,7 +701,7 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
               // Persisté dès l'init : c'est le seul moment où le numéro est
               // garanti. Le rattrapage des appels incomplets en a besoin pour
               // déclencher la récupération commerciale.
-              callerPhone: payload.from ?? null,
+              callerPhone: phone ?? null,
             },
           });
         } catch (err: unknown) {
@@ -747,7 +749,7 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
           manager.create({
             callControlId: payload.call_control_id,
             callSessionId: payload.call_leg_id,
-            from: payload.from,
+            from: phone ?? '',
             to: payload.to,
             restaurantId: ctx.id,
             restaurantName: ctx.name,
@@ -906,6 +908,9 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
           }
         }
 
+        // Une retransmission ne doit pas recréer une fiche après effacement.
+        if (callRecord?.recordingStatus === 'DELETED') return reply.send({ result: 'ok' });
+
         // Telnyx peut omettre ou retarder `call.recording.saved`. Un appel de
         // test déjà marqué PENDING est donc réconcilié depuis son API après la
         // fin d'appel, avec retry queue et sans élargir l'allowlist.
@@ -936,9 +941,9 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
           }
         }
 
-        if (callRecord?.reservation && payload.from) {
+        if (callRecord?.reservation && phone) {
           const ctx = await RestaurantService.loadContext(payload.to);
-          await CustomerService.incrementVisit(ctx.id, payload.from, {
+          await CustomerService.incrementVisit(ctx.id, phone, {
             reservationId: callRecord.reservation.id,
             occurredAt: new Date(),
           });
@@ -946,11 +951,11 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
 
         // Record call activity on every hangup (with or without reservation)
         // so we have lastCallAt + partySizeTypical for the next call's greeting.
-        if (payload.from) {
+        if (phone) {
           try {
             const ctx = await RestaurantService.loadContext(payload.to);
             const partySize = callRecord?.reservation?.partySize ?? null;
-            await CustomerService.recordCallActivity(ctx.id, payload.from, partySize, {
+            await CustomerService.recordCallActivity(ctx.id, phone, partySize, {
               callId: callRecord?.id,
               occurredAt: new Date(),
             });
@@ -979,7 +984,7 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
               conversationIntent: session?.conversation?.intent ?? null,
               ttsProvider: session ? observedTtsProvider(session) : null,
               to: payload.to,
-              customerPhone: payload.from,
+              customerPhone: phone,
             },
             callFinalizationDependencies(app),
           );
@@ -1064,7 +1069,7 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
           llmProvider: llm_provider,
           ttsProvider: tts_provider,
           to,
-          customerPhone: from,
+          customerPhone: callerPhone(from),
         },
         callFinalizationDependencies(app),
       );

@@ -18,6 +18,7 @@
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { RECORDING_REVIEW, RECORDING_UNAVAILABLE } from '../voice/call-recording.service';
 import { ErasureService, ErasureSubjectNotFoundError } from './erasure.service';
 import { ExportService, ExportSubjectNotFoundError } from './export.service';
 import { withdrawSubjectMarketing } from './marketing-withdrawal.service';
@@ -28,6 +29,8 @@ import {
   IdentityVerificationError,
 } from './identity-verification.service';
 import { logger } from '../../shared/logger/pino';
+import { requireOrg } from '../../plugins/clerk';
+import { requireCapability } from '../entitlements/entitlement.guard';
 import { db } from '../../shared/db/client';
 import { redisCache } from '../../shared/redis/client';
 import {
@@ -80,6 +83,75 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
   const exportService = new ExportService(db);
   const verificationService = new IdentityVerificationService(db, redisCache);
 
+  // Public actions belong to the guest. The authenticated dashboard proxy
+  // never relays them, even for an owner presenting a valid personal token.
+  app.addHook('onRequest', async (req, reply) => {
+    if (
+      req.routeOptions.url?.startsWith('/api/rgpd/') &&
+      req.method === 'POST' &&
+      req.headers['x-suppernote-dashboard']
+    ) {
+      return reply.status(403).send({ code: 'PERSONAL_REQUEST_ONLY' });
+    }
+  });
+
+  // Like the CRM CSV export, restricted to the owner. Never accept a phone,
+  // restaurant or action token from the body. The SMS code is consumed here.
+  const ownerExport = [requireOrg(), requireCapability('customers.basic')];
+  async function restaurantExport(req: FastifyRequest, reply: FastifyReply, code?: string) {
+    const restaurantId = req.restaurantId;
+    if (!restaurantId || req.siteRole !== 'OWNER') {
+      return reply.status(403).send({ code: 'ROLE_FORBIDDEN' });
+    }
+    const { id } = req.params as { id: string };
+    try {
+      const customer = await db.customer.findFirst({
+        where: { id, restaurantId, archivedAt: null },
+        select: { phone: true },
+      });
+      if (!customer) return reply.status(404).send({ code: 'SUBJECT_NOT_FOUND' });
+      const subject = customer.phone;
+      const intent = `crm-export:${restaurantId}:${id}` as const;
+      if (!code) {
+        return reply.send(
+          await verificationService.requestVerification({ subject, intent, ip: req.ip }),
+        );
+      }
+      await verificationService.consumeOtp({ subject, intent, code });
+      return reply
+        .header('Cache-Control', 'no-store')
+        .send(await exportService.exportRestaurantCustomer(restaurantId, id, subject));
+    } catch (err) {
+      if (err instanceof IdentityVerificationError) return verificationError(reply, err);
+      if (err instanceof ExportSubjectNotFoundError)
+        return reply.status(404).send({ code: 'SUBJECT_NOT_FOUND' });
+      logger.error({ err: err instanceof Error ? err.name : 'unknown' }, 'CRM export failed');
+      return reply.status(500).send({ error: 'Internal error' });
+    }
+  }
+
+  app.post(
+    '/crm/customers/:id/export/request-verification',
+    {
+      preHandler: ownerExport,
+      config: { rateLimit: rgpdRateLimit(RATE_LIMIT_REQUEST_VERIFICATION_MAX) },
+    },
+    (req, reply) => {
+      if (!z.strictObject({}).safeParse(req.body).success)
+        return reply.status(400).send({ error: 'Invalid payload' });
+      return restaurantExport(req, reply);
+    },
+  );
+  app.post(
+    '/crm/customers/:id/export',
+    { preHandler: ownerExport, config: { rateLimit: rgpdRateLimit(RATE_LIMIT_EXPORT_MAX) } },
+    (req, reply) => {
+      const body = z.strictObject({ code: z.string().regex(/^\d{6}$/) }).safeParse(req.body);
+      if (!body.success) return reply.status(400).send({ error: 'Invalid payload' });
+      return restaurantExport(req, reply, body.data.code);
+    },
+  );
+
   // ─── 1. Demande de vérification d'identité ──────────────
 
   app.post(
@@ -99,8 +171,7 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
         return reply.send(result);
       } catch (err) {
         if (err instanceof IdentityVerificationError) {
-          const status = err.code === 'RATE_LIMITED' ? 429 : 400;
-          return reply.status(status).send({ code: err.code, error: err.message });
+          return verificationError(reply, err);
         }
         logger.error(
           { err: err instanceof Error ? err.name : 'unknown' },
@@ -274,6 +345,15 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
         if (err instanceof ErasureSubjectNotFoundError) {
           return reply.status(404).send({ code: 'SUBJECT_NOT_FOUND', error: err.message });
         }
+        if (
+          err instanceof Error &&
+          [RECORDING_REVIEW, RECORDING_UNAVAILABLE].includes(err.message)
+        ) {
+          logger.warn({ code: err.message }, 'rgpd recording erasure incomplete');
+          return reply
+            .status(err.message === RECORDING_REVIEW ? 409 : 503)
+            .send({ code: err.message, error: 'Recording erasure incomplete' });
+        }
         // Transaction annulée (jeton compris) : la même demande peut être rejouée.
         if (err instanceof Error && err.message === 'MARKETING_OPTOUT_REGISTER_UNAVAILABLE') {
           return reply.status(503).send({
@@ -366,6 +446,12 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
       text: PRIVACY_POLICY_TEXT,
     });
   });
+}
+
+function verificationError(reply: FastifyReply, err: IdentityVerificationError) {
+  const status =
+    err.code === 'RATE_LIMITED' ? 429 : err.code === 'PROTECTION_UNAVAILABLE' ? 503 : 400;
+  return reply.status(status).send({ code: err.code, error: err.message });
 }
 
 function escapeHtml(value: string): string {

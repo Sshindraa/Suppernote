@@ -1,3 +1,5 @@
+import { logger } from '../../../shared/logger/pino';
+import { CustomerService } from '../../customers/customer.service';
 /**
  * WaitingListService — gestion de la file d'attente restaurant (P3.2).
  *
@@ -336,6 +338,35 @@ export class WaitingListService {
 
     const reservation = await this.prisma.$transaction(doPromote, DEFAULT_TRANSACTION_OPTIONS);
     if (reservation) {
+      if (!replayed && reservation.customerPhone && !reservation.isTest) {
+        try {
+          const { restaurantId, customerPhone, customerName, customerEmail, id } = reservation;
+          const customer = await CustomerService.lookupOrCreate(
+            restaurantId,
+            customerPhone,
+            customerName,
+          );
+          const linked = await this.prisma.reservation.updateMany({
+            where: { restaurantId, id, customerId: null, customerPhone },
+            data: { customerId: customer.id },
+          });
+          if (linked.count) {
+            reservation.customerId = customer.id;
+            await CustomerService.recordReservationEvent({
+              restaurantId,
+              customerId: customer.id,
+              reservationId: id,
+              eventType: 'RESERVATION_CREATED',
+              email: customerEmail,
+            });
+          }
+        } catch {
+          logger.warn(
+            { restaurantId: reservation.restaurantId },
+            '[crm] waiting list projection unavailable',
+          );
+        }
+      }
       await scheduleWaitingListPromotionNotification({
         entryId,
         reservationId: reservation.id,

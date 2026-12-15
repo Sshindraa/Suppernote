@@ -232,6 +232,14 @@ rollback reste possible.
 
 ### CRM / marketing
 
+- Fiche manuelle (Essential et plus, Owner ou Manager) : `POST /crm/customers` crée sans fusion.
+  `PATCH /crm/customers/:id` accepte les champs modifiés et le `updatedAt` de la fiche consultée.
+  Une coordonnée déjà attribuée ou une version dépassée donne un conflit 409. Le nom complet
+  réunit prénom et nom. L’anniversaire est un jour et un mois. Les notes suivent la politique du site.
+  Une correction de coordonnée invalide les accords marketing du canal concerné et préserve les refus.
+  L’onglet Préférences gère notamment les allergies. La fiche affiche les 50 dernières réservations
+  du site hors tests, dans son fuseau horaire. Les demandes libres suivent les droits des notes.
+
 - CRM : `customer-crm.routes.ts`, `customer-segment.routes.ts`, `customer-merge.service.ts`,
   dual-write dans les services de réservation/appel et backfill
   `apps/api/scripts/backfill-customer-crm.ts`. Les routes `/crm/duplicates`,

@@ -299,6 +299,21 @@ jobs:
           pnpm --filter @suppernote/database migrate:deploy
           pnpm --filter @suppernote/api exec vitest run src/modules/customers/__tests__/crm-isolation.postgres.integration.test.ts
 
+      - name: Verify the restaurant-scoped export on PostgreSQL
+        env:
+          DATABASE_URL: postgresql://sokar:sokar@127.0.0.1:5432/sokar_rgpd_audit_ci
+          RGPD_AUDIT_TEST_DATABASE_URL: postgresql://sokar:sokar@127.0.0.1:5432/sokar_rgpd_audit_ci
+          PGPASSWORD: sokar
+        run: |
+          createdb -h 127.0.0.1 -U sokar sokar_rgpd_audit_ci
+          pnpm --filter @suppernote/database migrate:deploy
+          pnpm --filter @suppernote/api exec vitest run restaurant-export.postgres.integration identity-verification.postgres.integration
+
+      - name: Verify RGPD SMS quotas across instances
+        env:
+          RGPD_SMS_TEST_REDIS_URL: redis://127.0.0.1:6379/12
+        run: pnpm --filter @suppernote/api exec vitest run identity-sms.redis.integration
+
       - name: Run RGPD erasure PostgreSQL tests
         env:
           DATABASE_URL: postgresql://sokar:sokar@127.0.0.1:5432/sokar_rgpd_erasure_ci

@@ -5,8 +5,9 @@
  * Le lien e-mail arrive en fragment (#t=…) : il ne passe jamais par un serveur ni un journal.
  */
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { isValidE164Phone, normalizePhone } from '@suppernote/shared';
+import Script from 'next/script';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { isValidE164Phone, normalizePhone, PRIVACY_DOCUMENT } from '@suppernote/shared';
 import {
   confirmErasureCode,
   confirmOppositionLink,
@@ -27,13 +28,19 @@ const DANGER =
 export function errorMessage(err: unknown): string {
   const code = err instanceof RgpdApiError ? err.code : undefined;
   const status = err instanceof RgpdApiError ? err.status : 0;
+  if (code === 'INVALID_CAPTCHA' || code === 'PROTECTION_UNAVAILABLE')
+    return `Vérification indisponible. Réessayez ou contactez ${PRIVACY_DOCUMENT.contact} sans transmettre de code.`;
   if (code === 'RATE_LIMITED' || status === 429)
-    return 'Trop de demandes. Réessayez dans un quart d’heure.';
+    return 'Trop de demandes. Patientez avant de demander un autre code ou lien.';
   if (code === 'EXPIRED' || code === 'NOT_FOUND')
     return 'Ce lien ou ce code a expiré ou a déjà servi. Faites une nouvelle demande.';
   if (code === 'INVALID_CODE') return 'Code incorrect. Vérifiez le SMS reçu.';
   if (code === 'MAX_ATTEMPTS') return 'Trop d’essais. Demandez un nouveau code.';
   if (code === 'SUBJECT_NOT_FOUND') return 'Aucune donnée trouvée pour ce numéro.';
+  if (code === 'RGPD_RECORDING_ERASURE_REQUIRES_MANUAL_REVIEW')
+    return `L’effacement reste incomplet. Une vérification manuelle des enregistrements d’appel est nécessaire. Contactez ${PRIVACY_DOCUMENT.contact} sans transmettre votre code SMS.`;
+  if (code === 'RGPD_RECORDING_ERASURE_UNAVAILABLE')
+    return `L’effacement reste incomplet. La suppression des enregistrements d’appel n’a pas pu être confirmée. Vous pouvez relancer l’effacement ou contacter ${PRIVACY_DOCUMENT.contact}.`;
   if (code === 'MARKETING_OPTOUT_REGISTER_UNAVAILABLE')
     return 'Service momentanément indisponible. Réessayez dans quelques minutes.';
   return 'Une erreur est survenue. Réessayez dans quelques minutes.';
@@ -145,24 +152,100 @@ function OppositionFromLink({ token, onRestart }: { token: string; onRestart: ()
   );
 }
 
-function OppositionRequest() {
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        node: HTMLElement,
+        options: {
+          sitekey: string;
+          action: string;
+          size: 'compact';
+          callback: (token: string) => void;
+          'expired-callback': () => void;
+          'error-callback': () => void;
+        },
+      ) => string;
+      remove: (id: string) => void;
+      reset: (id: string) => void;
+    };
+  }
+}
+
+function useChallenge(siteKey: string | undefined, action: string) {
+  const widget = useRef<string | null>(null);
+  const [token, setToken] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const mount = useCallback(
+    (container: HTMLDivElement | null) => {
+      if (!siteKey || !container) return;
+      const api = window.turnstile;
+      if (!api) return setFailed(true);
+      try {
+        const id = api.render(container, {
+          sitekey: siteKey,
+          action,
+          size: 'compact',
+          callback: (value) => {
+            setFailed(false);
+            setToken(value);
+          },
+          'expired-callback': () => setToken(undefined),
+          'error-callback': () => {
+            setToken(undefined);
+            setFailed(true);
+          },
+        });
+        widget.current = id;
+        return () => {
+          api.remove(id);
+          widget.current = null;
+        };
+      } catch {
+        setFailed(true);
+      }
+    },
+    [siteKey, action],
+  );
+  return {
+    token,
+    pending: Boolean(siteKey && !token),
+    field: siteKey && (
+      <>
+        <div ref={mount} />
+        {failed && <Alert>Vérification indisponible. Contactez {PRIVACY_DOCUMENT.contact}.</Alert>}
+      </>
+    ),
+    reset() {
+      setToken(undefined);
+      if (widget.current !== null) window.turnstile?.reset(widget.current);
+    },
+  };
+}
+
+function OppositionRequest({ siteKey }: { siteKey?: string }) {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [step, setStep] = useState<'form' | 'sending' | 'sent'>('form');
   const [error, setError] = useState('');
 
+  const challenge = useChallenge(siteKey, 'rgpd_withdraw_marketing');
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (challenge.pending || step === 'sending') return;
     const subject = phoneOrNull(phone);
     if (!subject) return setError('Saisissez le numéro utilisé pour réserver.');
     setError('');
     setStep('sending');
     try {
-      await requestOppositionLink(subject, email.trim());
+      await requestOppositionLink(subject, email.trim(), challenge.token);
       setStep('sent');
     } catch (err) {
       setError(errorMessage(err));
       setStep('form');
+    } finally {
+      challenge.reset();
     }
   }
 
@@ -205,7 +288,12 @@ function OppositionRequest() {
             />
           </label>
           {error && <Alert>{error}</Alert>}
-          <button type="submit" className={PRIMARY} disabled={step === 'sending'}>
+          {challenge.field}
+          <button
+            type="submit"
+            className={PRIMARY}
+            disabled={step === 'sending' || challenge.pending}
+          >
             {step === 'sending' ? 'Envoi…' : 'Recevoir le lien'}
           </button>
         </form>
@@ -214,7 +302,7 @@ function OppositionRequest() {
   );
 }
 
-function Erasure() {
+function Erasure({ siteKey }: { siteKey?: string }) {
   const [phone, setPhone] = useState('');
   const [subject, setSubject] = useState('');
   const [code, setCode] = useState('');
@@ -222,6 +310,8 @@ function Erasure() {
   const [step, setStep] = useState<'phone' | 'code' | 'confirm' | 'done'>('phone');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const challenge = useChallenge(siteKey, 'rgpd_erase');
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -237,10 +327,15 @@ function Erasure() {
 
   function sendCode(event: FormEvent) {
     event.preventDefault();
+    if (challenge.pending || busy) return;
     const normalized = phoneOrNull(phone);
     if (!normalized) return setError('Saisissez le numéro utilisé pour réserver.');
     void run(async () => {
-      await requestErasureCode(normalized);
+      try {
+        await requestErasureCode(normalized, challenge.token);
+      } finally {
+        challenge.reset();
+      }
       setSubject(normalized);
       setCode('');
       setStep('code');
@@ -262,7 +357,7 @@ function Erasure() {
         await eraseData(subject, identityToken);
         setStep('done');
       } catch (err) {
-        // Code consommé ou refusé : on repart du numéro, sauf panne du registre (jeton rejouable).
+        // Code consommé ou refusé : on repart du numéro, sauf panne temporaire (jeton rejouable).
         if (!(err instanceof RgpdApiError && err.status === 503)) setStep('phone');
         throw err;
       }
@@ -273,8 +368,9 @@ function Erasure() {
     <section className="rounded-3xl border border-border bg-muted p-6 sm:p-8">
       <h2 className="font-brand text-2xl font-medium tracking-tight">Effacer mes données</h2>
       <p className="mt-2 text-sm text-muted-foreground">
-        Vos nom, coordonnées et notes sont effacés dans tous les restaurants où vous avez réservé
-        avec ce numéro. Un code par SMS confirme qu’il s’agit bien de vous.
+        La demande concerne tous les restaurants associés à ce numéro. Un code par SMS confirme
+        votre accès au numéro. Certaines données sont conservées, notamment les preuves de
+        consentement et les empreintes nécessaires au respect de vos oppositions marketing.
       </p>
       {step === 'phone' && (
         <form onSubmit={sendCode} className="mt-4 space-y-3">
@@ -290,7 +386,8 @@ function Erasure() {
             />
           </label>
           {error && <Alert>{error}</Alert>}
-          <button type="submit" className={PRIMARY} disabled={busy}>
+          {challenge.field}
+          <button type="submit" className={PRIMARY} disabled={busy || challenge.pending}>
             {busy ? 'Envoi…' : 'Recevoir un code par SMS'}
           </button>
         </form>
@@ -319,8 +416,9 @@ function Erasure() {
       {step === 'confirm' && (
         <div className="mt-4 space-y-3">
           <p className="text-sm font-medium">
-            L’effacement est définitif. Vos réservations passées restent comptées, sans votre
-            identité ; une réservation à venir ne pourra plus être retrouvée à votre nom.
+            L’effacement est définitif pour les données que nous pouvons vous attribuer. Les
+            réservations anonymisées restent comptées et ne pourront plus être retrouvées à votre
+            nom.
           </p>
           {error && <Alert>{error}</Alert>}
           <button type="button" className={DANGER} disabled={busy} onClick={erase}>
@@ -330,35 +428,68 @@ function Erasure() {
       )}
       {step === 'done' && (
         <div className="mt-4">
-          <Done>Vos données ont été effacées.</Done>
+          <Done>
+            Les données que nous avons pu vous attribuer ont été traitées automatiquement.
+            <br />
+            Si vous pensez qu’une réservation ou une autre copie doit encore être traitée, contactez
+            {PRIVACY_DOCUMENT.contact} pour une vérification manuelle.
+          </Done>
         </div>
       )}
     </section>
   );
 }
 
-export function DataRights() {
+export function DataRights({ siteKey }: { siteKey?: string }) {
+  const [script, setScript] = useState<'waiting' | 'loading' | 'ready' | 'error'>('waiting');
   const [linkToken, setLinkToken] = useState<string | null>(null);
 
   useEffect(() => {
     const token = new URLSearchParams(window.location.hash.slice(1)).get('t');
-    if (!token) return;
+    if (!token) {
+      if (siteKey) setScript('loading');
+      return;
+    }
     setLinkToken(token);
     // Le lien est à usage unique : on le retire de l'adresse et de l'historique.
     window.history.replaceState(null, '', window.location.pathname);
-  }, []);
+  }, [siteKey]);
 
   if (linkToken) {
     return (
       <div className="mx-auto max-w-xl">
-        <OppositionFromLink token={linkToken} onRestart={() => setLinkToken(null)} />
+        <OppositionFromLink
+          token={linkToken}
+          onRestart={() => {
+            setLinkToken(null);
+            setScript('loading');
+          }}
+        />
       </div>
     );
   }
   return (
     <div className="grid gap-6 md:grid-cols-2">
-      <OppositionRequest />
-      <Erasure />
+      {siteKey && script !== 'waiting' && (
+        <Script
+          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+          onReady={() => setScript('ready')}
+          onError={() => setScript('error')}
+        />
+      )}
+      {!siteKey || script === 'ready' ? (
+        <>
+          <OppositionRequest siteKey={siteKey} />
+          <Erasure siteKey={siteKey} />
+        </>
+      ) : script === 'error' ? (
+        <Alert>Vérification indisponible. Contactez {PRIVACY_DOCUMENT.contact}.</Alert>
+      ) : (
+        <p role="status">
+          Chargement de la vérification… Si le chargement échoue, contactez{' '}
+          {PRIVACY_DOCUMENT.contact}.
+        </p>
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { attachBookingEmail } from '../customers/booking-email';
 import { MarketingPermissionStatus, type MarketingPermission } from '@prisma/client';
 import {
   buildCombinedMarketingConsentProof,
@@ -11,7 +12,7 @@ import {
 } from '@suppernote/shared';
 import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
-import { normalizeCustomerEmail, upsertCustomerIdentity } from '../customers/customer-crm.service';
+import { normalizeCustomerEmail } from '../customers/customer-crm.service';
 import {
   isMarketingOptedOut,
   isMarketingOptOutRegisterConfigured,
@@ -38,49 +39,6 @@ export type BookingConsentOutcome =
   | 'FAILED';
 
 export type BookingConsentResult = Record<MarketingConsentChannel, BookingConsentOutcome>;
-
-/**
- * The address a customer ticks the box for must be the address the campaign will reach. A public
- * booking form never overwrites an email already on file, and never takes one from another customer.
- */
-async function attachBookingEmail(args: {
-  restaurantId: string;
-  customerId: string;
-  email: string | null | undefined;
-}): Promise<'OK' | 'EMAIL_REQUIRED' | 'EMAIL_MISMATCH'> {
-  const normalized = args.email ? normalizeCustomerEmail(args.email) : null;
-  if (!normalized) return 'EMAIL_REQUIRED';
-
-  const customer = await db.customer.findFirst({
-    where: { id: args.customerId, restaurantId: args.restaurantId, archivedAt: null },
-    select: { emailNormalized: true },
-  });
-  if (!customer) return 'EMAIL_REQUIRED';
-  if (customer.emailNormalized) {
-    return customer.emailNormalized === normalized ? 'OK' : 'EMAIL_MISMATCH';
-  }
-
-  const identity = await upsertCustomerIdentity({
-    restaurantId: args.restaurantId,
-    customerId: args.customerId,
-    type: 'EMAIL',
-    value: args.email!,
-    source: 'BOOKING_CONSENT',
-  });
-  if (identity.status === 'conflict') return 'EMAIL_MISMATCH';
-
-  const updated = await db.customer.updateMany({
-    where: { id: args.customerId, restaurantId: args.restaurantId, emailNormalized: null },
-    data: { emailNormalized: normalized },
-  });
-  if (updated.count === 1) return 'OK';
-
-  const raced = await db.customer.findFirst({
-    where: { id: args.customerId, restaurantId: args.restaurantId },
-    select: { emailNormalized: true },
-  });
-  return raced?.emailNormalized === normalized ? 'OK' : 'EMAIL_MISMATCH';
-}
 
 async function grantChannel(args: {
   restaurantId: string;

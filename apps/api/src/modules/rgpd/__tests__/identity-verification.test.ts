@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { env } from '../../../env';
 import type { PrismaClient } from '@prisma/client';
 import type Redis from 'ioredis';
 import { describe, expect, it, beforeEach, vi } from 'vitest';
@@ -17,27 +19,8 @@ vi.mock('../../../shared/email', () => ({
   sendEmail: vi.fn().mockResolvedValue(undefined),
 }));
 
-// Mock Redis in-memory (Map-based, supporte incr/expire)
 function makeMockRedis() {
-  const store = new Map<string, { value: number; expireAt?: number }>();
-  return {
-    incr: vi.fn(async (key: string) => {
-      const entry = store.get(key);
-      if (!entry) {
-        store.set(key, { value: 1 });
-        return 1;
-      }
-      entry.value += 1;
-      return entry.value;
-    }),
-    expire: vi.fn(async (key: string, sec: number) => {
-      const entry = store.get(key);
-      if (entry) entry.expireAt = Date.now() + sec * 1000;
-    }),
-    get: vi.fn(async (key: string) => store.get(key)?.value.toString() ?? null),
-    del: vi.fn(async (key: string) => store.delete(key)),
-    store, // exposed for tests
-  } as unknown as Redis & { store: Map<string, { value: number; expireAt?: number }> };
+  return { eval: vi.fn().mockResolvedValue(2) } as unknown as Redis;
 }
 
 function makeMockPrisma() {
@@ -123,7 +106,7 @@ describe('IdentityVerificationService', () => {
   describe('requestVerification', () => {
     it("canal SMS par défaut (pas d'email fourni)", async () => {
       const result = await service.requestVerification({
-        subject: '+33****0000',
+        subject: '+33639980000',
         intent: 'erase',
       });
       expect(result.channel).toBe('sms');
@@ -132,7 +115,7 @@ describe('IdentityVerificationService', () => {
 
     it('utilise le SMS même si une adresse email est fournie', async () => {
       const result = await service.requestVerification({
-        subject: '+33****0000',
+        subject: '+33639980000',
         intent: 'export',
         email: 'user@example.com',
       });
@@ -143,11 +126,11 @@ describe('IdentityVerificationService', () => {
   describe('confirmVerification (OTP)', () => {
     it('ne délivre qu’un jeton lorsque deux confirmations arrivent simultanément', async () => {
       const { sendSms } = await import('../../../shared/telnyx/client');
-      await service.requestVerification({ subject: '+33****0081', intent: 'export' });
+      await service.requestVerification({ subject: '+33639980081', intent: 'export' });
       const code = vi.mocked(sendSms).mock.calls[0][1].match(/\d{6}/)![0];
       const results = await Promise.allSettled([
-        service.confirmVerification({ subject: '+33****0081', intent: 'export', code }),
-        service.confirmVerification({ subject: '+33****0081', intent: 'export', code }),
+        service.confirmVerification({ subject: '+33639980081', intent: 'export', code }),
+        service.confirmVerification({ subject: '+33639980081', intent: 'export', code }),
       ]);
       expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     });
@@ -169,7 +152,7 @@ describe('IdentityVerificationService', () => {
     it('valide un OTP correct et génère un verificationToken', async () => {
       // Request d'abord
       const { sendSms } = await import('../../../shared/telnyx/client');
-      await service.requestVerification({ subject: '+33****0001', intent: 'erase' });
+      await service.requestVerification({ subject: '+33639980001', intent: 'erase' });
       // Le service hash l'OTP, donc on doit le récupérer depuis l'appel à sendSms
       const smsCall = vi.mocked(sendSms).mock.calls[0];
       const otp = smsCall[1].match(/\d{6}/)?.[0];
@@ -177,7 +160,7 @@ describe('IdentityVerificationService', () => {
 
       // Confirm
       const result = await service.confirmVerification({
-        subject: '+33****0001',
+        subject: '+33639980001',
         intent: 'erase',
         code: otp,
       });
@@ -187,10 +170,10 @@ describe('IdentityVerificationService', () => {
 
     it('rejette un OTP incorrect', async () => {
       const { sendSms } = await import('../../../shared/telnyx/client');
-      await service.requestVerification({ subject: '+33****0002', intent: 'erase' });
+      await service.requestVerification({ subject: '+33639980002', intent: 'erase' });
       await expect(
         service.confirmVerification({
-          subject: '+33****0002',
+          subject: '+33639980002',
           intent: 'erase',
           code: '000000',
         }),
@@ -199,28 +182,28 @@ describe('IdentityVerificationService', () => {
 
     it('incrémente attempts sur OTP incorrect', async () => {
       const { sendSms } = await import('../../../shared/telnyx/client');
-      await service.requestVerification({ subject: '+33****0003', intent: 'erase' });
+      await service.requestVerification({ subject: '+33639980003', intent: 'erase' });
       await expect(
         service.confirmVerification({
-          subject: '+33****0003',
+          subject: '+33639980003',
           intent: 'erase',
           code: '000000',
         }),
       ).rejects.toThrow();
       // Check attempts incremented
       const record = await prisma.identityVerificationOtp.findUnique({
-        where: { subject_intent: { subject: '+33****0003', intent: 'erase' } },
+        where: { subject_intent: { subject: '+33639980003', intent: 'erase' } },
       });
       expect(record?.attempts).toBe(1);
     });
 
     it('rejette après 5 tentatives (MAX_ATTEMPTS)', async () => {
       const { sendSms } = await import('../../../shared/telnyx/client');
-      await service.requestVerification({ subject: '+33****0004', intent: 'erase' });
+      await service.requestVerification({ subject: '+33639980004', intent: 'erase' });
       for (let i = 0; i < 5; i++) {
         await expect(
           service.confirmVerification({
-            subject: '+33****0004',
+            subject: '+33639980004',
             intent: 'erase',
             code: '000000',
           }),
@@ -229,7 +212,7 @@ describe('IdentityVerificationService', () => {
       // 6ème tentative devrait throw MAX_ATTEMPTS
       await expect(
         service.confirmVerification({
-          subject: '+33****0004',
+          subject: '+33639980004',
           intent: 'erase',
           code: '000000',
         }),
@@ -239,7 +222,7 @@ describe('IdentityVerificationService', () => {
     it('rejette si aucun OTP pending (NOT_FOUND)', async () => {
       await expect(
         service.confirmVerification({
-          subject: '+33****0099',
+          subject: '+33639980099',
           intent: 'erase',
           code: '123456',
         }),
@@ -250,16 +233,16 @@ describe('IdentityVerificationService', () => {
   describe('verifyVerificationToken', () => {
     it('valide un token valide', async () => {
       const { sendSms } = await import('../../../shared/telnyx/client');
-      await service.requestVerification({ subject: '+33****0010', intent: 'export' });
+      await service.requestVerification({ subject: '+33639980010', intent: 'export' });
       const smsCall = vi.mocked(sendSms).mock.calls[0];
       const otp = smsCall[1].match(/\d{6}/)?.[0];
       const { verificationToken } = await service.confirmVerification({
-        subject: '+33****0010',
+        subject: '+33639980010',
         intent: 'export',
         code: otp,
       });
       const result = await service.verifyVerificationToken(verificationToken, 'export');
-      expect(result.subject).toBe('+33****0010');
+      expect(result.subject).toBe('+33639980010');
     });
 
     it('rejette un token malformé', async () => {
@@ -270,11 +253,11 @@ describe('IdentityVerificationService', () => {
 
     it('rejette un token avec mauvaise signature', async () => {
       const { sendSms } = await import('../../../shared/telnyx/client');
-      await service.requestVerification({ subject: '+33****0011', intent: 'export' });
+      await service.requestVerification({ subject: '+33639980011', intent: 'export' });
       const smsCall = vi.mocked(sendSms).mock.calls[0];
       const otp = smsCall[1].match(/\d{6}/)?.[0];
       const { verificationToken } = await service.confirmVerification({
-        subject: '+33****0011',
+        subject: '+33639980011',
         intent: 'export',
         code: otp,
       });
@@ -285,11 +268,11 @@ describe('IdentityVerificationService', () => {
 
     it('rejette un token avec mauvais intent', async () => {
       const { sendSms } = await import('../../../shared/telnyx/client');
-      await service.requestVerification({ subject: '+33****0012', intent: 'export' });
+      await service.requestVerification({ subject: '+33639980012', intent: 'export' });
       const smsCall = vi.mocked(sendSms).mock.calls[0];
       const otp = smsCall[1].match(/\d{6}/)?.[0];
       const { verificationToken } = await service.confirmVerification({
-        subject: '+33****0012',
+        subject: '+33639980012',
         intent: 'export',
         code: otp,
       });
@@ -297,58 +280,98 @@ describe('IdentityVerificationService', () => {
     });
   });
 
-  describe('rate-limit (Redis)', () => {
-    it('incrémente le compteur à chaque request', async () => {
-      await service.requestVerification({ subject: '+33****0050', intent: 'erase' });
-      await service.requestVerification({ subject: '+33****0050', intent: 'erase' });
-      expect(redis.incr).toHaveBeenCalledTimes(2);
-      expect(redis.incr).toHaveBeenCalledWith('rgpd:verify:unknown:+33****0050');
-    });
-
-    it('rate-limite par IP + subject', async () => {
-      await service.requestVerification({
-        subject: '+33****0050',
-        intent: 'erase',
-        ip: '1.2.3.4',
-      });
-      expect(redis.incr).toHaveBeenCalledWith('rgpd:verify:1.2.3.4:+33****0050');
-    });
-
-    it('rejette la 6ème request avec RATE_LIMITED (max 5/15min)', async () => {
-      // Les 5 premières passent
-      for (let i = 0; i < 5; i++) {
-        await service.requestVerification({ subject: '+33****0051', intent: 'erase' });
+  it('valide le domaine et l’action de la preuve anti-robot avant tout envoi public', async () => {
+    const { sendSms } = await import('../../../shared/telnyx/client');
+    const before = env.TURNSTILE_SECRET_KEY;
+    env.TURNSTILE_SECRET_KEY = randomUUID();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const input = { subject: '+33639980050', intent: 'erase', captchaToken: randomUUID() } as const;
+    const valid = {
+      success: true,
+      action: 'rgpd_erase',
+      hostname: new URL(env.DASHBOARD_URL).hostname,
+    };
+    try {
+      for (const response of [
+        { ...valid, action: 'rgpd_export' },
+        { ...valid, hostname: 'example.invalid' },
+        { ...valid, success: false },
+      ]) {
+        fetchMock.mockResolvedValueOnce(Response.json(response));
+        await expect(service.requestVerification(input)).rejects.toMatchObject({
+          code: 'INVALID_CAPTCHA',
+        });
       }
-      // 6ème doit throw avec code RATE_LIMITED
-      await expect(
-        service.requestVerification({ subject: '+33****0051', intent: 'erase' }),
-      ).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+      fetchMock.mockRejectedValueOnce(new Error('offline'));
+      await expect(service.requestVerification(input)).rejects.toMatchObject({
+        code: 'PROTECTION_UNAVAILABLE',
+      });
+      expect(sendSms).not.toHaveBeenCalled();
+      expect(redis.eval).not.toHaveBeenCalled();
+      fetchMock.mockResolvedValueOnce(Response.json(valid));
+      await expect(service.requestVerification(input)).resolves.toMatchObject({
+        captchaRequired: true,
+      });
+      expect(sendSms).toHaveBeenCalledOnce();
+    } finally {
+      env.TURNSTILE_SECRET_KEY = before;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  describe('rate-limit (Redis)', () => {
+    it('normalise le numéro et ne stocke ni adresse ni téléphone en clair dans Redis', async () => {
+      const { sendSms } = await import('../../../shared/telnyx/client');
+      await service.requestVerification({
+        subject: '06 39 98 00 50',
+        intent: 'erase',
+        ip: '192.0.2.1',
+      });
+      expect(sendSms).toHaveBeenCalledWith('+33639980050', expect.any(String));
+      const args = JSON.stringify(vi.mocked(redis.eval).mock.calls);
+      expect(args).not.toContain('192.0.2.1');
+      expect(args).not.toContain('33639980050');
+      expect(args).not.toContain('06 39 98 00 50');
     });
 
-    it('reset le compteur après expiration (TTL)', async () => {
-      // On simule l'expiration en clearant le store
-      redis.store.clear();
-      // Après expiration, une nouvelle request doit passer
+    it.each([-1, null, '0', undefined])(
+      'aucun envoi sans accord explicite de Redis (%s)',
+      async (result) => {
+        const { sendSms } = await import('../../../shared/telnyx/client');
+        vi.mocked(redis.eval).mockResolvedValueOnce(result);
+        await expect(
+          service.requestVerification({ subject: '+33639980001', intent: 'export' }),
+        ).rejects.toMatchObject({
+          code: result === -1 ? 'RATE_LIMITED' : 'PROTECTION_UNAVAILABLE',
+        });
+        expect(sendSms).not.toHaveBeenCalled();
+        expect(prisma.identityVerificationOtp.upsert).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuse une destination invalide', async () => {
       await expect(
-        service.requestVerification({ subject: '+33****0052', intent: 'erase' }),
-      ).resolves.toBeDefined();
+        service.requestVerification({ subject: 'anonymous', intent: 'erase' }),
+      ).rejects.toMatchObject({ code: 'INVALID_PHONE' });
+      expect(redis.eval).not.toHaveBeenCalled();
     });
   });
 
   describe('replay protection (verificationToken one-shot)', () => {
     it("rejette la 2ème utilisation d'un même verificationToken", async () => {
       const { sendSms } = await import('../../../shared/telnyx/client');
-      await service.requestVerification({ subject: '+33****0060', intent: 'erase' });
+      await service.requestVerification({ subject: '+33639980060', intent: 'erase' });
       const smsCall = vi.mocked(sendSms).mock.calls[0];
       const otp = smsCall[1].match(/\d{6}/)?.[0];
       const { verificationToken } = await service.confirmVerification({
-        subject: '+33****0060',
+        subject: '+33639980060',
         intent: 'erase',
         code: otp,
       });
       // 1ère utilisation : OK
       await expect(service.verifyVerificationToken(verificationToken, 'erase')).resolves.toEqual({
-        subject: '+33****0060',
+        subject: '+33639980060',
       });
       // 2ème utilisation (replay) : doit throw EXPIRED
       await expect(
@@ -358,27 +381,27 @@ describe('IdentityVerificationService', () => {
 
     it('verificationTokens distincts pour 2 users différents', async () => {
       const { sendSms } = await import('../../../shared/telnyx/client');
-      await service.requestVerification({ subject: '+33****0061', intent: 'erase' });
+      await service.requestVerification({ subject: '+33639980061', intent: 'erase' });
       const otp1 = vi.mocked(sendSms).mock.calls[0][1].match(/\d{6}/)?.[0];
       const { verificationToken: token1 } = await service.confirmVerification({
-        subject: '+33****0061',
+        subject: '+33639980061',
         intent: 'erase',
         code: otp1,
       });
-      await service.requestVerification({ subject: '+33****0062', intent: 'erase' });
+      await service.requestVerification({ subject: '+33639980062', intent: 'erase' });
       const otp2 = vi.mocked(sendSms).mock.calls[1][1].match(/\d{6}/)?.[0];
       const { verificationToken: token2 } = await service.confirmVerification({
-        subject: '+33****0062',
+        subject: '+33639980062',
         intent: 'erase',
         code: otp2,
       });
       expect(token1).not.toBe(token2);
       // Les 2 sont indépendamment valides
       await expect(service.verifyVerificationToken(token1, 'erase')).resolves.toEqual({
-        subject: '+33****0061',
+        subject: '+33639980061',
       });
       await expect(service.verifyVerificationToken(token2, 'erase')).resolves.toEqual({
-        subject: '+33****0062',
+        subject: '+33639980062',
       });
     });
   });

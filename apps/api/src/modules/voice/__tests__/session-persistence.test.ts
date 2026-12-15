@@ -3,6 +3,8 @@ import type { CallSession } from '../stream/types';
 
 const { mockDb } = vi.hoisted(() => ({
   mockDb: {
+    $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
     call: {
       findUnique: vi.fn(),
     },
@@ -53,6 +55,8 @@ function makeSession(): CallSession {
 describe('voice session persistence', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDb.$transaction.mockImplementation((fn) => fn(mockDb));
+    mockDb.$queryRaw.mockResolvedValue([{ id: 'call-db-1' }]);
     mockDb.call.findUnique.mockResolvedValue({
       id: 'call-db-1',
       sttProvider: 'deepgram-nova-3',
@@ -62,6 +66,15 @@ describe('voice session persistence', () => {
       outcome: null,
       reservation: null,
     });
+  });
+
+  it('ne réinscrit pas une empreinte si la suppression a remporté le verrou', async () => {
+    const session = makeSession();
+    startVoiceTurn(session, 'texte fictif');
+    mockDb.$queryRaw.mockResolvedValueOnce([]);
+    await persistLatencyTrace(session);
+    expect(mockDb.$queryRaw).toHaveBeenCalled();
+    expect(mockDb.voiceTurnTelemetry.upsert).not.toHaveBeenCalled();
   });
 
   it('persiste chaque tour et garde le premier jalon LLM dans le bilan', async () => {

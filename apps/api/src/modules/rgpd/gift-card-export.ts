@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { giftCardCheckoutSubjectFilters, giftCardSubjectFilters } from './gift-card-subject';
+import { findSubjectGiftCardCheckouts, giftCardSubjectFilters } from './gift-card-subject';
+import type { GiftCardSubject } from './gift-card-subject';
 
 const cardDetails = {
   id: true,
@@ -31,58 +32,10 @@ function exportCardDetails(card: Prisma.GiftCardGetPayload<{ select: typeof card
   };
 }
 
-function exportCheckoutPayload(
-  checkout: { kind: string; payload: Prisma.JsonValue },
-  phones: string[],
-  emails: string[],
-): Record<string, string | boolean> {
-  const { payload } = checkout;
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {};
-
-  const ownsPhone = (key: string) => {
-    const value = payload[key];
-    return typeof value === 'string' && phones.includes(value);
-  };
-  const ownsEmail = (key: string) => {
-    const value = payload[key];
-    return typeof value === 'string' && emails.includes(value.toLowerCase());
-  };
-  const isSender = ownsPhone('senderPhone') || ownsEmail('senderEmail');
-  const isRecipient = ownsPhone('recipientPhone') || ownsEmail('recipientEmail');
-  const isContributor = ownsEmail('contributorEmail');
-  const keys = [
-    ...(isSender ? ['senderName', 'senderEmail', 'senderPhone'] : []),
-    ...(isRecipient ? ['recipientName', 'recipientEmail', 'recipientPhone'] : []),
-    ...(ownsEmail('creatorEmail') ? ['creatorName', 'creatorEmail'] : []),
-    ...(isContributor ? ['contributorName', 'contributorEmail'] : []),
-    // The message is supplied by the purchaser or contributor.
-    ...(isSender && checkout.kind === 'PURCHASE' ? ['occasion', 'message'] : []),
-    ...(isContributor && checkout.kind === 'CONTRIBUTION' ? ['message'] : []),
-  ];
-  const own: Record<string, string | boolean> = {};
-  for (const key of keys) {
-    const value = payload[key];
-    if (typeof value === 'string') own[key] = value;
-  }
-  if (
-    isContributor &&
-    checkout.kind === 'CONTRIBUTION' &&
-    typeof payload.isPublicName === 'boolean'
-  ) {
-    own.isPublicName = payload.isPublicName;
-  }
-  return own;
-}
-
-export async function exportGiftCards(
-  prisma: PrismaClient,
-  phones: string[],
-  customerIds: string[],
-  emails: string[],
-) {
-  const { sender, recipient, contribution } = giftCardSubjectFilters(phones, customerIds, emails);
+export async function exportGiftCards(prisma: PrismaClient, subject: GiftCardSubject) {
+  const { sender, recipient, contribution } = giftCardSubjectFilters(subject);
   // tenant-scoping: global — export des données du sujet vérifié, tous établissements confondus.
-  const [sent, received, contributions, checkouts] = await Promise.all([
+  const [sent, received, contributions] = await Promise.all([
     prisma.giftCard?.findMany({
       where: sender,
       select: { ...cardDetails, senderName: true, senderEmail: true, senderPhone: true },
@@ -93,7 +46,7 @@ export async function exportGiftCards(
       select: { ...cardDetails, recipientName: true, recipientEmail: true, recipientPhone: true },
       orderBy: { purchasedAt: 'desc' },
     }),
-    emails.length > 0
+    subject.emails.length > 0
       ? prisma.giftCardContribution?.findMany({
           where: contribution,
           select: {
@@ -108,23 +61,12 @@ export async function exportGiftCards(
           orderBy: { contributedAt: 'desc' },
         })
       : [],
-    prisma.giftCardCheckout
-      ? // tenant-scoping: global — checkouts dont le payload contient les coordonnées du sujet vérifié.
-        prisma.giftCardCheckout.findMany({
-          where: { OR: await giftCardCheckoutSubjectFilters(prisma, phones, emails) },
-          select: {
-            id: true,
-            kind: true,
-            status: true,
-            amountCents: true,
-            currency: true,
-            createdAt: true,
-            payload: true,
-          },
-          orderBy: { createdAt: 'desc' },
-        })
-      : [],
   ]);
+  const checkouts = await findSubjectGiftCardCheckouts(
+    prisma,
+    subject,
+    [...(sent ?? []), ...(received ?? [])].map(({ id }) => id),
+  );
   return {
     giftCardsSent: (sent ?? []).map((card) => ({
       ...exportCardDetails(card),
@@ -147,20 +89,36 @@ export async function exportGiftCards(
       contributorName: row.contributorName,
       isPublicName: row.isPublicName,
     })),
-    giftCardCheckouts: (checkouts ?? []).flatMap((row) => {
-      const payload = exportCheckoutPayload(row, phones, emails);
-      if (!Object.keys(payload).length) return [];
-      return [
-        {
-          id: row.id,
-          kind: row.kind,
-          status: row.status,
-          amountCents: row.amountCents,
-          currency: row.currency,
-          createdAt: row.createdAt.toISOString(),
-          payload,
-        },
-      ];
-    }),
+    giftCardCheckouts: checkouts.flatMap(
+      ({ checkout, payload, keys, ownsMessage, isSender, isContributor }) => {
+        const own: Record<string, string | boolean> = {};
+        for (const key of [
+          ...keys,
+          ...(ownsMessage ? ['message'] : []),
+          ...(isSender && checkout.kind === 'PURCHASE' ? ['occasion'] : []),
+        ]) {
+          if (typeof payload[key] === 'string') own[key] = payload[key];
+        }
+        if (
+          isContributor &&
+          checkout.kind === 'CONTRIBUTION' &&
+          typeof payload.isPublicName === 'boolean'
+        ) {
+          own.isPublicName = payload.isPublicName;
+        }
+        if (!Object.keys(own).length) return [];
+        return [
+          {
+            id: checkout.id,
+            kind: checkout.kind,
+            status: checkout.status,
+            amountCents: checkout.amountCents,
+            currency: checkout.currency,
+            createdAt: checkout.createdAt.toISOString(),
+            payload: own,
+          },
+        ];
+      },
+    ),
   };
 }

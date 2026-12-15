@@ -1,3 +1,4 @@
+import { declaredBookingPhone } from '../caller-phone';
 /**
  * Tests complémentaires pour CallSessionManager.
  *
@@ -133,7 +134,7 @@ function makeSession(overrides: Partial<CallSession> = {}): CallSession {
   return mgr.create({
     callControlId: overrides.callControlId ?? 'cc-test-1',
     callSessionId: 'cs-test-1',
-    from: '+33****0001',
+    from: '+33600000001',
     to: '+33****0000',
     restaurantId: 'rest-1',
     restaurantName: 'Test Resto',
@@ -467,6 +468,25 @@ describe('CallSessionManager — tool execution', () => {
     });
   });
 
+  it.each([
+    ['anonymous', undefined],
+    ['pas de numéro', undefined],
+    ['+33****0001', undefined],
+    ['Mon numéro est le 06 00 00 00 01', '+33600000001'],
+    ['06 00 00 00 01', '+33600000001'],
+  ])('numéro masqué, réservation après « %s »', async (text, expected) => {
+    const session = makeSession();
+    session.from = '';
+    authorizeReservation(session, '2026-07-16', '19:30', 4, 'Jean');
+    session.conversation.slots.customerPhone = declaredBookingPhone(text);
+    vi.mocked(ReservationService.create).mockResolvedValue({ id: 'synthetic' } as never);
+    await CallSessionManager.getInstance().createReservationFromConversation(session);
+    expect(ReservationService.create).toHaveBeenCalledWith(
+      expect.objectContaining({ customerPhone: expected }),
+    );
+    expect(session.from).toBe('');
+  });
+
   it('createReservationFromConversation : utilise le créneau vérifié et le nom confirmé', async () => {
     vi.mocked(ReservationService.create).mockResolvedValue({
       id: 'res-direct-1',
@@ -501,7 +521,7 @@ describe('CallSessionManager — tool execution', () => {
         callId: 'call-record-1',
         partySize: 4,
         customerName: 'AKKIF',
-        customerPhone: '+33****0001',
+        customerPhone: '+33600000001',
       }),
     );
   });

@@ -36,11 +36,16 @@ async function post<T>(path: string, body: unknown, identityToken?: string): Pro
   return data as T;
 }
 
-export function requestOppositionLink(subject: string, email: string): Promise<unknown> {
+export function requestOppositionLink(
+  subject: string,
+  email: string,
+  captchaToken?: string,
+): Promise<unknown> {
   return post('/api/rgpd/request-verification', {
     subject,
     email,
     intent: 'withdraw_marketing',
+    captchaToken,
   });
 }
 
@@ -50,8 +55,8 @@ export function confirmOppositionLink(
   return post('/api/rgpd/confirm-verification', { intent: 'withdraw_marketing', token });
 }
 
-export function requestErasureCode(subject: string): Promise<unknown> {
-  return post('/api/rgpd/request-verification', { subject, intent: 'erase' });
+export function requestErasureCode(subject: string, captchaToken?: string): Promise<unknown> {
+  return post('/api/rgpd/request-verification', { subject, intent: 'erase', captchaToken });
 }
 
 export function confirmErasureCode(

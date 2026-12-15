@@ -98,6 +98,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pat
       headers: {
         'Content-Type': 'application/json',
         ...(await authenticatedHeaders(req)),
+        'X-Suppernote-Dashboard': '1',
       },
       body: body ? JSON.stringify(body) : undefined,
     });

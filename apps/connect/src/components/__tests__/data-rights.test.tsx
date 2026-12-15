@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { DataRights } from '../data-rights';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { DataRights, errorMessage } from '../data-rights';
 import {
   confirmErasureCode,
   confirmOppositionLink,
@@ -10,6 +10,12 @@ import {
   RgpdApiError,
   withdrawMarketing,
 } from '@/lib/api/rgpd';
+
+vi.mock('next/script', () => ({
+  default: ({ onReady }: { onReady: () => void }) => (
+    <button onClick={onReady}>Charger la vérification</button>
+  ),
+}));
 
 vi.mock('@/lib/api/rgpd', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api/rgpd')>();
@@ -27,6 +33,40 @@ vi.mock('@/lib/api/rgpd', async (importOriginal) => {
 describe('Gérer mes données', () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('sépare les deux vérifications et réinitialise uniquement celle qui a servi', async () => {
+    const callbacks = new Map<string, (token: string) => void>();
+    const reset = vi.fn();
+    window.turnstile = {
+      render: (_, options) => {
+        callbacks.set(options.action, options.callback);
+        return options.action;
+      },
+      reset,
+      remove: vi.fn(),
+    };
+    vi.mocked(requestErasureCode).mockRejectedValueOnce(new RgpdApiError(429, 'RATE_LIMITED'));
+    try {
+      render(<DataRights siteKey={crypto.randomUUID()} />);
+      fireEvent.click(await screen.findByText('Charger la vérification'));
+      const sms = screen.getByRole('button', { name: 'Recevoir un code par SMS' });
+      expect(sms).toBeDisabled();
+      const challenge = crypto.randomUUID();
+      act(() => callbacks.get('rgpd_erase')!(challenge));
+      expect(sms).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Recevoir le lien' })).toBeDisabled();
+      fireEvent.change(screen.getAllByLabelText('Téléphone')[1], {
+        target: { value: '0639980001' },
+      });
+      fireEvent.click(sms);
+      await screen.findByText(/Trop de demandes/);
+      expect(requestErasureCode).toHaveBeenCalledWith('+33639980001', challenge);
+      expect(reset).toHaveBeenCalledExactlyOnceWith('rgpd_erase');
+      expect(sms).toBeDisabled();
+    } finally {
+      delete window.turnstile;
+    }
+  });
 
   it('lien e-mail : vérifie, retire le jeton de l’adresse, puis enregistre l’opposition', async () => {
     window.history.replaceState(null, '', '/mes-donnees#t=link-token-123');
@@ -61,7 +101,16 @@ describe('Gérer mes données', () => {
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'a@example.test' } });
     fireEvent.click(screen.getByRole('button', { name: 'Recevoir le lien' }));
     expect(await screen.findByText(/Si cette adresse correspond/)).toBeInTheDocument();
-    expect(requestOppositionLink).toHaveBeenCalledWith('+33600000001', 'a@example.test');
+    expect(requestOppositionLink).toHaveBeenCalledWith('+33600000001', 'a@example.test', undefined);
+  });
+
+  it('distingue la revue manuelle et la panne de suppression audio', () => {
+    expect(
+      errorMessage(new RgpdApiError(409, 'RGPD_RECORDING_ERASURE_REQUIRES_MANUAL_REVIEW')),
+    ).toMatch(/vérification manuelle.*privacy@/);
+    expect(errorMessage(new RgpdApiError(503, 'RGPD_RECORDING_ERASURE_UNAVAILABLE'))).toMatch(
+      /incomplet.*relancer/,
+    );
   });
 
   it('effacement : code SMS, confirmation explicite, puis effacement', async () => {
@@ -79,7 +128,12 @@ describe('Gérer mes données', () => {
     const erase = await screen.findByRole('button', { name: 'Effacer définitivement' });
     expect(eraseData).not.toHaveBeenCalled();
     fireEvent.click(erase);
-    expect(await screen.findByText('Vos données ont été effacées.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Les données que nous avons pu vous attribuer/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Si vous pensez qu’une réservation/)).toHaveTextContent(
+      /privacy@.*vérification manuelle/,
+    );
     expect(confirmErasureCode).toHaveBeenCalledWith('+33600000001', '123456');
     expect(eraseData).toHaveBeenCalledWith('+33600000001', 'e-vt');
   });

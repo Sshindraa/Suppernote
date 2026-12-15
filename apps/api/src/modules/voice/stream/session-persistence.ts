@@ -30,7 +30,6 @@ export async function persistSttCall(session: CallSession): Promise<void> {
       where: { callSid: session.callLegId },
       update: {
         durationSec,
-        ...(transcript ? { transcript } : {}),
         ...(session.sttProviderUsed ? { sttProvider: session.sttProviderUsed } : {}),
         carrier: 'telnyx',
       },
@@ -43,6 +42,16 @@ export async function persistSttCall(session: CallSession): Promise<void> {
         carrier: 'telnyx',
       },
     });
+    if (transcript) {
+      await db.call.updateMany({
+        where: {
+          callSid: session.callLegId,
+          restaurantId: session.restaurantId,
+          recordingStatus: { not: 'DELETED' },
+        },
+        data: { transcript },
+      });
+    }
   } catch (err) {
     logger.error({ err, callId: session.callLegId }, '[stt] Failed to persist call');
     captureException(err, {
@@ -109,26 +118,34 @@ async function persistLatencyTraceNow(session: CallSession): Promise<void> {
       const data = buildVoiceTurnTelemetryData(turn, callRecord.id, callProviders);
       const revision = voiceTurnRevision(turn, data);
       if (persistedTurns[turn.id] === revision) continue;
-      await db.voiceTurnTelemetry.upsert({
-        where: {
-          callId_turnId: {
-            callId: callRecord.id,
-            turnId: turn.id,
+      const saved = await db.$transaction(async (tx) => {
+        const active = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM calls
+          WHERE id = ${callRecord.id} AND restaurant_id = ${session.restaurantId}
+          AND recording_status <> 'DELETED' FOR SHARE`;
+        if (!active.length) return false;
+        await tx.voiceTurnTelemetry.upsert({
+          where: {
+            callId_turnId: {
+              callId: callRecord.id,
+              turnId: turn.id,
+            },
           },
-        },
-        update: data,
-        create: data,
-      });
-      if (turn.debugDialogue) {
-        const debug = buildVoiceDebugTurnData(turn, callRecord.id, session.restaurantId);
-        // tenant-scoping: global — ligne ciblée par la clé de l'appel de cette session ;
-        // restaurantId de la session écrit dans les données.
-        await db.voiceDebugTurn.upsert({
-          where: { callId_turnId: { callId: callRecord.id, turnId: turn.id } },
-          update: debug,
-          create: debug,
+          update: data,
+          create: data,
         });
-      }
+        if (turn.debugDialogue) {
+          const debug = buildVoiceDebugTurnData(turn, callRecord.id, session.restaurantId);
+          // tenant-scoping: global — ligne ciblée par la clé de l'appel de cette session ;
+          // restaurantId de la session écrit dans les données.
+          await tx.voiceDebugTurn.upsert({
+            where: { callId_turnId: { callId: callRecord.id, turnId: turn.id } },
+            update: debug,
+            create: debug,
+          });
+        }
+        return true;
+      });
+      if (!saved) return;
       persistedTurns[turn.id] = revision;
     }
 

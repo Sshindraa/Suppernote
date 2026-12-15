@@ -66,6 +66,13 @@ export async function registerJobSchedulers(): Promise<void> {
     }
   }
 
+  await register('reconciliation/crm-metrics', () =>
+    queues.reconciliation.upsertJobScheduler(
+      'crm-metrics',
+      { every: 300_000 },
+      { name: 'crm-metrics', data: { kind: 'crm-metrics' } },
+    ),
+  );
   await register('reconciliation/calls', () =>
     queues.reconciliation.upsertJobScheduler(
       'daily-call-reconciliation',

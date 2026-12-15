@@ -79,10 +79,10 @@ export default function LegalPage() {
             aria-label="Statut des informations"
             className="rounded-2xl border border-border bg-muted/50 p-5 sm:p-6"
           >
-            <p className="text-sm font-semibold">Informations en cours de finalisation</p>
+            <p className="text-sm font-semibold">Identification de l’éditeur</p>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
               Les informations d’identification de l’éditeur et de la direction de publication ne
-              sont pas complètes. Cette page ne constitue pas des mentions légales finalisées.
+              sont pas complètes.
             </p>
           </aside>
           <section

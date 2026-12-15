@@ -19,6 +19,7 @@
  */
 
 import { Prisma, type CallIntent, type CallOutcome } from '@prisma/client';
+import { callerPhone } from './caller-phone';
 import { db } from '../../shared/db/client';
 import { DEFAULT_TRANSACTION_OPTIONS } from '../../shared/db/transaction-options';
 import { logger } from '../../shared/logger/pino';
@@ -333,6 +334,7 @@ function pickObservedProvider(
 }
 
 interface CallFinalizationRow {
+  recordingStatus: string;
   id: string;
   restaurantId: string;
   callSid: string;
@@ -399,6 +401,7 @@ const CALL_FINALIZATION_SELECT = {
   restaurantId: true,
   callSid: true,
   callerPhone: true,
+  recordingStatus: true,
   durationSec: true,
   transcript: true,
   intent: true,
@@ -542,6 +545,10 @@ async function finalizeVoiceCallAttempt(
       }
 
       const existingSnapshot = toSnapshot(existing);
+      // Un webhook retardé ne doit ni restituer le texte ni provoquer une relance après effacement.
+      if (existing.recordingStatus === 'DELETED') {
+        return { erased: true as const, snapshot: existingSnapshot };
+      }
       const existingPlan = planCallFinalization(existingSnapshot, hints);
       if (existingPlan.updatedFields.length === 0) {
         return { created: false as const, snapshot: existingSnapshot, plan: existingPlan };
@@ -569,6 +576,18 @@ async function finalizeVoiceCallAttempt(
         intent: null,
         facts: emptyFacts(),
         skippedReason: 'unknown_restaurant',
+      };
+    }
+
+    if ('erased' in executed) {
+      return {
+        callSid,
+        callId: executed.snapshot.id,
+        created: false,
+        updatedFields: [],
+        outcome: executed.snapshot.outcome,
+        intent: executed.snapshot.intent,
+        facts: emptyFacts(),
       };
     }
 
@@ -676,7 +695,7 @@ async function dispatchRecoveryIfEligible(
   if (!plan.facts.reservationIntent) return false;
   // Le numéro vient de l'événement courant, ou de la ligne persistée quand le
   // rattrapage rejoue un appel dont le webhook ne portait plus le numéro.
-  const customerPhone = (hints.customerPhone ?? snapshot.callerPhone)?.trim();
+  const customerPhone = callerPhone(hints.customerPhone ?? snapshot.callerPhone);
   if (!customerPhone) return false;
 
   let restaurant: { name: string; slug: string | null; phoneNumber: string | null } | null = null;

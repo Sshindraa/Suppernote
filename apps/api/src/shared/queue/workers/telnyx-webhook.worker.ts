@@ -48,7 +48,7 @@ export const telnyxWebhookWorker = new Worker(
         await enqueueCallReport(data.callLegId, queues.telnyxWebhooks);
       } catch (err) {
         await db.call.updateMany({
-          where: { callSid: data.callLegId },
+          where: { callSid: data.callLegId, recordingStatus: { not: 'DELETED' } },
           data: {
             recordingStatus: 'FAILED',
             recordingError: (err instanceof Error ? err.message : String(err)).slice(0, 500),

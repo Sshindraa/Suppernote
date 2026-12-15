@@ -36,13 +36,16 @@ import {
   ArrowDown,
   Upload,
 } from 'lucide-react';
+import { CustomerProfileDialog } from './customer-profile-dialog';
 import { CustomerImportDialog } from './customer-import-dialog';
 import { DataFetchError } from '@/components/DataFetchError';
 import { CustomerLifecycleBadge } from '@/components/CustomerLifecycleBadge';
 import { ServiceBadgeList } from '@/components/reservation/service-card-badges';
 import { VipBadge } from '@/components/reservations/VipBadge';
 
-type CustomerListResponse = Customer[] | { data?: Customer[]; total?: number };
+type CustomerListResponse =
+  | Customer[]
+  | { data?: Customer[]; total?: number; canWriteNotes?: boolean };
 
 const PAGE_SIZE = 50;
 
@@ -138,7 +141,7 @@ function CustomerMobileCard({
   profileLinked,
 }: {
   customer: Customer;
-  onToggleVip: (id: string, current: boolean) => void;
+  onToggleVip?: (id: string, current: boolean) => void;
   profileLinked: boolean;
 }) {
   const name = customer.name || 'Client sans nom';
@@ -203,7 +206,8 @@ function CustomerMobileCard({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => onToggleVip(customer.id, customer.isVip)}
+          disabled={!onToggleVip}
+          onClick={() => onToggleVip?.(customer.id, customer.isVip)}
           className="h-10 min-w-0 px-2 text-xs"
         >
           <Star size={14} className={customer.isVip ? 'fill-current' : ''} />
@@ -225,6 +229,8 @@ export default function CustomersPage() {
   const { get, post, orgId } = useApi();
   const { activeSite } = useSiteSelection();
   const router = useRouter();
+  const canEdit = activeSite?.role === 'OWNER' || activeSite?.role === 'MANAGER';
+  const [canWriteNotes, setCanWriteNotes] = useState(false);
   // Export réservé au propriétaire ; sans rôle connu, c'est le serveur qui tranche.
   const canExport = !activeSite?.role || activeSite.role === 'OWNER';
   const isMobile = useIsMobile();
@@ -271,6 +277,7 @@ export default function CustomersPage() {
         const response = await get<CustomerListResponse>(customersUrl(filters, 0));
         const rows = Array.isArray(response) ? response : response.data;
         const list = Array.isArray(rows) ? rows : [];
+        setCanWriteNotes(!Array.isArray(response) && !!response.canWriteNotes);
         setCustomers(list);
         setTotal(
           !Array.isArray(response) && typeof response.total === 'number'
@@ -450,11 +457,21 @@ export default function CustomersPage() {
 
   return (
     <div className="space-y-4 md:space-y-6">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-xl md:text-2xl font-semibold tracking-tight">
           Clients <span className="text-muted-foreground font-normal tabular-nums">{total}</span>
         </h1>
-        <div className="flex flex-none items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {canEdit ? (
+            <CustomerProfileDialog
+              key={orgId}
+              canWriteNotes={canWriteNotes}
+              onSaved={(id) => {
+                void fetchCustomers();
+                router.push('/dashboard/customers/crm/' + id);
+              }}
+            />
+          ) : null}
           {canExport ? (
             <Button
               type="button"
@@ -480,7 +497,7 @@ export default function CustomersPage() {
               Importer
             </Button>
           ) : null}
-          {crmState === 'open' ? (
+          {crmState === 'open' && canEdit ? (
             <Button asChild variant="outline" size="sm" className="px-2.5 sm:px-3">
               <Link href="/dashboard/customers/crm/duplicates">
                 <Copy size={14} />
@@ -645,7 +662,7 @@ export default function CustomersPage() {
             <CustomerMobileCard
               key={customer.id}
               customer={customer}
-              onToggleVip={toggleVip}
+              onToggleVip={activeSite?.role === 'READ_ONLY' ? undefined : toggleVip}
               profileLinked={crmState !== 'hidden'}
             />
           ))}
@@ -755,6 +772,7 @@ export default function CustomersPage() {
                         size="icon"
                         aria-label={c.isVip ? 'Retirer VIP' : 'Marquer VIP'}
                         aria-pressed={c.isVip}
+                        disabled={activeSite?.role === 'READ_ONLY'}
                         onClick={(event) => {
                           event.stopPropagation();
                           void toggleVip(c.id, c.isVip);

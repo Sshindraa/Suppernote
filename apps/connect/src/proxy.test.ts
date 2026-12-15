@@ -5,7 +5,7 @@
  * dans un iframe cross-origin, le reste du site reste protégé.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { proxy } from './proxy';
 
 function makeNextUrl(href: string): URL {
@@ -50,6 +50,17 @@ function getCsp(response: ReturnType<typeof proxy>): string | null {
 }
 
 describe('proxy framing policy', () => {
+  it('autorise Turnstile sur la seule page des droits avec une clé configurée', () => {
+    vi.stubEnv('TURNSTILE_SITE_KEY', crypto.randomUUID());
+    try {
+      const csp = getCsp(proxy(makeRequest('/mes-donnees')));
+      expect(csp).toMatch(/script-src[^;]*challenges\.cloudflare\.com/);
+      expect(csp).toMatch(/frame-src[^;]*challenges\.cloudflare\.com/);
+      expect(getCsp(proxy(makeRequest('/privacy')))).not.toContain('challenges.cloudflare.com');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it.each([
     ['/restaurant', "'none'"],
     ['/widget', '*'],

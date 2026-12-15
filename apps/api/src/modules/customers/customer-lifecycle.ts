@@ -195,6 +195,7 @@ export async function loadCustomerVisitStats(
   const reservations = await db.reservation.findMany({
     where: {
       restaurantId,
+      isTest: false,
       customerId: { in: ids },
     },
     select: { customerId: true, state: true, status: true, startsAt: true, reservedAt: true },
@@ -272,7 +273,7 @@ export async function loadComputedCustomerVisits(
   const missing = ids.filter((id) => !results.has(id));
   if (!missing.length) return results;
   const reservations = await db.reservation.findMany({
-    where: { restaurantId, customerId: { in: missing } },
+    where: { restaurantId, isTest: false, customerId: { in: missing } },
     select: { customerId: true, state: true, status: true, startsAt: true, reservedAt: true },
   });
   const byCustomer = new Map<string, LifecycleReservation[]>();

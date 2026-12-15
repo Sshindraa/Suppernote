@@ -1,3 +1,4 @@
+import { safelyRebuildCustomerMetricSnapshot } from '../../customers/customer-crm.service';
 import type { Reservation } from '@prisma/client';
 /**
  * Reservation service : crée, transitionne, annule les réservations.
@@ -341,7 +342,6 @@ export class ReservationService {
           input.restaurantId,
           input.customerPhone,
           input.customerName,
-          { keepExistingName: true },
         );
         customerId ??= customer.id;
       }
@@ -704,6 +704,7 @@ export class ReservationService {
           customerId,
           phone: input.customerPhone,
           name: input.customerName,
+          email: input.customerEmail,
           reservationId,
           eventType: 'RESERVATION_CREATED',
           occurredAt: new Date(),
@@ -1064,6 +1065,11 @@ export class ReservationService {
     }, DEFAULT_TRANSACTION_OPTIONS);
 
     if (result.capacityChanged) {
+      if (result.reservation.customerId)
+        await safelyRebuildCustomerMetricSnapshot({
+          restaurantId: args.restaurantId,
+          customerId: result.reservation.customerId,
+        });
       try {
         await CapacityAwareAvailabilityService.invalidateAvailability(args.restaurantId);
       } catch (err) {

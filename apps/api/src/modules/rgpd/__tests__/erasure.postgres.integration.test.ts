@@ -1,9 +1,18 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
+import {
+  S3Client,
+  GetBucketVersioningCommand,
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+} from '@aws-sdk/client-s3';
 vi.unmock('@prisma/client');
 import { db } from '../../../shared/db/client';
 import { redisCache } from '../../../shared/redis/client';
+import { retainVoiceTranscripts } from '../transcript-retention';
+import { attachBookingEmail } from '../../customers/booking-email';
+import * as recordings from '../../voice/call-recording.service';
 import { ErasureService } from '../erasure.service';
 import { ConsentService } from '../consent.service';
 import { IdentityVerificationService } from '../identity-verification.service';
@@ -52,6 +61,26 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       headers: { 'x-identity-token': token },
       payload: { subject },
     });
+
+  function verifiedContact(restaurantId: string, phone: string, emailNormalized: string) {
+    return db.customer.create({
+      data: {
+        restaurantId,
+        phone,
+        emailNormalized,
+        identities: {
+          create: {
+            restaurantId,
+            type: 'EMAIL',
+            source: 'TEST',
+            value: emailNormalized,
+            normalizedValue: emailNormalized,
+            verifiedAt: new Date(),
+          },
+        },
+      },
+    });
+  }
 
   describe('gift-card export through the verified HTTP route', () => {
     const purchasedAt = new Date('2026-10-25T18:00:00Z');
@@ -157,6 +186,179 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       ]);
     });
 
+    it.each([false, true])(
+      'isolates a shared booking email across restaurants (verified locally: %s)',
+      async (verified) => {
+        const [venue, otherVenue] = await Promise.all([restaurant(), restaurant()]);
+        const subject = '+33639984321';
+        const otherPhone = '+33639984322';
+        const email = `shared-${randomUUID()}@example.invalid`;
+        const [customer, otherCustomer] = await Promise.all([
+          db.customer.create({ data: { restaurantId: venue.id, phone: subject } }),
+          db.customer.create({
+            data: { restaurantId: otherVenue.id, phone: otherPhone, emailNormalized: email },
+          }),
+        ]);
+        await db.reservation.create({
+          data: {
+            restaurantId: venue.id,
+            customerId: customer.id,
+            reservedAt: purchasedAt,
+            channel: 'WEB',
+            partySize: 2,
+            customerName: 'Convive fictif',
+            customerPhone: subject,
+            customerEmail: email,
+          },
+        });
+        expect(
+          await attachBookingEmail({
+            restaurantId: venue.id,
+            customerId: customer.id,
+            email,
+            source: 'RESERVATION',
+          }),
+        ).toBe('OK');
+        expect(
+          await db.customerIdentity.findFirst({
+            where: { customerId: customer.id, restaurantId: venue.id, type: 'EMAIL' },
+          }),
+        ).toMatchObject({ normalizedValue: email, source: 'RESERVATION', verifiedAt: null });
+
+        if (verified) {
+          await db.customerIdentity.updateMany({
+            where: { customerId: customer.id, restaurantId: venue.id, type: 'EMAIL' },
+            data: { verifiedAt: new Date() },
+          });
+        }
+
+        const card = await giftCard(otherVenue.id, otherPhone, '+33639984323');
+        await db.giftCard.update({
+          where: { id: card.id },
+          data: { customerId: otherCustomer.id, senderEmail: email, recipientEmail: email },
+        });
+        const contribution = await db.giftCardContribution.create({
+          data: {
+            giftCardId: card.id,
+            contributorEmail: email,
+            contributorName: 'Contributeur fictif',
+            amount: 10,
+            message: 'Participation fictive',
+          },
+        });
+        const createCheckout = (
+          restaurantId: string,
+          giftCardId: string | null,
+          recipientEmail: string,
+        ) =>
+          db.giftCardCheckout.create({
+            data: {
+              restaurantId,
+              giftCardId,
+              kind: 'PURCHASE',
+              status: 'PENDING',
+              stripeAccountId: 'fixture-account',
+              amountCents: 5000,
+              commissionRate: 0.1,
+              payloadHash: randomUUID(),
+              accessTokenHash: randomUUID(),
+              idempotencyKey: randomUUID(),
+              payload: { senderEmail: email, recipientEmail, message: 'En cours' },
+            },
+          });
+        const checkout = await createCheckout(otherVenue.id, card.id, email);
+        const openCheckout = await createCheckout(otherVenue.id, null, email);
+        const own = await giftCard(otherVenue.id, subject, '+33639984324');
+
+        const localCard = await giftCard(venue.id, '+33639984325', '+33639984326');
+        await db.giftCard.update({
+          where: { id: localCard.id },
+          data: { senderEmail: email.toUpperCase(), senderPhone: null },
+        });
+
+        const localOtherPhone = '+33639984327';
+        const localOther = await db.customer.create({
+          data: { restaurantId: venue.id, phone: localOtherPhone },
+        });
+        const localOtherCard = await giftCard(venue.id, localOtherPhone, '+33639984328');
+        await db.giftCard.update({
+          where: { id: localOtherCard.id },
+          data: { customerId: localOther.id, senderEmail: email, senderPhone: null },
+        });
+        const localContribution = await db.giftCardContribution.create({
+          data: {
+            giftCardId: localCard.id,
+            contributorEmail: email,
+            amount: 10,
+            message: 'Participation locale',
+          },
+        });
+        const recipientEmail = 'recipient@example.invalid';
+        const ownCheckout = await createCheckout(venue.id, localCard.id, recipientEmail);
+        const localOtherCheckout = await createCheckout(
+          venue.id,
+          localOtherCard.id,
+          recipientEmail,
+        );
+
+        const payload = await exportFor(subject);
+        expect
+          .soft(payload.giftCardsSent.map(({ id }) => id))
+          .toEqual(expect.arrayContaining(verified ? [own.id, localCard.id] : [own.id]));
+        expect.soft(payload.giftCardsSent).toHaveLength(verified ? 2 : 1);
+        expect.soft(payload.giftCardsReceived).toEqual([]);
+        expect
+          .soft(payload.giftCardContributions.map(({ id }) => id))
+          .toEqual(verified ? [localContribution.id] : []);
+        expect
+          .soft(payload.giftCardCheckouts.map(({ id }) => id))
+          .toEqual(verified ? [ownCheckout.id] : []);
+
+        const token = await verification.generateVerificationToken(subject, 'erase');
+        expect((await erase(subject, token)).statusCode).toBe(200);
+        expect(await db.giftCard.findUnique({ where: { id: own.id } })).toMatchObject({
+          senderPhone: null,
+          message: null,
+        });
+        expect.soft(await db.giftCard.findUnique({ where: { id: localCard.id } })).toMatchObject({
+          senderEmail: verified ? null : email.toUpperCase(),
+        });
+        expect
+          .soft(await db.giftCard.findUnique({ where: { id: localOtherCard.id } }))
+          .toMatchObject({
+            customerId: localOther.id,
+            senderEmail: email,
+            message: localOtherCard.message,
+          });
+        expect
+          .soft(await db.giftCardContribution.findUnique({ where: { id: localContribution.id } }))
+          .toMatchObject({
+            contributorEmail: verified ? null : email,
+          });
+        for (const row of [ownCheckout, localOtherCheckout, checkout, openCheckout]) {
+          const saved = await db.giftCardCheckout.findUniqueOrThrow({ where: { id: row.id } });
+          expect
+            .soft(saved.payload)
+            .toEqual(verified && row === ownCheckout ? { recipientEmail } : row.payload);
+        }
+        expect.soft(await db.giftCard.findUnique({ where: { id: card.id } })).toMatchObject({
+          customerId: otherCustomer.id,
+          senderPhone: otherPhone,
+          senderEmail: email,
+          recipientPhone: card.recipientPhone,
+          recipientEmail: email,
+          message: card.message,
+          remainingAmount: card.remainingAmount,
+        });
+        expect
+          .soft(await db.giftCardContribution.findUnique({ where: { id: contribution.id } }))
+          .toMatchObject({
+            contributorEmail: email,
+            message: contribution.message,
+          });
+      },
+    );
+
     it('exports received cards with only the recipient contact and the card details', async () => {
       const venue = await restaurant();
       const card = await giftCard(venue.id, '+33639984153', '0639984154');
@@ -184,9 +386,7 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       expect(JSON.stringify(result)).not.toContain(card.senderPhone);
 
       const email = 'gift_recipient%fixture@example.invalid';
-      await db.customer.create({
-        data: { restaurantId: venue.id, phone: '+33639984154', emailNormalized: email },
-      });
+      await verifiedContact(venue.id, '+33639984154', email);
       await db.giftCard.update({
         where: { id: card.id },
         data: { recipientPhone: null, recipientEmail: email.toUpperCase() },
@@ -205,9 +405,7 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       const venue = await restaurant();
       const subject = '+33639984155';
       const email = 'contribution_owner@example.invalid';
-      await db.customer.create({
-        data: { restaurantId: venue.id, phone: subject, emailNormalized: email },
-      });
+      await verifiedContact(venue.id, subject, email);
       const card = await giftCard(venue.id, '+33639984156', '+33639984157');
       const details = {
         giftCardId: card.id,
@@ -241,12 +439,10 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       const recipientPhone = '+33639984159';
       const senderEmail = 'checkout_sender@example.invalid';
       const recipientEmail = 'checkout_recipient@example.invalid';
-      await db.customer.createMany({
-        data: [
-          { restaurantId: venue.id, phone: senderPhone, emailNormalized: senderEmail },
-          { restaurantId: venue.id, phone: recipientPhone, emailNormalized: recipientEmail },
-        ],
-      });
+      await Promise.all([
+        verifiedContact(venue.id, senderPhone, senderEmail),
+        verifiedContact(venue.id, recipientPhone, recipientEmail),
+      ]);
       const card = await giftCard(venue.id, senderPhone, recipientPhone);
       const checkout = (payload: Record<string, string | boolean>, kind = 'PURCHASE') =>
         db.giftCardCheckout.create({
@@ -568,9 +764,7 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
         openingHours: {},
       },
     });
-    await db.customer.create({
-      data: { restaurantId: restaurant.id, phone, emailNormalized: email },
-    });
+    await verifiedContact(restaurant.id, phone, email);
     const checkout = (key: string, address: string) => ({
       restaurantId: restaurant.id,
       kind: 'PURCHASE',
@@ -680,6 +874,244 @@ describe.skipIf(!url)('RGPD erasure on PostgreSQL', () => {
       expect(await db.marketingOptOut.count({ where: { restaurantId } })).toBe(3);
     }
   });
+  it('simule puis applique la rétention aux seules copies expirées, par lots et sans doublon', async () => {
+    const now = new Date('2025-03-31T12:00:00Z');
+    const cutoff = new Date('2025-03-01T12:00:00Z');
+    const restaurant = await db.restaurant.create({
+      data: {
+        name: 'Fictif rétention',
+        managerPhone: '',
+        managerEmail: '',
+        phoneNumber: randomUUID(),
+        openingHours: {},
+      },
+    });
+    const restaurantId = restaurant.id;
+    await db.call.createMany({
+      data: Array.from({ length: 251 }, () => ({
+        restaurantId,
+        callSid: randomUUID(),
+        createdAt: cutoff,
+        transcript: 'fictif',
+      })),
+    });
+    const trace = await db.call.create({
+      data: {
+        restaurantId,
+        callSid: randomUUID(),
+        createdAt: cutoff,
+        callerPhone: '+33600000001',
+        voiceTurns: {
+          create: {
+            turnId: randomUUID(),
+            sequence: 1,
+            startedAt: cutoff,
+            transcriptFingerprint: 'fictif',
+          },
+        },
+        voiceDebugTurns: {
+          create: {
+            restaurantId,
+            turnId: randomUUID(),
+            sequence: 1,
+            callerText: 'fictif',
+            expiresAt: now,
+          },
+        },
+      },
+    });
+    const recent = await db.call.create({
+      data: {
+        restaurantId,
+        callSid: randomUUID(),
+        createdAt: new Date(cutoff.getTime() + 1),
+        transcript: 'récent',
+      },
+    });
+    const counts = { transcripts: 251, fingerprints: 1, debugTurns: 1 };
+    expect(await retainVoiceTranscripts(db, 'dry-run', 30, now)).toMatchObject(counts);
+    expect(await retainVoiceTranscripts(db, 'apply', 30, now)).toMatchObject(counts);
+    expect(await retainVoiceTranscripts(db, 'apply', 30, now)).toMatchObject({
+      transcripts: 0,
+      fingerprints: 0,
+      debugTurns: 0,
+    });
+    expect(await db.call.findUnique({ where: { id: recent.id } })).toMatchObject({
+      transcript: 'récent',
+    });
+    expect(await db.call.findUnique({ where: { id: trace.id } })).toMatchObject({
+      callerPhone: '+33600000001',
+    });
+  });
+
+  it('clôture quatre enregistrements après une panne partielle et refuse le rejeu du jeton', async () => {
+    const phone = '+33612345673';
+    const { id: restaurantId } = await db.restaurant.create({
+      data: {
+        name: 'Audio fictif',
+        managerPhone: '',
+        managerEmail: '',
+        phoneNumber: randomUUID(),
+        openingHours: {},
+      },
+    });
+    const copies = Array.from({ length: 4 }, () => {
+      const id = randomUUID();
+      const callSid = randomUUID();
+      const recordingProviderId = randomUUID();
+      const recordingStorageKey = `call-recordings/${restaurantId}/${id}/${recordingProviderId}.mp3`;
+      return { id, callSid, recordingProviderId, recordingStorageKey };
+    });
+    await db.call.createMany({
+      data: copies.map((copy) => ({
+        ...copy,
+        restaurantId,
+        callerPhone: phone,
+        transcript: 'Texte fictif',
+        recordingStatus: 'AVAILABLE',
+      })),
+    });
+    const external = new Map<string, string>(copies.map((c) => [c.callSid, c.recordingProviderId]));
+    const objects = new Set(
+      copies.flatMap((c) => {
+        const { json, markdown } = recordings.reportStorageKeys(c.recordingStorageKey);
+        return [c.recordingStorageKey, json, markdown];
+      }),
+    );
+    const storage = vi
+      .spyOn(S3Client.prototype, 'send')
+      .mockImplementation(async (command: unknown) => {
+        if (command instanceof GetBucketVersioningCommand) return {};
+        if (command instanceof DeleteObjectCommand) {
+          objects.delete(command.input.Key!);
+          return {};
+        }
+        if (command instanceof ListObjectsV2Command) {
+          return {
+            KeyCount: [...objects].filter((key) => key.startsWith(command.input.Prefix!)).length,
+          };
+        }
+        throw new Error('Opération de stockage inattendue dans le test');
+      });
+    let failDeletion = true;
+    vi.stubEnv('TELNYX_API_KEY', randomBytes(32).toString('hex'));
+    vi.stubEnv('CALL_RECORDINGS_BUCKET', 'fixture-test');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const url = new URL(input);
+        if (init?.method === 'DELETE') {
+          const id = url.pathname.split('/').at(-1);
+          if (failDeletion && id === copies[3].recordingProviderId)
+            return new Response(null, { status: 503 });
+          for (const [leg, providerId] of external) if (providerId === id) external.delete(leg);
+          return new Response(null, { status: 204 });
+        }
+        const leg = url.searchParams.get('filter[call_leg_id]')!;
+        const id = external.get(leg);
+        return Response.json({
+          data: id ? [{ id, call_leg_id: leg }] : [],
+          meta: { page_number: 1, total_pages: id ? 1 : 0, total_results: id ? 1 : 0 },
+        });
+      }),
+    );
+    try {
+      const token = await verification.generateVerificationToken(phone, 'erase');
+      expect((await erase(phone, token)).statusCode).toBe(503);
+      expect(
+        await db.call.count({
+          where: { restaurantId, callerPhone: phone, recordingStatus: 'AVAILABLE' },
+        }),
+      ).toBe(4);
+      expect(external.size).toBeLessThan(4);
+      expect(external.size).toBeGreaterThan(0);
+      failDeletion = false;
+      expect((await erase(phone, token)).statusCode).toBe(200);
+      expect(external.size).toBe(0);
+      expect(objects.size).toBe(0);
+      expect(
+        await db.call.count({
+          where: {
+            restaurantId,
+            callerPhone: null,
+            transcript: null,
+            recordingStatus: 'DELETED',
+            recordingProviderId: null,
+            recordingStorageKey: null,
+          },
+        }),
+      ).toBe(4);
+      await expect(verification.verifyVerificationToken(token, 'erase')).rejects.toMatchObject({
+        code: 'EXPIRED',
+      });
+    } finally {
+      storage.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reprend le même jeton après un échec audio et ne perd aucune référence', async () => {
+    const phone = '+33612345672';
+    const restaurant = await db.restaurant.create({
+      data: {
+        name: 'Fictif',
+        managerPhone: '',
+        managerEmail: '',
+        phoneNumber: randomUUID(),
+        openingHours: {},
+      },
+    });
+    const call = await db.call.create({
+      data: {
+        restaurantId: restaurant.id,
+        callSid: randomUUID(),
+        callerPhone: phone,
+        transcript: 'fictif',
+        recordingStatus: 'AVAILABLE',
+        recordingStorageKey: 'synthetic',
+        recordingProviderId: 'provider',
+      },
+    });
+    await db.voiceTurnTelemetry.create({
+      data: {
+        callId: call.id,
+        turnId: randomUUID(),
+        sequence: 1,
+        startedAt: new Date(),
+        transcriptFingerprint: 'synthetic',
+      },
+    });
+    const token = await verification.generateVerificationToken(phone, 'erase');
+    const review = await erase(phone, token);
+    expect(review.statusCode).toBe(409);
+    expect(review.json().code).toBe(recordings.RECORDING_REVIEW);
+    const remove = vi
+      .spyOn(recordings, 'eraseCallRecordings')
+      .mockRejectedValueOnce(new Error(recordings.RECORDING_UNAVAILABLE))
+      .mockResolvedValueOnce(undefined);
+    try {
+      expect((await erase(phone, token)).statusCode).toBe(503);
+      expect(await db.call.findUnique({ where: { id: call.id } })).toMatchObject({
+        transcript: 'fictif',
+        recordingStorageKey: 'synthetic',
+        recordingProviderId: 'provider',
+      });
+      expect((await erase(phone, token)).statusCode).toBe(200);
+      expect(await db.call.findUnique({ where: { id: call.id } })).toMatchObject({
+        transcript: null,
+        callerPhone: null,
+        recordingStatus: 'DELETED',
+        recordingProviderId: null,
+        recordingStorageKey: null,
+      });
+      expect(await db.voiceTurnTelemetry.findFirst({ where: { callId: call.id } })).toMatchObject({
+        transcriptFingerprint: null,
+      });
+    } finally {
+      remove.mockRestore();
+    }
+  });
+
   it('refuses recorded calls without consuming the token and clears linked call text after manual cleanup', async () => {
     const tag = randomUUID();
     const phone = '+33612345671';

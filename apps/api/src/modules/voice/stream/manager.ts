@@ -1,3 +1,4 @@
+import { callerPhone } from '../caller-phone';
 import { WebSocket } from 'ws';
 import { recordVoicePeak } from '../call-capacity';
 import { createHash, randomBytes } from 'node:crypto';
@@ -746,7 +747,7 @@ export class CallSessionManager {
         time: slots.time,
         partySize: slots.partySize,
         customerName,
-        customerPhone: session.from,
+        customerPhone: slots.customerPhone ?? session.from,
       }),
       confirmationKey,
     );
@@ -1634,7 +1635,7 @@ export class CallSessionManager {
               date,
               partySize: partySize ?? 1,
             });
-            const reservationPhone = customerPhone ?? session.from;
+            const reservationPhone = callerPhone(customerPhone) ?? callerPhone(session.from);
             if (guarantee && !reservationPhone) {
               return terminalToolReply(executionControl, CARD_GUARANTEE_NO_PHONE_FACT);
             }
@@ -1677,7 +1678,7 @@ export class CallSessionManager {
 
             return terminalToolReply(
               executionControl,
-              `Réservation confirmée pour ${reservationCustomerName}, le ${date} à ${time}, pour ${partySize ?? 1} personne(s).${confirmationSmsStatement(session.smsConfirmEnabled)}`,
+              `Réservation confirmée pour ${reservationCustomerName}, le ${date} à ${time}, pour ${partySize ?? 1} personne(s).${confirmationSmsStatement(reservationPhone ? session.smsConfirmEnabled : undefined)}`,
             );
           } catch (err: unknown) {
             const message = err instanceof Error ? err.message : String(err);
@@ -1732,7 +1733,7 @@ export class CallSessionManager {
                 restaurantId: session.restaurantId,
                 callId: callRecordId,
                 customerName: customerName ?? 'Client',
-                customerPhone: callbackPhone ?? session.from,
+                customerPhone: callerPhone(callbackPhone) ?? callerPhone(session.from),
                 content: message,
                 status: 'PENDING',
               },

@@ -262,6 +262,10 @@ export interface Customer {
  * never display it as the last visit.
  */
 export interface CustomerVisitSummary {
+  firstVisitAt?: string | null;
+  nextReservationAt?: string | null;
+  cancelled365d?: number;
+  covers365d?: number;
   visits: number;
   visits365d: number;
   noShows365d: number;

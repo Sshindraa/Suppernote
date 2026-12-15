@@ -39,6 +39,7 @@ function makePrisma() {
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     $queryRaw: vi.fn(),
+    voiceTurnTelemetry: { updateMany: vi.fn() },
     voiceDebugTurn: { deleteMany: vi.fn() },
     call: {
       findFirst: vi.fn().mockResolvedValue(null),
@@ -100,7 +101,7 @@ describe('ErasureService.eraseSubject', () => {
     });
 
     expect(prisma.reservation.updateMany).toHaveBeenCalledWith({
-      where: { customerPhone: { in: ['+336****1111'] } },
+      where: { customerPhone: { in: ['+336****1111'] }, OR: [{ customerId: null }] },
       data: {
         customerName: 'ANON',
         customerPhone: null,
@@ -127,12 +128,18 @@ describe('ErasureService.eraseSubject', () => {
     });
 
     expect(prisma.reservation.findFirst).toHaveBeenCalledWith({
-      where: { customerPhone: { in: expect.arrayContaining(['+33612345678', '0612345678']) } },
+      where: {
+        customerPhone: { in: expect.arrayContaining(['+33612345678', '0612345678']) },
+        OR: [{ customerId: null }],
+      },
       select: { id: true },
     });
     expect(prisma.reservation.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { customerPhone: { in: expect.arrayContaining(['+33612345678', '0612345678']) } },
+        where: {
+          customerPhone: { in: expect.arrayContaining(['+33612345678', '0612345678']) },
+          OR: [{ customerId: null }],
+        },
       }),
     );
   });
@@ -299,6 +306,7 @@ describe('ErasureService.eraseSubject', () => {
       eventOrder: { updateMany: vi.fn().mockResolvedValue({ count: 3 }) },
       eventWaitlistEntry: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       message: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      voiceTurnTelemetry: { updateMany: vi.fn() },
       voiceDebugTurn: { deleteMany: vi.fn() },
       call: {
         findFirst: vi.fn().mockResolvedValue(null),

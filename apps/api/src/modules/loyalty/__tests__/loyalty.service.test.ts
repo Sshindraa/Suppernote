@@ -246,7 +246,7 @@ describe('loyalty benefits foundation', () => {
     ).rejects.toMatchObject({ reason: 'MIN_VISITS_NOT_REACHED' });
     expect(db.reservation.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: RESTAURANT_ID, customerId: { in: [CUSTOMER_ID] } },
+        where: { restaurantId: RESTAURANT_ID, customerId: { in: [CUSTOMER_ID] }, isTest: false },
       }),
     );
 

@@ -1,11 +1,11 @@
 /** Public notice only; technical checks and supplier evidence stay in the internal runbook. */
 export const PRIVACY_DOCUMENT = {
-  revision: '2026-11-03',
-  updatedLabel: '3 novembre 2026',
+  revision: '2026-12-13',
+  updatedLabel: '13 décembre 2026',
   contact: 'privacy@suppernote.com',
   hosting: 'OVHcloud',
   review:
-    'Version en cours de finalisation : l’identification du responsable, certaines durées et les garanties de transfert restent à valider avant publication.',
+    'Vous pouvez demander l’effacement après vérification de votre identité. Selon les données concernées, notamment les enregistrements d’appel, une intervention manuelle peut être nécessaire. Pour suivre une demande, écrivez à privacy@suppernote.com sans joindre votre code de vérification.',
   roles:
     'Suppernote détermine les finalités du traitement des demandes de démonstration, de la gestion de ses comptes et de la sécurité de son service. Pour la gestion des réservations et de la clientèle, le restaurant détermine les finalités et Suppernote traite les données sur ses instructions.',
   reservationProcessing:
@@ -19,7 +19,7 @@ export const PRIVACY_DOCUMENT = {
   security:
     'Nous utilisons des connexions chiffrées, des contrôles d’accès et des mesures de surveillance pour protéger les données et limiter les accès non autorisés.',
   cookies:
-    'Les cookies nécessaires à la connexion, à la sécurité et au paiement sont utilisés lorsque vous accédez aux fonctionnalités concernées. Les cookies non nécessaires, s’ils sont proposés, nécessitent votre accord préalable. Les durées précises des cookies restent à vérifier avant publication.',
+    'Les cookies nécessaires à la connexion, à la sécurité et au paiement sont utilisés lorsque vous accédez aux fonctionnalités concernées. Les cookies non nécessaires, s’ils sont proposés, nécessitent votre accord préalable.',
 } as const;
 
 // Functional recipient categories, not a public inventory of the technical stack.
@@ -57,9 +57,9 @@ export const PRIVACY_RETENTION = {
     'Les données nécessaires au compte et au restaurant sont utilisées pendant la relation de service. Les délais après clôture restent à préciser.',
   demo: 'Les demandes sans suite sont à supprimer douze mois après le dernier échange, ou après la demande en l’absence d’échange. La revue et la suppression sont manuelles, sans purge automatique.',
   reservations:
-    'Les données de réservation et de clientèle sont conservées selon les finalités et les instructions du restaurant. Le délai maximal applicable reste à préciser ; aucune suppression automatique générale n’est garantie.',
+    'Les données de réservation et de clientèle sont conservées selon les finalités et les instructions du restaurant. En production, un traitement automatique anonymise certains champs des réservations créées depuis plus de 730 jours si aucune réservation récente ne justifie leur maintien (fenêtre de 180 jours pour le même numéro). Ce traitement ne supprime pas la fiche client.',
   reservationEmail:
-    'L’adresse e-mail saisie pour une réservation en ligne sert à gérer cette réservation, notamment sa confirmation. Elle est conservée avec la réservation jusqu’à son anonymisation : ce mécanisme est désactivé par défaut, aucune suppression automatique n’est garantie. L’effacement peut être demandé.',
+    'L’adresse e-mail saisie pour une réservation en ligne sert à gérer cette réservation, notamment sa confirmation. Elle est conservée avec la réservation jusqu’à son anonymisation et peut compléter une fiche client sans adresse e-mail. Cette copie suit les règles de conservation de la clientèle. Aucun accord marketing n’est déduit de cette saisie.',
   calls:
     'Les données et transcriptions d’appels sont traitées pour la gestion des appels et des réservations. Leur durée de conservation reste à préciser, indépendamment de celle des enregistrements audio.',
   recordings:

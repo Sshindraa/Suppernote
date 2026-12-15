@@ -1,3 +1,4 @@
+import { refreshDueMetrics } from '../../../modules/customers/refresh-due-metrics';
 import { Worker, type Job } from 'bullmq';
 import type { PrismaClient } from '@prisma/client';
 import { redisQueue } from '../../redis/client';
@@ -41,6 +42,7 @@ import { checkVoiceCapacityHeadroom } from '../../../modules/voice/call-capacity
 
 interface DailyReconciliationJobData {
   readonly kind:
+    | 'crm-metrics'
     | 'calls'
     | 'sms'
     | 'voice-finalization'
@@ -479,6 +481,12 @@ export async function processReconciliationJob(
 
   if (data.kind === 'notification') {
     await processNotificationReconciliation(job as Job<NotificationReconciliationJobData>, deps);
+    return;
+  }
+
+  if (data.kind === 'crm-metrics') {
+    const refreshed = await refreshDueMetrics(deps.db);
+    log.info({ refreshed }, 'CRM metrics refreshed');
     return;
   }
 

@@ -13,21 +13,105 @@ on:
         type: boolean
         default: false
 
-# Évite les déploiements concurrents en production.
+# Évite les déploiements concurrents en production. `queue: max` conserve tous les
+# runs en attente pour que chacun passe sa garde précoce et se termine en succès
+# (sans déployer s'il est dépassé) au lieu d'être annulé par le suivant.
 concurrency:
   group: deploy-prod
   cancel-in-progress: false
+  queue: max
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
+  # Garde précoce (workflow_run uniquement) : avant de créer et copier le bundle puis
+  # d'ouvrir la session SSH, on vérifie que le SHA déclencheur est encore la tête de
+  # main et qu'il n'est pas déjà la release active en production. Sinon le job deploy
+  # (et donc smoke-tests) est sauté, run en succès. Un déclenchement manuel
+  # (workflow_dispatch) n'est jamais sauté.
+  preflight:
+    name: Garde précoce (tête main + release active)
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+      reason: ${{ steps.check.outputs.reason }}
+    steps:
+      - name: Comparer le SHA déclencheur à main et à la release active
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TRIGGER_SHA: ${{ github.event.workflow_run.head_sha }}
+          SSH_HOST: ${{ secrets.STAGING_HOST }}
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          head=$(curl -fsS --retry 3 --retry-delay 2 \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/main" | jq -r .sha)
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Tête de main illisible: $head"; exit 1; }
+          [[ "$TRIGGER_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::SHA déclencheur invalide: $TRIGGER_SHA"; exit 1; }
+
+          # Lecture seule de releases/.latest-hash sur le VPS (équivalent du contrôle du script).
+          install -m 700 -d ~/.ssh
+          key_file="$HOME/.ssh/suppernote-preflight-key"
+          rm -f "$key_file"
+          if [[ "$SSH_KEY" == *"PRIVATE KEY"* ]]; then
+            if [[ "$SSH_KEY" == *'\n'* ]]; then
+              printf '%s' "$SSH_KEY" | sed 's/\\n/\n/g' > "$key_file"
+            else
+              printf '%s\n' "$SSH_KEY" > "$key_file"
+            fi
+          else
+            printf '%s' "$SSH_KEY" | base64 -d > "$key_file" 2>/dev/null \
+              || printf '%s\n' "$SSH_KEY" > "$key_file"
+          fi
+          chmod 600 "$key_file"
+          trap 'rm -f "$key_file"' EXIT
+          active=$(ssh -i "$key_file" \
+            -o StrictHostKeyChecking=accept-new \
+            -o UserKnownHostsFile=/dev/null \
+            -o ConnectTimeout=15 -o BatchMode=yes \
+            "deploy@${SSH_HOST}" 'cat /opt/suppernote/releases/.latest-hash 2>/dev/null || true' \
+            | tr -d '[:space:]')
+          trap - EXIT
+          rm -f "$key_file"
+
+          echo "tête main       : $head"
+          echo "SHA déclencheur : $TRIGGER_SHA"
+          echo "release active  : ${active:-<inconnue>}"
+          if [ "$TRIGGER_SHA" != "$head" ]; then
+            echo "run dépassé : tête main = $head (déclencheur = $TRIGGER_SHA) — deploy et smoke-tests prod sautés."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "reason=main_head_moved" >> "$GITHUB_OUTPUT"
+          elif [ -n "$active" ] && [ "$active" = "$TRIGGER_SHA" ]; then
+            echo "déjà déployé : $TRIGGER_SHA est la release active en production — deploy et smoke-tests prod sautés."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "reason=already_active" >> "$GITHUB_OUTPUT"
+          else
+            echo "garde passée : $TRIGGER_SHA est la tête de main et n'est pas encore la release active."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "reason=ok" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
     name: Deploy to production VPS
+    needs: preflight
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      !cancelled() &&
+      (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main')
+      github.event.workflow_run.head_branch == 'main' &&
+      needs.preflight.result == 'success' &&
+      needs.preflight.outputs.skip != 'true'))
     runs-on: ubuntu-latest
     environment: production
     permissions:

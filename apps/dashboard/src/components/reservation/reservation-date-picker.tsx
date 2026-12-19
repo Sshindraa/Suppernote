@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   Dialog,
@@ -11,16 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
-const iso = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-const day = (value: string) => new Date(`${value}T12:00:00`);
-const monthKey = (date: Date) => iso(date).slice(0, 7);
-const fullDate = new Intl.DateTimeFormat('fr-FR', {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
+import { day, fullDate, iso, monthKey, useCalendar } from '@/components/ui/use-calendar';
 
 export function ReservationDatePicker({
   value,
@@ -41,55 +32,11 @@ export function ReservationDatePicker({
   /** Month shown on open, when it differs from the selected date's. */
   openAt?: string;
 }) {
-  const clamp = (value: string) => (value < min ? min : value > max ? max : value);
   const [open, setOpen] = useState(false);
-  const [month, setMonth] = useState(() => day(clamp(value ?? min)));
-  const [focused, setFocused] = useState(clamp(value ?? min));
-  const cells = useRef(new Map<string, HTMLButtonElement>());
-  const dates = useMemo(() => {
-    const first = new Date(month.getFullYear(), month.getMonth(), 1, 12);
-    const offset = (first.getDay() + 6) % 7;
-    const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-    return Array.from({ length: Math.ceil((offset + count) / 7) * 7 }, (_, i) => {
-      const date = new Date(first);
-      date.setDate(1 - offset + i);
-      return date;
-    });
-  }, [month]);
-  const title = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(month);
+  const { month, dates, title, focused, setFocused, cells, move, showMonth, focusDate } =
+    useCalendar(value, min, max);
   const focusStyle =
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--reservation-accent))] focus-visible:ring-offset-2';
-  function showMonth(offset: number) {
-    const next = new Date(month.getFullYear(), month.getMonth() + offset, 1, 12);
-    setMonth(next);
-    setFocused(clamp(iso(next)));
-  }
-  function move(event: KeyboardEvent<HTMLButtonElement>, date: Date) {
-    const shifts: Record<string, number> = {
-      ArrowLeft: -1,
-      ArrowRight: 1,
-      ArrowUp: -7,
-      ArrowDown: 7,
-      Home: -(date.getDay() + 6) % 7,
-      End: 6 - ((date.getDay() + 6) % 7),
-    };
-    const next = new Date(date);
-    if (event.key in shifts) next.setDate(next.getDate() + shifts[event.key]);
-    else if (event.key === 'PageUp' || event.key === 'PageDown') {
-      const targetMonth = next.getMonth() + (event.key === 'PageUp' ? -1 : 1);
-      const number = next.getDate();
-      next.setDate(1);
-      next.setMonth(targetMonth);
-      next.setDate(
-        Math.min(number, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()),
-      );
-    } else return;
-    event.preventDefault();
-    const target = clamp(iso(next));
-    if (monthKey(day(target)) !== monthKey(month)) setMonth(day(target));
-    setFocused(target);
-    requestAnimationFrame(() => cells.current.get(target)?.focus());
-  }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -98,11 +45,7 @@ export function ReservationDatePicker({
           aria-label="Choisir une date dans le calendrier"
           aria-haspopup="dialog"
           aria-expanded={open}
-          onClick={() => {
-            const initial = clamp(openAt ?? value ?? min);
-            setMonth(day(initial));
-            setFocused(initial);
-          }}
+          onClick={() => focusDate(openAt ?? value ?? min)}
           className={cn(
             label
               ? 'inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-bold text-[hsl(var(--reservation-ink))] transition-all duration-200 hover:bg-[hsl(var(--reservation-line)/0.5)]'

@@ -248,6 +248,20 @@ function applySecurityHeaders(
     scriptSources.push('https://challenges.cloudflare.com');
     frameSources.push('https://challenges.cloudflare.com');
   }
+  // En développement uniquement, le formulaire /book est servi par le dashboard sur un autre port.
+  if (
+    process.env.NODE_ENV === 'development' &&
+    dashboardUrl &&
+    /^\/(restaurant|r)\//.test(request.nextUrl.pathname)
+  ) {
+    frameSources.push(new URL(dashboardUrl).origin);
+  }
+  // Le site public générique (fiche ou adresse publiée) peut afficher le plan OpenStreetMap.
+  const sitePage =
+    request.nextUrl.pathname.startsWith('/restaurant/') ||
+    request.nextUrl.pathname.startsWith('/r/') ||
+    request.nextUrl.pathname === '/';
+  if (sitePage) frameSources.push('https://www.openstreetmap.org');
   const apiConnectSources = [...connectSources, 'https://api.stripe.com', 'https://r.stripe.com'];
   const csp = [
     "default-src 'self'",

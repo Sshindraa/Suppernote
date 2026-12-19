@@ -48,3 +48,18 @@ export const RESERVATION_STATUS_VARIANT: Record<
   NO_SHOW: 'warning',
   SEATED: 'default',
 };
+
+// Identifiants stables dans les liens imprimés et dans les réservations.
+export const QR_SUPPORTS = [
+  'vitrine',
+  'flyer',
+  'affiche',
+  'menu',
+  'addition',
+  'carte-visite',
+] as const;
+export type QrSupport = (typeof QR_SUPPORTS)[number];
+
+export function isQrSupport(value: unknown): value is QrSupport {
+  return typeof value === 'string' && QR_SUPPORTS.some((support) => support === value);
+}

@@ -215,6 +215,28 @@ describe('présélection Connect', () => {
     expect(widget.getByText('Créneaux disponibles')).toBeTruthy();
   });
 
+  it('limite l’aperçu du dashboard au choix du créneau', async () => {
+    const date = dateParam(new Date());
+    navMocks.setParams({ restaurantId: 'chez-sokar' });
+    navMocks.setSearch('embedded=1&dashboardPreview=1');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.includes('/availability')
+            ? jsonResponse({ restaurantId: 'r1', date, partySize: 2, slots: ['20:30'] })
+            : bookingRestaurantResponse(),
+        ),
+      ),
+    );
+    const widget = render(<ReservationWidget />);
+    fireEvent.click(await widget.findByRole('button', { name: 'Choisir le créneau 20h30' }));
+    expect(widget.getByRole('button', { name: 'Fin de l’aperçu' })).toBeDisabled();
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/visit'))).toBe(false);
+    expect(widget.queryByRole('button', { name: /Offrir une carte cadeau/ })).toBeNull();
+    expect(widget.queryByRole('button', { name: /Continuer/ })).toBeNull();
+  });
+
   it('conserve date et couverts, puis sélectionne le créneau vérifié', async () => {
     const date = new Date();
     date.setDate(date.getDate() + 2);
@@ -263,6 +285,31 @@ describe('présélection Connect', () => {
       ).toBe('true'),
     );
     expect(widget.getByRole('button', { name: /Continuer · 20h30/ })).toBeTruthy();
+  });
+
+  it('ouvre les coordonnées sur le site Connect après vérification du créneau choisi', async () => {
+    const date = dateParam(new Date());
+    navMocks.setParams({ restaurantId: 'chez-sokar' });
+    navMocks.setSearch(
+      'source=restaurant&surface=connect&date=' + date + '&partySize=3&time=20%3A30',
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.includes('/availability')
+          ? jsonResponse({ restaurantId: 'r1', date, partySize: 3, slots: ['20:30'] })
+          : bookingRestaurantResponse(),
+      ),
+    );
+    const widget = render(<ReservationWidget />);
+    const change = await widget.findByRole('button', { name: 'Modifier' });
+    expect(widget.getByText('3 personnes')).toBeTruthy();
+    expect(widget.queryByRole('button', { name: /Continuer/ })).toBeNull();
+    fireEvent.click(change);
+    expect(widget.getByRole('button', { name: 'Choisir le créneau 20h30' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('explique un créneau devenu indisponible sans perdre date et groupe', async () => {
@@ -653,6 +700,7 @@ describe('réservation publique sur le widget réellement servi par /book', () =
     legacyId = false,
     giftCode?: string,
     rejectNoShow = false,
+    origin: Record<string, string> = {},
   ) {
     const date = new Date();
     date.setDate(date.getDate() + 2);
@@ -666,9 +714,11 @@ describe('réservation publique sur le widget réellement servi par /book', () =
         ...(token === undefined ? {} : { testBooking: token }),
         marketingAttributionToken: 'a'.repeat(24),
         ...(giftCode ? { giftCardCode: giftCode } : {}),
+        ...origin,
       }).toString(),
     );
     const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/visit')) return jsonResponse({ token: crypto.randomUUID() });
       if (url.includes('/availability'))
         return jsonResponse({
           restaurantId: 'r1',
@@ -731,11 +781,13 @@ describe('réservation publique sur le widget réellement servi par /book', () =
     const posts = fetchSpy.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(posts.map(([url]) => url)).toEqual([
       '/api/proxy/marketing/attribution/click',
+      '/api/proxy/public/r/chez-sokar/visit',
       '/api/proxy/public/r/chez-sokar/hold',
       '/api/proxy/public/r/chez-sokar/confirm',
     ]);
-    const hold = JSON.parse(posts[1][1]!.body as string);
-    const confirmation = JSON.parse(posts[2][1]!.body as string);
+    const hold = JSON.parse(posts[2][1]!.body as string);
+    const confirmation = JSON.parse(posts[3][1]!.body as string);
+    expect(confirmation.widgetVisit).toEqual(expect.any(String));
     expect(hold).not.toHaveProperty('testBookingToken');
     expect(confirmation).not.toHaveProperty('testBookingToken');
     expect(confirmation.marketingAttributionToken).toBe('a'.repeat(24));
@@ -746,6 +798,49 @@ describe('réservation publique sur le widget réellement servi par /book', () =
     expect(confirmation.holdToken).toBeTruthy();
     expect(widget.queryByText(/supprimée automatiquement sous 24 h/)).toBeNull();
   });
+
+  it.each([
+    [{ source: 'qr_code' }, 'qr_code', undefined],
+    [{ source: 'qr_code', support: 'vitrine' }, 'qr_code', 'vitrine'],
+    [{ source: 'qr_code', support: 'unknown' }, 'qr_code', undefined],
+    [{ embedded: '1', support: 'flyer' }, 'restaurant_website', undefined],
+  ] as const)('conserve la provenance du formulaire %s', async (origin, source, support) => {
+    const { widget, fetchSpy } = await submitTest(
+      undefined,
+      false,
+      false,
+      undefined,
+      false,
+      origin,
+    );
+    expect(await widget.findByText('Confirmée')).toBeTruthy();
+    for (const suffix of ['/hold', '/confirm']) {
+      const call = fetchSpy.mock.calls.find(([url]) => url.endsWith(suffix));
+      const body = JSON.parse(call![1]!.body as string);
+      expect(body.source).toBe(source);
+      if (suffix === '/confirm') expect(body.qrSupport).toBe(support);
+    }
+  });
+
+  it.each([
+    [{ source: 'restaurant' }, true],
+    [{ source: 'restaurant', embedded: '1' }, false],
+    [{ source: 'qr_code' }, false],
+  ] as const)(
+    'transmet la visite Connect uniquement depuis la fiche %s',
+    async (origin, expected) => {
+      const connectVisit = crypto.randomUUID();
+      const { widget, fetchSpy } = await submitTest(undefined, false, false, undefined, false, {
+        ...origin,
+        connectVisit,
+      });
+      expect(await widget.findByText('Confirmée')).toBeTruthy();
+      const call = fetchSpy.mock.calls.find(([url]) => url.endsWith('/confirm'));
+      const body = JSON.parse(call![1]!.body as string);
+      expect(body.connectVisit).toBe(expected ? connectVisit : undefined);
+      expect(body.widgetVisit).toBeTruthy();
+    },
+  );
 
   it('affiche le message demandant d’appeler après un refus de réservation', async () => {
     const { widget } = await submitTest(undefined, false, false, undefined, true);
@@ -895,6 +990,7 @@ describe('réservation publique sur le widget réellement servi par /book', () =
     const posts = fetchSpy.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(posts.map(([url]) => url)).toEqual([
       '/api/proxy/marketing/attribution/click',
+      '/api/proxy/public/r/chez-sokar/visit',
       '/api/proxy/public/r/chez-sokar/hold',
     ]);
   });

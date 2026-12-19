@@ -81,6 +81,7 @@ export type AttributesConfidence = Record<string, AttributeInput[] | undefined>;
 
 export type BuildPublicRestaurantJsonLdInput = {
   siteUrl: string;
+  publicUrl?: string;
   restaurant: {
     id: string;
     slug: string;
@@ -133,15 +134,16 @@ export function buildPublicRestaurantJsonLd(
   const now = new Date();
   const gate = attributesConfidence !== undefined;
 
+  const publicUrl = input.publicUrl ?? `${siteUrl}/restaurant/${restaurant.slug}`;
   const jsonLd: RestaurantJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Restaurant',
-    '@id': `${siteUrl}/restaurant/${restaurant.slug}`,
+    '@id': publicUrl,
     name: restaurant.name,
-    url: `${siteUrl}/restaurant/${restaurant.slug}`,
+    url: publicUrl,
     mainEntityOfPage: {
       '@type': 'WebPage',
-      '@id': `${siteUrl}/restaurant/${restaurant.slug}`,
+      '@id': publicUrl,
     },
     telephone: restaurant.phone,
     servesCuisine: gate

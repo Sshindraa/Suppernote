@@ -6,12 +6,14 @@ import ReservationView, { type Reservation } from '@/app/r/reservation-view';
 import reservationViewStyles from '@/app/r/reservation-view.module.css';
 import { ReservationDatePicker } from './reservation-date-picker';
 import { Skeleton } from '@/components/ui/skeleton';
+import { widgetStyles } from '@/lib/widget-colors';
 import { getGiftCardOrigin } from '@/lib/gift-card-origin';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/types/api';
 import { getParentOrigin } from '@/app/widget/[restaurantId]/post-message-security';
 import {
   bookingSlotsOf,
+  isQrSupport,
   buildEmailMarketingConsentLabel,
   CARD_GUARANTEE_ACCEPT_LABEL,
   cardGuaranteeNotice,
@@ -318,11 +320,31 @@ export default function ReservationWidget({
   const requestedTime = parseRequestedTime(searchParams.get('time'));
   const requestedDate = parseRequestedDate(requestedDateParam, new Date());
   const isEmbedded = Boolean(modification) || searchParams.get('embedded') === '1';
+  // Le site Connect présente déjà les dates et les horaires. La réservation reste
+  // attribuée à la fiche, indépendamment du widget intégré sur les sites tiers.
+  const connectForm =
+    !isEmbedded &&
+    searchParams.get('source') === 'restaurant' &&
+    searchParams.get('surface') === 'connect';
+  const dashboardPreview =
+    isEmbedded && !modification && searchParams.get('dashboardPreview') === '1';
   const marketingAttributionToken = searchParams.get('marketingAttributionToken') ?? '';
   // Any present test parameter must stay in the test path, including an invalid/empty token.
   // The API rejects it; never fall back to creating a real reservation.
   const testBookingToken = searchParams.get('testBooking');
   const testBooking = testBookingToken !== null;
+  const colors = widgetStyles(searchParams);
+  const qrSupport = searchParams.get('support');
+  const connectVisit =
+    !isEmbedded && !testBooking && searchParams.get('source') === 'restaurant'
+      ? searchParams.get('connectVisit')
+      : null;
+  const bookingSource =
+    searchParams.get('source') === 'qr_code'
+      ? 'qr_code'
+      : isEmbedded
+        ? 'restaurant_website'
+        : 'web';
   const giftCardCode = searchParams.get('giftCardCode')?.trim().slice(0, 100);
   // Origine explicite du parent, passée par le snippet embed Suppernote.
   // Priorité sur document.referrer (qui peut être vide avec Referrer-Policy: no-referrer).
@@ -366,6 +388,9 @@ export default function ReservationWidget({
     requestedDate && requestedPartySize && requestedTime
       ? { date: formatDateParam(requestedDate), partySize: requestedPartySize, time: requestedTime }
       : null,
+  );
+  const [checkingConnectSlot, setCheckingConnectSlot] = useState(
+    Boolean(connectForm && requestedDate && requestedTime && requestedPartySize),
   );
   const [selectionNotice, setSelectionNotice] = useState('');
   const [chosenService, setChosenService] = useState<string | null>(null);
@@ -515,6 +540,30 @@ export default function ReservationWidget({
     })();
   }, [restaurantId, requestedDateParam, modification]);
 
+  const visit = useRef<{ slug: string; token?: string } | null>(null);
+  const bookingSlug = restaurant?.slug || restaurantId;
+  useEffect(() => {
+    if (
+      !restaurant ||
+      modification ||
+      dashboardPreview ||
+      testBooking ||
+      visit.current?.slug === bookingSlug
+    )
+      return;
+    const current = { slug: bookingSlug };
+    visit.current = current;
+    void publicApiFetch<{ token?: string }>(
+      'POST',
+      `public/r/${encodeURIComponent(bookingSlug)}/visit`,
+      {},
+    )
+      .then(({ token }) => {
+        if (visit.current === current && token) visit.current.token = token;
+      })
+      .catch(() => undefined);
+  }, [restaurant, bookingSlug, modification, dashboardPreview, testBooking]);
+
   // Signale au site hôte que le formulaire est prêt : une fois, à l'origine validée du parent.
   const isRestaurantReady = Boolean(restaurant);
   useEffect(() => {
@@ -641,6 +690,7 @@ export default function ReservationWidget({
           requestedSlotRef.current = null;
           if (data.slots.includes(requestedSlot.time)) {
             setSelectedTime(requestedSlot.time);
+            if (connectForm) setStep(2);
           } else {
             setSelectedTime('');
             setSelectionNotice(
@@ -656,14 +706,25 @@ export default function ReservationWidget({
         setAvailableSlots([]);
         setSelectedTime('');
       } finally {
-        if (!cancelled) setAvailabilityRefreshing(false);
+        if (!cancelled) {
+          setAvailabilityRefreshing(false);
+          setCheckingConnectSlot(false);
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [restaurant, selectedDate, partySize, success, availabilityRetryNonce, modification]);
+  }, [
+    restaurant,
+    selectedDate,
+    partySize,
+    success,
+    availabilityRetryNonce,
+    modification,
+    connectForm,
+  ]);
 
   const nextOpeningDay = useMemo(() => {
     for (const date of days) {
@@ -719,26 +780,40 @@ export default function ReservationWidget({
   const fieldClass =
     'h-[3.25rem] w-full rounded-2xl border border-white/60 bg-white/38 px-5 text-sm font-medium text-[hsl(var(--reservation-ink))] shadow-inner outline-none backdrop-blur-2xl transition-all duration-200 placeholder:text-[hsl(var(--reservation-muted))] focus:border-white/80 focus:bg-white/62 focus:ring-2 focus:ring-[hsl(var(--reservation-accent)/0.18)]';
 
-  const contactFieldClass =
-    'rounded-2xl border border-white/60 bg-white/38 px-4 pb-2 pt-2.5 shadow-inner backdrop-blur-2xl transition-all duration-200 focus-within:border-white/80 focus-within:bg-white/62 focus-within:ring-2 focus-within:ring-[hsl(var(--reservation-accent)/0.18)]';
-  const contactLabelClass = 'block text-[11px] font-semibold text-[hsl(var(--reservation-soft))]';
-  const contactInputClass =
-    'w-full bg-transparent text-[15px] font-medium text-[hsl(var(--reservation-ink))] outline-none placeholder:text-[hsl(var(--reservation-muted))]';
+  const contactFieldClass = connectForm
+    ? 'rounded-xl border border-[hsl(var(--reservation-line))] bg-[hsl(var(--reservation-panel))] px-4 py-3 transition-all duration-200 focus-within:border-[hsl(var(--reservation-ink))] focus-within:ring-2 focus-within:ring-[hsl(var(--reservation-ink)/0.12)]'
+    : 'rounded-2xl border border-white/60 bg-white/38 px-4 pb-2 pt-2.5 shadow-inner backdrop-blur-2xl transition-all duration-200 focus-within:border-white/80 focus-within:bg-white/62 focus-within:ring-2 focus-within:ring-[hsl(var(--reservation-accent)/0.18)]';
+  const contactLabelClass = connectForm
+    ? 'mb-1 block text-xs font-semibold text-[hsl(var(--reservation-soft))]'
+    : 'block text-[11px] font-semibold text-[hsl(var(--reservation-soft))]';
+  const contactInputClass = connectForm
+    ? 'w-full bg-transparent text-base text-[hsl(var(--reservation-ink))] outline-none placeholder:text-[hsl(var(--reservation-muted))]'
+    : 'w-full bg-transparent text-[15px] font-medium text-[hsl(var(--reservation-ink))] outline-none placeholder:text-[hsl(var(--reservation-muted))]';
 
   const backgroundClass =
     'relative min-h-screen overflow-hidden bg-[hsl(var(--reservation-bg))] font-sans text-[hsl(var(--reservation-ink))] antialiased';
   const backgroundStyle = {
     ...reservationTheme,
+    ...(connectForm
+      ? {
+          '--reservation-ink': '353 58% 27%',
+          '--reservation-wash': '40 52% 95%',
+          '--reservation-line': '27 24% 76%',
+          '--reservation-soft': '17 11% 37%',
+          '--reservation-muted': '20 6% 48%',
+        }
+      : {}),
     backgroundImage:
       'radial-gradient(circle at 50% 20%, hsl(var(--reservation-glow)/0.2), transparent 18rem), linear-gradient(145deg, hsl(var(--reservation-wash)) 0%, hsl(var(--reservation-bg)) 46%, hsl(34 20% 86%) 100%)',
   };
-  const consoleClass =
-    // Mobile: bottom sheet — opaque enough for Safari, scrollable, and safe-area aware.
-    'absolute bottom-0 left-1/2 -translate-x-1/2 z-10 w-full max-h-[min(68dvh,36rem)] sm:max-h-[50dvh] lg:max-h-[50dvh] overflow-y-auto scrollbar-none rounded-t-[2.25rem] rounded-b-none border border-white/70 bg-[hsl(var(--reservation-wash)/0.96)] px-3.5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-2 shadow-[0_-24px_80px_rgba(0,0,0,0.18)] backdrop-blur-2xl ' +
-    // Tablet+: bottom sheet styling and layout spacing
-    'sm:p-6 sm:pb-8 sm:max-w-[48rem] ' +
-    // Desktop: larger, compact reservation console that fits in one viewport.
-    'lg:bottom-4 lg:max-h-[calc(100dvh-2rem)] lg:max-w-[74rem] lg:overflow-y-auto lg:rounded-[1.75rem] lg:px-4 lg:py-3';
+  const consoleClass = connectForm
+    ? 'relative z-10 h-full overflow-y-auto bg-[hsl(var(--reservation-wash))] p-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] sm:p-6'
+    : // Mobile: bottom sheet — opaque enough for Safari, scrollable, and safe-area aware.
+      'absolute bottom-0 left-1/2 -translate-x-1/2 z-10 w-full max-h-[min(68dvh,36rem)] sm:max-h-[50dvh] lg:max-h-[50dvh] overflow-y-auto scrollbar-none rounded-t-[2.25rem] rounded-b-none border border-white/70 bg-[hsl(var(--reservation-wash)/0.96)] px-3.5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] pt-2 shadow-[0_-24px_80px_rgba(0,0,0,0.18)] backdrop-blur-2xl ' +
+      // Tablet+: bottom sheet styling and layout spacing
+      'sm:p-6 sm:pb-8 sm:max-w-[48rem] ' +
+      // Desktop: larger, compact reservation console that fits in one viewport.
+      'lg:bottom-4 lg:max-h-[calc(100dvh-2rem)] lg:max-w-[74rem] lg:overflow-y-auto lg:rounded-[1.75rem] lg:px-4 lg:py-3';
   const glassCardClass =
     'rounded-[1.6rem] border border-white/[0.62] bg-white/[0.58] shadow-sm backdrop-blur-2xl sm:bg-white/[0.34]';
 
@@ -885,7 +960,7 @@ export default function ReservationWidget({
         date: formatDateParam(selectedDate),
         time: selectedTime,
         partySize,
-        source: 'web',
+        source: bookingSource,
         ...testFields,
       });
       const confirmation = await publicApiFetch<{
@@ -900,8 +975,15 @@ export default function ReservationWidget({
           ? { cardGuarantee: { accepted: true, totalAmount: cardGuarantee.totalAmount } }
           : {}),
         customer: { firstName: customerName, phone, email: customerEmail || undefined },
-        source: 'web',
+        source: bookingSource,
         ...testFields,
+        ...(!testBooking && bookingSource === 'qr_code' && isQrSupport(qrSupport)
+          ? { qrSupport }
+          : {}),
+        ...(connectVisit ? { connectVisit } : {}),
+        ...(!testBooking && visit.current?.slug === bookingSlug && visit.current.token
+          ? { widgetVisit: visit.current.token }
+          : {}),
         ...(!testBooking && giftCardCode ? { giftCardCode } : {}),
         ...(!testBooking && restaurant.whatsappReminderOptInEnabled
           ? {
@@ -1012,6 +1094,19 @@ export default function ReservationWidget({
         : undefined,
     };
   }, [confirmedReservation, restaurant, selectedDate, selectedTime, testBooking, restaurantId]);
+
+  if (connectForm && (loading || (restaurant && checkingConnectSlot))) {
+    return (
+      <main
+        className="flex min-h-screen items-center justify-center gap-3 bg-[hsl(var(--reservation-wash))] text-sm text-[hsl(var(--reservation-ink))]"
+        style={reservationTheme}
+        role="status"
+      >
+        <Loader2 className="animate-spin" size={18} />
+        Vérification des disponibilités…
+      </main>
+    );
+  }
 
   if (loading) {
     return (
@@ -1194,6 +1289,7 @@ export default function ReservationWidget({
     partySize === modification.partySize &&
     selectedTime === modification.time,
   );
+  const previewComplete = dashboardPreview && Boolean(selectedTime);
   const primaryCtaDisabled =
     step === 1
       ? availabilityRefreshing ||
@@ -1215,6 +1311,7 @@ export default function ReservationWidget({
   }
 
   function handlePrimaryAction() {
+    if (previewComplete) return;
     if (step === 1 && availabilityError) {
       setAvailabilityRetryNonce((nonce) => nonce + 1);
       return;
@@ -1349,66 +1446,71 @@ export default function ReservationWidget({
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,hsl(var(--reservation-ink)/0.025)_1px,transparent_1px)] bg-[length:96px_96px] opacity-30" />
 
       <main className="relative h-[100dvh] w-full overflow-hidden">
-        <div
-          className={cn('absolute inset-x-0 top-0 z-[1] h-[50dvh] bg-cover bg-center')}
-          style={{
-            backgroundImage: `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.45), rgba(0,0,0,0.75)), url("${restaurantImage}")`,
-          }}
-        />
+        {!connectForm && (
+          <>
+            <div
+              className={cn('absolute inset-x-0 top-0 z-[1] h-[50dvh] bg-cover bg-center')}
+              style={{
+                backgroundImage: `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.45), rgba(0,0,0,0.75)), url("${restaurantImage}")`,
+              }}
+            />
 
-        <div
-          className={cn(
-            'absolute inset-x-0 top-0 z-[2] flex h-[46dvh] flex-col items-center justify-center px-6 text-center',
-          )}
-        >
-          {!isEmbedded && (
-            <Link
-              href={`/restaurant/${restaurant?.slug ?? restaurantId}${testBooking ? `?${new URLSearchParams({ testBooking: testBookingToken })}` : ''}`}
-              className="absolute left-4 top-4 z-[3] inline-flex items-center gap-1.5 rounded-full border border-white/40 bg-white/25 px-3 py-2 text-sm font-semibold text-white shadow-sm backdrop-blur-2xl transition-all duration-200 hover:bg-white/35 hover:gap-2.5"
+            <div
+              className={cn(
+                'absolute inset-x-0 top-0 z-[2] flex h-[46dvh] flex-col items-center justify-center px-6 text-center',
+                dashboardPreview && 'h-[32dvh] sm:h-[46dvh] lg:h-[22dvh]',
+              )}
             >
-              <ArrowLeft size={16} />
-              Retour
-            </Link>
-          )}
-          <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
-            <p className="rounded-full bg-[hsl(var(--reservation-scrim)/0.3)] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[hsl(var(--reservation-panel)/0.9)] backdrop-blur-md">
-              {success ? 'Confirmation' : modification ? 'Modifier la réservation' : 'Réserver'}
-            </p>
-            {(modification?.demo || testBooking) && (
-              <span className="rounded-full bg-[hsl(var(--reservation-scrim)/0.3)] px-2.5 py-1.5 text-[10px] font-medium text-[hsl(var(--reservation-panel)/0.85)] backdrop-blur-md">
-                {testBooking ? 'Réservation test' : 'Mode démo'}
-              </span>
-            )}
-          </div>
-          <h1 className="mt-1 text-[2.35rem] sm:text-4xl md:text-5xl font-black leading-none tracking-[-0.04em] text-white drop-shadow-lg">
-            {restaurant?.name || 'Restaurant'}
-          </h1>
-          {restaurant?.address ? (
-            modification?.demo ? (
-              <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-[hsl(var(--reservation-panel)/0.85)]">
-                <MapPin size={14} aria-hidden="true" />
-                {restaurant.address}
-              </p>
-            ) : (
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${restaurant.name}, ${restaurant.address}`)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                referrerPolicy="no-referrer"
-                className="mt-3 inline-flex min-h-11 max-w-md items-center gap-1.5 text-sm font-medium text-[hsl(var(--reservation-panel)/0.85)] transition-all duration-200 hover:text-[hsl(var(--reservation-panel))] hover:underline"
-              >
-                <MapPin size={14} aria-hidden="true" />
-                {restaurant.address}
-              </a>
-            )
-          ) : (
-            restaurantSubtitle && (
-              <p className="mt-3 text-sm font-medium text-[hsl(var(--reservation-panel)/0.85)]">
-                {restaurantSubtitle}
-              </p>
-            )
-          )}
-        </div>
+              {!isEmbedded && (
+                <Link
+                  href={`/restaurant/${restaurant?.slug ?? restaurantId}${testBooking ? `?${new URLSearchParams({ testBooking: testBookingToken })}` : ''}`}
+                  className="absolute left-4 top-4 z-[3] inline-flex items-center gap-1.5 rounded-full border border-white/40 bg-white/25 px-3 py-2 text-sm font-semibold text-white shadow-sm backdrop-blur-2xl transition-all duration-200 hover:bg-white/35 hover:gap-2.5"
+                >
+                  <ArrowLeft size={16} />
+                  Retour
+                </Link>
+              )}
+              <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
+                <p className="rounded-full bg-[hsl(var(--reservation-scrim)/0.3)] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[hsl(var(--reservation-panel)/0.9)] backdrop-blur-md">
+                  {success ? 'Confirmation' : modification ? 'Modifier la réservation' : 'Réserver'}
+                </p>
+                {(modification?.demo || testBooking) && (
+                  <span className="rounded-full bg-[hsl(var(--reservation-scrim)/0.3)] px-2.5 py-1.5 text-[10px] font-medium text-[hsl(var(--reservation-panel)/0.85)] backdrop-blur-md">
+                    {testBooking ? 'Réservation test' : 'Mode démo'}
+                  </span>
+                )}
+              </div>
+              <h1 className="mt-1 text-[2.35rem] sm:text-4xl md:text-5xl font-black leading-none tracking-[-0.04em] text-white drop-shadow-lg">
+                {restaurant?.name || 'Restaurant'}
+              </h1>
+              {restaurant?.address ? (
+                modification?.demo ? (
+                  <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-[hsl(var(--reservation-panel)/0.85)]">
+                    <MapPin size={14} aria-hidden="true" />
+                    {restaurant.address}
+                  </p>
+                ) : (
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${restaurant.name}, ${restaurant.address}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
+                    className="mt-3 inline-flex min-h-11 max-w-md items-center gap-1.5 text-sm font-medium text-[hsl(var(--reservation-panel)/0.85)] transition-all duration-200 hover:text-[hsl(var(--reservation-panel))] hover:underline"
+                  >
+                    <MapPin size={14} aria-hidden="true" />
+                    {restaurant.address}
+                  </a>
+                )
+              ) : (
+                restaurantSubtitle && (
+                  <p className="mt-3 text-sm font-medium text-[hsl(var(--reservation-panel)/0.85)]">
+                    {restaurantSubtitle}
+                  </p>
+                )
+              )}
+            </div>
+          </>
+        )}
         <section
           className={cn(
             consoleClass,
@@ -1416,23 +1518,30 @@ export default function ReservationWidget({
             modification && 'lg:h-[min(26rem,calc(100dvh-2rem))]',
           )}
         >
-          {/* Drag handle — mobile only */}
-          <div className="mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-black/10 sm:hidden" />
+          {!connectForm && (
+            <>
+              {/* Drag handle — mobile only */}
+              <div className="mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-black/10 sm:hidden" />
 
-          {/* Progress bar — mobile only */}
-          <div className="mx-auto mb-3 grid grid-cols-2 gap-2 px-1 sm:hidden">
-            <div className="h-1.5 rounded-full bg-[hsl(var(--reservation-ink))]" />
-            <div
-              className={cn(
-                'h-1.5 rounded-full transition-colors',
-                step === 2 ? 'bg-[hsl(var(--reservation-ink))]' : 'bg-black/10',
-              )}
-            />
-          </div>
+              {/* Progress bar — mobile only */}
+              <div className="mx-auto mb-3 grid grid-cols-2 gap-2 px-1 sm:hidden">
+                <div
+                  style={colors.accent}
+                  className="h-1.5 rounded-full bg-[hsl(var(--reservation-ink))]"
+                />
+                <div
+                  style={step === 2 ? colors.accent : undefined}
+                  className={cn(
+                    'h-1.5 rounded-full transition-colors',
+                    step === 2 ? 'bg-[hsl(var(--reservation-ink))]' : 'bg-black/10',
+                  )}
+                />
+              </div>
 
-          <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent" />
-          <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-[hsl(var(--reservation-glow)/0.16)] blur-3xl" />
-
+              <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent" />
+              <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-[hsl(var(--reservation-glow)/0.16)] blur-3xl" />
+            </>
+          )}
           <div className="relative z-10 space-y-2 sm:space-y-6 lg:space-y-1">
             {modification?.close && (
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
@@ -1497,7 +1606,29 @@ export default function ReservationWidget({
               >
                 {/* Colonne gauche */}
                 <div className="space-y-3 sm:space-y-4 lg:space-y-3">
-                  {step === 2 && !modification ? (
+                  {connectForm && step === 1 ? null : connectForm && step === 2 ? (
+                    <div className="flex items-center justify-between gap-3 border-b border-[hsl(var(--reservation-line))] pb-4">
+                      <div>
+                        <p className="font-serif text-xl">
+                          {selectedDateLong} à {selectedTime.replace(':', 'h')}
+                        </p>
+                        <p className="mt-1 text-sm text-[hsl(var(--reservation-soft))]">
+                          {partySize} {partySize === 1 ? 'personne' : 'personnes'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={submitting || !!cardGuaranteeUrl}
+                        onClick={() => {
+                          setStep(1);
+                          setError('');
+                        }}
+                        className="min-h-11 text-sm font-medium underline underline-offset-4 transition-all duration-200 disabled:opacity-50"
+                      >
+                        Modifier
+                      </button>
+                    </div>
+                  ) : step === 2 && !modification ? (
                     <div
                       className={cn(
                         'relative flex flex-col justify-between gap-6 overflow-hidden rounded-[1.75rem] bg-[hsl(var(--reservation-ink))] bg-cover bg-center p-4 text-white shadow-sm lg:h-full lg:min-h-[20rem] lg:rounded-[1.35rem] lg:p-5',
@@ -1544,7 +1675,13 @@ export default function ReservationWidget({
                     </div>
                   ) : (
                     <>
-                      <div className="relative overflow-hidden rounded-[1.75rem] border border-white/70 bg-[hsl(var(--reservation-line)/0.72)] p-3 shadow-sm backdrop-blur-2xl sm:rounded-[2rem] sm:p-4 lg:rounded-[1.35rem] lg:p-3">
+                      <div
+                        className={cn(
+                          'relative overflow-hidden rounded-[1.75rem] border border-white/70 bg-[hsl(var(--reservation-line)/0.72)] p-3 shadow-sm backdrop-blur-2xl sm:rounded-[2rem] sm:p-4 lg:rounded-[1.35rem] lg:p-3',
+                          dashboardPreview &&
+                            '[@media(max-height:500px)_and_(max-width:639px)]:hidden',
+                        )}
+                      >
                         <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-[hsl(var(--reservation-glow)/0.16)] blur-2xl" />
                         <p className="pb-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[hsl(var(--reservation-soft))] sm:text-xs">
                           {step === 2
@@ -1716,7 +1853,13 @@ export default function ReservationWidget({
                   )}
 
                   {step === 1 ? (
-                    <div className="animate-in fade-in slide-in-from-bottom-4 duration-300 space-y-4 sm:space-y-5 lg:space-y-2">
+                    <div
+                      className={cn(
+                        'space-y-4 sm:space-y-5 lg:space-y-2',
+                        !dashboardPreview &&
+                          'animate-in fade-in slide-in-from-bottom-4 duration-300 motion-reduce:animate-none',
+                      )}
+                    >
                       <div
                         className={cn(
                           'space-y-2 sm:space-y-2.5 lg:space-y-1 transition-opacity duration-200',
@@ -1738,6 +1881,7 @@ export default function ReservationWidget({
                               type="button"
                               aria-label={`${size} ${size > 1 ? 'personnes' : 'personne'}`}
                               aria-pressed={partySize === size}
+                              style={partySize === size ? colors.primary : undefined}
                               onClick={() => {
                                 triggerHaptic();
                                 requestedSlotRef.current = null;
@@ -1855,6 +1999,7 @@ export default function ReservationWidget({
                                     }, 80);
                                   }}
                                   aria-disabled={!isOpen}
+                                  style={isSelected ? colors.primary : undefined}
                                   className={cn(
                                     'relative flex h-[4.4rem] w-[3.6rem] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-2xl text-center transition-all duration-200 hover:bg-[hsl(var(--reservation-line)/0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--reservation-accent)/0.3)] active:scale-95 sm:w-[calc((100%-1.5rem)/7)] lg:h-[4rem]',
                                     isSelected &&
@@ -1865,7 +2010,7 @@ export default function ReservationWidget({
                                     className={cn(
                                       'text-[11px] font-semibold leading-none',
                                       isSelected
-                                        ? 'text-[hsl(var(--reservation-panel)/0.8)]'
+                                        ? 'text-inherit'
                                         : 'text-[hsl(var(--reservation-soft))]',
                                     )}
                                   >
@@ -1875,7 +2020,7 @@ export default function ReservationWidget({
                                     className={cn(
                                       'text-[22px] font-bold leading-none lg:text-xl',
                                       isSelected
-                                        ? 'text-[hsl(var(--reservation-panel))]'
+                                        ? 'text-inherit'
                                         : closed
                                           ? 'text-[hsl(var(--reservation-muted))] line-through decoration-1'
                                           : 'text-[hsl(var(--reservation-ink))]',
@@ -1887,7 +2032,7 @@ export default function ReservationWidget({
                                     className={cn(
                                       'h-3 text-[10px] font-medium leading-3',
                                       isSelected
-                                        ? 'text-[hsl(var(--reservation-panel)/0.7)]'
+                                        ? 'text-inherit'
                                         : 'text-[hsl(var(--reservation-muted))]',
                                     )}
                                   >
@@ -1926,6 +2071,11 @@ export default function ReservationWidget({
                                   type="button"
                                   key={group.title}
                                   aria-pressed={group.title === selectedService?.title}
+                                  style={
+                                    group.title === selectedService?.title
+                                      ? colors.accent
+                                      : undefined
+                                  }
                                   onClick={() => {
                                     setChosenService(group.title);
                                     if (!group.slots.includes(selectedTime)) setSelectedTime('');
@@ -1983,6 +2133,7 @@ export default function ReservationWidget({
                                         <button
                                           key={time}
                                           type="button"
+                                          style={isSelected ? colors.primary : undefined}
                                           aria-label={`Choisir le créneau ${time.replace(':', 'h')}`}
                                           aria-pressed={isSelected}
                                           onClick={() => {
@@ -2045,19 +2196,29 @@ export default function ReservationWidget({
                     <div className="animate-in fade-in duration-200 motion-reduce:animate-none space-y-3">
                       {!modification && (
                         <div className="space-y-1 pb-1">
-                          <ol className="flex items-center gap-2 text-[11px] font-semibold text-[hsl(var(--reservation-muted))]">
-                            <li className="flex items-center gap-1 text-[hsl(var(--reservation-success))]">
-                              <CheckCircle2 size={13} aria-hidden="true" />
-                              Créneau
-                            </li>
-                            <li aria-hidden="true">—</li>
-                            <li aria-current="step" className="text-[hsl(var(--reservation-ink))]">
-                              Coordonnées
-                            </li>
-                            <li aria-hidden="true">—</li>
-                            <li>Confirmé</li>
-                          </ol>
-                          <h3 className="text-xl font-black tracking-[-0.02em] text-[hsl(var(--reservation-ink))]">
+                          {!connectForm && (
+                            <ol className="flex items-center gap-2 text-[11px] font-semibold text-[hsl(var(--reservation-muted))]">
+                              <li className="flex items-center gap-1 text-[hsl(var(--reservation-success))]">
+                                <CheckCircle2 size={13} aria-hidden="true" />
+                                Créneau
+                              </li>
+                              <li aria-hidden="true">—</li>
+                              <li
+                                aria-current="step"
+                                className="text-[hsl(var(--reservation-ink))]"
+                              >
+                                Coordonnées
+                              </li>
+                              <li aria-hidden="true">—</li>
+                              <li>Confirmé</li>
+                            </ol>
+                          )}
+                          <h3
+                            className={cn(
+                              'text-xl font-black tracking-[-0.02em] text-[hsl(var(--reservation-ink))]',
+                              connectForm && 'pt-3 font-serif text-2xl font-normal',
+                            )}
+                          >
                             Vos coordonnées
                           </h3>
                         </div>
@@ -2302,27 +2463,32 @@ export default function ReservationWidget({
                       aria-describedby={
                         modification && step === 1 ? 'reservation-change-hint' : undefined
                       }
-                      disabled={primaryCtaDisabled}
+                      disabled={primaryCtaDisabled || previewComplete}
+                      style={primaryCtaDisabled || previewComplete ? undefined : colors.accent}
                       className={cn(
                         'flex h-14 w-full items-center justify-center gap-2 rounded-full text-[17px] font-extrabold shadow-lg transition-all duration-200 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--reservation-accent))] focus-visible:ring-offset-4 focus-visible:ring-offset-[hsl(var(--reservation-wash))] lg:h-11 lg:text-[15px]',
                         primaryCtaDisabled
                           ? 'cursor-not-allowed bg-white/60 text-[hsl(var(--reservation-soft))] shadow-sm'
                           : 'bg-[hsl(var(--reservation-ink))] text-white shadow-black/15 hover:-translate-y-0.5',
                         modification && step === 2 && 'shadow-sm',
+                        connectForm &&
+                          'mt-2 rounded-xl text-base font-semibold shadow-none disabled:bg-[hsl(var(--reservation-ink)/0.1)] disabled:text-[hsl(var(--reservation-soft))]',
                       )}
                     >
-                      {primaryCtaLabel}
-                      {!isOriginalSelection && (
-                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/12">
-                          {submitting ? (
-                            <Loader2 size={16} className="animate-spin" />
-                          ) : step === 1 ? (
-                            <ChevronRight size={17} />
-                          ) : (
-                            <CheckCircle2 size={17} />
-                          )}
-                        </span>
-                      )}
+                      {previewComplete ? 'Fin de l’aperçu' : primaryCtaLabel}
+                      {!isOriginalSelection &&
+                        !previewComplete &&
+                        (!connectForm || !primaryCtaDisabled || submitting) && (
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/12">
+                            {submitting ? (
+                              <Loader2 size={16} className="animate-spin" />
+                            ) : step === 1 ? (
+                              <ChevronRight size={17} />
+                            ) : (
+                              <CheckCircle2 size={17} />
+                            )}
+                          </span>
+                        )}
                     </button>
                     {modification && step === 2 && (
                       <button
@@ -2345,7 +2511,9 @@ export default function ReservationWidget({
                     ) : (
                       <p className="mt-2 px-4 text-center text-[11px] font-medium leading-relaxed text-[hsl(var(--reservation-soft))] lg:mt-1">
                         {step === 1 ? (
-                          isOriginalSelection ? (
+                          previewComplete ? (
+                            'Aucune réservation ne sera envoyée.'
+                          ) : isOriginalSelection ? (
                             'Choisissez un autre jour, un autre horaire ou un autre nombre de personnes.'
                           ) : availabilityError ? (
                             'La disponibilité n’a pas pu être vérifiée. Réessayez.'
@@ -2353,7 +2521,7 @@ export default function ReservationWidget({
                             `Prochain jour ouvert : ${nextOpeningDayLabel}. Les places restent à vérifier.`
                           ) : !hasService || isFullyBooked ? (
                             'Essayez une autre date ou une autre taille de table.'
-                          ) : (
+                          ) : selectedTime ? null : (
                             'Sélectionnez un horaire pour continuer.'
                           )
                         ) : modification ? (
@@ -2388,6 +2556,7 @@ export default function ReservationWidget({
                 Ouvre un overlay qui embed la page Connect /widget/[slug]/gift-card. */}
             {!modification &&
               step !== 2 &&
+              !dashboardPreview &&
               !testBooking &&
               restaurant?.giftCardEnabled !== false && (
                 <button

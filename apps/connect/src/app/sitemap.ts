@@ -6,7 +6,7 @@
  *
  * Inclut :
  * - Pages de vitrine B2B (accueil, tarifs) et page assistant
- * - Pages restaurant /restaurant/[slug] (tous les publiés)
+ * - Pages restaurant /r/[adresse] (tous les publiés)
  * - Pages ville /restaurants/[city] (si ≥5 restos → indexable)
  * - Pages cuisine /restaurants/[city]/[cuisine] (si ville ≥10 ET cuisine ≥5)
  *
@@ -15,7 +15,7 @@
  */
 
 import type { MetadataRoute } from 'next';
-import { isConnectDemoSlug } from '@suppernote/shared';
+import { isConnectDemoSlug, connectPath } from '@suppernote/shared';
 import { fetchSitemapSources } from '@/lib/api-client';
 
 const SITE_URL = process.env.SITE_URL ?? 'https://suppernote.com';
@@ -31,7 +31,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const restaurantUrls: MetadataRoute.Sitemap = slugs
     .filter((entry) => !isConnectDemoSlug(entry.slug))
     .map((entry) => ({
-      url: `${SITE_URL}/restaurant/${entry.slug}`,
+      url: SITE_URL + connectPath(entry.address ?? entry.slug),
       lastModified: new Date(entry.updatedAt ?? entry.publishedAt),
       changeFrequency: 'daily' as const,
       priority: 0.8,

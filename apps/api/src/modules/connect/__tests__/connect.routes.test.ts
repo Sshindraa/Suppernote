@@ -192,6 +192,39 @@ describe('Suppernote Connect — Routes publiques', () => {
       });
     });
 
+    it('résout une ancienne adresse et ne sélectionne que la publication', async () => {
+      vi.mocked(db.connectAddress.findUnique).mockResolvedValueOnce({
+        restaurant: { slug: 'slug-origine' },
+      } as never);
+      vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({
+        id: RESTAURANT_ID,
+        slug: 'slug-origine',
+        agenticOptIn: true,
+        name: 'Le Bistrot',
+        publishedAt: new Date(),
+        exposureSettings: { connectPublished: true },
+        formattedAddress: 'Lyon',
+        city: 'Lyon',
+        country: 'FR',
+        images: [],
+        cuisineType: [],
+        openingHours: {},
+        ambiance: [],
+        dietary: [],
+      } as never);
+      vi.mocked(db.connectSite.findUnique).mockResolvedValueOnce({
+        published: { address: 'nouvelle-adresse' },
+      } as never);
+      const res = await app.inject({ method: 'GET', url: '/public/r/ancien-lien?site=address' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().slug).toBe('slug-origine');
+      expect(res.json().site).toEqual({ address: 'nouvelle-adresse' });
+      expect(db.connectSite.findUnique).toHaveBeenCalledWith({
+        where: { restaurantId: RESTAURANT_ID },
+        select: { published: true },
+      });
+    });
+
     it('retourne 404 si restaurant inexistant', async () => {
       vi.mocked(db.restaurant.findUnique).mockResolvedValue(null);
 
@@ -845,7 +878,7 @@ describe('Suppernote Connect — Routes publiques', () => {
         method: 'POST',
         url: `/public/r/${SLUG}/confirm`,
         remoteAddress: '198.51.100.202',
-        payload: request,
+        payload: { ...request, widgetVisit: randomUUID() },
       });
       expect(first.statusCode).toBe(200);
       expect(first.json()).toMatchObject({ reservationId: 'reservation-replay', reused: true });
@@ -1418,7 +1451,12 @@ describe('Suppernote Connect — Routes publiques', () => {
         },
       });
 
-    const confirmRequest = (testBookingToken?: string) =>
+    const confirmRequest = (
+      testBookingToken?: string,
+      attribution:
+        | { source: string; qrSupport?: string; connectVisit?: string }
+        | undefined = undefined,
+    ) =>
       app.inject({
         method: 'POST',
         url: `/public/r/${SLUG}/confirm`,
@@ -1428,6 +1466,7 @@ describe('Suppernote Connect — Routes publiques', () => {
           idempotencyKey: '33333333-3333-4333-8333-333333333333',
           marketingAttributionToken: 'm'.repeat(40),
           giftCardCode: 'GIFT-TEST',
+          ...attribution,
           customer: { firstName: 'Alice', phone: '+33612345678' },
           ...(testBookingToken !== undefined ? { testBookingToken } : {}),
         },
@@ -1596,6 +1635,82 @@ describe('Suppernote Connect — Routes publiques', () => {
       expect(res.statusCode).toBe(429);
       expect(res.json()).toEqual({ error: QUOTA_MESSAGE });
       expect(createReservation).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['qr_code', 'vitrine', false, 'vitrine'],
+      ['qr_code', 'inconnu', false, undefined],
+      ['web', 'flyer', false, undefined],
+      ['qr_code', 'menu', true, undefined],
+    ] as const)(
+      'attribue la réservation à %s / %s (test %s)',
+      async (source, qrSupport, test, expected) => {
+        mockActiveHold();
+        const res = await confirmRequest(test ? issueTestBookingToken(RESTAURANT_ID) : undefined, {
+          source,
+          qrSupport,
+        });
+        expect(res.statusCode).toBe(200);
+        const change = vi.mocked(db.reservation.update).mock.calls.at(-1)?.[0];
+        expect(change?.where.restaurantId).toBe(RESTAURANT_ID);
+        expect(change?.data.source).toBe(source);
+        expect(change?.data.qrSupport).toBe(expected);
+      },
+    );
+
+    it.each([
+      ['web', false, true, 'connect_page'],
+      ['web', false, false, 'web'],
+      ['web', true, true, 'web'],
+      ['qr_code', false, true, 'qr_code'],
+    ] as const)(
+      'attribue la fiche pour %s, test %s, visite du site %s',
+      async (source, test, valid, expected) => {
+        const connectVisit = randomUUID();
+        await redisCache.set(
+          `connect:visit:${valid ? RESTAURANT_ID : 'other'}:${connectVisit}`,
+          '2026-06-25',
+        );
+        mockActiveHold();
+        const res = await confirmRequest(test ? issueTestBookingToken(RESTAURANT_ID) : undefined, {
+          source,
+          connectVisit,
+        });
+        expect(res.statusCode).toBe(200);
+        const change = vi.mocked(db.reservation.update).mock.calls.at(-1)?.[0];
+        expect(change?.data.source).toBe(expected);
+        expect(
+          await redisCache.get(`connect:attribution:${RESTAURANT_ID}:${change?.where.id}`),
+        ).toBe(expected === 'connect_page' ? '2026-06-25:' + connectVisit : null);
+      },
+    );
+
+    it('vérifie la page publiée avant d’inscrire sa visite', async () => {
+      const connectVisit = randomUUID();
+      const payload = { event: 'restaurant_page_view', restaurantSlug: SLUG, connectVisit };
+      const request = {
+        method: 'POST' as const,
+        url: '/public/analytics/events',
+        remoteAddress: nextIp(),
+      };
+      const record = vi.spyOn(redisCache, 'eval').mockResolvedValue(null);
+      await app.inject({ ...request, payload: { ...payload, restaurantId: 'other' } });
+      expect(record).not.toHaveBeenCalled();
+      const response = await app.inject({
+        ...request,
+        payload: { ...payload, restaurantId: RESTAURANT_ID },
+      });
+      expect(response.statusCode).toBe(202);
+      expect(record).toHaveBeenCalledWith(
+        expect.stringContaining('NX'),
+        2,
+        `connect:visit:${RESTAURANT_ID}:${connectVisit}`,
+        `connect:views:${RESTAURANT_ID}:2026-06-25`,
+        '2026-06-25',
+        86400,
+        2764800,
+      );
+      record.mockRestore();
     });
 
     it('confirm : sans jeton, le circuit réel reste inchangé', async () => {

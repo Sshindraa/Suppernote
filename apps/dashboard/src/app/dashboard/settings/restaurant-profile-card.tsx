@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useApi } from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -14,48 +14,23 @@ import {
   isHttpUrl,
   missingPracticalQuestions,
 } from '@/features/onboarding/steps/PracticalFields';
-import type {
-  OnboardingRestaurant,
-  OnboardingState,
-  PracticalInfo,
-} from '@/features/onboarding/types';
+import type { OnboardingRestaurant, PracticalInfo } from '@/features/onboarding/types';
+
+import { useRestaurantProfile } from '@/features/onboarding/use-restaurant-profile';
 
 export function RestaurantProfileCard() {
-  const { get, orgId } = useApi();
-  const [restaurant, setRestaurant] = useState<OnboardingRestaurant | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const load = useCallback(async () => {
-    if (!orgId) return;
-    setLoading(true);
-    setError(false);
-    try {
-      const data = await get<OnboardingState>('restaurant/onboarding');
-      setRestaurant(data.restaurant);
-    } catch {
-      setRestaurant(null);
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [get, orgId]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { profile: restaurant, setProfile: setRestaurant, failed, retry } = useRestaurantProfile();
 
   return (
-    <Card className="suppernote-card">
+    <Card id="settings-profile" className="suppernote-card scroll-mt-24">
       <CardHeader>
         <CardTitle className="text-lg">Fiche du restaurant</CardTitle>
       </CardHeader>
       <CardContent className="space-y-8">
-        {loading ? (
+        {failed ? (
+          <DataFetchError message="Impossible de charger votre fiche restaurant." onRetry={retry} />
+        ) : !restaurant ? (
           <Skeleton className="h-32 w-full" />
-        ) : error || !restaurant ? (
-          <DataFetchError
-            message="Impossible de charger votre fiche restaurant."
-            onRetry={() => void load()}
-          />
         ) : (
           <>
             <ConnectIdentityStep

@@ -102,12 +102,12 @@ describe('RestaurantStep Google Places prefill', () => {
   it('shows Google Maps attribution only once while autocomplete results are open', async () => {
     mocks.placeImportDraft = null;
     mocks.post.mockResolvedValue({
-      suggestions: [{ placeId: 'ChIJcarmelo', mainText: 'Carmelo', secondaryText: 'Lyon, France' }],
+      suggestions: [{ placeId: 'ChIJdemo', mainText: 'Le Bistrot', secondaryText: 'Lyon, France' }],
     });
 
     render(<RestaurantStep onComplete={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Rechercher votre établissement sur Google Maps'), {
-      target: { value: 'Carmelo Lyon' },
+      target: { value: 'Le Bistrot Lyon' },
     });
 
     const listbox = await screen.findByRole('listbox');
@@ -467,11 +467,11 @@ describe('RestaurantStep focus et validation', () => {
 
   it('closes the suggestions with Escape', async () => {
     mocks.post.mockResolvedValue({
-      suggestions: [{ placeId: 'ChIJcarmelo', mainText: 'Carmelo', secondaryText: 'Lyon, France' }],
+      suggestions: [{ placeId: 'ChIJdemo', mainText: 'Le Bistrot', secondaryText: 'Lyon, France' }],
     });
     render(<RestaurantStep onComplete={vi.fn()} />);
     const search = screen.getByLabelText('Rechercher votre établissement sur Google Maps');
-    fireEvent.change(search, { target: { value: 'Carmelo Lyon' } });
+    fireEvent.change(search, { target: { value: 'Le Bistrot Lyon' } });
     await screen.findByRole('listbox');
     fireEvent.keyDown(search, { key: 'Escape' });
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();

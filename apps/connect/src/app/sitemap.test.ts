@@ -37,9 +37,17 @@ describe('sitemap', () => {
         `${SITE}/assistant`,
         `${SITE}/pricing`,
         `${SITE}/demo`,
-        `${SITE}/restaurant/chez-sokar`,
+        `${SITE}/r/chez-sokar`,
       ]),
     );
+  });
+
+  it('utilise l’adresse publiée plutôt que le slug de réservation', async () => {
+    api.fetchSitemapSources.mockResolvedValue({
+      restaurants: [{ ...publishedRestaurant, address: 'nouveau-nom' }],
+      cities: [],
+    });
+    expect((await sitemap()).map((e) => e.url)).toContain(SITE + '/r/nouveau-nom');
   });
 
   it('exclut toutes les fiches fictives, démo officielle comprise', async () => {
@@ -53,10 +61,10 @@ describe('sitemap', () => {
       cities: [],
     });
     const urls = (await sitemap()).map((entry) => entry.url);
-    expect(urls).toContain(`${SITE}/restaurant/chez-sokar`);
-    expect(urls).not.toContain(`${SITE}/restaurant/chez-suppernote-demo`);
-    expect(urls).not.toContain(`${SITE}/restaurant/chez-sokar-demo`);
-    expect(urls).not.toContain(`${SITE}/restaurant/chez-sokar-bistrot-paris`);
+    expect(urls).toContain(`${SITE}/r/chez-sokar`);
+    expect(urls).not.toContain(`${SITE}/r/chez-suppernote-demo`);
+    expect(urls).not.toContain(`${SITE}/r/chez-sokar-demo`);
+    expect(urls).not.toContain(`${SITE}/r/chez-sokar-bistrot-paris`);
     expect(urls).not.toContain(`${SITE}/solutions/assistant-telephonique-restaurant`);
   });
 
@@ -83,7 +91,7 @@ describe('sitemap', () => {
     const entries = await sitemap();
     const byUrl = (url: string) => entries.find((entry) => entry.url === url);
 
-    expect(byUrl(`${SITE}/restaurant/chez-sokar`)?.lastModified).toEqual(
+    expect(byUrl(`${SITE}/r/chez-sokar`)?.lastModified).toEqual(
       new Date(publishedRestaurant.updatedAt),
     );
     expect(byUrl(SITE)?.lastModified).toBeUndefined();

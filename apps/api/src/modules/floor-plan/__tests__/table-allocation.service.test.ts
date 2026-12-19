@@ -397,6 +397,7 @@ function makeReservation(
     idempotencyPayloadHash: overrides.idempotencyPayloadHash ?? null,
     consumedHoldId: overrides.consumedHoldId ?? null,
     source: overrides.source ?? null,
+    qrSupport: overrides.qrSupport ?? null,
     confirmationStatus: overrides.confirmationStatus ?? 'NOT_REQUIRED',
     confirmationSentAt: overrides.confirmationSentAt ?? null,
     confirmedAt: overrides.confirmedAt ?? null,

@@ -35,3 +35,5 @@ export * from './privacy';
 export * from './marketing-consent';
 export * from './card-guarantee';
 export * from './gift-card-redaction';
+
+export * from './connect-site';

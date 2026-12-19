@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -126,24 +126,33 @@ export function WebsiteCheckCard({
   onAnswer,
 }: Props) {
   return (
-    <section aria-labelledby="website-check-title" className="space-y-4">
-      <h2 id="website-check-title" className="text-base font-semibold">
-        Votre site
+    <section aria-labelledby="website-check-title" className="space-y-2 px-5 pt-4 sm:px-6">
+      <h2
+        id="website-check-title"
+        className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+      >
+        Votre site{' '}
+        <span className="text-xs font-normal tracking-normal text-muted-foreground">
+          Facultatif
+        </span>
       </h2>
       <form
-        className="flex flex-col gap-2 sm:flex-row"
+        className="flex gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (url.trim() && !analysing) onAnalyse();
         }}
       >
-        <div className="min-w-0 flex-1 space-y-2">
-          <label htmlFor="website-url" className="text-sm font-medium">
+        <div className="min-w-0 flex-1">
+          <label htmlFor="website-url" className="sr-only">
             Adresse de votre site
           </label>
           <Input
             id="website-url"
             type="text"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             inputMode="url"
             placeholder="https://www.votre-restaurant.fr"
             value={url}
@@ -154,10 +163,16 @@ export function WebsiteCheckCard({
         <div className="flex items-end">
           <Button
             type="submit"
+            aria-label="Analyser mon site"
+            variant="outline"
             disabled={!url.trim() || analysing}
-            className="w-full transition-all duration-200 sm:w-auto"
+            className="px-3 transition-all duration-200 sm:px-4"
           >
-            {analysing ? 'Analyse en cours…' : 'Analyser mon site'}
+            <Search className="hidden sm:block" aria-hidden />
+            <span className="hidden sm:inline">
+              {analysing ? 'Analyse en cours…' : 'Analyser mon site'}
+            </span>
+            <span className="sm:hidden">Analyser</span>
           </Button>
         </div>
       </form>

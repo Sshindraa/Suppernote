@@ -11,7 +11,7 @@
 
 import Link from 'next/link';
 import { trackBookCta } from '@/lib/tracking';
-import type { ReactNode } from 'react';
+import type { ReactNode, MouseEventHandler } from 'react';
 
 type Props = {
   href: string;
@@ -21,6 +21,7 @@ type Props = {
   /** false pour le parcours d'essai de l'onboarding : le clic n'est pas compté. */
   track?: boolean;
   className?: string;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
   children: ReactNode;
 };
 
@@ -31,13 +32,15 @@ export function BookCtaLink({
   source,
   track = true,
   className,
+  onClick,
   children,
 }: Props) {
   return (
     <Link
       href={href}
       className={className}
-      onClick={() => {
+      onClick={(event) => {
+        onClick?.(event);
         if (track) trackBookCta({ restaurantId, restaurantSlug, source });
       }}
     >

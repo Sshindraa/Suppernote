@@ -9,6 +9,12 @@ const apiMocks = vi.hoisted(() => ({
   orgId: 'org_test_123',
 }));
 
+vi.mock('qrcode.react', () => ({
+  QRCodeCanvas: ({ value, title }: { value: string; title: string }) => (
+    <canvas title={title} data-value={value} />
+  ),
+}));
+
 vi.mock('@/lib/api', () => ({
   useApi: () => ({
     orgId: apiMocks.orgId,
@@ -27,6 +33,10 @@ const validSettings = {
   name: 'Chez Suppernote',
   connectPublished: true,
 };
+
+async function step(name: string | RegExp) {
+  fireEvent.click(await screen.findByRole('button', { name }));
+}
 
 const siteUrl = 'https://www.chez-suppernote.fr';
 
@@ -57,7 +67,20 @@ function mockApi({
   heartbeats?: Heartbeat[];
 } = {}) {
   apiMocks.get.mockImplementation(async (path: string) =>
-    path.includes('heartbeats') ? { heartbeats } : settings,
+    path.includes('heartbeats')
+      ? { heartbeats }
+      : path.includes('widget/stats')
+        ? {
+            traffic: { visits: 0, converted: 0 },
+            reservations: 0,
+            covers: 0,
+            sources: { qr: 0, website: 0, other: 0 },
+            qrBySupport: {},
+            priced: 0,
+            confirmedCents: 0,
+            estimatedCents: 0,
+          }
+        : settings,
   );
 }
 
@@ -74,7 +97,7 @@ describe('WidgetIntegrationPage', () => {
     apiMocks.get.mockReturnValue(new Promise(() => {})); // pending promise
     const { container } = render(<WidgetIntegrationPage />);
 
-    expect(screen.getByRole('heading', { name: 'Widget' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Réservations en ligne' })).toBeInTheDocument();
     expect(container.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
   });
 
@@ -89,16 +112,15 @@ describe('WidgetIntegrationPage', () => {
   });
 
   it('charge et affiche le snippet et l’aperçu du widget avec succès', async () => {
-    apiMocks.get.mockReset();
-    apiMocks.get.mockResolvedValueOnce(validSettings);
     render(<WidgetIntegrationPage />);
 
     await waitFor(() => {
       expect(apiMocks.get).toHaveBeenCalledWith('restaurants/org_test_123/connect');
     });
 
+    await step('Installation');
     expect(await screen.findByText('Code à intégrer')).toBeInTheDocument();
-    expect(screen.getByText('Aperçu')).toBeInTheDocument();
+    expect(screen.getByText('Aperçu client')).toBeInTheDocument();
 
     const snippetInput = screen.getByLabelText('Code du widget') as HTMLInputElement;
     expect(snippetInput.value).toContain('data-slug="chez-suppernote-demo"');
@@ -142,6 +164,7 @@ describe('WidgetIntegrationPage', () => {
     const retryButton = screen.getByRole('button', { name: /Réessayer/i });
     fireEvent.click(retryButton);
 
+    await step('Installation');
     expect(await screen.findByText('Code à intégrer')).toBeInTheDocument();
     expect(screen.queryByText('Erreur réseau')).not.toBeInTheDocument();
   });
@@ -156,6 +179,7 @@ describe('WidgetIntegrationPage', () => {
 
     render(<WidgetIntegrationPage />);
 
+    await step('Installation');
     const copyButton = await screen.findByRole('button', { name: /Copier le code/i });
     fireEvent.click(copyButton);
 
@@ -165,14 +189,141 @@ describe('WidgetIntegrationPage', () => {
     expect(await screen.findByText('Code copié')).toBeInTheDocument();
   });
 
-  it('ne propose plus de couleurs qui ne changeraient rien', async () => {
+  it('donne le lien sans site et vérifie les signaux sans lancer une analyse vide', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
     render(<WidgetIntegrationPage />);
+    const page = await screen.findByRole('link', { name: 'Voir la page' });
+    fireEvent.click(screen.getByRole('button', { name: 'Copier le lien' }));
+    expect(writeText).toHaveBeenCalledWith(page.getAttribute('href'));
+    expect(await screen.findByText('Lien copié')).toBeInTheDocument();
+    await step('Vérification');
+    fireEvent.click(screen.getByRole('button', { name: 'Vérifier l’installation' }));
+    expect(await screen.findByText(/Aucun signal reçu/)).toBeInTheDocument();
+    expect(apiMocks.post).not.toHaveBeenCalled();
+    expect(apiMocks.get.mock.calls.filter(([path]) => path.endsWith('heartbeats'))).toHaveLength(2);
+  });
 
-    await screen.findByText('Code à intégrer');
+  it.each([{ connectPublished: false }, { slug: null }])(
+    'oriente vers Connect sans diffuser de lien inutilisable (%o)',
+    async (settings) => {
+      mockApi({ settings: { ...validSettings, ...settings } });
+      render(<WidgetIntegrationPage />);
+      expect(await screen.findByRole('link', { name: 'Configurer Connect' })).toHaveAttribute(
+        'href',
+        '/dashboard/connect',
+      );
+      expect(screen.queryByRole('button', { name: 'Copier le lien' })).not.toBeInTheDocument();
+      expect(screen.queryByTitle('Aperçu du widget Suppernote')).not.toBeInTheDocument();
+    },
+  );
 
-    expect(screen.queryByText('Couleur principale')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Couleur d.accent/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/snippet/i)).not.toBeInTheDocument();
+  it('simule l’ouverture par bouton et garde le format choisi après vérification', async () => {
+    mockApi({ settings: { ...validSettings, websiteUrl: siteUrl } });
+    apiMocks.post.mockResolvedValue(analysis());
+    render(<WidgetIntegrationPage />);
+    const choice = await screen.findByRole('button', { name: /Bouton «\sRéserver\s»/ });
+    fireEvent.click(choice);
+    await step('Installation');
+    const mail = screen.getByRole('link', { name: /Transmettre à mon webmaster/ });
+    expect(decodeURIComponent(mail.getAttribute('href')!)).toContain('data-mode="modal"');
+    fireEvent.click(screen.getByRole('button', { name: 'Réserver une table' }));
+    expect(screen.getByTitle('Aperçu du widget Suppernote')).toHaveAttribute(
+      'src',
+      expect.stringContaining('dashboardPreview=1'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer le formulaire' }));
+    await step('Vérification');
+    fireEvent.click(screen.getByRole('button', { name: 'Vérifier l’installation' }));
+    await screen.findByText(/Aucun signal reçu/);
+    await step('Format');
+    expect(screen.getByRole('button', { name: /Bouton «\sRéserver\s»/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.change(screen.getByLabelText('Adresse de votre site'), {
+      target: { value: 'https://autre.fr' },
+    });
+    expect(screen.queryByText(/Aucun bouton Réserver/)).not.toBeInTheDocument();
+  });
+
+  it('guide du format à la vérification avec les couleurs du restaurant', async () => {
+    render(<WidgetIntegrationPage />);
+    await step('Personnaliser les couleurs');
+    await step('Bordeaux');
+    const frame = screen.getByTitle('Aperçu du widget Suppernote');
+    await waitFor(() =>
+      expect(frame.getAttribute('src')).toContain('primary=6e203b&accent=b65e39'),
+    );
+    expect(screen.getByRole('link', { name: 'Voir la page' }).getAttribute('href')).toContain(
+      'primary=6e203b&accent=b65e39',
+    );
+    await step('Obtenir le code');
+    const snippet = screen.getByLabelText('Code du widget') as HTMLTextAreaElement;
+    expect(snippet.value).toContain('data-primary="#6e203b" data-accent="#b65e39"');
+    const mail = screen.getByRole('link', { name: /Transmettre à mon webmaster/ });
+    expect(decodeURIComponent(mail.getAttribute('href')!)).toContain(snippet.value);
+    await step('Passer à la vérification');
+    expect(screen.getByRole('button', { name: 'Vérifier l’installation' })).toBeEnabled();
+    localStorage.clear();
+  });
+
+  it('change le QR code et son fichier avec le support, en conservant le lien historique', async () => {
+    render(<WidgetIntegrationPage />);
+    await step('QR codes');
+    expect(screen.queryByRole('button', { name: /^Partenaires/ })).not.toBeInTheDocument();
+    function qrUrl(support: string) {
+      const canvas = screen.getByTitle('Réserver chez Chez Suppernote · ' + support);
+      return new URL(canvas.getAttribute('data-value')!);
+    }
+    const first = qrUrl('Vitrine');
+    expect(first.searchParams.get('source')).toBe('qr_code');
+    expect(first.searchParams.get('support')).toBe('vitrine');
+    expect(first.searchParams.get('primary')).toBe('1c1917');
+    await step(/^Flyers/);
+    expect(qrUrl('Flyers').searchParams.get('support')).toBe('flyer');
+    expect(screen.getByText('Télécharger le PNG')).toHaveAttribute(
+      'download',
+      'reservation-chez-suppernote-demo-flyer.png',
+    );
+    await step(/^Général/);
+    expect(qrUrl('Général').searchParams.has('support')).toBe(false);
+  });
+
+  it('distingue les ouvertures converties, les réservations et les montants confirmés', async () => {
+    apiMocks.get.mockImplementation(async (path: string) =>
+      path.includes('stats?days=7')
+        ? {
+            traffic: { visits: 20, converted: 5 },
+            reservations: 4,
+            covers: 14,
+            sources: { website: 1, qr: 1, other: 2 },
+            qrBySupport: {
+              menu: {
+                reservations: 1,
+                covers: 3,
+                confirmedCents: 7350,
+                priced: 1,
+                estimatedCents: 0,
+              },
+            },
+            confirmedCents: 36050,
+            estimatedCents: 4200,
+            priced: 3,
+          }
+        : path.includes('heartbeats')
+          ? { heartbeats: [] }
+          : validSettings,
+    );
+    render(<WidgetIntegrationPage />);
+    expect(await screen.findByText('25 %')).toBeInTheDocument();
+    expect(screen.getByText('14 couverts')).toBeInTheDocument();
+    expect(screen.getByText('360,50 €')).toBeInTheDocument();
+    expect(screen.getByText('+ 42,00 € estimés')).toBeInTheDocument();
+    await step('QR codes');
+    expect(screen.getByRole('button', { name: /^Menus/ })).toHaveTextContent('73,50 €');
+    await step(/^Menus/);
+    expect(screen.getByText('3 couverts')).toBeInTheDocument();
   });
 
   it('affiche l’état vide si les settings sont null sans erreur', async () => {
@@ -228,13 +379,14 @@ describe('parcours d’installation du widget', () => {
     );
 
     expect(await screen.findByText('1 bouton Réserver trouvé')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Garder vos boutons/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /Bouton «\sRéserver\s»/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
     expect(screen.getByText('Recommandé')).toBeInTheDocument();
+    await step('Installation');
     expect((screen.getByLabelText('Lien de réservation') as HTMLInputElement).value).toMatch(
-      /\/restaurant\/chez-suppernote-demo$/,
+      /\/widget\/chez-suppernote-demo\?primary=/,
     );
   });
 
@@ -251,8 +403,9 @@ describe('parcours d’installation du widget', () => {
       }),
     );
 
+    await step('Installation');
     const script = await screen.findByText(
-      /^<script src="[^"]*\/embed\.js" data-slug="chez-suppernote-demo"(?: data-host="[^"]*")? data-mode="modal" defer><\/script>$/,
+      /^<script src="[^"]*\/embed\.js" data-slug="chez-suppernote-demo"(?: data-host="[^"]*")? data-primary="#1c1917" data-accent="#746657" data-mode="modal" defer><\/script>$/,
     );
     expect(script.tagName).toBe('CODE');
   });
@@ -260,6 +413,7 @@ describe('parcours d’installation du widget', () => {
   it('garde le snippet formulaire inchangé, sans data-mode', async () => {
     render(<WidgetIntegrationPage />);
 
+    await step('Installation');
     const snippetInput = (await screen.findByLabelText('Code du widget')) as HTMLTextAreaElement;
     expect(snippetInput.value).not.toContain('data-mode');
   });
@@ -270,7 +424,7 @@ describe('parcours d’installation du widget', () => {
     expect(
       await screen.findByText('Aucun bouton Réserver trouvé sur cette page.'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Afficher le formulaire/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /Formulaire intégré/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -330,10 +484,27 @@ describe('parcours d’installation du widget', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Oui' }));
 
-    expect(screen.getByRole('button', { name: /Garder vos boutons/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /Bouton «\sRéserver\s»/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+  });
+
+  it('vérifie le domaine analysé et signale une fenêtre sans bouton connecté', async () => {
+    const signal = {
+      origin: new URL(siteUrl).origin,
+      mode: 'modal',
+      version: '2',
+      at: new Date().toISOString(),
+      buttons: 0,
+    };
+    await analyseSite(
+      analysis({ heartbeats: [{ ...signal, origin: 'https://autre.fr', buttons: 1 }, signal] }),
+    );
+    await step('Vérification');
+    expect(await screen.findByText(/Reliez au moins un bouton/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Vérifier l’installation' })).toBeEnabled();
+    expect(screen.queryByText('Détectée')).not.toBeInTheDocument();
   });
 
   it('signale un widget qui n’a plus été vu depuis plus de 7 jours', async () => {
@@ -351,6 +522,7 @@ describe('parcours d’installation du widget', () => {
     });
     render(<WidgetIntegrationPage />);
 
+    await step('Vérification');
     expect(
       await screen.findByText('Plus vu depuis 10 jours, votre site a peut-être changé.'),
     ).toBeInTheDocument();
@@ -371,6 +543,7 @@ describe('parcours d’installation du widget', () => {
     });
     render(<WidgetIntegrationPage />);
 
+    await step('Vérification');
     expect(
       await screen.findByText(
         'Installé sur https://www.chez-suppernote.fr, vu il y a 2 h, 2 boutons connectés.',
@@ -385,7 +558,8 @@ describe('parcours d’installation du widget', () => {
     apiMocks.post.mockResolvedValue(analysis());
     render(<WidgetIntegrationPage />);
 
-    expect(await screen.findByText('Pas encore détecté')).toBeInTheDocument();
+    await step('Vérification');
+    expect(await screen.findByText('Widget non détecté')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Vérifier l’installation/ }));
 
     await waitFor(() => {
@@ -396,6 +570,7 @@ describe('parcours d’installation du widget', () => {
   it('transmet au webmaster par un mailto sans destinataire, avec le slug', async () => {
     render(<WidgetIntegrationPage />);
 
+    await step('Installation');
     const link = await screen.findByRole('link', { name: /Transmettre à mon webmaster/ });
     const href = link.getAttribute('href') ?? '';
     expect(href.startsWith('mailto:?subject=')).toBe(true);

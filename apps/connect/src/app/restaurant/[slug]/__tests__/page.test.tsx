@@ -11,7 +11,8 @@ import type { PublicRestaurantDto } from '@/lib/api-client';
 const mocks = vi.hoisted(() => ({
   fetchPublicRestaurant: vi.fn(),
   fetchAvailability: vi.fn(),
-  PageViewTracker: vi.fn(() => null),
+  fetchWidgetRestaurant: vi.fn(),
+  PageViewTracker: vi.fn((_props: { connectVisit: string }) => null),
 }));
 
 vi.mock('@/components/page-view-tracker', () => ({ PageViewTracker: mocks.PageViewTracker }));
@@ -19,6 +20,7 @@ vi.mock('@/components/page-view-tracker', () => ({ PageViewTracker: mocks.PageVi
 vi.mock('@/lib/api-client', () => ({
   fetchPublicRestaurant: mocks.fetchPublicRestaurant,
   fetchAvailability: mocks.fetchAvailability,
+  fetchWidgetRestaurant: mocks.fetchWidgetRestaurant,
   fetchPublishedSlugs: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('@/lib/api/experiences', () => ({
@@ -33,6 +35,8 @@ vi.mock('next/navigation', () => ({
 
 import { trackEvent } from '@/lib/tracking';
 import RestaurantPage, { generateMetadata } from '../page';
+import { initialDesign } from '../site-defaults';
+import ShortPage, { generateMetadata as shortMeta } from '../../../r/[address]/[[...part]]/page';
 
 const restaurant: PublicRestaurantDto = {
   id: 'r1',
@@ -60,6 +64,21 @@ async function render(overrides: Partial<PublicRestaurantDto> = {}) {
 const askedDate = () => mocks.fetchAvailability.mock.calls[0][1].date as string;
 
 describe('aperçu des disponibilités', () => {
+  it('ne répète pas le mot restaurant quand la cuisine reste à compléter', async () => {
+    mocks.fetchPublicRestaurant.mockResolvedValue({
+      ...restaurant,
+      slug: 'bistrot-reel',
+      cuisineTypes: [],
+    });
+    mocks.fetchAvailability.mockResolvedValue({ slots: [] });
+    const params = {
+      params: Promise.resolve({ slug: 'bistrot-reel' }),
+      searchParams: Promise.resolve({ preview: '1' }),
+    };
+    expect(renderToStaticMarkup(await RestaurantPage(params))).toContain('Restaurant à Lyon');
+    expect((await generateMetadata(params)).description).toContain('restaurant à Lyon');
+  });
+
   it.each([
     [null, 'Les disponibilités sont momentanément indisponibles.', 'Aucun créneau disponible'],
     [{ slots: [] }, 'Aucun créneau disponible', 'momentanément indisponibles'],
@@ -263,7 +282,7 @@ describe('indexabilité des fiches', () => {
 describe('parcours de réservation test depuis l’onboarding', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  async function markup(searchParams: Record<string, string>, slots: unknown[] = []) {
+  async function markup(searchParams: Record<string, string | undefined>, slots: unknown[] = []) {
     const { renderToStaticMarkup } = await import('react-dom/server');
     mocks.fetchPublicRestaurant.mockResolvedValue(restaurant);
     mocks.fetchAvailability.mockResolvedValue({ slots });
@@ -310,6 +329,12 @@ describe('parcours de réservation test depuis l’onboarding', () => {
     expect(mocks.PageViewTracker).not.toHaveBeenCalled();
   });
 
+  it('exclut la prévisualisation Connect des visites et des disponibilités vues', async () => {
+    await markup({ preview: '1' }, [{ time: '19:30', available: true }]);
+    expect(mocks.PageViewTracker).not.toHaveBeenCalled();
+    expect(trackEvent).not.toHaveBeenCalled();
+  });
+
   it('ne compte pas l’aperçu des disponibilités en mode test', async () => {
     await markup({ testBooking: token }, [{ time: '19:30', available: true }]);
     expect(trackEvent).not.toHaveBeenCalled();
@@ -322,10 +347,209 @@ describe('parcours de réservation test depuis l’onboarding', () => {
     );
   });
 
+  it('lie tous les accès au formulaire à la même visite et renouvelle la visite au prochain affichage', async () => {
+    const hrefs = bookHrefs(await markup({}, [{ time: '19:30', available: true }]));
+    const visit = mocks.PageViewTracker.mock.calls.at(-1)![0];
+    expect(visit.connectVisit).toMatch(/^[a-f0-9-]{36}$/);
+    expect(hrefs.length).toBeGreaterThan(1);
+    for (const href of hrefs) expect(href).toContain('connectVisit=' + visit.connectVisit);
+    expect(await markup({})).not.toContain(visit.connectVisit);
+  });
+
+  it.each([{ preview: '1' }, { testBooking: token }, { localPreview: '1' }])(
+    'ne transmet aucune visite depuis un aperçu ou essai %s',
+    async (params) => {
+      expect(await markup(params)).not.toContain('connectVisit=');
+      expect(mocks.PageViewTracker).not.toHaveBeenCalled();
+    },
+  );
+
   it('ne change rien sans le paramètre', async () => {
     const html = await markup({});
     expect(bookHrefs(html).length).toBeGreaterThan(0);
     expect(html).not.toContain('testBooking');
     expect(html).not.toContain('Réservation test');
+  });
+});
+
+describe('Fiche Signature', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-17T22:30:00Z'));
+    mocks.fetchPublicRestaurant.mockResolvedValue({ ...restaurant, slug: 'bistrot-reel' });
+  });
+  afterEach(() => vi.useRealTimers());
+  async function signature(searchParams: Record<string, string>) {
+    return renderToStaticMarkup(
+      await RestaurantPage({
+        params: Promise.resolve({ slug: 'bistrot-reel' }),
+        searchParams: Promise.resolve(searchParams),
+      }),
+    );
+  }
+
+  it('affiche le premier service disponible le lendemain et conserve l’attribution Connect', async () => {
+    mocks.fetchAvailability
+      .mockResolvedValueOnce({ slots: [] })
+      .mockResolvedValueOnce({ slots: [{ time: '11:45', available: true }] });
+    const html = await signature({ source: 'instagram' });
+    expect(html).toContain('date=2026-12-18&amp;partySize=2&amp;time=11:45');
+    expect(html).toContain(
+      'utm=instagram&amp;connectVisit=' + mocks.PageViewTracker.mock.calls[0][0].connectVisit,
+    );
+    expect(trackEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ date: '2026-12-18', partySize: 2 }),
+    );
+  });
+  it('reprend le choix du client sans compter les essais', async () => {
+    mocks.fetchAvailability.mockResolvedValue({
+      slots: [
+        { time: '12:15', available: true },
+        { time: '19:45', available: true },
+      ],
+    });
+    const html = await signature({
+      date: '2026-12-19',
+      partySize: '3',
+      time: '19:45',
+      testBooking: 'invalid',
+    });
+    expect(html).toContain(
+      'testBooking=invalid&amp;date=2026-12-19&amp;partySize=3&amp;time=19:45',
+    );
+    expect(html).not.toContain('connectVisit=');
+    expect(trackEvent).not.toHaveBeenCalled();
+  });
+  it('annonce les fermetures et propose le prochain service hors fermeture', async () => {
+    mocks.fetchPublicRestaurant.mockResolvedValue({
+      ...restaurant,
+      slug: 'bistrot-reel',
+      openingHours: [
+        { day: 'friday', open: '12:00', close: '14:30' },
+        { day: 'sunday', open: '12:00', close: '14:30' },
+      ],
+      closures: [{ startDate: '2026-12-18', endDate: '2026-12-19' }],
+    });
+    mocks.fetchAvailability
+      .mockResolvedValueOnce({ slots: [] })
+      .mockResolvedValueOnce({ slots: [{ time: '12:00', available: true }] });
+    const html = await signature({ preview: '1' });
+    expect(html).toContain('Du 18 décembre au 19 décembre inclus');
+    expect(html).toContain('date=2026-12-20&amp;partySize=2&amp;time=12:00');
+  });
+  it('ne décale pas une date demandée sans disponibilité', async () => {
+    mocks.fetchAvailability.mockResolvedValue({ slots: [] });
+    const html = await signature({ date: '2026-12-19', party: '4', preview: '1' });
+    expect(html).toContain('Aucun créneau disponible pour 4 personnes le 19 décembre');
+    expect(mocks.fetchAvailability).toHaveBeenCalledWith('bistrot-reel', {
+      date: '2026-12-19',
+      partySize: 4,
+    });
+    expect(mocks.fetchAvailability).toHaveBeenCalledTimes(1);
+    expect(html).not.toContain('connectVisit=');
+  });
+});
+
+describe('site publié générique', () => {
+  const base = {
+    ...restaurant,
+    name: 'Maison Test',
+    slug: 'maison-test',
+    address: { ...restaurant.address, line1: '7 Rue Neuve' },
+  };
+  function published(extra: Partial<ReturnType<typeof initialDesign>> = {}) {
+    return {
+      ...initialDesign(base),
+      title: 'Maison Test',
+      signature: 'Cuisine de saison · Lyon',
+      story: 'La cuisine du marché',
+      menu: [
+        {
+          name: 'Carte',
+          image: '',
+          dishes: [
+            { name: 'Plat du jour', description: 'Légumes du marché', price: '18', image: '' },
+          ],
+        },
+      ],
+      ...extra,
+    };
+  }
+  async function renderSite(extra: Partial<ReturnType<typeof initialDesign>> = {}) {
+    mocks.fetchPublicRestaurant.mockResolvedValue({ ...base, site: published(extra) });
+    mocks.fetchAvailability.mockResolvedValue({ slots: [{ time: '19:45', available: true }] });
+    return renderToStaticMarkup(
+      await RestaurantPage({
+        params: Promise.resolve({ slug: 'maison-test' }),
+        searchParams: Promise.resolve({ source: 'menu', party: '4', preview: '1' }),
+      }),
+    );
+  }
+  it('conserve le créneau et la provenance, sans créer de visite en aperçu', async () => {
+    mocks.fetchWidgetRestaurant.mockResolvedValueOnce({ giftCardEnabled: true });
+    const html = await renderSite();
+    expect(html).toContain('Plat du jour');
+    expect(html).toContain('Offrir une carte cadeau');
+    expect(html).toContain('/book/maison-test?source=restaurant&amp;utm=menu');
+    expect(html).toContain('partySize=4&amp;time=19:45');
+    expect(html).not.toContain('connectVisit=');
+    expect(html).not.toContain('/restaurant/maison-test/experiences');
+  });
+  it('laisse la réservation accessible si le widget cadeau ne répond pas', async () => {
+    mocks.fetchWidgetRestaurant.mockRejectedValueOnce(new Error('offline'));
+    const html = await renderSite();
+    expect(html).toContain('Plat du jour');
+    expect(html).toContain('/book/maison-test');
+    expect(html).not.toContain('Offrir une carte cadeau');
+  });
+  it('sans site publié, rend la fiche générique standard', async () => {
+    mocks.fetchPublicRestaurant.mockResolvedValue({ ...base });
+    mocks.fetchAvailability.mockResolvedValue({ slots: [{ time: '19:45', available: true }] });
+    const html = renderToStaticMarkup(
+      await RestaurantPage({
+        params: Promise.resolve({ slug: 'maison-test' }),
+        searchParams: Promise.resolve({ source: 'menu', party: '4', preview: '1' }),
+      }),
+    );
+    expect(html).toContain('La maison');
+    expect(html).toContain('/book/maison-test');
+    expect(html).not.toContain('Plat du jour');
+    expect(html).not.toContain('Offrir une carte cadeau');
+  });
+});
+
+describe('Adresses courtes Connect', () => {
+  it('garde le slug de réservation et applique le contenu publié à l’adresse choisie', async () => {
+    mocks.fetchWidgetRestaurant.mockResolvedValueOnce(null);
+    const base = { ...restaurant, slug: 'bistro-origine' };
+    const site = {
+      ...initialDesign(base),
+      address: 'le-bistro',
+      title: 'Maison de quartier',
+      story: 'La cuisine du marché',
+    };
+    mocks.fetchPublicRestaurant.mockResolvedValue({ ...base, site });
+    mocks.fetchAvailability.mockResolvedValue({ slots: [{ time: '19:45', available: true }] });
+    const props = {
+      params: Promise.resolve({ address: 'le-bistro', part: ['reserver'] }),
+      searchParams: Promise.resolve({ preview: '1' }),
+    };
+    const html = renderToStaticMarkup(await ShortPage(props));
+    expect(html).toContain('Maison de quartier');
+    expect(html).toContain('La cuisine du marché');
+    expect(html).toContain('/book/bistro-origine?');
+    expect(html).not.toContain('connectVisit=');
+    expect((await shortMeta(props)).alternates?.canonical).toBe(
+      'https://suppernote.com/r/le-bistro',
+    );
+  });
+  it('rejette les destinations inconnues', async () => {
+    await expect(
+      ShortPage({
+        params: Promise.resolve({ address: 'le-bistro', part: ['inconnu'] }),
+        searchParams: Promise.resolve({}),
+      }),
+    ).rejects.toThrow('NEXT_NOT_FOUND');
   });
 });

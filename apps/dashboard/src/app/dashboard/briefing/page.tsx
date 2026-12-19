@@ -17,27 +17,59 @@ import { getErrorMessage, type Reservation } from '@/types/api';
 import { RoomStatistics } from './RoomStatistics';
 import { summarizeBriefing, upcomingReservations } from './briefing-summary';
 
+const REFRESH_MS = 30_000;
+
 export default function BriefingPage() {
   const { get, orgId } = useApi();
   const [reservations, setReservations] = useState<Reservation[] | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  // Augmente à chaque relecture : les fiches et la salle se relisent avec la liste.
+  const [revision, setRevision] = useState(0);
   const today = format(new Date(), 'yyyy-MM-dd');
 
   useEffect(() => {
     if (!orgId) return;
+    setReservations(null);
+    setError('');
     const controller = new AbortController();
-    getDayReservations(get, today, controller.signal)
-      .then((data) => setReservations(data))
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        setError(getErrorMessage(err, 'Impossible de charger le briefing.'));
-      });
-    return () => controller.abort();
+    const load = () =>
+      getDayReservations(get, today, controller.signal)
+        .then((data) => {
+          if (controller.signal.aborted) return;
+          setReservations(data);
+          setLoadedAt(new Date());
+          setError('');
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return;
+          setError(getErrorMessage(err, 'Impossible de charger le briefing.'));
+        });
+    // Un onglet caché ne relit pas et se recharge au retour.
+    const refresh = () => {
+      if (document.hidden) return;
+      setRevision((count) => count + 1);
+      void load();
+    };
+    void load();
+    const timer = setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [get, orgId, today, attempt]);
 
   const rows = upcomingReservations(reservations ?? []);
-  const serviceCards = useServiceCards(rows.map((reservation) => reservation.id));
+  const serviceCards = useServiceCards(
+    rows.map((reservation) => reservation.id),
+    revision,
+  );
+  // Sans les fiches, un zéro serait faux : « aucune allergie » ne s'affiche que si on le sait.
+  const cardsUnavailable = rows.some((row) => serviceCards.unavailable.has(row.id));
+  const cardsUnknown = rows.some((row) => !serviceCards.cards.has(row.id));
   const summary = summarizeBriefing(
     rows.map((reservation) => ({ reservation, card: serviceCards.cards.get(reservation.id) })),
   );
@@ -45,12 +77,22 @@ export default function BriefingPage() {
     { label: 'Réservations', value: summary.reservations },
     { label: 'Couverts', value: summary.covers },
     { label: 'VIP', value: summary.vip },
-    { label: 'Allergies et restrictions', value: summary.allergies, alert: true },
-    { label: 'Occasions', value: summary.occasions },
-    { label: 'Risque d’absence', value: summary.noShowRisks, alert: true },
+    {
+      label: 'Allergies et restrictions',
+      value: cardsUnknown ? null : summary.allergies,
+      alert: true,
+    },
+    { label: 'Occasions', value: cardsUnknown ? null : summary.occasions },
+    { label: 'Risque d’absence', value: cardsUnknown ? null : summary.noShowRisks, alert: true },
   ];
   // Repères midi / soir seulement quand la journée a les deux services.
   const splitServices = new Set(rows.map((row) => serviceOf(row.reservedAt))).size > 1;
+
+  const staleNotice = error && loadedAt && (
+    <p role="alert" className="text-sm text-destructive">
+      Mise à jour impossible. Données de {format(loadedAt, 'HH:mm')}.
+    </p>
+  );
 
   return (
     <div className="space-y-6">
@@ -63,7 +105,7 @@ export default function BriefingPage() {
         </p>
       </div>
 
-      {error ? (
+      {error && reservations === null ? (
         <Card className="border-destructive/40">
           <CardContent className="flex items-start gap-3 pt-6 text-sm text-destructive">
             <div className="space-y-3">
@@ -73,10 +115,7 @@ export default function BriefingPage() {
                 variant="outline"
                 size="sm"
                 className="transition-all duration-200"
-                onClick={() => {
-                  setError('');
-                  setAttempt((count) => count + 1);
-                }}
+                onClick={() => setAttempt((count) => count + 1)}
               >
                 Réessayer
               </Button>
@@ -93,21 +132,43 @@ export default function BriefingPage() {
           <Skeleton className="h-64 rounded-2xl" />
         </div>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Aucune réservation à servir aujourd’hui.</p>
+        <>
+          {staleNotice}
+          <p className="text-sm text-muted-foreground">Aucune réservation à servir aujourd’hui.</p>
+        </>
       ) : (
         <>
+          {staleNotice}
+          {cardsUnavailable && (
+            <p role="alert" className="text-sm text-destructive">
+              Les fiches clients ne se chargent pas : les allergies peuvent manquer. Vérifiez-les
+              auprès des clients. Nouvel essai automatique dans quelques instants.
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             {tiles.map((tile) => (
               <Card
                 key={tile.label}
-                className={cn(tile.value > 0 && tile.alert && 'border-foreground bg-secondary')}
+                className={cn(
+                  tile.alert &&
+                    tile.value !== null &&
+                    tile.value > 0 &&
+                    'border-foreground bg-secondary',
+                )}
               >
                 <CardContent className="flex h-full flex-col justify-between gap-2 p-4">
                   <p className="text-sm font-medium leading-tight text-muted-foreground">
                     {tile.label}
                   </p>
                   <p className="text-3xl font-semibold tabular-nums leading-none tracking-tight text-foreground">
-                    {tile.value}
+                    {tile.value ?? (
+                      <>
+                        <span aria-hidden>—</span>
+                        <span className="sr-only">
+                          {cardsUnavailable ? 'Indisponible' : 'Chargement'}
+                        </span>
+                      </>
+                    )}
                   </p>
                 </CardContent>
               </Card>
@@ -177,7 +238,7 @@ export default function BriefingPage() {
           </Card>
         </>
       )}
-      <RoomStatistics key={orgId} today={today} />
+      <RoomStatistics key={orgId} today={today} revision={revision} />
     </div>
   );
 }

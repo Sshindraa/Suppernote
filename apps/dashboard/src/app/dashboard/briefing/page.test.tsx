@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { format } from 'date-fns';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toApiError } from '@/lib/api-error';
 import BriefingPage from './page';
 
@@ -62,6 +62,7 @@ describe('BriefingPage', () => {
               lifecycle: null,
               badges: [{ kind: 'allergy', label: 'Allergie', detail: 'noix' }],
             },
+            { reservationId: 'r3', customerId: null, lifecycle: null, badges: [] },
           ],
         });
       }
@@ -113,6 +114,71 @@ describe('BriefingPage', () => {
     expect(screen.getByText('Soir').closest('li')).toHaveTextContent(
       'Soir · 1 réservation · 4 couverts',
     );
+  });
+
+  describe('fiabilité', () => {
+    const tile = (label: string) => screen.getByText(label).nextElementSibling;
+    const allergyCard = {
+      data: [
+        {
+          reservationId: 'r1',
+          customerId: 'c1',
+          lifecycle: null,
+          badges: [{ kind: 'allergy', label: 'Allergie', detail: 'noix' }],
+        },
+      ],
+    };
+    let day: () => Promise<unknown>;
+    let cards: () => Promise<unknown>;
+    const tick = () => act(() => vi.advanceTimersByTimeAsync(30_000));
+
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      day = async () => [reservation({ id: 'r1', customerName: 'Alice Martin' })];
+      cards = async () => allergyCard;
+      apiMocks.get.mockImplementation((path: string) => {
+        if (path.startsWith('v2/reservations/day')) return day();
+        if (path.startsWith('customers/service-cards?')) return cards();
+        return Promise.resolve(path.endsWith('/floor-plan') ? { sections: [] } : []);
+      });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('n’affiche jamais zéro allergie quand les fiches ne chargent pas, puis se rétablit', async () => {
+      cards = () => Promise.reject(new Error('panne'));
+      render(<BriefingPage />);
+      expect(await screen.findByRole('alert')).toHaveTextContent('les allergies peuvent manquer');
+      expect(tile('Allergies et restrictions')).toHaveTextContent('Indisponible');
+      expect(tile('Allergies et restrictions')).not.toHaveTextContent('0');
+      expect(tile('Réservations')).toHaveTextContent('1');
+
+      cards = async () => allergyCard;
+      await tick();
+      expect(tile('Allergies et restrictions')).toHaveTextContent('1');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('retire une réservation annulée sans action de l’utilisateur', async () => {
+      render(<BriefingPage />);
+      await screen.findByText('Alice Martin');
+      day = async () => [
+        reservation({ id: 'r1', customerName: 'Alice Martin', state: 'CANCELLED' }),
+      ];
+      await tick();
+      expect(screen.queryByText('Alice Martin')).not.toBeInTheDocument();
+    });
+
+    it('garde la liste et les allergies, et le signale, quand une relecture échoue', async () => {
+      render(<BriefingPage />);
+      await screen.findByText('Allergie');
+      day = () => Promise.reject(new Error('panne'));
+      cards = () => Promise.reject(new Error('panne'));
+      await tick();
+      expect(screen.getByText(/Mise à jour impossible. Données de/)).toBeInTheDocument();
+      expect(screen.getByText('Fiche indisponible')).toBeInTheDocument();
+      expect(screen.getByText('Alice Martin')).toBeInTheDocument();
+      expect(tile('Allergies et restrictions')).toHaveTextContent('1');
+    });
   });
 
   it('dit clairement quand rien n’est à servir aujourd’hui', async () => {

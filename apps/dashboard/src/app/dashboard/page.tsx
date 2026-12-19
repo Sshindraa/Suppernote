@@ -3,7 +3,8 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Info } from 'lucide-react';
+import { CalendarDays, ChevronDown, Info, Phone } from 'lucide-react';
+import { StatusBadge } from '@/components/StatusBadge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { useApi } from '../../lib/api';
+import ServiceToday from './ServiceToday';
 import ReservationChannels, {
   demoReservationChannels,
   type ReservationChannelStat,
@@ -28,7 +30,7 @@ const DashboardCharts = dynamic(() => import('./DashboardCharts'), {
   loading: () => (
     <section className="rounded-2xl border border-border bg-card p-4 shadow-sm md:p-6">
       <Skeleton className="mb-4 h-6 w-52" />
-      <Skeleton className="h-[15.5rem] w-full rounded-xl sm:h-[17.5rem]" />
+      <Skeleton className="h-44 w-full rounded-xl" />
     </section>
   ),
 });
@@ -232,7 +234,7 @@ export default function DashboardPage() {
 
   // Messages laissés à Léa : simple repère, une panne ici ne doit rien afficher.
   useEffect(() => {
-    if (isDemo) return;
+    if (isDemo || !orgId) return;
     let isMounted = true;
     get<{ pending?: number }>('calls/messages?limit=1')
       .then((res) => isMounted && setPendingMessages(res?.pending ?? 0))
@@ -242,14 +244,11 @@ export default function DashboardPage() {
     };
   }, [get, isDemo, orgId]);
 
-  const hasData = useMemo(
-    () =>
-      stats.totalCalls > 0 ||
-      stats.totalReservations > 0 ||
-      stats.covers > 0 ||
-      stats.estimatedRevenue > 0,
-    [stats],
-  );
+  const hasData =
+    stats.totalCalls > 0 ||
+    stats.totalReservations > 0 ||
+    stats.covers > 0 ||
+    stats.estimatedRevenue > 0;
   // Les chiffres comptent les réservations PRISES sur la période (date d'enregistrement), pas celles
   // du service du jour : « 2 réservations » peut coexister avec 25 tables attendues ce soir.
   const averagePartySize =
@@ -264,63 +263,37 @@ export default function DashboardPage() {
       : 'sur la période';
 
   return (
-    <div className="space-y-5 md:space-y-7">
-      <header className="flex items-end justify-between gap-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-y-2">
-        <div className="min-w-0 sm:contents">
-          <h1 className="sm:col-span-2 text-2xl font-semibold tracking-tight text-foreground md:text-3xl">
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-3xl">
             Pilotage
           </h1>
-          <div className="mt-2 flex flex-wrap gap-2 sm:mt-0">
-            <Button asChild variant="outline" size="sm">
-              <Link href="/dashboard/calls">Voir les appels</Link>
-            </Button>
-            <Button asChild size="sm">
-              <Link href="/dashboard/reservations">Réservations</Link>
-            </Button>
-          </div>
+          {isDemo && (
+            <StatusBadge level="neutral" className="max-[380px]:px-1.5">
+              Démo
+            </StatusBadge>
+          )}
         </div>
-        <div className="relative shrink-0 sm:hidden">
-          <select
-            value={period}
-            onChange={(event) => setPeriod(event.target.value as Period)}
-            aria-label="Période d’analyse"
-            className="h-11 appearance-none rounded-lg border border-border bg-card py-0 pl-3 pr-8 text-xs font-semibold text-foreground shadow-sm outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {PERIOD_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            size={13}
-            aria-hidden="true"
-            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-          />
-        </div>
-
-        <div
-          role="group"
-          className="hidden shrink-0 grid-cols-3 gap-1 rounded-xl border border-border bg-card p-1 sm:grid"
-          aria-label="Période d’analyse"
-        >
-          {PERIOD_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => setPeriod(option.value)}
-              aria-pressed={period === option.value}
-              className={`min-h-11 rounded-lg px-4 py-2 text-center text-xs font-medium transition-all duration-200 ${
-                period === option.value
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
+        <div className="flex gap-2">
+          <Button asChild variant="outline" size="sm" className="h-10">
+            <Link href="/dashboard/calls" aria-label="Voir les appels">
+              <Phone aria-hidden="true" /> <span className="hidden sm:inline">Appels</span>
+            </Link>
+          </Button>
+          <Button asChild size="sm" className="h-10">
+            <Link href="/dashboard/reservations">
+              <CalendarDays aria-hidden="true" />{' '}
+              <span className="max-[380px]:sr-only">Réservations</span>
+            </Link>
+          </Button>
         </div>
       </header>
+      {orgId || isDemo ? (
+        <ServiceToday key={`service-${orgId}`} demo={isDemo} />
+      ) : (
+        <Skeleton className="h-48 rounded-2xl" />
+      )}
       {pendingMessages > 0 && (
         <p className="text-sm text-muted-foreground">
           {pendingMessages} message{pendingMessages > 1 ? 's' : ''} à traiter ·{' '}
@@ -334,7 +307,52 @@ export default function DashboardPage() {
       )}
       {!isDemo && <ServiceCopilotWidget key={orgId} density="overview" accessFallback={null} />}
 
-      <section aria-label="Synthèse de la période" aria-busy={isLoading} className="space-y-6">
+      <section aria-label="Synthèse de la période" aria-busy={isLoading} className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold tracking-tight sm:text-xl">Activité</h2>
+          <div className="relative shrink-0 sm:hidden">
+            <select
+              value={period}
+              onChange={(event) => setPeriod(event.target.value as Period)}
+              aria-label="Période d’analyse"
+              className="h-11 appearance-none rounded-lg border border-border bg-card py-0 pl-3 pr-8 text-xs font-semibold text-foreground shadow-sm outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {PERIOD_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              size={13}
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+            />
+          </div>
+
+          <div
+            role="group"
+            className="hidden shrink-0 grid-cols-3 gap-1 rounded-xl border border-border bg-card p-1 sm:grid"
+            aria-label="Période d’analyse"
+          >
+            {PERIOD_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setPeriod(option.value)}
+                aria-pressed={period === option.value}
+                className={cn(
+                  'min-h-8 rounded-lg px-4 py-2 text-center text-xs font-medium transition-all duration-200',
+                  period === option.value
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
         {isLoading && <DashboardSkeleton />}
         {!isLoading && error && (
           <ErrorState message={error} onRetry={() => setRefreshNonce((nonce) => nonce + 1)} />
@@ -343,12 +361,12 @@ export default function DashboardPage() {
         {!isLoading && !error && hasData && (
           <section
             aria-label="Indicateurs clés"
-            className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-border py-3 sm:grid-cols-4 sm:gap-x-8"
+            className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-4 sm:divide-x sm:divide-border"
           >
             <KpiCard
               label="Réservations"
               value={stats.totalReservations}
-              caption="confirmées"
+              caption="prises sur la période"
               description="Réservations enregistrées sur la période, confirmées, installées ou honorées. Annulations et absences exclues. La date retenue est celle de la prise de réservation, pas celle du repas."
               historyHref={isDemo ? undefined : '/dashboard/reservations'}
             />
@@ -368,6 +386,7 @@ export default function DashboardPage() {
             />
             <KpiCard
               label="Réservations téléphone"
+              compactLabel="Par téléphone"
               description={
                 stats.callReservations === null
                   ? 'Le nombre de réservations rattachées à un appel est indisponible.'
@@ -387,7 +406,7 @@ export default function DashboardPage() {
         {!isLoading && !error && !hasData && <EmptyDashboardState />}
 
         {!isLoading && !error && hasData && (
-          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(22rem,1fr)]">
+          <div className="grid gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(24rem,1fr)] xl:gap-4">
             <DashboardCharts analytics={analytics} />
             <ReservationChannels stats={channels} />
           </div>
@@ -416,27 +435,41 @@ export default function DashboardPage() {
 
 function KpiCard({
   label,
+  compactLabel,
   value,
   caption,
   description,
   historyHref,
 }: {
   label: string;
+  compactLabel?: string;
   value: number | string;
   caption: string;
   description: string;
   historyHref?: string;
 }) {
   return (
-    <article aria-label={`Indicateur ${label}`} className="min-w-0 py-2">
-      <div className="flex min-h-10 items-center justify-between gap-1">
-        <p className="text-xs font-medium leading-snug text-muted-foreground sm:text-sm">{label}</p>
+    <article
+      aria-label={`Indicateur ${label}`}
+      className="min-w-0 px-3 py-3 max-sm:odd:border-r max-sm:[&:nth-child(-n+2)]:border-b border-border lg:px-5"
+    >
+      <div className="flex min-h-5 items-center justify-between gap-1">
+        <p className="text-xs font-medium leading-snug text-muted-foreground sm:text-sm">
+          {compactLabel ? (
+            <>
+              <span className="xl:hidden">{compactLabel}</span>
+              <span className="hidden xl:inline">{label}</span>
+            </>
+          ) : (
+            label
+          )}
+        </p>
         <Dialog>
           <DialogTrigger asChild>
             <button
               type="button"
               aria-label={`Comprendre ${label}`}
-              className="-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="-my-2 -mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Info size={13} aria-hidden="true" />
             </button>
@@ -461,10 +494,10 @@ function KpiCard({
           </DialogContent>
         </Dialog>
       </div>
-      <p className="mt-1 break-words text-3xl font-semibold tabular-nums tracking-tight text-foreground md:text-4xl">
+      <p className="mt-1 break-words text-2xl font-semibold tabular-nums tracking-tight text-foreground lg:text-3xl">
         {typeof value === 'number' ? value.toLocaleString('fr-FR') : value}
       </p>
-      <p className="mt-2 text-xs leading-snug text-muted-foreground">{caption}</p>
+      <p className="mt-1 text-xs leading-snug text-muted-foreground">{caption}</p>
     </article>
   );
 }
@@ -496,25 +529,9 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
 
 function DashboardSkeleton() {
   return (
-    <div className="space-y-4 md:space-y-6">
-      <div className="flex items-center justify-between gap-2">
-        <Skeleton className="h-8 w-24 rounded-lg md:h-9 md:w-32 md:rounded-xl" />
-        <Skeleton className="h-9 w-52 rounded-lg sm:w-72 md:h-11 md:rounded-xl" />
-      </div>
-      <Skeleton className="h-40 rounded-2xl border border-border" />
-      <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border sm:gap-3 sm:overflow-visible sm:rounded-none sm:border-0 lg:grid-cols-4">
-        {[1, 2, 3, 4].map((item) => (
-          <Skeleton
-            key={item}
-            className={cn(
-              'h-24 rounded-none border-border sm:h-32 sm:rounded-2xl sm:border',
-              item <= 2 && 'border-b',
-              item % 2 === 1 && 'border-r',
-            )}
-          />
-        ))}
-      </div>
-      <Skeleton className="h-[360px] rounded-2xl border border-border" />
+    <div className="space-y-3">
+      <Skeleton className="h-52 rounded-2xl sm:h-28" />
+      <Skeleton className="h-64 rounded-2xl" />
     </div>
   );
 }

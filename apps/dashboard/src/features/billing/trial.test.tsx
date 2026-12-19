@@ -114,25 +114,28 @@ describe('BillingNotice', () => {
     expect(screen.getByRole('button', { name: /Ajouter une carte/ })).toBeInTheDocument();
   });
 
-  it('signale un service suspendu avec la réactivation', () => {
+  it('signale un service suspendu en une ligne, avec la réactivation et le détail', () => {
     withStatus(
       { ...trialing(0), subscriptionStatus: 'canceled', suspended: true, trial: undefined },
       <BillingNotice canManageBilling />,
     );
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Votre assistant ne prend plus les réservations par téléphone');
-    expect(alert).toHaveTextContent('Suppernote ne prend plus les réservations par téléphone');
-    expect(alert).toHaveTextContent('transférés vers votre ligne de restaurant');
-    expect(alert).toHaveTextContent('après ces 7 jours');
-    expect(alert).toHaveTextContent(
-      'Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés.',
-    );
-    expect(alert).toHaveTextContent('court message');
-    expect(alert).toHaveTextContent('désactivez le renvoi chez votre opérateur');
-    expect(screen.getByRole('link', { name: /Réactiver mon assistant/ })).toHaveAttribute(
+    expect(alert).toHaveTextContent('Prise de réservation par téléphone désactivée');
+    expect(alert).toHaveTextContent('Abonnement terminé');
+    expect(screen.getByRole('link', { name: /Réactiver/ })).toHaveAttribute('href', '/pricing');
+    expect(screen.getByRole('link', { name: /En savoir plus/ })).toHaveAttribute(
       'href',
-      '/pricing',
+      '/dashboard/settings#settings-plan',
     );
+  });
+
+  it('se masque à la croix sans que la page change', () => {
+    withStatus(
+      { ...trialing(0), subscriptionStatus: 'canceled', suspended: true, trial: undefined },
+      <BillingNotice canManageBilling />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Masquer le bandeau/ }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 

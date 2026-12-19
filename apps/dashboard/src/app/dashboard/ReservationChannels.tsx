@@ -81,7 +81,7 @@ export default function ReservationChannels({ stats }: { stats: ReservationChann
   return (
     <section
       aria-labelledby="reservation-channels-title"
-      className="rounded-2xl border border-border bg-card p-4 md:p-5"
+      className="rounded-2xl border border-border bg-card px-4 py-3 lg:px-5"
     >
       <h2 id="reservation-channels-title" className="text-base font-semibold text-foreground">
         Réservations par canal
@@ -102,7 +102,7 @@ export default function ReservationChannels({ stats }: { stats: ReservationChann
                   `${CHANNEL_META[row.channel].label} ${formatShare(row.reservations, total)}`,
               )
               .join(', ')}
-            className="mt-4 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-secondary"
+            className="mt-3 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-secondary"
           >
             {rows
               .filter((row) => row.reservations > 0)
@@ -120,7 +120,7 @@ export default function ReservationChannels({ stats }: { stats: ReservationChann
 
           <div
             aria-hidden="true"
-            className="mt-3 hidden grid-cols-[minmax(0,1fr)_5.5rem_3.75rem_2.75rem] gap-2 pb-2 text-right text-xs font-medium text-muted-foreground sm:grid"
+            className="mt-2 hidden grid-cols-[minmax(0,1fr)_5.5rem_3.75rem_2.75rem] gap-2 pb-1 text-right text-xs font-medium text-muted-foreground sm:grid"
           >
             <span className="text-left">Canal</span>
             <span>Réservations</span>
@@ -135,7 +135,7 @@ export default function ReservationChannels({ stats }: { stats: ReservationChann
                 <li
                   key={row.channel}
                   className={cn(
-                    'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 transition-all duration-200 sm:grid-cols-[minmax(0,1fr)_5.5rem_3.75rem_2.75rem]',
+                    'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1 transition-all duration-200 sm:grid-cols-[minmax(0,1fr)_5.5rem_3.75rem_2.75rem]',
                     empty && 'text-muted-foreground',
                   )}
                 >
@@ -171,7 +171,7 @@ export default function ReservationChannels({ stats }: { stats: ReservationChann
                       {empty && <span className="sr-only"> — Aucune pour l’instant</span>}
                     </span>
                   </div>
-                  <p className="text-right text-sm font-semibold tabular-nums text-foreground sm:text-base">
+                  <p className="text-right text-sm font-semibold tabular-nums text-foreground">
                     <span className="sr-only">Réservations : </span>
                     {row.reservations.toLocaleString('fr-FR')}
                     <span className="ml-1 text-xs font-normal text-muted-foreground sm:hidden">

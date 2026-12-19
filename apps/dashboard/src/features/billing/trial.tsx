@@ -6,12 +6,14 @@ import {
   ArrowRight,
   CalendarCheck,
   CreditCard,
+  Info,
   Loader2,
   Mail,
   PhoneCall,
   PhoneOff,
   Sparkles,
   Users,
+  X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -494,45 +496,49 @@ export function TrialChip({ canManageBilling }: { canManageBilling: boolean }) {
 export function BillingNotice({ canManageBilling }: { canManageBilling: boolean }) {
   const { status } = useBillingStatus();
   const [open, setOpen] = useState(false);
+  const [suspendedHidden, setSuspendedHidden] = useState(false);
   const portal = useOpenBillingPortal();
   if (!status) return null;
 
   if (status.suspended) {
+    if (suspendedHidden) return null;
+    // One line on every page; the full explanation lives in the Abonnement section of settings.
     return (
       <section
         role="alert"
-        className="mb-6 flex flex-col gap-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-5 transition-all duration-200 sm:flex-row sm:items-center sm:justify-between"
+        className="mb-4 flex items-center gap-3 rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-2.5 text-sm transition-all duration-200"
       >
-        <div className="flex gap-4">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
-            <PhoneOff size={18} aria-hidden="true" />
+        <PhoneOff size={16} aria-hidden="true" className="shrink-0 text-destructive" />
+        <p className="min-w-0 flex-1 truncate">
+          <span className="font-medium text-foreground">
+            Prise de réservation par téléphone désactivée
           </span>
-          <div>
-            <p className="font-semibold text-foreground">
-              Votre assistant ne prend plus les réservations par téléphone
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Votre abonnement est terminé. Suppernote ne prend plus les réservations par téléphone.
-              Pendant les 7 jours suivant la fin de votre abonnement, les appels renvoyés vers
-              Suppernote sont transférés vers votre ligne de restaurant. Si le transfert échoue ou
-              après ces 7 jours, vos clients entendent un court message indiquant que la prise de
-              réservation par téléphone est momentanément indisponible et leur demandant de rappeler
-              un peu plus tard. Vos réservations déjà prises, vos réglages, votre salle et votre
-              fichier client sont conservés.
-            </p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Votre ligne est-elle encore renvoyée vers Suppernote ? Si vous ne souhaitez pas
-              continuer, désactivez le renvoi chez votre opérateur pour que vos clients vous
-              joignent directement.
-            </p>
-          </div>
-        </div>
-        <Button asChild className="h-11 shrink-0 rounded-full px-6">
-          <Link href="/pricing">
-            Réactiver mon assistant
-            <ArrowRight aria-hidden="true" />
-          </Link>
-        </Button>
+          <span className="text-muted-foreground"> · Abonnement terminé</span>
+        </p>
+        <Link
+          href="/pricing"
+          className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground transition-all duration-200 hover:underline"
+        >
+          Réactiver
+          <ArrowRight size={14} aria-hidden="true" />
+        </Link>
+        <Link
+          href="/dashboard/settings#settings-plan"
+          aria-label="En savoir plus sur l’abonnement"
+          title="En savoir plus sur l’abonnement"
+          className="shrink-0 rounded-full p-1 text-muted-foreground transition-all duration-200 hover:text-foreground"
+        >
+          <Info size={16} aria-hidden="true" />
+        </Link>
+        <button
+          type="button"
+          aria-label="Masquer le bandeau"
+          title="Masquer le bandeau"
+          onClick={() => setSuspendedHidden(true)}
+          className="shrink-0 rounded-full p-1 text-muted-foreground transition-all duration-200 hover:text-foreground"
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
       </section>
     );
   }

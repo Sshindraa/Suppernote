@@ -694,11 +694,32 @@ export async function submitReputationFeedback(args: {
   }
 }
 
+// Contexte réservé aux listes du dashboard. La soumission publique conserve ses sélections.
+const VISIT_SELECT = {
+  restaurant: { select: { timezone: true } },
+  reservation: { select: { restaurantId: true, reservedAt: true, partySize: true } },
+} as const;
+
+function visitContext(row: {
+  restaurantId: string;
+  restaurant: { timezone: string };
+  reservation: { restaurantId: string; reservedAt: Date; partySize: number };
+}) {
+  const { reservation, restaurant } = row;
+  return {
+    timezone: restaurant.timezone,
+    visit:
+      reservation.restaurantId === row.restaurantId
+        ? { reservedAt: reservation.reservedAt, partySize: reservation.partySize }
+        : null,
+  };
+}
+
 export async function listReputationFeedback(args: {
   restaurantId: string;
   minScore?: number;
   limit?: number;
-}): Promise<ReputationFeedbackView[]> {
+}): Promise<(ReputationFeedbackView & ReturnType<typeof visitContext>)[]> {
   await assertActiveRestaurant(args.restaurantId);
   const limit = Math.min(Math.max(args.limit ?? 50, 1), MAX_LIST_LIMIT);
   const rows = await db.reputationFeedback.findMany({
@@ -708,16 +729,18 @@ export async function listReputationFeedback(args: {
     },
     orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }],
     take: limit,
-    select: FEEDBACK_SELECT,
+    select: { ...FEEDBACK_SELECT, ...VISIT_SELECT },
   });
-  return rows.map(toFeedbackView);
+  return rows.map((row) => ({ ...toFeedbackView(row), ...visitContext(row) }));
 }
 
 export async function listReputationRecoveryTasks(args: {
   restaurantId: string;
   status?: ReputationRecoveryTaskStatusCode;
   limit?: number;
-}): Promise<ReputationRecoveryTaskView[]> {
+}): Promise<
+  (ReputationRecoveryTaskView & ReturnType<typeof visitContext> & { submittedAt: Date })[]
+> {
   await assertActiveRestaurant(args.restaurantId);
   const limit = Math.min(Math.max(args.limit ?? 50, 1), MAX_LIST_LIMIT);
   const rows = await db.reputationRecoveryTask.findMany({
@@ -727,9 +750,13 @@ export async function listReputationRecoveryTasks(args: {
     },
     orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     take: limit,
-    select: RECOVERY_SELECT,
+    select: { ...RECOVERY_SELECT, ...VISIT_SELECT },
   });
-  return rows.map(toRecoveryView);
+  return rows.map((row) => ({
+    ...toRecoveryView(row),
+    ...visitContext(row),
+    submittedAt: row.feedback.submittedAt,
+  }));
 }
 
 function assertRecoveryTransition(

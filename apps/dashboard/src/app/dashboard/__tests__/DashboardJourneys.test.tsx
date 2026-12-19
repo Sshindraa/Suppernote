@@ -28,6 +28,7 @@ vi.mock('../DashboardCharts', () => ({ default: () => null }));
 function scenario({ reservations = 0, calls = 12, recommendations = [] as object[] } = {}) {
   api.get.mockImplementation(async (path: string) => {
     if (path.includes('/service-copilot/recommendations')) return { recommendations };
+    if (path.startsWith('v2/reservations/day?')) return [];
     if (path.startsWith('dashboard/stats?'))
       return {
         total_calls: calls,

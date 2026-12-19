@@ -109,6 +109,10 @@ test.describe('Régression visuelle — pages critiques', () => {
         window.localStorage.setItem('suppernote_pwa_dismissed', 'true');
       });
 
+      if (page.name === 'dashboard') {
+        await pwPage.clock.setFixedTime(new Date('2026-12-16T12:00:00'));
+      }
+
       if (page.name === 'pricing') {
         await pwPage.addInitScript(() => window.localStorage.setItem('theme', 'light'));
       }

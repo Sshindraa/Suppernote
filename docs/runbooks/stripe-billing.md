@@ -62,8 +62,9 @@ Décision du 16 octobre 2026 : un premier abonnement commence par **14 jours off
   L'admin liste les restaurants encore expirés après grâce et le nombre de transferts effectués
   pendant celle-ci ; un e-mail ops est envoyé au plus une fois par restaurant et par semaine ISO.
   Une réactivation réarme l'alerte et le plafond. Les sites `SUSPENDED`/`ARCHIVED` par suspension
-  interne restent silencieux (pas de décroché). Le dashboard affiche « Réactiver mon assistant » ;
-  e-mail de coupure, dashboard et réglages rappellent de désactiver le renvoi. `past_due` ne suspend
+  interne restent silencieux (pas de décroché). Le dashboard affiche un bandeau d'une ligne sur chaque
+  page (« Réactiver » vers `/pricing`, ⓘ vers la section Abonnement des réglages, masquable à la
+  croix, sans mémoire au rechargement) ; e-mail de coupure et réglages rappellent de désactiver le renvoi. `past_due` ne suspend
   pas : Stripe retente le paiement.
 - Les comptes qui n'ont jamais eu d'abonnement (pilotes, Chez Suppernote, comptes antérieurs à l'essai
   direct) ne sont pas suspendus.

@@ -4,6 +4,7 @@ import { toApiError } from '@/lib/api-error';
 import LoyaltyPage from './page';
 
 const apiMocks = vi.hoisted(() => ({
+  role: 'OWNER',
   get: vi.fn(),
   post: vi.fn(),
   patch: vi.fn(),
@@ -17,6 +18,9 @@ vi.mock('@/lib/api', () => ({
   }),
 }));
 
+vi.mock('@/features/sites/site-context', () => ({
+  useSiteSelection: () => ({ activeSite: { role: apiMocks.role, name: 'Restaurant démo' } }),
+}));
 const benefit = {
   id: 'benefit-1',
   key: 'birthday-dessert',
@@ -39,7 +43,7 @@ const grant = {
   reservationId: null,
   status: 'ISSUED',
   issuedAt: '2026-09-14T10:00:00.000Z',
-  expiresAt: '2026-10-14T10:00:00.000Z',
+  expiresAt: '2099-10-14T10:00:00.000Z',
   redeemedAt: null,
   voidedAt: null,
   redemptionNote: null,
@@ -75,6 +79,7 @@ const customers = [
 describe('LoyaltyPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    apiMocks.role = 'OWNER';
     apiMocks.get.mockImplementation((path: string) => {
       if (path.startsWith('loyalty/benefits')) return Promise.resolve({ data: [benefit] });
       if (path.startsWith('loyalty/grants')) return Promise.resolve({ data: [grant] });
@@ -100,27 +105,68 @@ describe('LoyaltyPage', () => {
     apiMocks.patch.mockResolvedValue({ data: { ...benefit, status: 'INACTIVE' } });
   });
 
-  it('charge les règles, les attributions, les clients et les métriques', async () => {
+  async function tab(name: RegExp) {
+    fireEvent.mouseDown(await screen.findByRole('tab', { name }), { button: 0 });
+  }
+  async function selectCustomer() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Offrir à un client' }));
+    fireEvent.change(screen.getByLabelText('Rechercher un client'), { target: { value: 'Alice' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Alice Martin · •••• 1234/ }));
+    expect(apiMocks.get).toHaveBeenCalledWith('customers?limit=8&offset=0&search=Alice');
+    expect(screen.queryByText(/33601021234/)).toBeNull();
+    return screen.getByRole('button', { name: 'Confirmer l’attribution' });
+  }
+  it('ouvre directement les modèles, conserve les brouillons et crée seulement sur demande', async () => {
+    apiMocks.get.mockResolvedValue({ data: [] });
     render(<LoyaltyPage />);
-
-    expect(await screen.findByRole('heading', { name: 'Fidélité' })).toBeInTheDocument();
-    expect(await screen.findAllByText(/Dessert anniversaire/)).not.toHaveLength(0);
-    expect(await screen.findAllByText(/Alice Martin/)).not.toHaveLength(0);
-    expect(screen.getByText('Attentions à utiliser')).toBeInTheDocument();
-    expect(screen.getByText('Taux d’utilisation')).toBeInTheDocument();
-    expect(screen.getAllByText('1').length).toBeGreaterThanOrEqual(1);
-    expect(await screen.findAllByText(/5,00/)).not.toHaveLength(0);
+    const name = await screen.findByLabelText('Nom de l’avantage');
+    expect(name).toHaveValue('Café offert');
+    expect(screen.queryByText('Taux d’utilisation')).toBeNull();
+    expect(screen.queryByLabelText(/Référence interne|Réservation liée/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Nombre de visites requis'), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: /Dessert offert/ }));
+    expect(screen.getByLabelText('Qui peut en profiter ?')).toHaveValue('BIRTHDAY_MONTH');
+    fireEvent.click(screen.getByRole('button', { name: /Apéritif offert/ }));
+    expect(screen.getByLabelText('Qui peut en profiter ?')).toHaveValue('VIP');
+    fireEvent.click(screen.getByRole('button', { name: /Café offert/ }));
+    expect(screen.getByText('7 visites minimum')).toBeInTheDocument();
+    expect(apiMocks.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Créer l’avantage' }));
+    expect(await screen.findByRole('button', { name: 'Offrir à un client' })).toBeInTheDocument();
+    expect(apiMocks.post).toHaveBeenCalledWith('loyalty/benefits', {
+      name: 'Café offert',
+      key: 'cafe-offert',
+      description: null,
+      rule: 'MIN_VISITS',
+      ruleValue: 7,
+      validityDays: 30,
+      maxUsesPerCustomer: 1,
+    });
   });
-
-  it('crée une attention avec des libellés métier et des valeurs par défaut', async () => {
+  it('charge le suivi sans télécharger le fichier client et permet une mise en pause', async () => {
+    render(<LoyaltyPage />);
+    expect(await screen.findByText('Dessert anniversaire')).toBeInTheDocument();
+    expect(screen.getByText('Taux d’utilisation')).toBeInTheDocument();
+    expect(screen.getAllByText(/5,00/).length).toBeGreaterThan(0);
+    expect(apiMocks.get).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Mettre en pause' }));
+    expect(await screen.findByText('En pause')).toBeInTheDocument();
+    expect(apiMocks.patch).toHaveBeenCalledWith('loyalty/benefits/benefit-1', {
+      status: 'INACTIVE',
+    });
+    expect(screen.queryByText('Offrir à un client')).toBeNull();
+    await tab(/À utiliser/);
+    expect(screen.getByRole('button', { name: 'Valider en salle' })).toBeEnabled();
+  });
+  it('crée un avantage avec des libellés métier et des valeurs par défaut', async () => {
     render(<LoyaltyPage />);
     await screen.findByRole('heading', { name: 'Fidélité' });
 
-    fireEvent.click(screen.getByText('Créer une attention', { selector: 'summary' }));
-    fireEvent.change(screen.getByLabelText('Nom de l’attention'), {
+    fireEvent.click(await screen.findByRole('button', { name: 'Créer un avantage' }));
+    fireEvent.change(screen.getByLabelText('Nom de l’avantage'), {
       target: { value: 'Café VIP' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer l’attention' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Créer l’avantage' }));
 
     await waitFor(() =>
       expect(apiMocks.post).toHaveBeenCalledWith('loyalty/benefits', {
@@ -132,22 +178,18 @@ describe('LoyaltyPage', () => {
         maxUsesPerCustomer: 1,
       }),
     );
-    expect(
-      await screen.findByText(
-        'Attention enregistrée. Elle peut maintenant être attribuée à un client.',
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Offrir à un client')).toBeInTheDocument();
   });
 
   it('convertit les montants en euros vers les centimes attendus par l’API', async () => {
     render(<LoyaltyPage />);
     await screen.findByRole('heading', { name: 'Fidélité' });
 
-    fireEvent.click(screen.getByText('Créer une attention', { selector: 'summary' }));
-    fireEvent.change(screen.getByLabelText('Nom de l’attention'), {
+    fireEvent.click(await screen.findByRole('button', { name: 'Créer un avantage' }));
+    fireEvent.change(screen.getByLabelText('Nom de l’avantage'), {
       target: { value: 'Menu fidélité' },
     });
-    fireEvent.change(screen.getByLabelText('Qui peut recevoir cette attention ?'), {
+    fireEvent.change(screen.getByLabelText('Qui peut en profiter ?'), {
       target: { value: 'MIN_ESTIMATED_SPEND' },
     });
     fireEvent.change(screen.getByLabelText('Dépense cumulée minimale (€)'), {
@@ -156,7 +198,7 @@ describe('LoyaltyPage', () => {
     fireEvent.change(screen.getByLabelText('Coût unitaire estimé (€)'), {
       target: { value: '8,50' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer l’attention' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Créer l’avantage' }));
 
     await waitFor(() =>
       expect(apiMocks.post).toHaveBeenCalledWith('loyalty/benefits', {
@@ -172,79 +214,79 @@ describe('LoyaltyPage', () => {
     );
   });
 
-  it('attribue une attention à un client et affiche le code une seule fois', async () => {
+  it('affiche le code une seule fois après confirmation et réutilise la clé en cas de panne', async () => {
+    apiMocks.post.mockRejectedValueOnce(toApiError(503, {}));
     render(<LoyaltyPage />);
-    await screen.findByRole('heading', { name: 'Fidélité' });
-    // Le titre s’affiche avant les données : le bouton reste désactivé tant que les attentions et les
-    // clients ne sont pas chargés, et React ignore un clic sur un bouton désactivé.
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Attribuer l’attention' })).toBeEnabled(),
+    const confirm = await selectCustomer();
+    expect(apiMocks.post).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
+    await screen.findByRole('alert');
+    fireEvent.click(confirm);
+    expect(await screen.findByText('ABC123DEF456')).toBeInTheDocument();
+    expect(apiMocks.post).toHaveBeenCalledWith(
+      'loyalty/grants',
+      { benefitId: benefit.id, customerId: grant.customerId },
+      { headers: { 'Idempotency-Key': expect.stringMatching(/^dashboard-/) } },
     );
-
-    fireEvent.change(screen.getByLabelText('Client destinataire'), {
-      target: { value: 'customer-2' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Attribuer l’attention' }));
-
-    await waitFor(() =>
-      expect(apiMocks.post).toHaveBeenCalledWith(
-        'loyalty/grants',
-        { benefitId: 'benefit-1', customerId: 'customer-2' },
-        { headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }) },
-      ),
-    );
-    expect(await screen.findByText('Code à remettre au client')).toBeInTheDocument();
-    expect(screen.getByText('ABC123DEF456')).toBeInTheDocument();
+    expect(apiMocks.post.mock.calls[0]).toEqual(apiMocks.post.mock.calls[1]);
+    fireEvent.click(screen.getByText('J’ai noté le code'));
+    expect(screen.queryByText('ABC123DEF456')).toBeNull();
+    await tab(/Avantages/);
     expect(screen.getByText(/30 jours · 2 attributions/)).toBeInTheDocument();
   });
-
   it('ne compte pas une attribution rejouée deux fois', async () => {
-    apiMocks.post.mockResolvedValue({ data: { ...grant, code: null, replayed: true } });
+    apiMocks.post.mockResolvedValueOnce({ data: { ...grant, replayed: true, code: null } });
     render(<LoyaltyPage />);
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Attribuer l’attention' })).toBeEnabled(),
-    );
-    fireEvent.change(screen.getByLabelText('Client destinataire'), {
-      target: { value: 'customer-2' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Attribuer l’attention' }));
-    expect(await screen.findByText(/30 jours · 1 attribution/)).toBeInTheDocument();
-    expect(await screen.findByText(/avait déjà été attribuée/)).toBeInTheDocument();
+    fireEvent.click(await selectCustomer());
+    expect(await screen.findByText(/avait déjà été attribué/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }));
+    await tab(/Avantages/);
+    expect(screen.getByText(/30 jours · 1 attribution/)).toBeInTheDocument();
   });
-
-  it('valide une attention avec son attribution et son code', async () => {
+  it('permet à l’équipe de valider le code en salle sans gérer les avantages', async () => {
+    apiMocks.role = 'STAFF';
     render(<LoyaltyPage />);
-    await screen.findByRole('heading', { name: 'Fidélité' });
-    // Tant que les attributions ne sont pas chargées, l’option manque et le bouton reste désactivé.
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Valider l’attention' })).toBeEnabled(),
-    );
-
-    fireEvent.change(screen.getByLabelText('Attention à valider'), {
-      target: { value: 'grant-1' },
+    const redeem = await screen.findByRole('button', { name: 'Valider en salle' });
+    expect(screen.queryByText('Créer un avantage')).toBeNull();
+    expect(screen.queryByLabelText(/Autres actions/)).toBeNull();
+    fireEvent.click(redeem);
+    const submit = screen.getByRole('button', { name: 'Valider le code' });
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Code présenté par le client'), {
+      target: { value: 'ABC123XYZ456' },
     });
-    fireEvent.change(screen.getByLabelText('Code de validation'), {
-      target: { value: 'abc123def456' },
+    expect(screen.getByRole('alert')).toHaveTextContent('12 caractères');
+    expect(submit).toBeDisabled();
+    expect(apiMocks.post).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Code présenté par le client'), {
+      target: { value: 'abc123 def456' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Valider l’attention' }));
-
-    await waitFor(() =>
-      expect(apiMocks.post).toHaveBeenCalledWith('loyalty/grants/grant-1/redeem', {
-        code: 'ABC123DEF456',
-      }),
-    );
-    expect(
-      await screen.findByText(
-        'Attention validée. Elle est maintenant comptabilisée comme utilisée.',
-      ),
-    ).toBeInTheDocument();
+    fireEvent.click(submit);
+    await screen.findByText('Aucun code en attente de validation.');
+    expect(apiMocks.post).toHaveBeenCalledWith('loyalty/grants/grant-1/redeem', {
+      code: 'ABC123DEF456',
+    });
+    await tab(/Historique/);
+    expect(screen.getByText('Utilisé')).toBeInTheDocument();
+    await tab(/Avantages/);
+    expect(screen.queryByText('Offrir à un client')).toBeNull();
+    expect(screen.queryByText('Mettre en pause')).toBeNull();
   });
-
+  it('écarte les codes expirés avant le passage du traitement serveur', async () => {
+    apiMocks.get
+      .mockResolvedValueOnce([benefit])
+      .mockResolvedValueOnce([{ ...grant, expiresAt: '2020-01-01' }]);
+    render(<LoyaltyPage />);
+    await tab(/À utiliser/);
+    expect(screen.queryByText('Valider en salle')).toBeNull();
+    await tab(/Historique/);
+    expect(screen.getByText('Expiré')).toBeInTheDocument();
+  });
   it('permet d’annuler une attribution en attente avec confirmation', async () => {
     render(<LoyaltyPage />);
     await screen.findByRole('heading', { name: 'Fidélité' });
 
-    // Le bouton n’existe qu’une fois la liste des attributions chargée.
+    await tab(/À utiliser/);
     fireEvent.pointerDown(
       await screen.findByRole('button', {
         name: 'Autres actions pour Dessert anniversaire · Alice Martin',
@@ -253,17 +295,65 @@ describe('LoyaltyPage', () => {
     );
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Annuler l’attribution' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/ne pourra plus être validée/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/ne pourra plus être utilisé/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Annuler l’attribution' }));
 
     await waitFor(() =>
       expect(apiMocks.post).toHaveBeenCalledWith('loyalty/grants/grant-1/void', {}),
     );
-    expect(
-      await screen.findByText('Attribution annulée. Elle ne peut plus être validée en salle.'),
-    ).toBeInTheDocument();
+    await screen.findByText('Aucun code en attente de validation.');
+    await tab(/Historique/);
+    expect(screen.getByText('Annulé')).toBeInTheDocument();
   });
 
+  it('présente à l’équipe un état vide sans formulaire de gestion', async () => {
+    apiMocks.role = 'STAFF';
+    apiMocks.get.mockResolvedValue({ data: [] });
+    render(<LoyaltyPage />);
+    expect(await screen.findByText('Aucun avantage à valider')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Nom de l’avantage')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Actualiser' })).toBeEnabled();
+  });
+  it('présente les modèles au propriétaire du site de démo historique', async () => {
+    vi.stubEnv('NEXT_PUBLIC_DEMO_RESTAURANT_ID', 'demo');
+    vi.stubEnv('NEXT_PUBLIC_DEMO_STAGING', '1');
+    try {
+      apiMocks.role = 'ORG_MEMBER';
+      apiMocks.get.mockResolvedValue({ data: [] });
+      render(<LoyaltyPage />);
+      expect(await screen.findByLabelText('Nom de l’avantage')).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it('explique une attribution refusée et laisse choisir un autre client', async () => {
+    apiMocks.post.mockRejectedValueOnce(
+      toApiError(422, { error: 'LOYALTY_CUSTOMER_NOT_ELIGIBLE' }),
+    );
+    render(<LoyaltyPage />);
+    fireEvent.click(await selectCustomer());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ce client ne remplit pas les conditions de cet avantage.',
+    );
+    fireEvent.click(screen.getByText('Changer'));
+    expect(screen.getByLabelText('Rechercher un client')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('recherche par téléphone masqué sans inclure les avantages déjà utilisés', async () => {
+    const items = Array.from({ length: 5 }, (_, i) => ({
+      ...grant,
+      id: String(i),
+      phoneLast4: String(1110 + i),
+    }));
+    apiMocks.get
+      .mockResolvedValueOnce([benefit])
+      .mockResolvedValueOnce([...items, { ...grant, status: 'REDEEMED', phoneLast4: '1112' }]);
+    render(<LoyaltyPage />);
+    await tab(/À utiliser/);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '1112' } });
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByText(/•••• 1112/)).toBeInTheDocument();
+  });
   it('propose les formules quand la fidélité est hors formule', async () => {
     apiMocks.get.mockRejectedValue(toApiError(403, { error: 'CAPABILITY_NOT_INCLUDED' }));
     render(<LoyaltyPage />);
@@ -279,16 +369,8 @@ describe('LoyaltyPage', () => {
     render(<LoyaltyPage />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('momentanément indisponible');
-    expect(screen.queryByText('Aucune attention configurée')).toBeNull();
-    expect(screen.queryByText('Aucune attention attribuée')).toBeNull();
+    expect(screen.queryByText('Aucun avantage configuré.')).toBeNull();
+    expect(screen.queryByLabelText('Nom de l’avantage')).toBeNull();
     expect(screen.getByRole('button', { name: /réessayer/i })).toBeInTheDocument();
-  });
-
-  it('ne propose plus de champ technique (référence interne, identifiant de réservation)', async () => {
-    render(<LoyaltyPage />);
-    await screen.findByRole('heading', { name: 'Fidélité' });
-
-    expect(screen.queryByLabelText(/Référence interne/)).toBeNull();
-    expect(screen.queryByLabelText(/Réservation liée/)).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toApiError } from '@/lib/api-error';
 import ReputationPage from './page';
@@ -58,19 +58,23 @@ describe('ReputationPage', () => {
     });
   });
 
-  it('affiche le score et la boîte de récupération', async () => {
+  it('affiche la synthèse des avis et une seule fois le commentaire à traiter', async () => {
     render(<ReputationPage />);
 
-    expect(await screen.findByRole('heading', { name: 'Réputation' })).toBeInTheDocument();
-    expect(await screen.findByText('2,0/5')).toBeInTheDocument();
-    expect(await screen.findAllByText('Service trop long')).toHaveLength(2);
-    expect(await screen.findByText('À traiter')).toBeInTheDocument();
-    expect(await screen.findByText('1 active')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Avis clients' })).toBeInTheDocument();
+    expect(await screen.findByText('2,0')).toHaveTextContent('2,0/5');
+    expect(screen.getAllByText('Service trop long')).toHaveLength(1);
+    expect(screen.getByRole('tab', { name: 'À traiter 1' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('img', { name: '2 sur 5, 1 avis' })).toBeVisible();
+    expect(screen.getByText('1 avis privé')).toBeVisible();
   });
 
   it('met une récupération en cours avec une mutation tenant-scoped', async () => {
     render(<ReputationPage />);
-    await screen.findByRole('heading', { name: 'Réputation' });
+    await screen.findByRole('heading', { name: 'Avis clients' });
 
     await clickWhenEnabled('Prendre en charge');
     await waitFor(() =>
@@ -78,6 +82,98 @@ describe('ReputationPage', () => {
         status: 'IN_PROGRESS',
       }),
     );
+  });
+
+  it('affiche le repas, la vraie date de l’avis et la fiche client dans le détail', async () => {
+    const review = {
+      ...task,
+      customerId: 'customer-1',
+      comment: null,
+      timezone: 'Europe/Paris',
+      createdAt: '2026-10-25T18:00:00Z',
+      submittedAt: '2026-09-16T08:30:00Z',
+      visit: { reservedAt: '2026-09-15T17:00:00Z', partySize: 4 },
+    };
+    apiMocks.get.mockImplementation(async (path: string) => ({
+      data: path.includes('status=OPEN') ? [review] : [],
+    }));
+    render(<ReputationPage />);
+    const row = await screen.findByRole('button', {
+      name: /Repas du 15 sept. 2026, 19:00 · 4\s+couverts/,
+    });
+    expect(row).toHaveTextContent(/Reçu le 16 sept. 2026, 10:30/);
+    expect(row).not.toHaveTextContent(/25 oct/);
+    fireEvent.click(row);
+    const modal = within(await screen.findByRole('dialog'));
+    expect(modal.getByText(/sans commentaire/)).toBeVisible();
+    expect(modal.getByRole('link', { name: 'Voir la fiche client' })).toHaveAttribute(
+      'href',
+      '/dashboard/customers/crm/customer-1',
+    );
+    expect(apiMocks.patch).not.toHaveBeenCalled();
+  });
+
+  it('déplace le suivi puis demande une issue explicite avant de clôturer', async () => {
+    render(<ReputationPage />);
+    await clickWhenEnabled('Prendre en charge');
+    await screen.findByText('Aucun avis à traiter.');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'En cours 1' }), { button: 0 });
+    await clickWhenEnabled('Clôturer le suivi');
+    expect(screen.getByRole('button', { name: 'Confirmer la clôture' })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Problème réglé en interne'));
+    fireEvent.change(screen.getByLabelText(/Note interne/), {
+      target: { value: '  Service réorganisé.  ' },
+    });
+    expect(apiMocks.patch).toHaveBeenCalledTimes(1);
+    apiMocks.patch.mockResolvedValueOnce({ data: { ...task, status: 'RESOLVED' } });
+    await clickWhenEnabled('Confirmer la clôture');
+    expect(apiMocks.patch).toHaveBeenLastCalledWith('reputation/recovery-tasks/task-1', {
+      status: 'RESOLVED',
+      resolutionCode: 'HANDLED_INTERNALLY',
+      resolutionNote: 'Service réorganisé.',
+    });
+    expect(await screen.findByText('Aucun suivi en cours.')).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Avis récents 1' })).toBeVisible();
+  });
+
+  it('permet d’annuler une clôture sans modifier le suivi', async () => {
+    apiMocks.get.mockImplementation(async (path: string) => ({
+      data: path.includes('IN_PROGRESS') ? [{ ...task, status: 'IN_PROGRESS' }] : [],
+    }));
+    render(<ReputationPage />);
+    await clickWhenEnabled('Clôturer le suivi');
+    fireEvent.click(screen.getByLabelText('Client contacté'));
+    await clickWhenEnabled('Annuler');
+    expect(apiMocks.patch).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Clôturer le suivi' })).toBeEnabled();
+  });
+
+  it('filtre et pagine tous les avis chargés sans modifier la moyenne', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({
+      ...feedback,
+      id: 'avis-' + i,
+      comment: i === 9 ? 'Repas réussi' : null,
+      score: i === 9 ? 5 : 3,
+    }));
+    apiMocks.get.mockImplementation(async (path: string) => ({
+      data: path.startsWith('reputation/feedback?') ? many : [],
+    }));
+    render(<ReputationPage />);
+    expect(await screen.findByText('1–8 sur 10')).toBeVisible();
+    expect(screen.queryByText('Repas réussi')).toBeNull();
+    await clickWhenEnabled('Page suivante');
+    expect(screen.getByText('Repas réussi')).toBeVisible();
+    const filter = screen.getByLabelText('Filtrer par note');
+    fireEvent.change(filter, { target: { value: '3' } });
+    expect(screen.getByText('1–8 sur 9')).toBeVisible();
+    fireEvent.click(screen.getByLabelText('Avec commentaire'));
+    expect(screen.getByText('Aucun avis pour ces critères.')).toBeVisible();
+    await clickWhenEnabled('Effacer les filtres');
+    fireEvent.click(screen.getByLabelText('Avec commentaire'));
+    expect(screen.getByText('Repas réussi')).toBeVisible();
+    expect(screen.getByText('3,2')).toBeVisible();
+    expect(screen.getByText('10 %')).toBeVisible();
   });
 
   it('propose les formules quand le module n’est pas inclus', async () => {
@@ -93,15 +189,15 @@ describe('ReputationPage', () => {
     render(<ReputationPage />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('momentanément indisponible');
-    expect(screen.queryByText('Aucune récupération à traiter')).toBeNull();
-    expect(screen.queryByText('Retours reçus')).toBeNull();
+    expect(screen.queryByText('Aucun avis à traiter.')).toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /réessayer/i }));
-    expect(await screen.findByText('Retours reçus')).toBeInTheDocument();
+    expect(await screen.findByText('Aucun avis reçu pour le moment.')).toBeVisible();
   });
 
   it('charge séparément les demandes à traiter et en cours, pour ne rien perdre au-delà de 100', async () => {
     render(<ReputationPage />);
-    await screen.findByRole('heading', { name: 'Réputation' });
+    await screen.findByRole('heading', { name: 'Avis clients' });
 
     expect(apiMocks.get).toHaveBeenCalledWith('reputation/recovery-tasks?status=OPEN&limit=100');
     expect(apiMocks.get).toHaveBeenCalledWith(
@@ -111,7 +207,7 @@ describe('ReputationPage', () => {
 
   it('ne montre aucun identifiant technique de réservation', async () => {
     render(<ReputationPage />);
-    await screen.findByText('Service trop long', { selector: 'p' });
+    await screen.findByText('Service trop long');
 
     expect(screen.queryByText(/reservation-1/)).toBeNull();
   });
@@ -126,7 +222,7 @@ describe('ReputationPage', () => {
         <Toaster />
       </>,
     );
-    await screen.findByRole('heading', { name: 'Réputation' });
+    await screen.findByRole('heading', { name: 'Avis clients' });
 
     await clickWhenEnabled('Prendre en charge');
 

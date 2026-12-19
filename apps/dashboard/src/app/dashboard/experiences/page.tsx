@@ -5,19 +5,22 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MoreHorizontal,
+  Pencil,
   Copy,
   Archive,
   Trash2,
   AlertCircle,
   CheckCircle2,
   ShieldAlert,
-  Ticket,
+  Check,
   Plus,
-  XCircle,
 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/StatusBadge';
+import { formatEUR } from '@/lib/format';
+import { ExperienceSchedule, type ExperienceReservation, type Session } from './ExperienceSchedule';
+import { SessionPlanner } from './SessionPlanner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -36,8 +39,6 @@ import { featureLockFromError } from '@/lib/api-error';
 import { getErrorMessage } from '@/types/api';
 
 type ExperienceStatus = 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
-type SessionStatus = 'OPEN' | 'CLOSED' | 'CANCELLED';
-type ReservationStatus = 'CONFIRMED' | 'CANCELLED';
 type ExperienceAccessBlock = 'pilot' | 'plan' | null;
 type ExperiencePaymentReadiness = {
   canBook: boolean;
@@ -65,56 +66,8 @@ type Experience = {
   reservationCount: number;
 };
 
-type Session = {
-  id: string;
-  experienceId: string;
-  startsAt: string;
-  endsAt: string;
-  capacityOverride: number | null;
-  status: SessionStatus;
-  experience: { key: string; name: string; priceCents: number; currency: string; capacity: number };
-  reservationCount: number;
-};
-
-type ExperienceReservation = {
-  id: string;
-  experienceId: string;
-  sessionId: string;
-  quantity: number;
-  unitPriceCents: number;
-  totalPriceCents: number;
-  currency: string;
-  status: ReservationStatus;
-  paymentStatus?:
-    | 'OPEN'
-    | 'PAID'
-    | 'FREE'
-    | 'EXPIRED'
-    | 'REFUND_PENDING'
-    | 'REFUNDED'
-    | 'REFUND_FAILED'
-    | null;
-  experience: { key: string; name: string; priceCents: number; currency: string };
-  session: { startsAt: string; endsAt: string };
-  customerName: string | null;
-  phoneLast4: string | null;
-  cancelledAt: string | null;
-  refundStatus?: 'not_required' | 'pending' | 'refunded';
-};
-
 type ListResponse<T> = { data?: T[] };
 type MutationResponse<T> = { data?: T };
-
-function formatEur(cents: number): string {
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(cents / 100);
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
-}
 
 function eurosToCents(value: string): number | null {
   const match = value
@@ -132,22 +85,12 @@ function getAccessBlock(err: unknown): ExperienceAccessBlock {
   return lock.kind === 'not-included' ? 'plan' : 'pilot';
 }
 
-function statusLabel(status: ExperienceStatus | SessionStatus | ReservationStatus): string {
+function statusLabel(status: ExperienceStatus): string {
   return {
     DRAFT: 'Brouillon',
     ACTIVE: 'Active',
     ARCHIVED: 'Archivée',
-    OPEN: 'Ouverte',
-    CLOSED: 'Fermée',
-    CANCELLED: 'Annulée',
-    CONFIRMED: 'Confirmée',
   }[status];
-}
-
-function defaultDateTime(offsetHours: number): string {
-  const date = new Date(Date.now() + offsetHours * 60 * 60 * 1_000);
-  date.setMinutes(Math.ceil(date.getMinutes() / 15) * 15, 0, 0);
-  return localDateTime(date);
 }
 
 function localDateTime(date: Date): string {
@@ -164,7 +107,24 @@ function formatDuration(minutes: number): string {
 
 export default function ExperiencesPage() {
   const createRequested = useSearchParams().get('create') === '1';
-  const { get, post, patch, del } = useApi();
+  const api = useApi();
+  return <ExperienceCatalog key={api.orgId} api={api} createRequested={createRequested} />;
+}
+
+function ExperienceCatalog({
+  api,
+  createRequested,
+}: {
+  api: ReturnType<typeof useApi>;
+  createRequested: boolean;
+}) {
+  const { get, post, patch, del } = api;
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const [experiences, setExperiences] = useState<Experience[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [reservations, setReservations] = useState<ExperienceReservation[]>([]);
@@ -180,9 +140,11 @@ export default function ExperiencesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
+  const [plannerOpen, setPlannerOpen] = useState(false);
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [activationError, setActivationError] = useState('');
   const [reservationError, setReservationError] = useState('');
   const [reservationToCancel, setReservationToCancel] = useState<ExperienceReservation | null>(
     null,
@@ -196,8 +158,8 @@ export default function ExperiencesPage() {
     capacity: '12',
   });
   const [sessionForm, setSessionForm] = useState({
-    startsAt: defaultDateTime(24),
-    endsAt: defaultDateTime(26),
+    startsAt: '',
+    endsAt: '',
     capacityOverride: '',
   });
 
@@ -208,6 +170,7 @@ export default function ExperiencesPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setActivationError('');
     setError('');
     try {
       const [experienceResponse, readinessResponse] = await Promise.all([
@@ -225,27 +188,32 @@ export default function ExperiencesPage() {
             '');
       // Réservations de l'expérience choisie seulement (filtrées par le serveur) : une expérience ancienne
       // ne perd plus les siennes derrière les 100 plus récentes du restaurant.
-      const reservationResponse = nextSelected
-        ? await get<ListResponse<ExperienceReservation>>(
-            `experience-reservations?experienceId=${nextSelected}&limit=100`,
-          )
-        : { data: [] as ExperienceReservation[] };
-      const nextReservations = Array.isArray(reservationResponse.data)
-        ? reservationResponse.data
-        : [];
+      const [reservationResponse, sessionResponse] = nextSelected
+        ? await Promise.all([
+            get<ListResponse<ExperienceReservation>>(
+              `experience-reservations?experienceId=${nextSelected}&limit=100`,
+            ),
+            get<ListResponse<Session>>(
+              `experiences/${nextSelected}/sessions?status=OPEN&limit=100`,
+            ),
+          ])
+        : [{ data: [] }, { data: [] }];
+      // Les dates ouvertes sont triées de la plus ancienne à la plus récente, même après le service.
+      let dates = Array.isArray(sessionResponse.data) ? sessionResponse.data : [];
+      if (dates.length === 100 && Date.parse(dates[0].startsAt) <= Date.now()) {
+        const from = encodeURIComponent(new Date().toISOString());
+        const upcoming = await get<ListResponse<Session>>(
+          `experiences/${nextSelected}/sessions?status=OPEN&limit=100&from=${from}`,
+        );
+        dates = upcoming.data ?? [];
+      }
       selectionHandledByLoadRef.current = nextSelected;
       setExperiences(nextExperiences);
-      setReservations(nextReservations);
+      setReservations(Array.isArray(reservationResponse.data) ? reservationResponse.data : []);
       setPaymentReadiness(readinessResponse?.data ?? null);
+      setPlannerOpen(false);
       setSelectedExperienceId(nextSelected);
-      if (nextSelected) {
-        const sessionResponse = await get<ListResponse<Session>>(
-          `experiences/${nextSelected}/sessions?status=OPEN&limit=100`,
-        );
-        setSessions(Array.isArray(sessionResponse.data) ? sessionResponse.data : []);
-      } else {
-        setSessions([]);
-      }
+      setSessions(dates);
       setDataLoaded(true);
       setAccessBlock(null);
       setError('');
@@ -281,21 +249,33 @@ export default function ExperiencesPage() {
     void load();
   }, [load, selectedExperienceId]);
 
+  function openCreation() {
+    setEditingId(null);
+    setExperienceForm({ name: '', durationMinutes: '90', priceEuros: '0', capacity: '12' });
+    setFormError('');
+    setCreateOpen(true);
+  }
+
+  const createFromLink = createRequested && dataLoaded && !loading && !error && !accessBlock;
+  if (createFromLink && !createOpen) openCreation();
+
   useEffect(() => {
-    if (typeof window === 'undefined' || loading || !dataLoaded || error || accessBlock) return;
+    if (!createFromLink) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get('create') !== '1') return;
     url.searchParams.delete('create');
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-    setEditingId(null);
-    setFormError('');
-    setCreateOpen(true);
-  }, [accessBlock, createRequested, dataLoaded, error, loading]);
+  }, [createFromLink]);
 
   const selectedExperience = experiences.find((item) => item.id === selectedExperienceId) ?? null;
-  const upcomingSessions = sessions.filter(
-    (session) => session.status === 'OPEN' && Date.parse(session.startsAt) > Date.now(),
-  );
+  const upcomingSessions = sessions
+    .filter(
+      (session) =>
+        session.experienceId === selectedExperienceId &&
+        session.status === 'OPEN' &&
+        Date.parse(session.startsAt) > now.getTime(),
+    )
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const canDeleteSelectedExperience = Boolean(
     selectedExperience &&
     dataLoaded &&
@@ -303,25 +283,16 @@ export default function ExperiencesPage() {
     selectedExperience.status === 'DRAFT' &&
     selectedExperience.reservationCount === 0 &&
     selectedExperience.sessionCount === sessions.length &&
-    sessions.every(
-      (session) => session.status === 'OPEN' && Date.parse(session.startsAt) > Date.now(),
-    ),
+    upcomingSessions.length === sessions.length,
   );
   const selectedReservations = useMemo(
     () => reservations.filter((item) => item.experienceId === selectedExperienceId),
     [reservations, selectedExperienceId],
   );
-  const metrics = useMemo(
-    () => ({
-      active: experiences.filter((item) => item.status === 'ACTIVE').length,
-      openSessions: sessions.filter((item) => item.status === 'OPEN').length,
-      confirmed: selectedReservations.filter((item) => item.status === 'CONFIRMED').length,
-      bookedCovers: selectedReservations
-        .filter((item) => item.status === 'CONFIRMED')
-        .reduce((sum, item) => sum + item.quantity, 0),
-    }),
-    [experiences, selectedReservations, sessions],
-  );
+  const ready = upcomingSessions.length > 0;
+  const draft = selectedExperience?.status === 'DRAFT';
+  const archived = selectedExperience?.status === 'ARCHIVED';
+  const tracking = selectedExperience?.status === 'ACTIVE' && ready;
 
   async function createExperience(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -395,9 +366,13 @@ export default function ExperiencesPage() {
   }
 
   async function activateExperience(experience: Experience) {
-    if (experience.status === 'DRAFT' && (loading || upcomingSessions.length === 0)) return;
+    if (
+      experience.status === 'DRAFT' &&
+      (loading || !upcomingSessions.some((session) => Date.parse(session.startsAt) > Date.now()))
+    )
+      return;
     setBusy(true);
-    setError('');
+    setActivationError('');
     setNotice('');
     try {
       const response = await patch<MutationResponse<Experience>>(`experiences/${experience.id}`, {
@@ -412,7 +387,7 @@ export default function ExperiencesPage() {
         experience.status === 'ACTIVE' ? 'Expérience remise en brouillon.' : 'Expérience activée.',
       );
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Impossible de modifier l’expérience'));
+      setActivationError(getErrorMessage(err, 'Impossible de modifier l’expérience'));
     } finally {
       setBusy(false);
     }
@@ -421,6 +396,16 @@ export default function ExperiencesPage() {
   async function createSession(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedExperienceId) return;
+    const start = new Date(sessionForm.startsAt);
+    const end = new Date(sessionForm.endsAt);
+    if (start.getTime() <= Date.now()) {
+      setFormError('Choisissez une date et une heure à venir.');
+      return;
+    }
+    if (end <= start) {
+      setFormError('La fin doit être postérieure au début.');
+      return;
+    }
     setFormError('');
     setBusy(true);
     setError('');
@@ -429,15 +414,26 @@ export default function ExperiencesPage() {
       const response = await post<MutationResponse<Session>>(
         `experiences/${selectedExperienceId}/sessions`,
         {
-          startsAt: new Date(sessionForm.startsAt).toISOString(),
-          endsAt: new Date(sessionForm.endsAt).toISOString(),
+          startsAt: start.toISOString(),
+          endsAt: end.toISOString(),
           ...(sessionForm.capacityOverride
             ? { capacityOverride: Number(sessionForm.capacityOverride) }
             : {}),
         },
       );
-      if (response.data) setSessions((current) => [...current, response.data!]);
+      if (response.data) {
+        const created = response.data;
+        setSessions((current) => [...current, created]);
+        setExperiences((current) =>
+          current.map((item) =>
+            item.id === selectedExperienceId
+              ? { ...item, sessionCount: item.sessionCount + 1 }
+              : item,
+          ),
+        );
+      }
       setSessionOpen(false);
+      setPlannerOpen(false);
       setNotice('Date ajoutée à votre expérience.');
     } catch (err: unknown) {
       setFormError(getErrorMessage(err, 'Impossible d’ajouter la date'));
@@ -519,53 +515,54 @@ export default function ExperiencesPage() {
     }
   }
 
-  function openCreation() {
-    setEditingId(null);
-    setExperienceForm({ name: '', durationMinutes: '90', priceEuros: '0', capacity: '12' });
+  function openEdit() {
+    if (!selectedExperience || archived || busy || loading) return;
+    setEditingId(selectedExperience.id);
+    setExperienceForm({
+      name: selectedExperience.name,
+      priceEuros: (selectedExperience.priceCents / 100).toFixed(2).replace('.', ','),
+      durationMinutes: String(selectedExperience.durationMinutes),
+      capacity: String(selectedExperience.capacity),
+    });
     setFormError('');
     setCreateOpen(true);
   }
 
-  function openSession() {
+  function openSession(startsAt: string, capacityOverride: string) {
     if (!selectedExperience) return;
-    const startsAt = defaultDateTime(24);
     setSessionForm({
       startsAt,
       endsAt: localDateTime(
         new Date(new Date(startsAt).getTime() + selectedExperience.durationMinutes * 60_000),
       ),
-      capacityOverride: '',
+      capacityOverride,
     });
     setFormError('');
     setSessionOpen(true);
   }
 
   return (
-    <div className="w-full space-y-6">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
-              Expériences à réserver
-            </h1>
-            <Badge variant="outline" className="font-normal text-muted-foreground">
-              Pro
-            </Badge>
-          </div>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Proposez des ateliers, menus spéciaux et événements réservables.
-          </p>
+    <div className="w-full space-y-4 md:space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
+            Expériences <span className="max-sm:sr-only">à réserver</span>
+          </h1>
+          <StatusBadge level="neutral">Pro</StatusBadge>
         </div>
-        {dataLoaded && experiences.length > 0 ? (
+        {dataLoaded && experiences.length > 0 && (
           <Button
             onClick={openCreation}
             disabled={busy || loading}
-            className="transition-all duration-200"
+            variant="outline"
+            aria-label="Créer une expérience"
           >
-            <Plus size={16} />
-            Créer une expérience
+            <Plus aria-hidden="true" />
+            <span>
+              Créer<span className="hidden sm:inline"> une expérience</span>
+            </span>
           </Button>
-        ) : null}
+        )}
       </header>
 
       {error ? (
@@ -622,401 +619,314 @@ export default function ExperiencesPage() {
         </div>
       ) : null}
 
-      {dataLoaded ? (
+      {dataLoaded && !loading && experiences.length === 0 && (
         <>
-          {paymentReadiness ? (
-            <div
+          <Card className="flex flex-col items-center gap-3 p-6 text-center md:p-10">
+            <h2 className="max-w-md text-3xl font-semibold tracking-tight">
+              Créez votre première expérience
+            </h2>
+            <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+              Dégustation, brunch ou cours de cuisine… Définissez le tarif, la durée et les places,
+              puis choisissez vos dates.
+            </p>
+            <Button className="mt-2" onClick={openCreation}>
+              <Plus />
+              Créer une expérience
+            </Button>
+          </Card>
+          <BookingAvailability paymentReadiness={paymentReadiness} />
+        </>
+      )}
+
+      {experiences.length > 1 && (
+        <div role="group" aria-label="Vos expériences" className="flex gap-2 overflow-x-auto pb-1">
+          {experiences.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              disabled={loading || busy}
+              aria-pressed={selectedExperienceId === item.id}
+              onClick={() => {
+                setNotice('');
+                setReservationError('');
+                setPlannerOpen(false);
+                setSelectedExperienceId(item.id);
+              }}
               className={cn(
-                'flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm',
-                paymentReadiness.canBook
-                  ? 'border-primary/20 bg-primary/5'
-                  : 'border-border bg-muted/30',
+                'inline-flex min-h-11 shrink-0 items-center gap-3 rounded-xl border px-4 text-sm font-medium transition-all duration-200 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                selectedExperienceId === item.id
+                  ? 'border-brand bg-accent'
+                  : 'border-border bg-card hover:border-brand',
               )}
-              role="status"
             >
-              <div className="flex items-center gap-2">
-                {paymentReadiness.canBook ? (
-                  <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-primary" />
-                ) : (
-                  <ShieldAlert aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
-                )}
-                <span className="font-medium">
-                  {paymentReadiness.canBook
-                    ? 'Réservations en ligne actives'
-                    : paymentReadiness.blocker === 'pilot_closed'
-                      ? 'Réservations en ligne désactivées pendant le pilote'
-                      : paymentReadiness.blocker === 'restaurant_unpublished'
-                        ? 'Publiez votre page restaurant pour ouvrir les réservations'
-                        : paymentReadiness.blocker === 'stripe_not_configured'
-                          ? 'Configurez Stripe pour encaisser les réservations'
-                          : paymentReadiness.blocker === 'stripe_unavailable'
-                            ? 'Le statut Stripe est temporairement indisponible'
-                            : paymentReadiness.blocker === 'stripe_not_ready'
-                              ? 'La configuration Stripe doit être terminée'
-                              : 'Les paramètres de paiement sont en cours de configuration'}
-                </span>
-              </div>
-              {(paymentReadiness.blocker === 'stripe_not_configured' ||
-                paymentReadiness.blocker === 'stripe_not_ready') && (
-                <Button asChild size="sm" variant="outline" className="transition-all duration-200">
-                  <Link href="/dashboard/gift-cards?settings=stripe">Configurer Stripe</Link>
-                </Button>
-              )}
-            </div>
-          ) : (
-            <div
-              className="flex items-center gap-2 rounded-xl border border-border bg-muted/30 px-4 py-3 text-sm"
-              role="status"
-            >
-              <ShieldAlert aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
-              <span className="text-muted-foreground">
-                Le statut des réservations en ligne n’a pas pu être vérifié.
-              </span>
-            </div>
-          )}
-          {experiences.length === 0 ? (
+              <span className="max-w-48 truncate">{item.name}</span>
+              <span className="text-xs text-muted-foreground">{statusLabel(item.status)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {loading && !error ? (
+        <div className="space-y-5" aria-busy="true">
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-80 rounded-2xl" />
+        </div>
+      ) : (
+        selectedExperience && (
+          <>
             <Card>
-              <CardContent className="flex flex-col items-center px-6 py-12 text-center md:py-16">
-                <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-muted">
-                  <Ticket size={28} className="text-muted-foreground" />
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 p-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,1.3fr)_auto] lg:gap-6 lg:py-5">
+                <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                  <h2 className="min-w-0 break-words text-xl font-semibold tracking-tight lg:text-2xl">
+                    {selectedExperience.name}
+                  </h2>
+                  <StatusBadge level={draft || archived ? 'neutral' : 'done'}>
+                    {statusLabel(selectedExperience.status)}
+                  </StatusBadge>
                 </div>
-                <h2 className="text-xl font-semibold">Créez votre première expérience</h2>
-                <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-                  Dégustation, brunch spécial, cours de cuisine ou soirée à thème. Créez l’offre,
-                  puis ajoutez ses dates.
-                </p>
-                <Button className="mt-6 transition-all duration-200" onClick={openCreation}>
-                  <Plus size={16} />
-                  Créer une expérience
-                </Button>
-              </CardContent>
-            </Card>
-          ) : (
-            <>
-              <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="max-lg:w-9 max-lg:p-0"
+                    disabled={busy || loading || archived}
+                    onClick={openEdit}
+                  >
+                    <Pencil aria-hidden="true" />
+                    <span className="max-lg:sr-only">Modifier</span>
+                  </Button>
+                  <details
+                    data-actions-menu
+                    className="relative"
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') event.currentTarget.removeAttribute('open');
+                    }}
+                  >
+                    <summary
+                      aria-label="Autres actions"
+                      title="Plus d’actions"
+                      className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg border border-border bg-background transition-all duration-200 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+                    >
+                      <MoreHorizontal size={18} />
+                    </summary>
+                    <div className="absolute right-0 top-11 z-20 w-60 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-md">
+                      <button
+                        type="button"
+                        disabled={busy || loading}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-all duration-200 hover:bg-muted disabled:opacity-50"
+                        onClick={(event) => {
+                          event.currentTarget.closest('details')?.removeAttribute('open');
+                          setEditingId(null);
+                          setExperienceForm({
+                            name: `${selectedExperience.name.slice(0, 112)} (copie)`,
+                            priceEuros: (selectedExperience.priceCents / 100)
+                              .toFixed(2)
+                              .replace('.', ','),
+                            durationMinutes: String(selectedExperience.durationMinutes),
+                            capacity: String(selectedExperience.capacity),
+                          });
+                          setFormError('');
+                          setCreateOpen(true);
+                        }}
+                      >
+                        <Copy size={15} />
+                        Dupliquer
+                      </button>
+                      {selectedExperience.status !== 'ARCHIVED' ? (
+                        <button
+                          type="button"
+                          disabled={busy || loading}
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-all duration-200 hover:bg-muted disabled:opacity-50"
+                          onClick={(event) => {
+                            event.currentTarget.closest('details')?.removeAttribute('open');
+                            setActionError('');
+                            setDestructiveAction({
+                              type: 'archive',
+                              experience: selectedExperience,
+                            });
+                          }}
+                        >
+                          <Archive size={15} />
+                          Archiver
+                        </button>
+                      ) : null}
+                      {canDeleteSelectedExperience ? (
+                        <div className="mt-1 border-t border-border pt-1">
+                          <button
+                            type="button"
+                            disabled={busy || loading}
+                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-destructive transition-all duration-200 hover:bg-destructive/5 disabled:opacity-50"
+                            onClick={(event) => {
+                              event.currentTarget.closest('details')?.removeAttribute('open');
+                              setActionError('');
+                              setDestructiveAction({
+                                type: 'delete',
+                                experience: selectedExperience,
+                              });
+                            }}
+                          >
+                            <Trash2 size={15} />
+                            Supprimer l’expérience
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  </details>
+                </div>
+                <dl className="col-span-2 grid grid-cols-3 divide-x divide-border lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:border-l lg:border-border">
                   {[
-                    ['Expériences actives', metrics.active],
-                    ['Dates ouvertes', metrics.openSessions],
-                    ['Réservations confirmées', metrics.confirmed],
-                    ['Places réservées', metrics.bookedCovers],
+                    [
+                      'Par personne',
+                      selectedExperience.priceCents === 0
+                        ? 'Gratuit'
+                        : formatEUR(selectedExperience.priceCents / 100),
+                    ],
+                    ['Durée', formatDuration(selectedExperience.durationMinutes)],
+                    [
+                      'Capacité',
+                      `${selectedExperience.capacity} place${selectedExperience.capacity > 1 ? 's' : ''}`,
+                    ],
                   ].map(([label, value]) => (
-                    <div key={label} className="rounded-xl border border-border p-4">
-                      <p className="text-xs text-muted-foreground">{label}</p>
-                      <p className="mt-1 text-2xl font-semibold">{loading ? '—' : value}</p>
+                    <div
+                      key={label}
+                      className="px-2 first:pl-0 last:pr-0 sm:px-5 lg:first:pl-5 xl:px-8 xl:first:pl-8"
+                    >
+                      <dt className="text-xs text-muted-foreground sm:text-sm">{label}</dt>
+                      <dd className="mt-0.5 break-words text-sm font-semibold tabular-nums tracking-tight sm:text-lg">
+                        {value}
+                      </dd>
                     </div>
                   ))}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Les dates et réservations concernent l’expérience sélectionnée.
-                </p>
+                </dl>
               </div>
-              <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)]">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-base">Vos expériences</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    {experiences.map((experience) => (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-b-2xl border-t border-border bg-muted/40 px-4 py-3 sm:px-6">
+                {draft && (
+                  <ol
+                    aria-label="Préparation de l’expérience"
+                    className="flex w-full items-center justify-between gap-2 whitespace-nowrap text-xs font-medium sm:w-auto sm:gap-3 sm:text-sm"
+                  >
+                    <li>
                       <button
-                        key={experience.id}
                         type="button"
-                        onClick={() => setSelectedExperienceId(experience.id)}
-                        aria-pressed={selectedExperienceId === experience.id}
+                        disabled={busy}
+                        onClick={openEdit}
+                        className="flex items-center gap-2 rounded-md text-muted-foreground transition-all duration-200 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <Check size={16} aria-hidden="true" />
+                        <span>
+                          Offre<span className="hidden sm:inline"> configurée</span>
+                        </span>
+                      </button>
+                    </li>
+                    <li
+                      aria-current={ready ? undefined : 'step'}
+                      className="flex items-center gap-2 before:hidden before:h-px before:w-3 before:bg-border min-[360px]:before:block sm:before:w-7"
+                    >
+                      <a
+                        href="#planifier"
+                        aria-label={
+                          ready ? 'Planifier une autre date' : 'Planifier la première date'
+                        }
                         className={cn(
-                          'w-full rounded-xl border p-4 text-left transition-all duration-200 hover:bg-muted/50',
-                          selectedExperienceId === experience.id
-                            ? 'border-primary/20 bg-muted/20'
-                            : 'border-border',
+                          'flex items-center gap-2 rounded-lg px-2 py-1.5 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring',
+                          ready
+                            ? 'text-muted-foreground hover:text-foreground'
+                            : 'bg-primary text-primary-foreground hover:bg-primary/85',
                         )}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-medium">{experience.name}</span>
-                          <Badge variant="secondary">{statusLabel(experience.status)}</Badge>
-                        </div>
-                        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                          {formatEur(experience.priceCents)} / personne ·{' '}
-                          {formatDuration(experience.durationMinutes)} · {experience.capacity}{' '}
-                          places
-                        </p>
-                      </button>
-                    ))}
-                  </CardContent>
-                </Card>
-                {selectedExperience ? (
-                  <div className="space-y-6">
-                    <Card>
-                      <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
-                        <div className="space-y-2">
-                          <CardTitle>{selectedExperience.name}</CardTitle>
-                          <CardDescription>
-                            {formatEur(selectedExperience.priceCents)} / personne ·{' '}
-                            {formatDuration(selectedExperience.durationMinutes)} ·{' '}
-                            {selectedExperience.capacity} places
-                          </CardDescription>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="secondary">
-                            {statusLabel(selectedExperience.status)}
-                          </Badge>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={busy || loading || selectedExperience.status === 'ARCHIVED'}
-                            onClick={() => {
-                              setEditingId(selectedExperience.id);
-                              setExperienceForm({
-                                name: selectedExperience.name,
-                                priceEuros: (selectedExperience.priceCents / 100)
-                                  .toFixed(2)
-                                  .replace('.', ','),
-                                durationMinutes: String(selectedExperience.durationMinutes),
-                                capacity: String(selectedExperience.capacity),
-                              });
-                              setFormError('');
-                              setCreateOpen(true);
-                            }}
-                          >
-                            Modifier
-                          </Button>
-                          <details
-                            data-actions-menu
-                            className="relative"
-                            onKeyDown={(event) => {
-                              if (event.key === 'Escape')
-                                event.currentTarget.removeAttribute('open');
-                            }}
-                          >
-                            <summary
-                              aria-label="Autres actions"
-                              title="Plus d’actions"
-                              className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg border border-border transition-all duration-200 hover:bg-muted [&::-webkit-details-marker]:hidden"
-                            >
-                              <MoreHorizontal size={18} />
-                            </summary>
-                            <div className="absolute right-0 top-11 z-20 w-60 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-md">
-                              <button
-                                type="button"
-                                disabled={busy || loading}
-                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-all duration-200 hover:bg-muted disabled:opacity-50"
-                                onClick={(event) => {
-                                  event.currentTarget.closest('details')?.removeAttribute('open');
-                                  setEditingId(null);
-                                  setExperienceForm({
-                                    name: `${selectedExperience.name.slice(0, 112)} (copie)`,
-                                    priceEuros: (selectedExperience.priceCents / 100)
-                                      .toFixed(2)
-                                      .replace('.', ','),
-                                    durationMinutes: String(selectedExperience.durationMinutes),
-                                    capacity: String(selectedExperience.capacity),
-                                  });
-                                  setFormError('');
-                                  setCreateOpen(true);
-                                }}
-                              >
-                                <Copy size={15} />
-                                Dupliquer
-                              </button>
-                              {selectedExperience.status !== 'ARCHIVED' ? (
-                                <button
-                                  type="button"
-                                  disabled={busy || loading}
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-all duration-200 hover:bg-muted disabled:opacity-50"
-                                  onClick={(event) => {
-                                    event.currentTarget.closest('details')?.removeAttribute('open');
-                                    setActionError('');
-                                    setDestructiveAction({
-                                      type: 'archive',
-                                      experience: selectedExperience,
-                                    });
-                                  }}
-                                >
-                                  <Archive size={15} />
-                                  Archiver
-                                </button>
-                              ) : null}
-                              {canDeleteSelectedExperience ? (
-                                <div className="mt-1 border-t border-border pt-1">
-                                  <button
-                                    type="button"
-                                    disabled={busy || loading}
-                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-destructive transition-all duration-200 hover:bg-destructive/5 disabled:opacity-50"
-                                    onClick={(event) => {
-                                      event.currentTarget
-                                        .closest('details')
-                                        ?.removeAttribute('open');
-                                      setActionError('');
-                                      setDestructiveAction({
-                                        type: 'delete',
-                                        experience: selectedExperience,
-                                      });
-                                    }}
-                                  >
-                                    <Trash2 size={15} />
-                                    Supprimer l’expérience
-                                  </button>
-                                </div>
-                              ) : null}
-                            </div>
-                          </details>
-                          {selectedExperience.status === 'DRAFT' &&
-                          !loading &&
-                          upcomingSessions.length > 0 ? (
-                            <Button
-                              size="sm"
-                              disabled={busy || loading}
-                              onClick={() => void activateExperience(selectedExperience)}
-                            >
-                              Activer l’expérience
-                            </Button>
-                          ) : null}
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="flex flex-col justify-between gap-3 border-t border-border pt-4 sm:flex-row sm:items-center">
-                          <div>
-                            {upcomingSessions.length === 0 ? (
-                              <>
-                                <p className="text-sm font-medium">Prochaine étape</p>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                  {selectedExperience.status === 'DRAFT'
-                                    ? 'Ajoutez une première date avant d’activer cette expérience.'
-                                    : 'Ajoutez une première date à cette expérience.'}
-                                </p>
-                              </>
-                            ) : selectedExperience.status === 'DRAFT' ? (
-                              <>
-                                <p className="text-sm font-medium">Prête à être activée</p>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                  Votre expérience contient {upcomingSessions.length}{' '}
-                                  {upcomingSessions.length === 1
-                                    ? 'date à venir.'
-                                    : 'dates à venir.'}
-                                </p>
-                              </>
-                            ) : (
-                              <p className="text-sm text-muted-foreground">
-                                Ajoutez les prochaines dates de votre expérience.
-                              </p>
-                            )}
-                          </div>
-                          <Button
-                            variant={
-                              selectedExperience.status === 'DRAFT' && upcomingSessions.length === 0
-                                ? 'default'
-                                : 'outline'
-                            }
-                            onClick={openSession}
-                            disabled={busy || loading || selectedExperience.status === 'ARCHIVED'}
-                            className="shrink-0 transition-all duration-200"
-                          >
-                            <Plus size={16} />
-                            Ajouter une date
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-                    <Card>
-                      <CardHeader>
-                        <CardTitle className="text-base">Prochaines dates</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        {loading ? (
-                          <Skeleton className="h-20 w-full" />
-                        ) : sessions.length === 0 ? (
-                          <p className="text-sm text-muted-foreground">Aucune date ajoutée.</p>
+                        {ready ? (
+                          <Check size={16} aria-hidden="true" />
                         ) : (
-                          <div className="space-y-3">
-                            {sessions.map((session) => (
-                              <div
-                                key={session.id}
-                                className="flex items-center justify-between gap-3 rounded-xl border border-border p-4"
-                              >
-                                <div>
-                                  <p className="text-sm font-medium">
-                                    {formatDate(session.startsAt)}
-                                  </p>
-                                  <p className="mt-1 text-xs text-muted-foreground">
-                                    Jusqu’à{' '}
-                                    {new Date(session.endsAt).toLocaleTimeString('fr-FR', {
-                                      hour: '2-digit',
-                                      minute: '2-digit',
-                                    })}{' '}
-                                    · {session.capacityOverride ?? selectedExperience.capacity}{' '}
-                                    places
-                                  </p>
-                                </div>
-                                <Badge variant="secondary">{statusLabel(session.status)}</Badge>
-                              </div>
-                            ))}
-                          </div>
+                          <span className="grid h-5 w-5 place-items-center rounded-full border border-current text-xs">
+                            2
+                          </span>
                         )}
-                      </CardContent>
-                    </Card>
-                    {sessions.length > 0 || selectedReservations.length > 0 ? (
-                      <Card>
-                        <CardHeader>
-                          <CardTitle className="text-base">Réservations</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                          {selectedReservations.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">
-                              Les réservations de cette expérience apparaîtront ici.
-                            </p>
-                          ) : (
-                            <div className="space-y-3">
-                              {selectedReservations.map((item) => (
-                                <div
-                                  key={item.id}
-                                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4"
-                                >
-                                  <div>
-                                    <p className="text-sm font-medium">
-                                      {item.customerName ?? 'Client sans nom'} · {item.quantity}{' '}
-                                      personne{item.quantity > 1 ? 's' : ''}
-                                    </p>
-                                    <p className="mt-1 text-xs text-muted-foreground">
-                                      {formatDate(item.session.startsAt)} ·{' '}
-                                      {formatEur(item.totalPriceCents)}
-                                    </p>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <Badge variant="secondary">{statusLabel(item.status)}</Badge>
-                                    {item.paymentStatus === 'REFUND_PENDING' ? (
-                                      <Badge variant="secondary">Remboursement en cours</Badge>
-                                    ) : item.paymentStatus === 'REFUND_FAILED' ? (
-                                      <Badge variant="destructive">Remboursement à traiter</Badge>
-                                    ) : item.paymentStatus === 'REFUNDED' ? (
-                                      <Badge variant="secondary">Remboursée</Badge>
-                                    ) : null}
-                                    {item.status === 'CONFIRMED' ? (
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => setReservationToCancel(item)}
-                                        disabled={busy}
-                                      >
-                                        <XCircle size={15} />
-                                        Annuler la réservation
-                                      </Button>
-                                    ) : null}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </CardContent>
-                      </Card>
-                    ) : null}
-                  </div>
-                ) : null}
+                        <span className="hidden sm:inline">
+                          {ready ? 'Date ajoutée' : 'Planifier la première date'}
+                        </span>
+                        <span className="sm:hidden">Date</span>
+                      </a>
+                    </li>
+                    <li
+                      aria-current={ready ? 'step' : undefined}
+                      className="flex items-center gap-2 before:hidden before:h-px before:w-3 before:bg-border min-[360px]:before:block sm:before:w-7"
+                    >
+                      {ready ? (
+                        <>
+                          <span className="sr-only">Prête à être activée</span>
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            aria-label="Activer l’expérience"
+                            onClick={() => void activateExperience(selectedExperience)}
+                          >
+                            <span>
+                              Activer<span className="hidden sm:inline"> l’expérience</span>
+                            </span>
+                          </Button>
+                        </>
+                      ) : (
+                        <span className="flex items-center gap-2 text-muted-foreground">
+                          <span className="grid h-5 w-5 place-items-center rounded-full border border-current text-xs">
+                            3
+                          </span>
+                          Activation
+                        </span>
+                      )}
+                    </li>
+                  </ol>
+                )}
+                {archived ? (
+                  <p className="text-sm">Expérience archivée. Les réservations sont conservées.</p>
+                ) : (
+                  <BookingAvailability paymentReadiness={paymentReadiness} />
+                )}
+                {tracking && (
+                  <Button
+                    size="sm"
+                    variant={plannerOpen ? 'outline' : 'default'}
+                    aria-expanded={plannerOpen}
+                    aria-controls="planifier"
+                    onClick={() => setPlannerOpen(!plannerOpen)}
+                  >
+                    {!plannerOpen && <Plus aria-hidden="true" />}
+                    {plannerOpen ? 'Fermer le calendrier' : 'Planifier une date'}
+                  </Button>
+                )}
+                {activationError && (
+                  <p role="alert" className="w-full text-sm text-destructive">
+                    {activationError}
+                  </p>
+                )}
               </div>
-            </>
-          )}
-        </>
-      ) : loading && !error ? (
-        <Skeleton className="h-64 w-full rounded-xl" />
-      ) : null}
+            </Card>
+            {!draft && !archived && !ready && (
+              <p className="text-sm">Aucune date à venir. Planifiez le prochain service.</p>
+            )}
+            {!archived && (!tracking || plannerOpen) && (
+              <SessionPlanner
+                key={`planner-${selectedExperience.id}`}
+                now={now}
+                experience={selectedExperience}
+                sessions={upcomingSessions}
+                disabled={busy}
+                onAdd={openSession}
+              />
+            )}
+            {(ready || selectedReservations.length > 0) && (
+              <ExperienceSchedule
+                key={`schedule-${selectedExperience.id}`}
+                now={now}
+                trackNext={tracking}
+                capacity={selectedExperience.capacity}
+                sessions={archived ? [] : upcomingSessions}
+                reservations={selectedReservations}
+                busy={busy}
+                onCancel={setReservationToCancel}
+              />
+            )}
+          </>
+        )
+      )}
 
       <Dialog
         open={Boolean(destructiveAction)}
@@ -1199,8 +1109,8 @@ export default function ExperiencesPage() {
           <DialogHeader>
             <DialogTitle>Ajouter une date</DialogTitle>
             <DialogDescription>
-              {selectedExperience?.name} · La durée et la capacité sont préremplies depuis votre
-              offre.
+              {selectedExperience?.name} · Les horaires et le nombre de places s’appliquent
+              uniquement à cette date.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={createSession} className="space-y-5">
@@ -1208,6 +1118,7 @@ export default function ExperiencesPage() {
               <Label htmlFor="session-start">Début</Label>
               <Input
                 id="session-start"
+                className="min-w-0 [color-scheme:light] dark:[color-scheme:dark]"
                 type="datetime-local"
                 value={sessionForm.startsAt}
                 onChange={(event) => {
@@ -1232,6 +1143,7 @@ export default function ExperiencesPage() {
               <Label htmlFor="session-end">Fin</Label>
               <Input
                 id="session-end"
+                className="min-w-0 [color-scheme:light] dark:[color-scheme:dark]"
                 type="datetime-local"
                 value={sessionForm.endsAt}
                 onChange={(event) =>
@@ -1292,6 +1204,58 @@ export default function ExperiencesPage() {
         onConfirm={() => reservationToCancel && void cancelReservation(reservationToCancel)}
         onCancel={() => setReservationToCancel(null)}
       />
+    </div>
+  );
+}
+
+function BookingAvailability({
+  paymentReadiness,
+}: {
+  paymentReadiness: ExperiencePaymentReadiness | null;
+}) {
+  return paymentReadiness ? (
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-2 text-sm',
+        paymentReadiness.canBook ? 'text-foreground' : 'text-muted-foreground',
+      )}
+      role="status"
+    >
+      <div className="flex items-center gap-2">
+        {paymentReadiness.canBook ? (
+          <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
+        ) : (
+          <ShieldAlert aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+        )}
+        <span className="text-sm">
+          {paymentReadiness.canBook
+            ? 'Réservations en ligne actives'
+            : paymentReadiness.blocker === 'pilot_closed'
+              ? 'Réservations en ligne désactivées pendant le pilote'
+              : paymentReadiness.blocker === 'restaurant_unpublished'
+                ? 'Publiez votre page restaurant pour ouvrir les réservations'
+                : paymentReadiness.blocker === 'stripe_not_configured'
+                  ? 'Configurez Stripe pour encaisser les réservations'
+                  : paymentReadiness.blocker === 'stripe_unavailable'
+                    ? 'Le statut Stripe est temporairement indisponible'
+                    : paymentReadiness.blocker === 'stripe_not_ready'
+                      ? 'La configuration Stripe doit être terminée'
+                      : 'Les paramètres de paiement sont en cours de configuration'}
+        </span>
+      </div>
+      {(paymentReadiness.blocker === 'stripe_not_configured' ||
+        paymentReadiness.blocker === 'stripe_not_ready') && (
+        <Button asChild size="sm" variant="outline" className="transition-all duration-200">
+          <Link href="/dashboard/gift-cards?settings=stripe">Configurer Stripe</Link>
+        </Button>
+      )}
+    </div>
+  ) : (
+    <div className="flex items-center gap-2 text-sm" role="status">
+      <ShieldAlert aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+      <span className="text-muted-foreground">
+        Le statut des réservations en ligne n’a pas pu être vérifié.
+      </span>
     </div>
   );
 }

@@ -10,6 +10,8 @@ import { db } from '../../../shared/db/client';
 import {
   createReputationFeedbackRequest,
   expireReputationFeedbackRequests,
+  listReputationFeedback,
+  listReputationRecoveryTasks,
   ReputationFeedbackStateError,
   ReputationInputError,
   ReputationReservationNotFoundError,
@@ -88,6 +90,36 @@ describe('reputation feedback foundation', () => {
       id: RESTAURANT_ID,
       siteStatus: 'ACTIVE',
     } as never);
+  });
+
+  it('adds only the scoped visit and submission time to the private lists', async () => {
+    const visit = { reservedAt: new Date('2026-09-13T17:00:00Z'), partySize: 3 };
+    const context = {
+      restaurant: { timezone: 'Europe/Paris' },
+      reservation: { ...visit, restaurantId: RESTAURANT_ID },
+    };
+    vi.mocked(db.reputationFeedback.findMany).mockResolvedValue([feedbackRow(context)] as never);
+    vi.mocked(db.reputationRecoveryTask.findMany).mockResolvedValue([
+      recoveryRow({ ...context, createdAt: new Date('2026-09-15T12:00:00Z') }),
+      recoveryRow({ ...context, reservation: { ...visit, restaurantId: 'other' } }),
+    ] as never);
+    const feedback = await listReputationFeedback({ restaurantId: RESTAURANT_ID });
+    const tasks = await listReputationRecoveryTasks({
+      restaurantId: RESTAURANT_ID,
+      status: 'OPEN',
+    });
+    expect(feedback[0]?.visit).toEqual(visit);
+    expect(tasks[0]).toMatchObject({ visit, timezone: 'Europe/Paris', submittedAt: NOW });
+    expect(tasks[0]).not.toHaveProperty('reservation');
+    expect(tasks[1]?.visit).toBeNull();
+    expect(db.reputationRecoveryTask.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { restaurantId: RESTAURANT_ID, status: 'OPEN' },
+        select: expect.objectContaining({
+          reservation: { select: { restaurantId: true, reservedAt: true, partySize: true } },
+        }),
+      }),
+    );
   });
 
   it('creates one opaque request only for an honoured reservation', async () => {

@@ -123,16 +123,15 @@ const CODE_MESSAGES: Record<string, string> = {
   USAGE_ADJUSTMENT_CONFLICT: 'Une correction identique existe déjà.',
   USAGE_ADJUSTMENT_STATE_CONFLICT:
     'Un autre opérateur a déjà tranché cette correction. Actualisez la page.',
-  // Attentions clients
-  LOYALTY_CUSTOMER_NOT_ELIGIBLE: 'Ce client ne remplit pas la condition de cette attention.',
-  LOYALTY_GRANT_LIMIT_REACHED:
-    'Ce client a déjà reçu cette attention autant de fois que le permet sa configuration.',
-  LOYALTY_BENEFIT_KEY_CONFLICT: 'Une attention porte déjà ce nom. Choisissez un autre nom.',
+  // Avantages fidélité
+  LOYALTY_CUSTOMER_NOT_ELIGIBLE: 'Ce client ne remplit pas les conditions de cet avantage.',
+  LOYALTY_GRANT_LIMIT_REACHED: 'Ce client a atteint la limite pour cet avantage.',
+  LOYALTY_BENEFIT_KEY_CONFLICT: 'Un avantage porte déjà ce nom. Choisissez un autre nom.',
   LOYALTY_GRANT_EXPIRED: 'Cette attribution a expiré.',
-  LOYALTY_GRANT_ALREADY_REDEEMED: 'Cette attention a déjà été utilisée.',
-  LOYALTY_GRANT_CODE_INVALID: 'Le code saisi ne correspond pas à cette attention.',
+  LOYALTY_GRANT_ALREADY_REDEEMED: 'Cet avantage a déjà été utilisé.',
+  LOYALTY_GRANT_CODE_INVALID: 'Le code saisi ne correspond pas à cet avantage.',
   LOYALTY_GRANT_VOID: 'Cette attribution a été annulée.',
-  LOYALTY_GRANT_REDEMPTION_CONFLICT: 'Cette attention vient d’être utilisée. Actualisez la page.',
+  LOYALTY_GRANT_REDEMPTION_CONFLICT: 'Cet avantage vient d’être utilisé. Actualisez la page.',
   LOYALTY_RESERVATION_INVALID: 'Cette réservation ne correspond pas à ce client.',
   LOYALTY_ROLE_REQUIRED: 'Cette action est réservée aux responsables.',
   // Réputation

@@ -22,8 +22,8 @@ function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <article className="rounded-2xl border border-border bg-card p-4 shadow-sm md:p-5">
-      <header className="mb-3 flex flex-wrap items-center justify-between gap-3">
+    <article className="h-full rounded-2xl border border-border bg-card p-4 lg:px-5">
+      <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-foreground">{title}</h2>
         {header}
       </header>
@@ -85,8 +85,8 @@ export default function DashboardCharts({ analytics }: { analytics: AnalyticsPoi
   const axisColor = 'hsl(var(--muted-foreground))';
   const gridColor = 'hsl(var(--border))';
   // Les deux séries restent neutres : la couleur ne porte ici aucun statut.
-  const coversColor = 'hsl(var(--metal))';
-  const reservationsColor = 'hsl(var(--foreground) / 0.85)';
+  const coversColor = 'hsl(var(--brand))';
+  const reservationsColor = 'hsl(var(--foreground))';
   const peak = analytics.reduce<AnalyticsPoint | null>(
     (best, point) => (!best || point.covers > best.covers ? point : best),
     null,
@@ -122,12 +122,12 @@ export default function DashboardCharts({ analytics }: { analytics: AnalyticsPoi
           </div>
         }
       >
-        <div className="h-[15.5rem] min-h-0 sm:h-[18rem]">
+        <div className="h-48 min-h-0 xl:h-44">
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-            <AreaChart data={analytics} margin={{ left: 0, right: 8, top: 42, bottom: 0 }}>
+            <AreaChart data={analytics} margin={{ left: 0, right: 8, top: 10, bottom: 0 }}>
               <defs>
                 <linearGradient id="reservationsGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={reservationsColor} stopOpacity={0.12} />
+                  <stop offset="5%" stopColor={reservationsColor} stopOpacity={0.18} />
                   <stop offset="95%" stopColor={reservationsColor} stopOpacity={0} />
                 </linearGradient>
               </defs>
@@ -147,15 +147,15 @@ export default function DashboardCharts({ analytics }: { analytics: AnalyticsPoi
                 tickLine={false}
                 axisLine={false}
                 tickMargin={6}
-                width={44}
+                width={34}
                 allowDecimals={false}
               />
               <Tooltip
                 content={<ChartTooltip />}
                 cursor={{ stroke: gridColor, strokeDasharray: '4 4' }}
                 itemSorter={(item) => (item.name === 'Réservations' ? 0 : 1)}
-                position={{ x: 48, y: 4 }}
-                offset={0}
+                allowEscapeViewBox={{ y: true }}
+                offset={12}
                 isAnimationActive={false}
                 wrapperStyle={{ outline: 'none', pointerEvents: 'none', zIndex: 2 }}
               />
@@ -179,7 +179,7 @@ export default function DashboardCharts({ analytics }: { analytics: AnalyticsPoi
                 name="Couverts"
                 stroke={coversColor}
                 fill="none"
-                strokeDasharray="5 5"
+                strokeDasharray="5 4"
                 strokeWidth={2.25}
                 activeDot={{ r: 4, strokeWidth: 2, stroke: coversColor, fill: 'hsl(var(--card))' }}
               />

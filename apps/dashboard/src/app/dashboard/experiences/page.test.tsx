@@ -1,5 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { addDays, format } from 'date-fns';
 import { toApiError } from '@/lib/api-error';
 import ExperiencesPage from './page';
 
@@ -270,6 +271,7 @@ describe('ExperiencesPage', () => {
 
   it('ouvre une session avec les dates converties en ISO', async () => {
     render(<ExperiencesPage />);
+    await clickWhenEnabled('Planifier une date');
     await screen.findByRole('heading', { name: 'Expériences à réserver' });
     await clickWhenEnabled('Ajouter une date');
     fireEvent.click(await screen.findByRole('button', { name: 'Ajouter la date' }));
@@ -373,10 +375,13 @@ describe('ExperiencesPage', () => {
       }),
     );
     render(<ExperiencesPage />);
-    expect(
-      await screen.findByText('Ajoutez une première date avant d’activer cette expérience.'),
-    ).toBeInTheDocument();
+    const plan = await screen.findByRole('link', { name: 'Planifier la première date' });
+    expect(plan.closest('li')).toHaveAttribute('aria-current', 'step');
     expect(screen.queryByRole('button', { name: 'Activer l’expérience' })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Midi' })).toHaveTextContent('12:30');
+    expect(screen.getByRole('group', { name: 'Soir' })).toHaveTextContent('19:30');
+    expect(plan).toHaveAttribute('href', '#planifier');
+    expect(screen.getByRole('grid').closest('#planifier')).not.toBeNull();
     const addSessionButton = await screen.findByRole('button', { name: 'Ajouter une date' });
     await waitFor(() => expect(addSessionButton).toBeEnabled());
     fireEvent.click(addSessionButton);
@@ -450,5 +455,191 @@ describe('ExperiencesPage', () => {
     expect(screen.getByText(/Vos données ne sont pas modifiées/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Clé')).not.toBeInTheDocument();
     expect(screen.queryByText('Expériences actives')).not.toBeInTheDocument();
+  });
+
+  it('prépare le jour et l’heure choisis sans enregistrer et calcule une fin le lendemain', async () => {
+    render(<ExperiencesPage />);
+    await clickWhenEnabled('Planifier une date');
+    const grid = await screen.findByRole('grid');
+    fireEvent.click(screen.getByRole('button', { name: 'Mois suivant' }));
+    const first = addDays(new Date(), 1);
+    first.setDate(1);
+    first.setMonth(first.getMonth() + 1);
+    const label = first.toLocaleDateString('fr-FR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    const day = within(grid).getByRole('button', { name: new RegExp(label) });
+    expect(day).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByLabelText('Début'), { target: { value: '23:30' } });
+    expect(screen.getByText('Fin à 01:00 (+1 j)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une date' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByLabelText('Début')).toHaveValue(format(first, "yyyy-MM-dd'T'23:30"));
+    expect(dialog.getByLabelText('Fin')).toHaveValue(
+      format(addDays(first, 1), "yyyy-MM-dd'T'01:00"),
+    );
+    expect(apiMocks.post).not.toHaveBeenCalled();
+    fireEvent.change(dialog.getByLabelText('Fin'), {
+      target: { value: format(first, "yyyy-MM-dd'T'22:30") },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Ajouter la date' }));
+    expect(dialog.getByRole('alert')).toHaveTextContent('La fin doit être postérieure au début.');
+    expect(apiMocks.post).not.toHaveBeenCalled();
+  });
+
+  it('actualise le billet et transmet le nombre de places uniquement à la séance choisie', async () => {
+    render(<ExperiencesPage />);
+    await clickWhenEnabled('Planifier une date');
+    const preview = await screen.findByRole('complementary', { name: 'Aperçu du créneau' });
+    expect(preview).toHaveTextContent('540,00 €');
+    fireEvent.click(screen.getByRole('button', { name: '12:30' }));
+    expect(preview).toHaveTextContent('12:30');
+    expect(preview).toHaveTextContent('14:00');
+    fireEvent.click(screen.getByRole('button', { name: 'Retirer une place' }));
+    expect(preview).toHaveTextContent('11 places × 45,00 €');
+    expect(preview).toHaveTextContent('495,00 €');
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une date' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByLabelText('Places disponibles')).toHaveValue(11);
+    expect(apiMocks.post).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole('button', { name: 'Ajouter la date' }));
+    await waitFor(() =>
+      expect(apiMocks.post).toHaveBeenCalledWith(
+        'experiences/experience-1/sessions',
+        expect.objectContaining({ capacityOverride: 11 }),
+      ),
+    );
+    expect(apiMocks.patch).not.toHaveBeenCalled();
+  });
+
+  it('empêche une capacité invalide et propose de reprendre celle de l’offre', async () => {
+    render(<ExperiencesPage />);
+    await clickWhenEnabled('Planifier une date');
+    const places = await screen.findByLabelText('Places disponibles');
+    const add = screen.getByRole('button', { name: 'Ajouter une date' });
+    fireEvent.change(places, { target: { value: '0' } });
+    expect(add).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+    expect(places).toHaveValue(12);
+    expect(add).toBeEnabled();
+  });
+
+  it('filtre les participants par date et ne compte que les places confirmées', async () => {
+    const second = {
+      ...session,
+      id: 'second',
+      startsAt: addDays(sessionStartsAt, 1).toISOString(),
+      endsAt: addDays(sessionEndsAt, 1).toISOString(),
+    };
+    apiMocks.get.mockImplementation(async (path: string) => {
+      if (path.startsWith('experiences?')) return { data: [experience] };
+      if (path.includes('/sessions?'))
+        return { data: [second, { ...session, reservationCount: 2, capacityOverride: 6 }] };
+      if (path.startsWith('experience-reservations'))
+        return {
+          data: [
+            reservation,
+            { ...reservation, id: 'cancel', status: 'CANCELLED', customerName: 'Annulation' },
+            {
+              ...reservation,
+              id: 'other',
+              sessionId: 'second',
+              customerName: 'Autre date',
+              quantity: 4,
+            },
+          ],
+        };
+      return { data: { canBook: false, blocker: 'pilot_closed' } };
+    });
+    render(<ExperiencesPage />);
+    const first = await screen.findByRole('button', { name: /2 \/ 6 places réservées/ });
+    expect(screen.getByText('4 / 12 places réservées')).toBeInTheDocument();
+    expect(first).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText(/Autre date/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /4 \/ 12 places réservées/ }));
+    expect(screen.getByText(/Autre date/)).toBeInTheDocument();
+    fireEvent.click(first);
+    expect(screen.queryByText(/Autre date/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Alice Martin/)).toBeInTheDocument();
+    expect(screen.getByText('Annulée')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Toutes les dates' }));
+    expect(screen.getByText(/Autre date/)).toBeInTheDocument();
+  });
+
+  it('distingue les paiements des montants réservés et compare les taux par capacité', async () => {
+    const tomorrow = addDays(new Date(), 1);
+    const next = {
+      ...session,
+      startsAt: tomorrow.toISOString(),
+      endsAt: new Date(tomorrow.getTime() + 5400000).toISOString(),
+      capacityOverride: 5,
+      reservationCount: 3,
+    };
+    const later = { ...session, id: 'later', capacityOverride: 20 };
+    apiMocks.get.mockImplementation(async (path: string) => {
+      if (path.startsWith('experiences?')) return { data: [experience] };
+      if (path.includes('/sessions?')) return { data: [later, next] };
+      if (path.startsWith('experience-reservations'))
+        return {
+          data: [
+            { ...reservation, paymentStatus: 'PAID' },
+            { ...reservation, id: 'offline', quantity: 1, totalPriceCents: 3000 },
+            { ...reservation, id: 'cancel', status: 'CANCELLED', paymentStatus: 'PAID' },
+            {
+              ...reservation,
+              id: 'later-booking',
+              sessionId: 'later',
+              quantity: 4,
+              totalPriceCents: 18000,
+            },
+          ],
+        };
+      return { data: { canBook: true } };
+    });
+    render(<ExperiencesPage />);
+    expect(await screen.findByRole('heading', { name: /Demain/ })).toBeInTheDocument();
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
+    const metric = (name: string) => screen.getByText(name).nextElementSibling;
+    expect(metric('Places restantes')).toHaveTextContent('2');
+    expect(metric('Réservations confirmées')).toHaveTextContent('2');
+    expect(metric('Montant réservé')).toHaveTextContent('120,00 €');
+    expect(metric('Dont payé en ligne')).toHaveTextContent('90,00 €');
+    const lowest = screen.getByRole('button', { name: /Taux de remplissage le plus bas/ });
+    expect(lowest).toHaveTextContent('4 / 20 places réservées');
+    fireEvent.click(lowest);
+    expect(metric('Places restantes')).toHaveTextContent('16');
+    expect(metric('Dont payé en ligne')).toHaveTextContent('0,00 €');
+    fireEvent.click(screen.getByRole('button', { name: 'Toutes les dates' }));
+    expect(metric('Montant réservé')).toHaveTextContent('300,00 €');
+  });
+
+  it('retrouve les dates à venir au-delà de 100 anciennes sessions et signale les listes incomplètes', async () => {
+    apiMocks.get.mockImplementation(async (path: string) => {
+      if (path.startsWith('experiences?')) return { data: [experience] };
+      if (path.includes('&from=')) return { data: [session] };
+      if (path.includes('/sessions?'))
+        return { data: Array(100).fill({ ...session, startsAt: '2020-01-01T12:00:00Z' }) };
+      return { data: [] };
+    });
+    render(<ExperiencesPage />);
+    expect(await screen.findByText(/Données partielles/)).toBeInTheDocument();
+    expect(screen.queryByText(/0 \/ 12 places réservées/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Montant réservé')).not.toBeInTheDocument();
+    expect(screen.getByText(/Totaux indisponibles/)).toBeInTheDocument();
+  });
+
+  it('conserve les réservations mais retire la planification pour une expérience archivée', async () => {
+    apiMocks.get.mockImplementation(async (path: string) => {
+      if (path.startsWith('experiences?')) return { data: [{ ...experience, status: 'ARCHIVED' }] };
+      if (path.startsWith('experience-reservations')) return { data: [reservation] };
+      return { data: [] };
+    });
+    render(<ExperiencesPage />);
+    expect(await screen.findByText(/Alice Martin/)).toBeInTheDocument();
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ajouter une date' })).not.toBeInTheDocument();
   });
 });

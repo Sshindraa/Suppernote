@@ -1,431 +1,418 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Info, MoreHorizontal } from 'lucide-react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Info, Loader2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Badge } from '@/components/ui/badge';
-import { StatusBadge, type StatusLevel } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { DataFetchError } from '@/components/DataFetchError';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
 import { useApi } from '@/lib/api';
-import { ApiError, featureLockFromError, type FeatureLock } from '@/lib/api-error';
+import { ApiError, featureLockFromError } from '@/lib/api-error';
+import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/types/api';
+import { ReviewSummary } from './ReviewSummary';
+import {
+  ReviewDetail,
+  Score,
+  dateLabel,
+  mealLabel,
+  type Entry,
+  type Task,
+  type Review,
+  type Resolution,
+} from './ReviewDetail';
 
-type Feedback = {
-  id: string;
-  requestId: string;
-  reservationId: string;
-  score: number;
-  comment: string | null;
-  submittedAt: string;
-};
-
-type RecoveryStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'DISMISSED';
-type RecoveryPriority = 'HIGH' | 'NORMAL';
-
-type RecoveryTask = {
-  id: string;
-  feedbackId: string;
-  reservationId: string;
-  status: RecoveryStatus;
-  priority: RecoveryPriority;
-  assigned: boolean;
-  resolutionCode: string | null;
-  resolutionNote: string | null;
-  resolvedAt: string | null;
-  score: number;
-  comment: string | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
-type ListResponse<T> = { data?: T[] };
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
-}
-
-function statusLabel(status: RecoveryStatus): string {
-  return {
-    OPEN: 'À traiter',
-    IN_PROGRESS: 'En cours',
-    RESOLVED: 'Résolue',
-    DISMISSED: 'Classée',
-  }[status];
-}
-
-// Niveau par sens : à traiter = action ; en cours = en cours ; résolue = terminée ; classée = neutre.
-function statusLevel(status: RecoveryStatus): StatusLevel {
-  if (status === 'OPEN') return 'action';
-  if (status === 'IN_PROGRESS') return 'progress';
-  if (status === 'RESOLVED') return 'done';
-  return 'neutral';
-}
-
-function scoreLabel(score: number): string {
-  return `${score}/5`;
-}
-
-function LoadingTable() {
-  return (
-    <div className="space-y-2">
-      {[1, 2, 3, 4].map((row) => (
-        <Skeleton key={row} className="h-14 w-full rounded-xl" />
-      ))}
-    </div>
-  );
-}
+const views = { OPEN: 'À traiter', IN_PROGRESS: 'En cours', RECENT: 'Avis récents' };
+type View = keyof typeof views;
+const pageSize = 8;
+const limit = 100;
+type Data = { feedback: Review[]; tasks: Task[] };
 
 export default function ReputationPage() {
+  const { orgId } = useApi();
+  return <Reviews key={orgId} />;
+}
+
+function Reviews() {
   const { get, patch } = useApi();
-  const [feedback, setFeedback] = useState<Feedback[]>([]);
-  const [tasks, setTasks] = useState<RecoveryTask[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [action, setAction] = useState<string | null>(null);
-  const [selectedTask, setSelectedTask] = useState<RecoveryTask | null>(null);
-  // Échec du chargement ou module fermé : on n'affiche ni « 0 retour » ni « aucune récupération à traiter ».
-  const [loadError, setLoadError] = useState('');
-  const [lock, setLock] = useState<FeatureLock | null>(null);
+  const [data, setData] = useState<Data>();
+  const [loadError, setLoadError] = useState<unknown>();
+  const [revision, refresh] = useState(0);
+  const [pending, setPending] = useState('');
+  const [detail, setDetail] = useState<{ entry: Entry; closing: boolean }>();
+  const [view, setView] = useState<View>();
+  const [score, setScore] = useState(0);
+  const [commentsOnly, setCommentsOnly] = useState(false);
+  const [page, setPage] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError('');
-    setLock(null);
-    try {
-      // Les demandes à traiter sont chargées par état : une note faible récente ne doit jamais disparaître
-      // derrière 100 demandes déjà classées.
-      const [feedbackResponse, openResponse, inProgressResponse] = await Promise.all([
-        get<ListResponse<Feedback>>('reputation/feedback?limit=100'),
-        get<ListResponse<RecoveryTask>>('reputation/recovery-tasks?status=OPEN&limit=100'),
-        get<ListResponse<RecoveryTask>>('reputation/recovery-tasks?status=IN_PROGRESS&limit=100'),
-      ]);
-      setFeedback(Array.isArray(feedbackResponse.data) ? feedbackResponse.data : []);
-      setTasks([
-        ...(Array.isArray(openResponse.data) ? openResponse.data : []),
-        ...(Array.isArray(inProgressResponse.data) ? inProgressResponse.data : []),
-      ]);
-    } catch (err: unknown) {
-      setLock(featureLockFromError(err));
-      setLoadError(getErrorMessage(err, 'Impossible de charger la réputation.'));
-      setFeedback([]);
-      setTasks([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [get]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const showContent = !lock && !loadError;
-  const averageScore = useMemo(() => {
-    if (feedback.length === 0) return null;
-    return feedback.reduce((sum, item) => sum + item.score, 0) / feedback.length;
-  }, [feedback]);
-  const openTasks = tasks.filter((task) => task.status === 'OPEN').length;
-  const activeTasks = tasks.filter(
-    (task) => task.status === 'OPEN' || task.status === 'IN_PROGRESS',
-  );
-
-  async function updateTask(task: RecoveryTask, status: RecoveryStatus) {
-    setAction(`${task.id}:${status}`);
-    try {
-      const response = await patch<{ data?: RecoveryTask }>(
-        `reputation/recovery-tasks/${task.id}`,
-        {
-          status,
-          ...(status === 'RESOLVED'
-            ? {
-                resolutionCode: 'CONTACTED',
-                resolutionNote: 'Traitée depuis la boîte de récupération.',
-              }
-            : {}),
-        },
-      );
-      if (response.data) {
-        setTasks((previous) =>
-          previous.map((item) => (item.id === task.id ? response.data! : item)),
-        );
-      }
-    } catch (err: unknown) {
-      if (err instanceof ApiError && (err.kind === 'conflict' || err.kind === 'not-found')) {
-        // Un collègue a déjà traité cette demande, ou la page n'est plus à jour : on la rafraîchit.
-        await load();
-        toast.error('Cette demande a déjà été traitée par un collègue. La liste est actualisée.');
-      } else {
-        toast.error(getErrorMessage(err, 'Impossible de mettre à jour cette demande.'));
-      }
-    } finally {
-      setAction(null);
-    }
+  function reload() {
+    setLoadError(undefined);
+    setData(undefined);
+    setDetail(undefined);
+    setPage(0);
+    refresh((i) => i + 1);
   }
 
+  useEffect(() => {
+    let current = true;
+    async function read<T>(path: string) {
+      const response = await get<{ data: T[] }>(path);
+      if (!Array.isArray(response.data)) throw new Error('Impossible de charger les avis.');
+      return response.data;
+    }
+    // Une file distincte par état évite que les avis clôturés masquent les suivis actifs.
+    Promise.all([
+      read<Review>('reputation/feedback?limit=' + limit),
+      read<Task>('reputation/recovery-tasks?status=OPEN&limit=' + limit),
+      read<Task>('reputation/recovery-tasks?status=IN_PROGRESS&limit=' + limit),
+    ])
+      .then(([feedback, open, progress]) => {
+        if (!current) return;
+        setData({ feedback, tasks: [...open, ...progress] });
+        setView(
+          (previous) =>
+            previous ?? (open.length ? 'OPEN' : progress.length ? 'IN_PROGRESS' : 'RECENT'),
+        );
+      })
+      .catch((error) => {
+        if (current) setLoadError(error);
+      });
+    return () => {
+      current = false;
+    };
+  }, [get, revision]);
+
+  const lock = featureLockFromError(loadError);
+  const loading = !data && !loadError;
+  const { feedback = [], tasks = [] } = data ?? {};
+  const currentView = view ?? 'OPEN';
+  const recent = currentView === 'RECENT';
+  const counts = {
+    OPEN: tasks.filter((task) => task.status === 'OPEN').length,
+    IN_PROGRESS: tasks.filter((task) => task.status === 'IN_PROGRESS').length,
+    RECENT: feedback.length,
+  };
+  const entries: Entry[] = recent
+    ? feedback.map((item) => ({ ...item, task: tasks.find((task) => task.feedbackId === item.id) }))
+    : tasks
+        .filter((task) => task.status === currentView)
+        .map((task) => ({
+          ...task,
+          id: task.feedbackId,
+          task,
+          submittedAt:
+            task.submittedAt ??
+            feedback.find((item) => item.id === task.feedbackId)?.submittedAt ??
+            task.createdAt,
+        }))
+        .sort((a, b) => a.score - b.score || Date.parse(b.submittedAt) - Date.parse(a.submittedAt));
+  const filtered = entries.filter(
+    (item) => (!score || item.score === score) && (!commentsOnly || item.comment?.trim()),
+  );
+  const pageIndex = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
+  const start = pageIndex * pageSize;
+
+  function switchView(next: View) {
+    setView(next);
+    setPage(0);
+    setScore(0);
+    setCommentsOnly(false);
+  }
+  function changePage(next: number) {
+    setPage(next);
+    list.current?.focus({ preventScroll: true });
+    list.current?.scrollIntoView?.({ block: 'start' });
+  }
+
+  async function updateTask(task: Task, resolution?: Resolution) {
+    if (pending) return;
+    const status = resolution ? 'RESOLVED' : 'IN_PROGRESS';
+    setPending(task.id);
+    try {
+      const response = await patch<{ data: Task }>('reputation/recovery-tasks/' + task.id, {
+        status,
+        ...resolution,
+      });
+      if (response.data?.id !== task.id || response.data.status !== status)
+        throw new Error('Impossible de confirmer la mise à jour.');
+      setData(
+        (previous) =>
+          previous && {
+            ...previous,
+            tasks: resolution
+              ? previous.tasks.filter((item) => item.id !== task.id)
+              : previous.tasks.map((item) =>
+                  item.id === task.id ? { ...item, ...response.data } : item,
+                ),
+          },
+      );
+      setDetail(undefined);
+      if (counts.OPEN >= limit || counts.IN_PROGRESS >= limit) reload();
+      if (resolution) {
+        toast.success('Suivi clôturé.');
+      } else {
+        toast.success('Avis déplacé dans « En cours ».', {
+          action: { label: 'Voir', onClick: () => switchView('IN_PROGRESS') },
+        });
+      }
+    } catch (error: unknown) {
+      if (error instanceof ApiError && (error.kind === 'conflict' || error.kind === 'not-found')) {
+        reload();
+        toast.error('Cette demande a déjà été traitée par un collègue. La liste est actualisée.');
+      } else {
+        toast.error(getErrorMessage(error, 'Impossible de mettre à jour ce suivi.'));
+      }
+    } finally {
+      setPending('');
+    }
+  }
+  const hasFilter = !!score || commentsOnly;
   return (
-    <div className="w-full space-y-6">
-      <header className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Réputation</h1>
-          </div>
+    <div className="w-full space-y-5 pb-8">
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Avis clients</h1>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="rounded-full p-1 text-muted-foreground transition-all duration-200 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label="Comment fonctionne le suivi des avis ?"
+                >
+                  <Info className="size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-xs">
+                Ces avis sont privés. Une note de 1 ou 2 sur 5 ouvre un suivi pour votre équipe.
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
         <Button
           variant="outline"
-          onClick={() => void load()}
-          disabled={loading}
-          className="w-fit transition-all duration-200"
+          aria-label="Actualiser"
+          disabled={loading || !!pending}
+          onClick={reload}
         >
-          Actualiser
+          <RefreshCw className={cn(loading && 'animate-spin')} />
+          <span className="hidden sm:inline">Actualiser</span>
         </Button>
       </header>
-
       {lock ? (
         <FeatureLockCard lock={lock} feature="Réputation" />
       ) : loadError ? (
-        <DataFetchError message={loadError} onRetry={() => void load()} retrying={loading} />
-      ) : null}
-      {showContent ? (
+        <DataFetchError
+          message={getErrorMessage(loadError, 'Impossible de charger les avis.')}
+          onRetry={reload}
+          retrying={false}
+        />
+      ) : loading ? (
+        <div role="status" aria-label="Chargement des avis" className="space-y-3">
+          <Skeleton className="h-40 w-full rounded-2xl" />
+          {[1, 2, 3, 4].map((row) => (
+            <Skeleton key={row} className="h-16 w-full" />
+          ))}
+        </div>
+      ) : (
         <>
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    Boîte de récupération
-                  </CardTitle>
-                </div>
-                <Badge variant="secondary">
-                  {activeTasks.length} active{activeTasks.length > 1 ? 's' : ''}
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {loading ? (
-                <LoadingTable />
-              ) : tasks.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Aucune récupération à traiter</p>
-              ) : (
-                <Table className="block w-full md:table [&_th]:px-2 [&_td]:px-2">
-                  <TableHeader className="hidden md:table-header-group">
-                    <TableRow>
-                      <TableHead>Note</TableHead>
-                      <TableHead>État</TableHead>
-                      <TableHead className="hidden md:table-cell">Créée</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody className="block md:table-row-group">
-                    {tasks.map((task) => (
-                      <TableRow
-                        key={task.id}
-                        className="block space-y-2 py-3 md:table-row md:space-y-0 md:py-0"
-                      >
-                        <TableCell className="block md:table-cell">
-                          <div className="flex items-center gap-2">
-                            <StatusBadge level={task.priority === 'HIGH' ? 'action' : 'neutral'}>
-                              {scoreLabel(task.score)}
-                            </StatusBadge>
-                            {task.comment ? (
-                              <span className="max-w-[18rem] whitespace-normal break-words text-sm">
-                                {task.comment}
-                              </span>
-                            ) : null}
-                          </div>
-                        </TableCell>
-                        <TableCell className="block md:table-cell">
-                          <StatusBadge level={statusLevel(task.status)}>
-                            {statusLabel(task.status)}
-                          </StatusBadge>
-                        </TableCell>
-                        <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
-                          {formatDate(task.createdAt)}
-                        </TableCell>
-                        <TableCell className="block text-left md:table-cell md:text-right">
-                          <div className="flex justify-start gap-2 md:justify-end">
-                            {task.status === 'OPEN' ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => void updateTask(task, 'IN_PROGRESS')}
-                                disabled={action !== null}
-                              >
-                                Prendre en charge
-                              </Button>
-                            ) : null}
-                            {task.status === 'IN_PROGRESS' ? (
-                              <Button
-                                size="sm"
-                                onClick={() => void updateTask(task, 'RESOLVED')}
-                                disabled={action !== null}
-                              >
-                                Marquer résolue
-                              </Button>
-                            ) : null}
-                            <DropdownMenu modal={false}>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  size="icon"
-                                  variant="outline"
-                                  className="h-9 w-9 shrink-0 transition-all duration-200"
-                                  aria-label={`Autres actions pour le retour du ${formatDate(task.createdAt)}`}
-                                >
-                                  <MoreHorizontal className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={() => setSelectedTask(task)}>
-                                  Voir le retour
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                            {action?.startsWith(`${task.id}:`) ? (
-                              <span className="sr-only">Mise à jour…</span>
-                            ) : null}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Card>
-              <CardHeader className="pb-2">
-                <div className="flex items-center gap-2">
-                  <CardDescription>Note moyenne</CardDescription>
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="Comprendre la note moyenne"
-                          className="rounded text-muted-foreground transition-all duration-200 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <Info className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>Sur les retours chargés (100 maximum).</TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </div>
-                <CardTitle className="text-3xl tabular-nums">
-                  {averageScore === null
-                    ? '—'
-                    : `${averageScore.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}/5`}
-                </CardTitle>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Retours reçus</CardDescription>
-                <CardTitle className="text-3xl tabular-nums">
-                  {loading ? '—' : feedback.length}
-                </CardTitle>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Récupérations ouvertes</CardDescription>
-                <CardTitle className="text-3xl tabular-nums">{loading ? '—' : openTasks}</CardTitle>
-              </CardHeader>
-            </Card>
-          </div>
-
-          <details open className="group rounded-xl border border-border bg-card">
-            <summary className="flex cursor-pointer list-none items-center gap-2 p-4 text-base font-semibold transition-all duration-200 [&::-webkit-details-marker]:hidden">
-              <ChevronDown className="h-4 w-4 transition-all duration-200 group-open:rotate-180" />
-              Retours récents
-            </summary>
-            <Card className="border-0 shadow-none">
-              <CardContent>
-                {loading ? (
-                  <LoadingTable />
-                ) : feedback.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Aucun retour pour le moment.</p>
-                ) : (
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {feedback.slice(0, 8).map((item) => (
-                      <div
-                        key={item.id}
-                        className="rounded-xl border border-border p-4 transition-all duration-200"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <StatusBadge level={item.score <= 2 ? 'action' : 'neutral'}>
-                            {scoreLabel(item.score)}
-                          </StatusBadge>
-                          <span className="text-xs text-muted-foreground">
-                            {formatDate(item.submittedAt)}
-                          </span>
-                        </div>
-                        <p className="mt-3 text-sm text-foreground">
-                          {item.comment || 'Aucun commentaire.'}
-                        </p>
-                      </div>
-                    ))}
+          {!!feedback.length && <ReviewSummary reviews={feedback} />}
+          <div ref={list} tabIndex={-1} className="scroll-mt-24 outline-none">
+            <Tabs value={currentView} onValueChange={(value) => switchView(value as View)}>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
+                <TabsList
+                  aria-label="Suivi des avis"
+                  className="w-full justify-between gap-1 border-b sm:w-auto sm:justify-start sm:gap-6 sm:border-0"
+                >
+                  {(Object.keys(views) as View[]).map((key) => (
+                    <TabsTrigger
+                      key={key}
+                      value={key}
+                      className="min-h-11 gap-1 pb-0 text-xs sm:gap-1.5 sm:text-sm"
+                    >
+                      {views[key]}{' '}
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        {counts[key]}
+                        {key !== 'RECENT' && counts[key] >= limit ? '+' : ''}
+                      </span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                {!!entries.length && (
+                  <div className="mb-2 flex flex-wrap items-center gap-3 sm:mb-1">
+                    {(commentsOnly || entries.some((item) => item.comment?.trim())) && (
+                      <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-foreground"
+                          checked={commentsOnly}
+                          onChange={(event) => {
+                            setCommentsOnly(event.target.checked);
+                            setPage(0);
+                          }}
+                        />
+                        Avec commentaire
+                      </label>
+                    )}
+                    <select
+                      aria-label="Filtrer par note"
+                      value={score}
+                      onChange={(event) => {
+                        setScore(Number(event.target.value));
+                        setPage(0);
+                      }}
+                      className="h-10 cursor-pointer rounded-lg border border-input bg-background px-3 text-sm transition-all duration-200 hover:bg-muted/50"
+                    >
+                      <option value={0}>Toutes les notes</option>
+                      {(recent ? [5, 4, 3, 2, 1] : [1, 2]).map((value) => (
+                        <option key={value} value={value}>
+                          {value} sur 5
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 )}
-              </CardContent>
-            </Card>
-          </details>
+              </div>
+              <TabsContent value={currentView}>
+                {!filtered.length ? (
+                  <Card className="flex flex-wrap items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
+                    {hasFilter && entries.length ? (
+                      <>
+                        Aucun avis pour ces critères.
+                        <Button variant="outline" onClick={() => switchView(currentView)}>
+                          Effacer les filtres
+                        </Button>
+                      </>
+                    ) : recent ? (
+                      'Aucun avis reçu pour le moment.'
+                    ) : currentView === 'OPEN' ? (
+                      'Aucun avis à traiter.'
+                    ) : (
+                      'Aucun suivi en cours.'
+                    )}
+                  </Card>
+                ) : (
+                  <>
+                    <Card className="divide-y divide-border overflow-hidden">
+                      {filtered.slice(start, start + pageSize).map((entry) => {
+                        const { task } = entry;
+                        const meal = mealLabel(entry);
+                        const received = 'Reçu le ' + dateLabel(entry.submittedAt, entry.timezone);
+                        const text = entry.comment?.trim();
+                        const closing = task?.status === 'IN_PROGRESS';
+                        return (
+                          <div
+                            key={entry.id}
+                            className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-all duration-200 hover:bg-muted/40 sm:flex-nowrap sm:px-5"
+                          >
+                            <button
+                              id={'review-' + entry.id}
+                              disabled={!!pending}
+                              className="group flex min-w-0 basis-full items-center gap-3 rounded-lg text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-1 sm:gap-5"
+                              onClick={() => setDetail({ entry, closing: false })}
+                            >
+                              <Score score={entry.score} />{' '}
+                              <span className="min-w-0 flex-1 space-y-1 lg:flex lg:items-center lg:justify-between lg:gap-4 lg:space-y-0">
+                                <span className="min-w-0">
+                                  <span className="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] group-hover:underline group-hover:underline-offset-4">
+                                    {text || meal || 'Avis sans commentaire'}
+                                  </span>{' '}
+                                  {text && meal && (
+                                    <span className="mt-1 block text-xs text-muted-foreground sm:text-sm">
+                                      {meal}
+                                    </span>
+                                  )}
+                                </span>{' '}
+                                <span className="block shrink-0 text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                                  {received}
+                                </span>
+                              </span>
+                              <ChevronRight
+                                className="size-4 shrink-0 text-muted-foreground"
+                                aria-hidden
+                              />
+                            </button>
+                            {task && (
+                              <Button
+                                variant="outline"
+                                aria-describedby={'review-' + entry.id}
+                                className="ml-auto h-10 w-full sm:w-auto"
+                                disabled={!!pending}
+                                onClick={() =>
+                                  closing
+                                    ? setDetail({ entry, closing: true })
+                                    : void updateTask(task)
+                                }
+                              >
+                                {pending === task.id && <Loader2 className="animate-spin" />}
+                                {closing ? 'Clôturer le suivi' : 'Prendre en charge'}
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </Card>
+                    {filtered.length > pageSize && (
+                      <nav
+                        aria-label="Pages des avis"
+                        className="mt-4 flex items-center justify-between gap-3"
+                      >
+                        <span
+                          aria-live="polite"
+                          className="text-sm tabular-nums text-muted-foreground"
+                        >
+                          {start + 1}–{Math.min(start + pageSize, filtered.length)} sur{' '}
+                          {filtered.length}
+                        </span>
+                        <div className="flex gap-2">
+                          <Button
+                            size="icon"
+                            variant="outline"
+                            aria-label="Page précédente"
+                            disabled={pageIndex === 0}
+                            onClick={() => changePage(pageIndex - 1)}
+                          >
+                            <ChevronLeft />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="outline"
+                            aria-label="Page suivante"
+                            disabled={start + pageSize >= filtered.length}
+                            onClick={() => changePage(pageIndex + 1)}
+                          >
+                            <ChevronRight />
+                          </Button>
+                        </div>
+                      </nav>
+                    )}
+                  </>
+                )}
+                {!recent && counts[currentView] >= limit && (
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    La liste est limitée aux 100 premiers suivis. Actualisez-la après traitement.
+                  </p>
+                )}
+              </TabsContent>
+            </Tabs>
+          </div>
         </>
-      ) : null}
-      <Dialog
-        open={selectedTask !== null}
-        onOpenChange={(open) => {
-          if (!open) setSelectedTask(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Retour client</DialogTitle>
-            <DialogDescription>
-              {selectedTask && formatDate(selectedTask.createdAt)}
-            </DialogDescription>
-          </DialogHeader>
-          {selectedTask && (
-            <div className="space-y-3">
-              <StatusBadge level={selectedTask.score <= 2 ? 'action' : 'neutral'}>
-                {scoreLabel(selectedTask.score)}
-              </StatusBadge>
-              <p className="whitespace-pre-wrap break-words text-sm">
-                {selectedTask.comment || 'Aucun commentaire.'}
-              </p>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      )}
+      {detail && (
+        <ReviewDetail
+          entry={detail.entry}
+          closing={detail.closing}
+          pending={!!pending}
+          onClose={() => setDetail(undefined)}
+          onTake={updateTask}
+          onResolve={updateTask}
+        />
+      )}
     </div>
   );
 }

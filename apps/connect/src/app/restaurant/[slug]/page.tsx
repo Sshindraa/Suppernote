@@ -356,7 +356,9 @@ export default async function RestaurantPage({
   if (restaurant.slug === SUPPERNOTE_DEMO_SLUG) {
     return (
       <>
-        {isPreview && <PreviewSize />}
+        {isPreview && (
+          <PreviewSize dashboard={new URL(process.env.DASHBOARD_URL ?? SITE_URL).origin} />
+        )}
         {trackVisit && (
           <PageViewTracker
             connectVisit={connectVisit}
@@ -482,7 +484,9 @@ export default async function RestaurantPage({
   const context = (
     <>
       {' '}
-      {isPreview && <PreviewSize />}
+      {isPreview && (
+        <PreviewSize dashboard={new URL(process.env.DASHBOARD_URL ?? SITE_URL).origin} />
+      )}
       {trackVisit && (
         <PageViewTracker
           connectVisit={connectVisit}

@@ -1,9 +1,9 @@
 'use client';
 
-// Parcours d'installation de la réservation sur le site du restaurant. Les couleurs ne sont pas
-// réglables : le widget n'en tient pas compte.
-
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { useApi } from '@/lib/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -14,7 +14,7 @@ import { WidgetSetup } from '@/features/widget/WidgetSetup';
 
 type ConnectSettings = {
   restaurantId: string;
-  slug: string;
+  slug: string | null;
   name: string;
   connectPublished: boolean;
   websiteUrl?: string | null;
@@ -22,31 +22,34 @@ type ConnectSettings = {
 
 export default function WidgetIntegrationPage() {
   const { get, post, orgId } = useApi();
-  const [settings, setSettings] = useState<ConnectSettings | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadData = useCallback(() => {
-    if (!orgId) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    get<ConnectSettings>(`restaurants/${orgId}/connect`)
-      .then((s) => setSettings(s))
-      .catch((err: unknown) => {
-        setSettings(null);
-        setError(getErrorMessage(err, 'Impossible de charger la configuration du widget.'));
-      })
-      .finally(() => setLoading(false));
-  }, [orgId, get]);
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{
+    orgId: string;
+    settings?: ConnectSettings | null;
+    error?: string;
+  } | null>(null);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (!orgId) return;
+    let cancelled = false;
+    get<ConnectSettings>(`restaurants/${orgId}/connect`).then(
+      (settings) => {
+        if (!cancelled) setResult({ orgId, settings });
+      },
+      (err: unknown) => {
+        if (!cancelled)
+          setResult({
+            orgId,
+            error: getErrorMessage(err, 'Impossible de charger la configuration du widget.'),
+          });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId, get, attempt]);
 
-  if (!orgId && !loading) {
+  if (!orgId) {
     return (
       <Card>
         <CardContent className="py-12 text-center text-muted-foreground">
@@ -56,26 +59,54 @@ export default function WidgetIntegrationPage() {
     );
   }
 
+  const loading = result?.orgId !== orgId;
+  const settings = !loading ? result?.settings : null;
+  const publishedSlug = settings?.connectPublished && settings.slug;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <OnboardingLockBanner task="connect-identity" />
-      <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Widget</h1>
+      {!publishedSlug && (
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Réservations en ligne</h1>
+      )}
 
       {loading ? (
         <div className="space-y-6">
           <Skeleton className="h-48 w-full rounded-xl" />
           <Skeleton className="h-96 w-full rounded-xl" />
         </div>
-      ) : error ? (
-        <DataFetchError message={error} onRetry={loadData} retrying={loading} />
+      ) : result?.error ? (
+        <DataFetchError
+          message={result.error}
+          onRetry={() => {
+            setResult(null);
+            setAttempt((n) => n + 1);
+          }}
+          retrying={loading}
+        />
       ) : !settings ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
             Aucune donnée disponible pour ce restaurant.
           </CardContent>
         </Card>
+      ) : !publishedSlug ? (
+        <Card className="flex flex-wrap items-center justify-between gap-4 p-6">
+          <p>Publiez votre page Connect pour activer la réservation en ligne.</p>
+          <Button asChild>
+            <Link href="/dashboard/connect">
+              Configurer Connect <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        </Card>
       ) : (
-        <WidgetSetup slug={settings.slug} websiteUrl={settings.websiteUrl} api={{ get, post }} />
+        <WidgetSetup
+          key={settings.restaurantId}
+          restaurantId={settings.restaurantId}
+          name={settings.name}
+          slug={publishedSlug}
+          websiteUrl={settings.websiteUrl}
+          api={{ get, post }}
+        />
       )}
     </div>
   );

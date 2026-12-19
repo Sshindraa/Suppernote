@@ -14,6 +14,8 @@ datasource db {
 // Pour les dropper : DROP TABLE IF EXISTS users, sessions, accounts, verifications CASCADE;
 
 model Restaurant {
+  connectSite                ConnectSite?
+  connectAddresses           ConnectAddress[]
   id                         String                 @id @default(uuid())
   /// Compte commercial auquel appartient cet établissement.
   /// Nullable pendant le backfill initial pour préserver les restaurants existants.
@@ -572,6 +574,7 @@ model Reservation {
   // pas sans preview feature partialIndexes, d'ou ce commentaire.
   consumedHoldId         String?            @unique @map("consumed_hold_id")
   source                 String?            @map("source") // google|chatgpt|perplexity|bing|restaurant_website|instagram|qr_code|direct|unknown|web
+  qrSupport              String?            @map("qr_support") @db.VarChar(32)
 
   // Réservation test (dashboard) : jamais visible dans le restaurant, purgée après 24 h.
   isTest Boolean @default(false) @map("is_test")
@@ -3187,4 +3190,25 @@ model DemoRequest {
 
   @@index([status, createdAt], map: "demo_requests_status_created_idx")
   @@map("demo_requests")
+}
+
+model ConnectSite {
+  restaurantId String     @id @map("restaurant_id")
+  revision     Int        @default(0)
+  draft        Json?
+  published    Json?
+  history      Json       @default("[]")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@map("connect_sites")
+}
+
+model ConnectAddress {
+  address      String     @id
+  restaurantId String     @map("restaurant_id")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId])
+  @@map("connect_addresses")
 }

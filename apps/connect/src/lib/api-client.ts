@@ -32,6 +32,9 @@ async function getApiUrl(): Promise<string> {
 }
 
 export type PublicRestaurantDto = {
+  site?: import('@suppernote/shared').ConnectDesign;
+  lat?: number;
+  lng?: number;
   id: string;
   slug: string;
   name: string;
@@ -46,6 +49,7 @@ export type PublicRestaurantDto = {
   cuisineTypes: string[];
   priceRange?: string;
   openingHours: Array<{ day: string; open: string; close: string }>;
+  closures?: Array<{ startDate: string; endDate: string }>;
   reservationUrl: string;
   images: { cover?: string; gallery: string[] };
   ambiance?: string[];
@@ -88,6 +92,7 @@ export type AvailabilityDto = {
 };
 
 export type SitemapRestaurantEntry = {
+  address?: string;
   slug: string;
   updatedAt: string;
   publishedAt: string;
@@ -113,12 +118,22 @@ function apiUnavailable(path: string, res: Response): Error {
  */
 export async function fetchPublicRestaurant(
   slug: string,
-  options: { revalidate?: number; tags?: string[]; preview?: boolean } = {},
+  options: {
+    revalidate?: number;
+    tags?: string[];
+    preview?: boolean;
+    site?: boolean;
+    byAddress?: boolean;
+  } = {},
 ): Promise<PublicRestaurantDto | null> {
-  const query = options.preview ? '?preview=1' : '';
+  const query = options.site
+    ? '?site=' + (options.byAddress ? 'address' : '1') + (options.preview ? '&preview=1' : '')
+    : options.preview
+      ? '?preview=1'
+      : '';
   const res = await fetch(`${await getApiUrl()}/public/r/${slug}${query}`, {
     next: {
-      revalidate: options.preview ? 0 : (options.revalidate ?? 60),
+      revalidate: options.preview || options.site ? 0 : (options.revalidate ?? 60),
       tags: options.tags ?? [`restaurant:${slug}`],
     },
   });

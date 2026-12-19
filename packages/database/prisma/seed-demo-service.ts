@@ -1,5 +1,5 @@
 /**
- * Service de démo « en cours » chez le restaurant DEMO_RESTAURANT_ID (Carmelo en local), calé sur
+ * Service de démo « en cours » chez le restaurant DEMO_RESTAURANT_ID (restaurant de démo en local), calé sur
  * l'heure d'exécution : tables installées, partis, retard, absence, arrivées imminentes, deux
  * réservations à placer, et le service du soir si on lance la démo avant 16 h.
  *

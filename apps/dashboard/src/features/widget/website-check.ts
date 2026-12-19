@@ -1,4 +1,5 @@
 import type { useApi } from '@/lib/api';
+import { defaultColors, type WidgetColors } from '@/lib/widget-colors';
 import { buildWidgetSnippet, WIDGET_HOST } from '@/lib/widget-snippet';
 
 // Contrat de l'API d'analyse (apps/api, PR séparée) : POST dashboard/website-check et
@@ -84,49 +85,52 @@ const COMPETITOR_LABELS = new Map<string, string>([
   ['guestonline', 'Guestonline'],
 ]);
 
-const OTHER_GUIDE = [
-  'Collez le code juste avant la balise </body> de vos pages.',
-  'Ou transmettez ce message à la personne qui gère votre site.',
-];
-
-const PLATFORM_STEPS: Record<WebsitePlatform, string[]> = {
-  wordpress: [
-    'Ouvrez la page où afficher le bouton.',
-    'Ajoutez un bloc « HTML personnalisé » et collez le code (ou placez-le dans l’en-tête du site).',
-    'Enregistrez puis publiez la page.',
-  ],
-  wix: [
-    'Ouvrez Paramètres > Code personnalisé.',
-    'Ajoutez le code et choisissez les pages concernées.',
-    'Publiez votre site.',
-  ],
-  squarespace: [
-    'Ouvrez Paramètres > Injection de code.',
-    'Collez le code dans l’en-tête ou le pied de page.',
-    'Enregistrez puis publiez le site.',
-  ],
-  webflow: [
-    'Ouvrez les paramètres du site > Custom code.',
-    'Collez le code dans la zone « Head code » ou « Footer code ».',
-    'Publiez le site.',
-  ],
-  shopify: OTHER_GUIDE,
-  unknown: OTHER_GUIDE,
+const FORM_BLOCKS: Record<WebsitePlatform, string> = {
+  wordpress: 'un bloc « HTML personnalisé »',
+  wix: 'un élément d’intégration HTML',
+  squarespace: 'un bloc de code HTML',
+  webflow: 'un élément « Code Embed »',
+  shopify: 'un bloc « Liquid personnalisé »',
+  unknown: 'un bloc HTML qui accepte les scripts',
 };
 
-export function platformSteps(platform: WebsitePlatform): string[] {
-  return PLATFORM_STEPS[platform];
+export function platformSteps(platform: WebsitePlatform, choice: InstallChoice): string[] {
+  const publish = 'Publiez la page puis ouvrez-la pour vérifier que le formulaire s’affiche.';
+  if (choice === 'form') {
+    return [
+      `Ajoutez ${FORM_BLOCKS[platform]} à l’endroit où vous souhaitez afficher le formulaire.`,
+      'Collez le code dans ce bloc et enregistrez.',
+      publish,
+    ];
+  }
+  const location: Record<WebsitePlatform, string> = {
+    wordpress: 'dans le pied de page de votre site',
+    wix: 'dans Paramètres > Code personnalisé',
+    squarespace: 'dans Paramètres > Injection de code',
+    webflow: 'dans les paramètres du site, sous Custom code > Footer code',
+    shopify: 'avant la balise </body> du thème',
+    unknown: 'avant la balise </body> des pages concernées',
+  };
+  return [
+    'Remplacez l’adresse de chaque bouton « Réserver » par le lien de réservation.',
+    `Ajoutez le script une seule fois ${location[platform]}.`,
+    'Publiez le site puis cliquez sur « Réserver » pour vérifier que la fenêtre s’ouvre.',
+  ];
 }
 
-export function buildBookingUrl(slug: string): string {
-  return `${WIDGET_HOST}/restaurant/${encodeURIComponent(slug)}`;
+export function buildBookingUrl(slug: string, colors: WidgetColors): string {
+  const params = new URLSearchParams({
+    primary: colors.primary.slice(1),
+    accent: colors.accent.slice(1),
+  });
+  return `${WIDGET_HOST}/widget/${encodeURIComponent(slug)}?${params}`;
 }
 
 /** Ligne à ajouter une seule fois sur le site pour que les boutons « Réserver » ouvrent la fenêtre. */
-export function buildEmbedScriptLine(slug: string): string {
+export function buildEmbedScriptLine(slug: string, colors: WidgetColors = defaultColors): string {
   const hostAttr = WIDGET_HOST === PROD_WIDGET_HOST ? '' : ` data-host="${WIDGET_HOST}"`;
   // data-mode="modal" : sans cet attribut, embed.js reste en mode formulaire intégré.
-  return `<script src="${WIDGET_HOST}/embed.js" data-slug="${slug}"${hostAttr} data-mode="modal" defer></script>`;
+  return `<script src="${WIDGET_HOST}/embed.js" data-slug="${slug}"${hostAttr} data-primary="${colors.primary}" data-accent="${colors.accent}" data-mode="modal" defer></script>`;
 }
 
 /** Sans réponse de secours, on suit l'analyse : des boutons trouvés → on les garde. */
@@ -156,7 +160,7 @@ export function bookingTargetLabel(target: BookingTarget): string {
   return BOOKING_TARGET_LABELS[target];
 }
 
-export type InstallStatus = { tone: 'empty' | 'ok' | 'stale'; message: string };
+export type InstallStatus = { tone: 'empty' | 'ok' | 'stale' | 'incomplete'; message: string };
 
 function latestHeartbeat(heartbeats: Heartbeat[]): Heartbeat | null {
   let latest: Heartbeat | null = null;
@@ -176,7 +180,7 @@ function relativeAge(ageMs: number): string {
 
 export function describeInstallStatus(heartbeats: Heartbeat[], now: Date): InstallStatus {
   const latest = latestHeartbeat(heartbeats);
-  if (!latest) return { tone: 'empty', message: 'Pas encore détecté' };
+  if (!latest) return { tone: 'empty', message: 'Widget non détecté' };
 
   const ageMs = now.getTime() - new Date(latest.at).getTime();
   if (ageMs > STALE_AFTER_DAYS * DAY_MS) {
@@ -186,9 +190,15 @@ export function describeInstallStatus(heartbeats: Heartbeat[], now: Date): Insta
       message: `Plus vu depuis ${days} jours, votre site a peut-être changé.`,
     };
   }
+  if (latest.buttons === 0 && latest.mode === 'modal') {
+    return {
+      tone: 'incomplete',
+      message: `Code détecté sur ${latest.origin}. Reliez au moins un bouton « Réserver » au lien de réservation.`,
+    };
+  }
   const buttons =
     latest.buttons === 0
-      ? 'aucun bouton connecté'
+      ? 'formulaire intégré'
       : `${latest.buttons} bouton${latest.buttons > 1 ? 's' : ''} connecté${latest.buttons > 1 ? 's' : ''}`;
   return {
     tone: 'ok',
@@ -201,15 +211,18 @@ export function buildWebmasterMailto(
   slug: string,
   choice: InstallChoice,
   platform: WebsitePlatform,
+  colors: WidgetColors = defaultColors,
 ): string {
   const code =
     choice === 'buttons'
       ? [
-          `Lien de réservation : ${buildBookingUrl(slug)}`,
-          `Ligne à ajouter une seule fois : ${buildEmbedScriptLine(slug)}`,
+          `Lien de réservation : ${buildBookingUrl(slug, colors)}`,
+          `Ligne à ajouter une seule fois : ${buildEmbedScriptLine(slug, colors)}`,
         ]
-      : [`Code à coller dans le HTML de la page : ${buildWidgetSnippet(slug)}`];
-  const steps = platformSteps(platform).map((step, index) => `${index + 1}. ${step}`);
+      : [
+          `Code à coller dans le HTML de la page : ${buildWidgetSnippet(slug, colors.primary, colors.accent)}`,
+        ];
+  const steps = platformSteps(platform, choice).map((step, index) => `${index + 1}. ${step}`);
   const body = [
     'Bonjour,',
     '',
@@ -217,7 +230,7 @@ export function buildWebmasterMailto(
     '',
     ...code,
     '',
-    'Étapes :',
+    'Installation',
     ...steps,
     '',
     'Merci d’avance.',

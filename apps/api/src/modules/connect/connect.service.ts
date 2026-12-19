@@ -45,7 +45,7 @@ export class ConnectService {
    */
   async getPublishedBySlug(
     slug: string,
-    options?: { preview?: boolean; forBooking?: boolean },
+    options?: { preview?: boolean; fresh?: boolean; forBooking?: boolean },
   ): Promise<PublicRestaurantDto | null> {
     const isPreview = options?.preview === true;
     // forBooking : nouvelle réservation (hold, confirm, disponibilités, file d'attente).
@@ -53,7 +53,7 @@ export class ConnectService {
     const isBooking = options?.forBooking === true;
     const cacheKey = `${CACHE_KEY_PREFIX}${slug}`;
 
-    if (!isPreview && !isBooking) {
+    if (!isPreview && !isBooking && !options?.fresh) {
       try {
         const cached = await this.redis.get(cacheKey);
         if (cached) {
@@ -102,7 +102,7 @@ export class ConnectService {
     const dto = this.toPublicDto(restaurant);
 
     // Cache write (best-effort, uniquement hors preview)
-    if (!isPreview) {
+    if (!isPreview && !options?.fresh) {
       try {
         await this.redis.set(cacheKey, JSON.stringify(dto), 'EX', CACHE_TTL_SECONDS);
       } catch (err) {
@@ -252,7 +252,8 @@ export class ConnectService {
       dietary: r.dietary.length > 0 ? r.dietary : undefined,
       noiseLevel: r.noiseLevel ?? undefined,
       acceptsReservations: true,
-      publishedAt: r.publishedAt!.toISOString(),
+      // Un aperçu peut précéder la première publication.
+      publishedAt: r.publishedAt?.toISOString() ?? '',
       timezone: r.timezone ?? undefined,
       connectAgentic: r.exposureSettings?.connectAgentic ?? false,
       lat: r.lat ? Number(r.lat) : undefined,

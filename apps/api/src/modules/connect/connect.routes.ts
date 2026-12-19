@@ -95,6 +95,8 @@ import {
   normalizeConnectSource,
   type Source,
 } from './connect.types';
+import { registerPageView, attributePageBooking } from './connect-page-metrics';
+import { openWidgetVisit, convertWidgetVisit } from './widget-metrics';
 import { emitConnectEvent } from './connect-analytics';
 import { createCardGuaranteePaymentInTransaction } from '../reservation-payments/reservation-payment.service';
 import {
@@ -251,6 +253,7 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
   // ─── 1. GET /public/r/:slug ─────────────────────────────────
 
   const PreviewQuerySchema = z.object({
+    site: z.enum(['1', 'address']).optional(),
     preview: z.enum(['1', '0']).optional(),
   });
 
@@ -271,13 +274,31 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
       }
       const isPreview = query.data.preview === '1';
 
-      const restaurant = await canal.getPublishedBySlug(parse.data.slug, { preview: isPreview });
+      const mode = query.data.site;
+      const alias =
+        mode === 'address'
+          ? await app.db.connectAddress.findUnique({
+              where: { address: parse.data.slug },
+              select: { restaurant: { select: { slug: true } } },
+            })
+          : null;
+      const restaurant = await canal.getPublishedBySlug(alias?.restaurant.slug ?? parse.data.slug, {
+        preview: isPreview,
+        ...(mode ? { fresh: true } : {}),
+      });
       if (!restaurant) {
         return reply.status(404).send({ error: 'Restaurant not found or not published' });
       }
 
+      const site = mode
+        ? await app.db.connectSite.findUnique({
+            where: { restaurantId: restaurant.id },
+            select: { published: true },
+          })
+        : null;
       return reply.send({
         ...restaurant,
+        ...(site?.published ? { site: site.published } : {}),
         whatsappReminderOptInEnabled: process.env.WHATSAPP_CONSENT_ENABLED === 'true',
       });
     },
@@ -355,6 +376,12 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
         },
         orderBy: { updatedAt: 'desc' },
       });
+      // Lire uniquement l’adresse, sans rapatrier les photos ni les brouillons.
+      const aliases = await db.$queryRaw<{ slug: string; address: string }[]>`
+        SELECT r.slug, s.published->>'address' AS address
+        FROM connect_sites s JOIN restaurants r ON r.id=s.restaurant_id
+        WHERE s.published IS NOT NULL AND r.slug IS NOT NULL`;
+      const addresses = new Map(aliases.map((a) => [a.slug, a.address]));
       const seenSlugs = new Set<string>();
       const restaurants = rows
         .filter((r): r is typeof r & { slug: string } => r.slug !== null)
@@ -366,6 +393,7 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
         })
         .map((r) => ({
           slug: canonicalDemoSlug(r.slug),
+          ...(addresses.has(r.slug) ? { address: addresses.get(r.slug) } : {}),
           updatedAt: (r.updatedAt ?? new Date()).toISOString(),
           publishedAt: (r.publishedAt ?? new Date()).toISOString(),
         }));
@@ -564,6 +592,23 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
       if (body.event.length > 64) {
         return reply.status(400).send({ error: 'event name too long' });
       }
+      if (body.event === 'restaurant_page_view' && body.connectVisit) {
+        const view = z
+          .object({ restaurantSlug: SlugParamSchema.shape.slug, connectVisit: z.string().uuid() })
+          .safeParse(body);
+        if (view.success) {
+          const restaurant = await canal
+            .getPublishedBySlug(view.data.restaurantSlug)
+            .catch(() => null);
+          if (restaurant && restaurant.id === body.restaurantId) {
+            await registerPageView(
+              restaurant.id,
+              view.data.connectVisit,
+              restaurant.timezone,
+            ).catch(() => logger.warn('connect page metrics unavailable'));
+          }
+        }
+      }
       // Validation soft : on accepte les events inconnus (forward compat) mais
       // on log un warning. Le worker drop les events invalides.
       await emitConnectEvent(app.queues.connectAnalytics, {
@@ -581,6 +626,19 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
         reservationId: body.reservationId as string | undefined,
       });
       return reply.status(202).send({ ok: true });
+    },
+  );
+
+  app.post(
+    '/public/r/:slug/visit',
+    { config: { rateLimit: { max: RATE_LIMIT_ANALYTICS_MAX, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const params = SlugParamSchema.safeParse(req.params);
+      if (!params.success) return reply.status(400).send({ error: 'Invalid slug' });
+      const restaurant = await canal.getPublishedBySlug(params.data.slug);
+      if (!restaurant) return reply.status(404).send({ error: 'Not published' });
+      const token = await openWidgetVisit(restaurant.id, restaurant.timezone).catch(() => null);
+      return reply.header('Cache-Control', 'no-store').send({ token });
     },
   );
 
@@ -849,7 +907,9 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
         clientId: isTest ? `test:${phoneHash}` : phoneHash,
       });
       const idempotencyKey = bodyParse.data.idempotencyKey ?? hold?.id;
-      const payloadHash = hold ? hashPayload({ holdId: hold.id, ...bodyParse.data }) : null;
+      // Les paramètres de mesure ne modifient pas la réservation en cas de rejeu.
+      const { widgetVisit, connectVisit, qrSupport, ...confirmation } = bodyParse.data;
+      const payloadHash = hold ? hashPayload({ holdId: hold.id, ...confirmation }) : null;
       if (hold?.status === 'CONSUMED' && hold.reservationId && idempotencyKey && payloadHash) {
         const existing = await db.reservation.findFirst({
           where: {
@@ -1107,9 +1167,19 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
         // Persister la source normalisée sur la réservation
         // (CreateReservationInput ne porte pas source, on patch direct)
         if (!result.reused) {
+          const fromPage =
+            !isTest &&
+            source === 'web' &&
+            connectVisit &&
+            (await attributePageBooking(restaurant.id, connectVisit, result.reservationId).catch(
+              () => false,
+            ));
           await db.reservation.update({
-            where: { id: result.reservationId },
-            data: { source },
+            where: { id: result.reservationId, restaurantId: restaurant.id },
+            data: {
+              source: fromPage ? 'connect_page' : source,
+              ...(!isTest && source === 'qr_code' && qrSupport ? { qrSupport } : {}),
+            },
           });
           observeReservationMutation({
             source: 'connect',
@@ -1151,6 +1221,11 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
         // Émettre l'événement analytics reservation_confirmed (T9)
         // Best-effort : si la queue est down, on log un warning mais on ne fail pas.
         if (!isTest && !result.reused) {
+          if (widgetVisit) {
+            convertWidgetVisit(restaurant.id, widgetVisit).catch(() => {
+              logger.warn('widget conversion unavailable');
+            });
+          }
           await emitConnectEvent(app.queues.connectAnalytics, {
             event: 'reservation_confirmed',
             restaurantId: restaurant.id,

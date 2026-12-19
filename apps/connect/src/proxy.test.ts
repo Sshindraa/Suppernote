@@ -117,6 +117,17 @@ describe('proxy framing policy', () => {
     }
   });
 
+  it('autorise le plan OpenStreetMap sur le site public, sans ouvrir de photos distantes', () => {
+    const site = getCsp(proxy(makeRequest('/restaurant/maison-test')));
+    const other = getCsp(proxy(makeRequest('/pricing')));
+    expect(site).toContain('https://www.openstreetmap.org');
+    expect(other).not.toContain('https://www.openstreetmap.org');
+    expect(site).not.toContain('bigmammagroup');
+    expect(site).toContain(
+      "img-src 'self' https://res.cloudinary.com https://images.unsplash.com data:;",
+    );
+  });
+
   it('allows Stripe.js and its payment frames', () => {
     const response = proxy(makeRequest('/widget/chez-sokar-demo/gift-card'));
     const csp = getCsp(response);

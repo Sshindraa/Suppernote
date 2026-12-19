@@ -10,6 +10,7 @@ import { useEffect } from 'react';
 import { trackPageView } from '@/lib/tracking';
 
 type Props = {
+  connectVisit?: string;
   restaurantId: string;
   restaurantSlug: string;
   city: string;
@@ -23,6 +24,6 @@ export function PageViewTracker(props: Props) {
   useEffect(() => {
     trackPageView(props);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [props.connectVisit]);
   return null;
 }

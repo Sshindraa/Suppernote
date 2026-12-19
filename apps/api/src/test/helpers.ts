@@ -760,6 +760,13 @@ vi.mock('../shared/db/client', () => {
       create: vi.fn(),
       update: vi.fn(),
     },
+    connectAddress: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn() },
+    connectSite: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      upsert: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    },
     restaurantExposureSettings: {
       findUnique: vi.fn(),
       upsert: vi.fn(),

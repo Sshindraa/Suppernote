@@ -1,9 +1,12 @@
+import { registerSiteEditor } from '../connect/site-editor';
 import { createHash, randomUUID } from 'node:crypto';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { clerkClient } from '@clerk/fastify';
 import type { Prisma } from '@prisma/client';
 import {
+  connectPath,
+  type ConnectDesign,
   canonicalDemoSlug,
   getDemoSlugAlias,
   isOfficialDemoSlug,
@@ -378,6 +381,7 @@ async function countClosureConflicts(
 }
 
 export async function restaurantRoutes(app: FastifyInstance) {
+  registerSiteEditor(app);
   const getOnboarding = async (req: FastifyRequest, reply: FastifyReply) => {
     const restaurantId = req.restaurantId;
     const restaurant = await app.db.restaurant.findUniqueOrThrow({
@@ -1622,6 +1626,10 @@ export async function restaurantRoutes(app: FastifyInstance) {
 
     // 1. Check slug uniqueness if provided
     if (body.slug) {
+      // tenant-scoping: global — l'adresse publique est unique entre tous les restaurants.
+      const alias = await app.db.connectAddress.findUnique({ where: { address: body.slug } });
+      if (alias && alias.restaurantId !== restaurantId)
+        return reply.code(409).send({ error: 'Cette adresse appartient déjà à un site.' });
       const existing = await app.db.restaurant.findUnique({
         where: { slug: body.slug },
       });
@@ -1846,7 +1854,12 @@ export async function restaurantRoutes(app: FastifyInstance) {
     const existing = await app.db.restaurant.findUnique({
       where: { slug },
     });
-    const available = !isOfficialDemoSlug(slug) && (!existing || existing.id === req.restaurantId);
+    // tenant-scoping: global — disponibilité d'une adresse publique, unique tous restaurants confondus.
+    const alias = await app.db.connectAddress.findUnique({ where: { address: slug } });
+    const available =
+      !isOfficialDemoSlug(slug) &&
+      (!existing || existing.id === req.restaurantId) &&
+      (!alias || alias.restaurantId === req.restaurantId);
     return reply.send({ available });
   };
 
@@ -1976,8 +1989,13 @@ export async function restaurantRoutes(app: FastifyInstance) {
 
     const slug = restaurant.slug;
     const exposure = restaurant.exposureSettings;
-
+    const site = await app.db.connectSite.findUnique({
+      where: { restaurantId },
+      select: { published: true },
+    });
+    const address = (site?.published as ConnectDesign | null)?.address ?? slug;
     return reply.send({
+      siteUrl: address ? new URL(connectPath(address), env.SITE_URL).href : null,
       restaurantId,
       slug,
       name: restaurant.name,

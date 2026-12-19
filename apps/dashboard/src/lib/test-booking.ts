@@ -16,7 +16,7 @@ export type TestBookingOutcome = { kind: 'error' | 'notice'; message: string } |
  */
 export async function openTestBooking(
   api: { post: (path: string) => Promise<unknown> },
-  publicUrl: string,
+  publicUrl?: string,
 ): Promise<TestBookingOutcome> {
   const tab = window.open('about:blank', '_blank');
   if (!tab) return { kind: 'error', message: POPUP_BLOCKED_MESSAGE };
@@ -32,6 +32,13 @@ export async function openTestBooking(
     return null;
   } catch (error) {
     if (error instanceof ApiError && error.code === 'TEST_BOOKING_DISABLED') {
+      if (!publicUrl) {
+        tab.close();
+        return {
+          kind: 'error',
+          message: 'Mode test indisponible. Aucune réservation n’a été créée.',
+        };
+      }
       // Mode test coupé : la page publique s'ouvre quand même, mais la réservation sera réelle.
       tab.location.href = publicUrl;
       return { kind: 'notice', message: DISABLED_NOTICE };

@@ -20,6 +20,8 @@ import {
   readHeartbeats,
   recordHeartbeat,
 } from './embed-heartbeat.store';
+import { connectPageStats } from '../connect-page-metrics';
+import { widgetStats } from '../widget-metrics';
 import { inspectWebsite } from './website-check.service';
 
 export const EMBED_HEARTBEAT_PATH = '/public/embed/heartbeat';
@@ -52,6 +54,19 @@ function heartbeatRateKey(req: FastifyRequest): string {
 }
 
 export async function embedCheckRoutes(app: FastifyInstance): Promise<void> {
+  for (const [path, readStats] of [
+    ['/dashboard/widget/stats', widgetStats],
+    ['/dashboard/connect/stats', connectPageStats],
+  ] as const) {
+    app.get(path, { preHandler: requireOrg() }, async (req, reply) => {
+      const query = z.object({ days: z.enum(['1', '7', '30']).default('7') }).safeParse(req.query);
+      if (!query.success) return reply.status(400).send({ error: 'Période invalide' });
+      const stats = await readStats(req.restaurantId as string, Number(query.data.days));
+      if (!stats) return reply.status(404).send({ error: 'Restaurant introuvable' });
+      return reply.header('Cache-Control', 'no-store').send(stats);
+    });
+  }
+
   // Sous-scope : parseur text/plain (sendBeacon) et CORS « * » ne touchent que ces routes.
   await app.register(async (scope) => {
     scope.addContentTypeParser('*', { parseAs: 'string' }, (_req, body, done) => {

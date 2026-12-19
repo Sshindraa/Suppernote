@@ -15,6 +15,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? process.env.API_URL ?? 'http:
 export type AnalyticsEvent =
   | {
       event: 'restaurant_page_view';
+      connectVisit?: string;
       restaurantId: string;
       restaurantSlug: string;
       city: string;
@@ -161,6 +162,7 @@ export async function trackEventAsync(event: AnalyticsEvent): Promise<void> {
 
 /** Helper spécifique : page view. */
 export function trackPageView(args: {
+  connectVisit?: string;
   restaurantId: string;
   restaurantSlug: string;
   city: string;

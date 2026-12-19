@@ -10,6 +10,8 @@ type Props = {
   availability: AvailabilityDto | null;
   today: string;
   bookQuerySuffix: string;
+  bookUrl: string;
+  trackVisit: boolean;
   isTestBooking: boolean;
   localPreview: boolean;
   source?: string;
@@ -30,11 +32,12 @@ export function DemoRestaurant({
   availability,
   today,
   bookQuerySuffix,
+  bookUrl,
+  trackVisit,
   isTestBooking,
   localPreview,
   source,
 }: Props) {
-  const bookUrl = `/book/${restaurant.slug}?source=restaurant${bookQuerySuffix}`;
   const slots = availability?.slots.filter((slot) => slot.available).slice(0, 4) ?? [];
 
   return (
@@ -169,7 +172,7 @@ export function DemoRestaurant({
                 {slots.map((slot) => (
                   <Link
                     key={slot.time}
-                    href={`/book/${restaurant.slug}?source=restaurant&date=${today}&time=${slot.time}&partySize=2&from=preview${bookQuerySuffix}`}
+                    href={`${bookUrl}&date=${today}&time=${slot.time}&partySize=2&from=preview${bookQuerySuffix}`}
                   >
                     {slot.time}
                   </Link>
@@ -186,10 +189,10 @@ export function DemoRestaurant({
               </button>
             ) : (
               <BookCtaLink
-                href={bookUrl}
+                href={bookUrl + bookQuerySuffix}
                 restaurantId={restaurant.id}
                 restaurantSlug={restaurant.slug}
-                track={!isTestBooking}
+                track={trackVisit}
                 source={source}
                 className={styles.bookButton}
               >

@@ -1,18 +1,13 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { CheckCircle2, Copy, Info, Mail } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, ChevronDown, Copy, Mail, MousePointer2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { colorStyle, type WidgetColors } from '@/lib/widget-colors';
+import { StatusBadge } from '@/components/StatusBadge';
 import { CLIPBOARD_RESET_DELAY_MS } from '@/constants/ui';
-import { buildWidgetPreviewUrl } from '@/lib/widget-preview-url';
-import {
-  buildWidgetSnippet,
-  WIDGET_DEFAULT_ACCENT,
-  WIDGET_DEFAULT_PRIMARY,
-} from '@/lib/widget-snippet';
+import { buildWidgetSnippet } from '@/lib/widget-snippet';
 import { cn } from '@/lib/utils';
 import {
   buildBookingUrl,
@@ -26,6 +21,8 @@ import {
 
 type Props = {
   slug: string;
+  colors: WidgetColors;
+  install: boolean;
   choice: InstallChoice;
   onChoiceChange: (choice: InstallChoice) => void;
   recommended: InstallChoice;
@@ -33,236 +30,198 @@ type Props = {
   platform: WebsitePlatform;
 };
 
-function InfoTip({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label={label}
-            className="inline-flex text-muted-foreground transition-all duration-200 hover:text-foreground"
-          >
-            <Info className="h-3.5 w-3.5" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs">{children}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  );
-}
+export function CopyButton({ value, link = false }: { value: string; link?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timeout = setTimeout(() => setCopied(false), CLIPBOARD_RESET_DELAY_MS);
+    return () => clearTimeout(timeout);
+  }, [copied]);
 
-function useCopy() {
-  const [copied, setCopied] = useState<string | null>(null);
-  async function copy(key: string, text: string) {
+  async function copy() {
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(key);
-      setTimeout(() => setCopied(null), CLIPBOARD_RESET_DELAY_MS);
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
     } catch {
       toast.error('Impossible de copier. Sélectionnez le texte manuellement.');
     }
   }
-  return { copied, copy };
-}
 
-function ChoiceButton({
-  active,
-  recommended,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  recommended?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        'flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-all duration-200',
-        active
-          ? 'bg-foreground text-background'
-          : 'bg-muted/60 text-foreground/75 hover:bg-foreground/10',
-      )}
-    >
-      {children}
-      {recommended && (
-        <span className="rounded-full bg-background/20 px-1.5 text-xs font-normal">Recommandé</span>
-      )}
-    </button>
+    <Button type="button" variant={link ? 'outline' : 'default'} onClick={copy} aria-live="polite">
+      {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+      {link ? (copied ? 'Lien copié' : 'Copier le lien') : copied ? 'Code copié' : 'Copier le code'}
+    </Button>
   );
 }
 
-function ButtonsOption({ slug }: { slug: string }) {
-  const { copied, copy } = useCopy();
-  const link = buildBookingUrl(slug);
-  const script = buildEmbedScriptLine(slug);
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-foreground/85">
-        Remplacez le lien de vos boutons « Réserver » par celui-ci.
-      </p>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Input
-          readOnly
-          value={link}
-          aria-label="Lien de réservation"
-          className="font-mono text-xs"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => void copy('link', link)}
-          className="shrink-0 gap-2 transition-all duration-200"
-        >
-          {copied === 'link' ? <CheckCircle2 size={16} /> : <Copy size={16} />}
-          {copied === 'link' ? 'Lien copié' : 'Copier le lien'}
-        </Button>
-      </div>
-      <details className="group rounded-xl border border-border p-3">
-        <summary className="cursor-pointer text-sm font-medium transition-all duration-200">
-          Voir le code
-        </summary>
-        <div className="mt-3 space-y-3">
-          <p className="text-sm text-muted-foreground">
-            Ajoutez cette ligne une seule fois dans les pages de votre site, avant la balise «
-            &lt;/body&gt; ». Elle permet d’ouvrir la réservation dans une fenêtre.
-          </p>
-          <code className="block break-all rounded-md bg-muted/50 p-3 font-mono text-xs">
-            {script}
-          </code>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void copy('script', script)}
-            className="gap-2 transition-all duration-200"
-          >
-            {copied === 'script' ? <CheckCircle2 size={15} /> : <Copy size={15} />}
-            {copied === 'script' ? 'Ligne copiée' : 'Copier la ligne'}
-          </Button>
-        </div>
-      </details>
-    </div>
-  );
-}
-
-function FormOption({ slug }: { slug: string }) {
-  const { copied, copy } = useCopy();
-  const snippet = buildWidgetSnippet(slug);
-  const previewUrl = buildWidgetPreviewUrl(slug, WIDGET_DEFAULT_PRIMARY, WIDGET_DEFAULT_ACCENT);
-  return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <div className="space-y-4">
-        <h3 className="text-sm font-semibold">Code à intégrer</h3>
-        <div className="space-y-2">
-          <label htmlFor="snippet" className="text-sm font-medium">
-            Code du widget
-          </label>
-          {/* Le code entier, sans défilement : rows couvre les navigateurs sans field-sizing. */}
-          <textarea
-            id="snippet"
-            readOnly
-            rows={Math.ceil(snippet.length / 30)}
-            value={snippet}
-            className="block w-full resize-none break-all rounded-md border border-input bg-background px-3 py-2 font-mono text-xs [field-sizing:content] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        </div>
-        <Button
-          type="button"
-          onClick={() => void copy('form', snippet)}
-          className="w-full gap-2 transition-all duration-200"
-        >
-          {copied === 'form' ? <CheckCircle2 size={16} /> : <Copy size={16} />}
-          {copied === 'form' ? 'Code copié' : 'Copier le code'}
-        </Button>
-        <p className="text-xs text-muted-foreground">
-          Collez ce code dans le HTML de votre site, à l’endroit où le formulaire doit apparaître.
-        </p>
-      </div>
-      <div className="space-y-2">
-        <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-          Aperçu
-          <InfoTip label="Précision sur la hauteur">
-            La hauteur s’adapte automatiquement sur votre site grâce au script /embed.js.
-          </InfoTip>
-        </h3>
-        <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <iframe
-            src={previewUrl}
-            title="Aperçu du widget Suppernote"
-            className="w-full"
-            style={{ height: 520 }}
-            scrolling="no"
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
+const formats = [
+  { id: 'form', title: 'Formulaire intégré', detail: 'Directement dans la page' },
+  { id: 'buttons', title: 'Bouton « Réserver »', detail: 'Dans une fenêtre au clic' },
+] as const;
 
 export function InstallOptions({
   slug,
+  colors,
+  install,
   choice,
   onChoiceChange,
   recommended,
   needsFallback,
   platform,
 }: Props) {
-  const steps = platformSteps(platform);
+  const buttons = choice === 'buttons';
+  const code = buttons
+    ? buildEmbedScriptLine(slug, colors)
+    : buildWidgetSnippet(slug, colors.primary, colors.accent);
   return (
-    <section aria-labelledby="install-title" className="space-y-5">
-      <h2 id="install-title" className="text-base font-semibold">
-        Installation
-      </h2>
-
-      <div className="space-y-2">
-        <p className="text-sm font-medium">
-          {needsFallback
-            ? 'Garder ce bouton ou afficher le formulaire ?'
-            : 'Que voulez-vous faire ?'}
-        </p>
-        <div role="group" aria-label="Mode d’installation" className="flex flex-wrap gap-2">
-          <ChoiceButton
-            active={choice === 'buttons'}
-            recommended={recommended === 'buttons'}
-            onClick={() => onChoiceChange('buttons')}
+    <section
+      aria-label={install ? 'Code et instructions' : 'Format du widget'}
+      className="space-y-3 px-5 py-4 sm:px-6"
+    >
+      {!install ? (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="format-title" className="text-lg font-semibold tracking-tight">
+              {needsFallback ? 'Garder ce bouton ou afficher le formulaire ?' : 'Mode d’affichage'}
+            </h2>
+          </div>
+          <div
+            role="group"
+            aria-label="Mode d’installation"
+            className="grid gap-2 sm:grid-cols-2 sm:gap-3"
           >
-            Garder vos boutons
-          </ChoiceButton>
-          <ChoiceButton active={choice === 'form'} onClick={() => onChoiceChange('form')}>
-            Afficher le formulaire sur votre page
-          </ChoiceButton>
+            {formats.map(({ id, title, detail }) => {
+              const selected = choice === id;
+              return (
+                <button
+                  type="button"
+                  key={id}
+                  aria-pressed={selected}
+                  onClick={() => onChoiceChange(id)}
+                  className={cn(
+                    'relative flex min-w-0 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-all duration-200 sm:px-4 sm:py-3',
+                    selected
+                      ? 'border-foreground bg-muted/50 ring-1 ring-inset ring-foreground'
+                      : 'border-border hover:border-muted-foreground',
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className="mb-2 hidden h-12 w-full items-center justify-center rounded-lg border border-border bg-background xl:flex"
+                  >
+                    {id === 'form' ? (
+                      <span className="grid w-28 grid-cols-4 gap-1">
+                        {[0, 1, 2, 3].map((day) => (
+                          <span
+                            key={day}
+                            className="h-4 rounded-sm bg-muted"
+                            style={day === 1 ? colorStyle(colors.primary) : undefined}
+                          />
+                        ))}
+                        <span className="col-span-4 h-2 rounded-full bg-foreground/30" />
+                      </span>
+                    ) : (
+                      <span
+                        style={colorStyle(colors.accent)}
+                        className="relative rounded-full bg-foreground px-5 py-1 text-xs font-medium text-background"
+                      >
+                        Réserver
+                        <MousePointer2 className="absolute -bottom-2 -right-1 size-5 fill-foreground text-background" />
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex w-full items-center justify-between gap-1 text-sm font-semibold sm:text-base">
+                    {title}
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'grid size-5 shrink-0 place-items-center rounded-full border',
+                        selected
+                          ? 'border-foreground bg-foreground text-background'
+                          : 'border-border bg-background',
+                      )}
+                    >
+                      {selected && <Check className="size-3.5" />}
+                    </span>
+                  </span>
+                  <span className="text-xs text-muted-foreground sm:text-sm">{detail}</span>
+                  {id === 'buttons' && recommended === id && (
+                    <StatusBadge level="neutral">Recommandé</StatusBadge>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <div key={choice} className="space-y-3">
+          <h2 className="text-lg font-semibold tracking-tight">
+            {buttons ? 'Relier vos boutons' : 'Intégrer le formulaire'}
+          </h2>
+          {buttons && (
+            <div className="space-y-2">
+              <label htmlFor="booking-url" className="block text-sm">
+                Remplacez le lien de vos boutons « Réserver » par celui-ci.
+              </label>
+              <input
+                id="booking-url"
+                aria-label="Lien de réservation"
+                readOnly
+                value={buildBookingUrl(slug, colors)}
+                onFocus={(event) => event.target.select()}
+                className="h-10 w-full rounded-lg border border-border bg-muted/40 px-3 text-sm transition-all duration-200"
+              />
+            </div>
+          )}
+          <p className="text-sm text-muted-foreground">
+            {buttons
+              ? 'Ajoutez ensuite le code une seule fois pour ouvrir le formulaire sur place.'
+              : 'Collez le code à l’endroit où le formulaire doit apparaître, puis publiez la page.'}
+          </p>
+          <div className="flex flex-wrap gap-2 [&>*]:grow">
+            <CopyButton value={code} />
+            <Button asChild variant="outline">
+              <a href={buildWebmasterMailto(slug, choice, platform, colors)}>
+                <Mail aria-hidden />
+                Transmettre à mon webmaster
+              </a>
+            </Button>
+          </div>
+          <details className="group">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1 text-sm font-medium text-muted-foreground transition-all duration-200 hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <ChevronDown
+                aria-hidden
+                className="size-4 transition-all duration-200 group-open:rotate-180"
+              />
+              Voir le code et les étapes
+              {platform !== 'unknown' && ` sur ${PLATFORM_LABELS[platform]}`}
+            </summary>
+            <div className="mt-2 space-y-3 rounded-xl bg-muted/50 p-4">
+              <h3 className="text-sm font-semibold">Code à intégrer</h3>
+              {buttons ? (
+                <code className="block select-all break-all font-mono text-xs leading-relaxed">
+                  {code}
+                </code>
+              ) : (
+                <textarea
+                  aria-label="Code du widget"
+                  readOnly
+                  rows={4}
+                  value={code}
+                  onFocus={(event) => event.target.select()}
+                  className="block w-full resize-y break-all rounded-lg border border-border bg-background p-2 font-mono text-xs transition-all duration-200"
+                />
+              )}
+              <ol className="list-decimal space-y-1 pl-5 text-sm">
+                {platformSteps(platform, choice).map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </div>
+          </details>
         </div>
-      </div>
-
-      {choice === 'buttons' ? <ButtonsOption slug={slug} /> : <FormOption slug={slug} />}
-
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold">
-          {platform === 'unknown' ? 'Étapes à suivre' : `Étapes sur ${PLATFORM_LABELS[platform]}`}
-        </h3>
-        <ol className="list-decimal space-y-1 pl-5 text-sm leading-6 text-foreground/85">
-          {steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-      </div>
-
-      <Button
-        asChild
-        variant="outline"
-        className="w-full gap-2 transition-all duration-200 sm:w-auto"
-      >
-        <a href={buildWebmasterMailto(slug, choice, platform)}>
-          <Mail size={16} />
-          Transmettre à mon webmaster
-        </a>
-      </Button>
+      )}
     </section>
   );
 }

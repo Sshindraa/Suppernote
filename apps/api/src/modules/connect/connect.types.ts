@@ -12,7 +12,7 @@
 
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
-import { CONNECT_DEMO_SLUGS } from '@suppernote/shared';
+import { CONNECT_DEMO_SLUGS, QR_SUPPORTS } from '@suppernote/shared';
 import { BookingMarketingConsentSchema } from '../marketing/marketing-consent.schema';
 
 // ─── Slug (param URL) ─────────────────────────────────────────
@@ -175,6 +175,9 @@ export const ConfirmInputSchema = z.object({
   specialRequests: z.string().max(500).optional(),
   idempotencyKey: z.string().guid().optional(),
   marketingAttributionToken: z.string().trim().min(20).max(4096).optional(),
+  connectVisit: z.string().uuid().optional().catch(undefined),
+  widgetVisit: z.string().uuid().optional().catch(undefined),
+  qrSupport: z.enum(QR_SUPPORTS).optional().catch(undefined),
   source: SourceEnum.optional().default('web'),
   giftCardCode: z.string().optional(),
   whatsappReminderConsent: z

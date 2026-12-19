@@ -1,417 +1,499 @@
 'use client';
 
-import { useEffect, useState, useCallback, type ReactNode } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, ExternalLink, Info } from 'lucide-react';
+import {
+  ArrowUpRight,
+  ChartNoAxesColumn,
+  PanelsTopLeft,
+  Paintbrush,
+  QrCode,
+  Copy,
+  Eye,
+  Globe2,
+  Link2,
+  Settings2,
+  Upload,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { useApi } from '@/lib/api';
 import { ApiError } from '@/lib/api-error';
 import { DataFetchError } from '@/components/DataFetchError';
-import { StatusBadge } from '@/components/StatusBadge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { Card } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { OnboardingLockBanner } from '@/features/onboarding/onboarding-guard';
 import { cn } from '@/lib/utils';
 import { CustomDomainCard, type Props as CustomDomainCardProps } from './custom-domain-card';
 import { SubdomainCard } from './subdomain-card';
-import { TestBookingCard } from './test-booking-card';
+import { TestBookingButton } from './test-booking-button';
+import { ProfileChecklist } from './profile-checklist';
+import { ProfileEditor } from './profile-editor';
+import { CustomerPreview } from './customer-preview';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { ConnectPerformance } from './connect-performance';
 
-// ── Types ──────────────────────────────────────────────
+import { SiteEditor } from './site-editor';
+import { SiteDistribution } from './site-distribution';
 
 type ConnectSettings = {
+  siteUrl?: string | null;
   restaurantId: string;
-  slug: string;
+  slug: string | null;
   name: string;
   connectPublished: boolean;
   connectAgentic: boolean;
   connectPublishedAt: string | null;
-  pageUrl: string;
-  customDomain?: string | null;
-  customDomainStatus?: string | null;
+  pageUrl: string | null;
+  customDomain: string | null;
+  customDomainStatus: CustomDomainCardProps['customDomainStatus'];
 };
-
-type ScoreItem = {
-  key: string;
-  label: string;
-  weight: number;
-  done: boolean;
-  icon?: string;
-};
-
-type ConnectScore = {
-  score: number;
-  level: 'starter' | 'progress' | 'almost' | 'premium';
-  message: string;
-  items: ScoreItem[];
-  missing: ScoreItem[];
-  completed: number;
-  total: number;
-};
-
-// ── Petits composants ──────────────────────────────────
-
-const percentFormat = new Intl.NumberFormat('fr-FR', { style: 'percent' });
-
-// « 45 % » : format français, espace fine insécable comprise.
-function formatPercent(value: number): string {
-  return percentFormat.format(value / 100);
-}
-
-function InfoTip({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label={label}
-            className="inline-flex text-muted-foreground transition-all duration-200 hover:text-foreground"
-          >
-            <Info className="h-3.5 w-3.5" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs">{children}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  );
-}
-
-// ── Page principale ────────────────────────────────────
 
 export default function ConnectDashboardPage() {
-  const { get, patch, orgId } = useApi();
-  const [settings, setSettings] = useState<ConnectSettings | null>(null);
-  const [score, setScore] = useState<ConnectScore | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<'connectPublished' | 'connectAgentic' | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  // La page des KPIs du pilote est réservée à l'équipe Suppernote : le lien n'existe que pour elle.
-  const [isOperator, setIsOperator] = useState(false);
+  const { orgId } = useApi();
+  if (!orgId)
+    return (
+      <Card className="p-8 text-center text-muted-foreground">
+        Sélectionnez un restaurant pour configurer Connect.
+      </Card>
+    );
+  return <ConnectWorkspace key={orgId} id={orgId} />;
+}
+
+function ConnectWorkspace({ id }: { id: string }) {
+  const { get, patch } = useApi();
+  const path = `restaurants/${id}/connect`;
+  const [tab, setTab] = useState('profile');
+  const [started, start] = useState(false);
+  useEffect(() => {
+    function navigate() {
+      if (window.location.hash === '#personnaliser') {
+        start(true);
+        setTab('editor');
+      }
+    }
+    navigate();
+    window.addEventListener('hashchange', navigate);
+    return () => window.removeEventListener('hashchange', navigate);
+  }, []);
+  const [settings, setSettings] = useState<ConnectSettings>();
+  const [error, setError] = useState('');
+  const [revision, refresh] = useState(0);
+  const onPublish = useCallback(() => refresh((n) => n + 1), []);
+  const [operator, setOperator] = useState(false);
+  const [panel, setPanel] = useState<'domains' | 'visibility' | null>(null);
+  const [field, setField] = useState('');
+  const [confirmHide, setConfirmHide] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    void get<{ allowed?: boolean }>('admin/access')
-      .then((response) => {
-        if (!cancelled) setIsOperator(response.allowed === true);
+    let active = true;
+    get<{ allowed: boolean }>('admin/access')
+      .then((result) => {
+        if (active) setOperator(result.allowed === true);
       })
       .catch(() => {
-        // Par défaut fermé : un contrôle indisponible ne doit jamais révéler une page interne.
-        if (!cancelled) setIsOperator(false);
+        if (active) setOperator(false);
       });
     return () => {
-      cancelled = true;
+      active = false;
     };
   }, [get]);
 
-  // Charge settings + score en parallèle
-  const loadData = useCallback(() => {
-    if (!orgId) return;
-    setLoading(true);
-    setLoadError(null);
-    Promise.all([
-      get<ConnectSettings>(`restaurants/${orgId}/connect`),
-      get<ConnectScore>(`restaurants/${orgId}/connect/score`),
-    ])
-      .then(([s, sc]) => {
-        setSettings(s);
-        setScore(sc);
-      })
-      .catch((err: Error) => setLoadError(err.message))
-      .finally(() => setLoading(false));
-  }, [orgId, get]);
-
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let active = true;
+    get<ConnectSettings>(path)
+      .then((data) => {
+        if (active) setSettings(data);
+      })
+      .catch((err) => {
+        if (active)
+          setError(
+            err instanceof ApiError ? err.message : 'Impossible de charger la page publique.',
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [get, path, revision]);
 
-  async function toggle(field: 'connectPublished' | 'connectAgentic') {
-    if (!settings || !orgId) return;
-    setSaving(field);
-
+  async function toggle(key: 'connectPublished' | 'connectAgentic') {
+    if (!settings || saving) return;
+    const value = !settings[key];
+    setSaving(true);
     try {
-      const newValue = !settings[field];
-      await patch(`restaurants/${orgId}/connect`, { [field]: newValue });
-      setSettings((prev) => (prev ? { ...prev, [field]: newValue } : prev));
-      toast.success(
-        field === 'connectPublished'
-          ? newValue
-            ? 'Connect activé : votre page est en ligne'
-            : 'Connect désactivé'
-          : newValue
-            ? 'Découverte IA activée'
-            : 'Découverte IA désactivée',
+      const result = await patch<{ exposureSettings: { connectPublishedAt: string | null } }>(
+        path,
+        { [key]: value },
       );
-      // Recharge le score seul après un toggle : la page et l'aperçu restent en place (pas de clignotement).
-      setTimeout(() => {
-        get<ConnectScore>(`restaurants/${orgId}/connect/score`)
-          .then(setScore)
-          .catch(() => undefined);
-      }, 500);
-    } catch (err: unknown) {
-      // Publier sans adresse publique (slug) : l'API répond 409 sans texte, on dit quoi faire.
-      if (err instanceof ApiError && err.code === 'CONNECT_SLUG_REQUIRED') {
-        toast.error(
-          'Choisissez d’abord l’adresse publique : complétez le profil du restaurant dans les réglages, puis activez Connect.',
-        );
-      } else {
-        toast.error(err instanceof Error ? err.message : 'Erreur lors de la mise à jour');
-      }
+      setSettings({
+        ...settings,
+        [key]: value,
+        connectPublishedAt: result.exposureSettings.connectPublishedAt,
+      });
+      setPanel(null);
+      setConfirmHide(false);
+      toast.success(
+        key === 'connectPublished'
+          ? value
+            ? 'Votre page est en ligne.'
+            : 'Votre page est hors ligne.'
+          : value
+            ? 'Découverte IA activée.'
+            : 'Découverte IA désactivée.',
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError && err.code === 'CONNECT_SLUG_REQUIRED'
+          ? 'Choisissez d’abord l’adresse publique de votre restaurant.'
+          : err instanceof ApiError
+            ? err.message
+            : 'Impossible de modifier la diffusion.',
+      );
     } finally {
-      setSaving(null);
+      setSaving(false);
     }
   }
 
-  if (!orgId && !loading) {
+  if (error)
     return (
-      <Card>
-        <CardContent className="py-12 text-center text-muted-foreground">
-          Sélectionnez un restaurant pour configurer Connect.
-        </CardContent>
-      </Card>
+      <DataFetchError
+        message={error}
+        onRetry={() => {
+          setError('');
+          refresh((n) => n + 1);
+        }}
+      />
     );
-  }
+  if (!settings)
+    return (
+      <div className="space-y-5">
+        <Skeleton className="h-16" />
+        <Skeleton className="h-96" />
+      </div>
+    );
+  const { name, slug, connectPublished: published, connectPublishedAt, connectAgentic } = settings;
+  const pageUrl = settings.siteUrl ?? settings.pageUrl;
+  const online = published && Boolean(pageUrl);
+  const chooseAddress = () => setField('slug');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <OnboardingLockBanner task="connect-identity" />
-
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Connect</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          {isOperator && (
-            <Link
-              href="/dashboard/connect/pilot"
-              className="inline-flex items-center rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-all duration-200 hover:border-primary/40 hover:bg-accent"
+      <header
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-4',
+          tab === 'editor' && 'max-md:sr-only',
+        )}
+      >
+        <div className="min-w-0 basis-full sm:basis-auto">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Page publique</h1>
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium',
+                online && 'bg-success/10 text-success',
+              )}
             >
-              KPIs pilote P1
-            </Link>
-          )}
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="space-y-4">
-          <Skeleton className="h-40 w-full rounded-xl" />
-          <Skeleton className="h-64 w-full rounded-xl" />
-        </div>
-      ) : !settings ? (
-        <DataFetchError
-          message={loadError || 'Impossible de charger les paramètres Connect.'}
-          onRetry={loadData}
-          retrying={loading}
-        />
-      ) : (
-        <>
-          <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-            <div className="space-y-4">
-              <Card>
-                <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-base">Page publique</CardTitle>
-                  <div className="flex items-center gap-3">
-                    <StatusBadge level={settings.connectPublished ? 'progress' : 'neutral'}>
-                      {settings.connectPublished ? 'En ligne' : 'Inactive'}
-                    </StatusBadge>
-                    <Switch
-                      aria-label="Activer la page publique"
-                      checked={settings.connectPublished}
-                      disabled={saving !== null}
-                      onCheckedChange={() => toggle('connectPublished')}
-                    />
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-2 pt-0 text-sm">
-                  {settings.connectPublished ? (
-                    <>
-                      <a
-                        href={settings.pageUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-w-0 items-center gap-1.5 break-all font-medium underline underline-offset-2 transition-all duration-200 hover:text-primary"
-                      >
-                        {settings.pageUrl.replace('https://', '')}
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                      {settings.connectPublishedAt && (
-                        <p className="text-xs text-muted-foreground">
-                          Active depuis le{' '}
-                          {new Date(settings.connectPublishedAt).toLocaleDateString('fr-FR', {
-                            day: 'numeric',
-                            month: 'long',
-                            year: 'numeric',
-                          })}
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-muted-foreground">
-                        Activez Connect pour publier votre page.
-                      </p>
-                      {score && score.score < 60 && (
-                        <p className="text-xs text-muted-foreground">
-                          Profil complété à {formatPercent(score.score)}. Complétez-le avant
-                          d’activer.
-                        </p>
-                      )}
-                    </>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card
-                className={cn(
-                  'transition-all duration-200',
-                  !settings.connectPublished && 'opacity-60',
-                )}
+              <span className="size-1.5 rounded-full bg-current" />
+              {online ? 'En ligne' : 'Hors ligne'}
+            </span>
+            {pageUrl && tab === 'profile' && (
+              <a
+                className="ml-auto inline-flex items-center gap-1 py-1 text-xs font-medium transition-all duration-200 hover:text-muted-foreground md:hidden"
+                href="#apercu-client"
               >
-                <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="flex items-center gap-1.5 text-base">
-                    Découverte IA
-                    <InfoTip label="Précision sur la découverte IA">
-                      Les métadonnées de réservation (ReserveAction) sont exposées aux crawlers d’IA
-                      quand l’option est active.
-                    </InfoTip>
-                  </CardTitle>
-                  <div className="flex items-center gap-3">
-                    <StatusBadge level={settings.connectAgentic ? 'progress' : 'neutral'}>
-                      {settings.connectAgentic ? 'Active' : 'Inactive'}
-                    </StatusBadge>
-                    <Switch
-                      aria-label="Activer la découverte IA"
-                      checked={settings.connectAgentic}
-                      disabled={saving !== null || !settings.connectPublished}
-                      onCheckedChange={() => toggle('connectAgentic')}
-                    />
-                  </div>
-                </CardHeader>
-                <CardContent className="pt-0 text-sm text-muted-foreground">
-                  {settings.connectAgentic
-                    ? 'Visible par ChatGPT, Perplexity et Google AI, avec réservation directe.'
-                    : 'Rend votre restaurant visible par ChatGPT, Perplexity et Google AI.'}
-                </CardContent>
-              </Card>
+                <Eye size={14} />
+                Aperçu
+              </a>
+            )}
+          </div>
+          <div className="mt-1 flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+            <span className="truncate font-medium text-foreground">{name}</span>
+            {pageUrl && (
+              <>
+                <span>·</span>
+                <span className="truncate">{pageUrl.replace(/^https?:\/\//, '')}</span>
+              </>
+            )}
+          </div>
+        </div>
+        {tab !== 'editor' && (tab !== 'distribution' || !online) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {online && pageUrl ? (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(pageUrl);
+                      toast.success('Lien copié.');
+                    } catch {
+                      toast.error('Impossible de copier le lien. Copiez l’adresse sous le titre.');
+                    }
+                  }}
+                >
+                  <Copy />
+                  Copier le lien
+                </Button>
+                <TestBookingButton />
+              </>
+            ) : !slug ? (
+              <Button onClick={chooseAddress}>
+                <Link2 />
+                Choisir mon adresse web
+              </Button>
+            ) : (
+              <Button disabled={saving} onClick={() => toggle('connectPublished')}>
+                <Upload />
+                Publier ma page
+              </Button>
+            )}
+            {settings.pageUrl && tab === 'profile' && (
+              <Button
+                onClick={() => {
+                  start(true);
+                  setTab('editor');
+                }}
+              >
+                <Paintbrush />
+                Modifier mon site
+              </Button>
+            )}
+          </div>
+        )}
+      </header>
 
-              {settings.pageUrl && <TestBookingCard publicUrl={settings.pageUrl} />}
-
-              <SubdomainCard slug={settings.slug} connectPublished={settings.connectPublished} />
-
-              <CustomDomainCard
-                restaurantId={settings.restaurantId}
-                customDomain={settings.customDomain ?? null}
-                customDomainStatus={
-                  (settings.customDomainStatus as CustomDomainCardProps['customDomainStatus']) ??
-                  null
-                }
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          if (value === 'editor') start(true);
+          setTab(value);
+        }}
+      >
+        <TabsList className="max-sm:gap-4" aria-label="Page publique">
+          <TabsTrigger value="profile">
+            <PanelsTopLeft size={16} className="max-sm:hidden" />
+            Mon site
+          </TabsTrigger>
+          <TabsTrigger value="editor">
+            <Paintbrush size={16} className="max-sm:hidden" />
+            Personnaliser
+          </TabsTrigger>
+          <TabsTrigger value="distribution">
+            <QrCode size={16} className="max-sm:hidden" />
+            Diffuser
+          </TabsTrigger>
+          <TabsTrigger value="performance">
+            <ChartNoAxesColumn size={16} className="max-sm:hidden" />
+            Performances
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent forceMount value="editor" className="data-[state=inactive]:hidden">
+          {started &&
+            (settings.pageUrl ? (
+              <SiteEditor
+                key={settings.pageUrl}
+                path={path}
+                url={settings.pageUrl}
+                onPublish={onPublish}
               />
-            </div>
+            ) : (
+              <Card className="p-6">
+                <Button onClick={chooseAddress}>Choisir mon adresse web</Button>
+              </Card>
+            ))}
+        </TabsContent>
+        <TabsContent value="distribution">
+          {online && pageUrl ? (
+            <SiteDistribution key={pageUrl} url={pageUrl} domains={() => setPanel('domains')} />
+          ) : (
+            <Card className="p-6">
+              Publiez votre site pour obtenir vos liens directs et QR codes.
+            </Card>
+          )}
+        </TabsContent>
+        <TabsContent value="performance">
+          <ConnectPerformance online={online} onEdit={() => setTab('profile')} />
+        </TabsContent>
+        <TabsContent value="profile">
+          <div className="grid items-start gap-5 md:grid-cols-2 lg:grid-cols-[minmax(23rem,0.86fr)_minmax(0,1.14fr)]">
+            <Card className="flex min-w-0 flex-col overflow-hidden md:min-h-[32rem]">
+              <ProfileChecklist
+                path={path}
+                revision={revision}
+                onSelect={(key) => (key === 'slug' && slug ? setPanel('domains') : setField(key))}
+              />
+              <div className="mt-auto grid grid-cols-2 divide-x divide-border border-t bg-muted/30">
+                <Button
+                  variant="ghost"
+                  className="h-14 rounded-none px-1"
+                  onClick={() => setPanel('visibility')}
+                >
+                  <Settings2 />
+                  Visibilité
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="h-14 rounded-none px-1"
+                  onClick={() => setPanel('domains')}
+                >
+                  <Globe2 />
+                  Adresses web
+                </Button>
+              </div>
+            </Card>
+            {pageUrl ? (
+              <CustomerPreview
+                key={pageUrl}
+                url={pageUrl}
+                name={name}
+                published={published}
+                revision={revision}
+              />
+            ) : (
+              <Card className="flex flex-col items-center justify-center gap-4 p-8 text-center md:self-stretch">
+                <Globe2 className="size-8 text-muted-foreground" />
+                <h2 className="text-lg font-semibold">Aperçu client</h2>
+                <p className="max-w-xs text-sm text-muted-foreground">
+                  Choisissez une adresse web pour prévisualiser votre fiche avant sa publication.
+                </p>
+                <Button variant="outline" onClick={chooseAddress}>
+                  Choisir mon adresse web
+                </Button>
+              </Card>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
+      {operator && (
+        <Link
+          href="/dashboard/connect/pilot"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-all duration-200 hover:text-foreground"
+        >
+          KPIs pilote P1 <ArrowUpRight size={14} />
+        </Link>
+      )}
 
-            <Card>
-              <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-                <CardTitle className="text-base">Aperçu en direct</CardTitle>
-                {settings.connectPublished && (
-                  <Button variant="ghost" size="sm" asChild>
-                    <a
-                      href={`${settings.pageUrl}?preview=1`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Plein écran
-                      <ExternalLink className="ml-1.5 h-3.5 w-3.5" />
-                    </a>
+      <Dialog
+        open={panel !== null}
+        onOpenChange={(open) => {
+          if (!open) setPanel(null);
+        }}
+      >
+        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
+          {panel === 'domains' ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Adresses web</DialogTitle>
+                <DialogDescription>
+                  Gérez les liens qui mènent à la page de {name}.
+                </DialogDescription>
+              </DialogHeader>
+              {slug ? (
+                <SubdomainCard slug={slug} connectPublished={published} />
+              ) : (
+                <Button
+                  onClick={() => {
+                    setPanel(null);
+                    chooseAddress();
+                  }}
+                >
+                  Choisir mon adresse web
+                </Button>
+              )}
+              <CustomDomainCard
+                restaurantId={id}
+                customDomain={settings.customDomain}
+                customDomainStatus={settings.customDomainStatus}
+              />
+            </>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>Visibilité de la page</DialogTitle>
+                <DialogDescription>
+                  {online && connectPublishedAt
+                    ? `En ligne depuis le ${new Date(connectPublishedAt).toLocaleDateString('fr-FR', { dateStyle: 'long' })}.`
+                    : name}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="flex items-center justify-between gap-4 border-b pb-5">
+                <div>
+                  <p className="font-medium">Page publique</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Les clients peuvent consulter votre fiche et accéder à la réservation.
+                  </p>
+                </div>
+                {slug ? (
+                  <Switch
+                    aria-label="Activer la page publique"
+                    checked={published}
+                    disabled={saving}
+                    onCheckedChange={() =>
+                      published ? setConfirmHide(true) : toggle('connectPublished')
+                    }
+                  />
+                ) : (
+                  <Button
+                    onClick={() => {
+                      setPanel(null);
+                      chooseAddress();
+                    }}
+                  >
+                    Choisir un lien
                   </Button>
                 )}
-              </CardHeader>
-              <CardContent className="pt-0">
-                {settings.connectPublished ? (
-                  <div className="overflow-hidden rounded-lg border border-border bg-muted">
-                    <iframe
-                      src={`${settings.pageUrl}?preview=1`}
-                      title={`Aperçu — ${settings.name}`}
-                      className="h-[420px] w-full"
-                      loading="lazy"
-                      sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
-                    />
-                  </div>
-                ) : (
-                  <div className="flex h-[420px] items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
-                    Activez Connect pour voir votre page.
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {score && (
-            <Card>
-              <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-                <CardTitle className="flex items-center gap-1.5 text-base">
-                  Complétude du profil
-                  <InfoTip label="Précision sur la complétude">{score.message}</InfoTip>
-                </CardTitle>
-                <span className="text-lg font-semibold tabular-nums">
-                  {formatPercent(score.score)}
-                </span>
-              </CardHeader>
-              <CardContent className="space-y-4 pt-0">
-                <p className="text-sm text-muted-foreground">
-                  {score.completed}/{score.total} éléments complétés
-                </p>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className={cn(
-                      'h-full rounded-full transition-all duration-700 ease-out',
-                      score.level === 'premium' ? 'bg-success' : 'bg-primary',
-                    )}
-                    style={{ width: `${score.score}%` }}
-                  />
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="font-medium">Découverte IA</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Permettez aux assistants IA de repérer le lien de réservation sur votre page
+                    publique.
+                  </p>
                 </div>
-
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {score.items.map((item) => (
-                    <div
-                      key={item.key}
-                      className={cn(
-                        'flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-all duration-200',
-                        item.done
-                          ? 'border-border text-foreground'
-                          : 'border-dashed border-border text-muted-foreground',
-                      )}
-                    >
-                      {item.done ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-                      ) : (
-                        <span className="h-4 w-4 shrink-0 rounded-full border-2 border-muted-foreground" />
-                      )}
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                      <span className="text-xs text-muted-foreground">
-                        +{formatPercent(item.weight)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {score.missing.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="text-muted-foreground">À compléter :</span>
-                    {score.missing.slice(0, 3).map((item) => (
-                      <Link
-                        key={item.key}
-                        href="/dashboard/settings"
-                        className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs font-medium text-foreground transition-all duration-200 hover:border-primary/40 hover:bg-accent"
-                      >
-                        {item.label}
-                        <ArrowRight className="h-3 w-3 text-muted-foreground" />
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                <Switch
+                  aria-label="Activer la découverte IA"
+                  checked={connectAgentic}
+                  disabled={saving || !online}
+                  onCheckedChange={() => toggle('connectAgentic')}
+                />
+              </div>
+            </>
           )}
-        </>
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={confirmHide}
+        title="Mettre la page hors ligne ?"
+        description="Vos liens vers cette page et les QR codes qui y renvoient ne fonctionneront plus. Vos réservations existantes sont conservées."
+        confirmLabel="Mettre hors ligne"
+        variant="destructive"
+        pending={saving}
+        onCancel={() => setConfirmHide(false)}
+        onConfirm={() => toggle('connectPublished')}
+      />
+      {field && (
+        <ProfileEditor
+          field={field}
+          id={id}
+          published={published}
+          onClose={() => setField('')}
+          onSaved={() => {
+            setField('');
+            refresh((n) => n + 1);
+          }}
+        />
       )}
     </div>
   );

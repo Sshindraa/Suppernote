@@ -57,6 +57,7 @@ type CampaignWhere = {
   status?: Filter;
   scheduledAt?: Range;
   automationDispatches?: { some: object };
+  legacyReactivation?: { isNot: null };
 };
 type MessageWhere = {
   channel?: Filter;
@@ -68,7 +69,12 @@ type MessageRow = {
   channel: string;
   status: string;
   acceptedAt: Date | null;
-  campaign: { status: string; scheduledAt: Date | null; isAutomation?: boolean };
+  campaign: {
+    status: string;
+    scheduledAt: Date | null;
+    isAutomation?: boolean;
+    isVipList?: boolean;
+  };
 };
 
 const BUDGET_NOW = new Date('2030-01-10T12:00:00.000Z');
@@ -92,7 +98,8 @@ function matchesCampaign(campaign: MessageRow['campaign'], where: CampaignWhere)
   return (
     matchesFilter(campaign.status, where.status) &&
     matchesRange(campaign.scheduledAt, where.scheduledAt) &&
-    (where.automationDispatches === undefined || campaign.isAutomation === true)
+    (where.automationDispatches === undefined || campaign.isAutomation === true) &&
+    (where.legacyReactivation === undefined || campaign.isVipList === true)
   );
 }
 
@@ -315,26 +322,31 @@ describe('marketing campaign control plane', () => {
     );
   });
 
-  it('une automatisation prête réserve son audience : elle part à la même passe', async () => {
-    mockCampaigns([{ id: 'campaign-b', status: MarketingCampaignStatus.READY, audienceCount: 30 }]);
-    mockMessages(
-      emailRows(30, {
-        status: 'PENDING',
-        acceptedAt: null,
-        campaign: { status: 'READY', scheduledAt: null, isAutomation: true },
-      }),
-    );
-    vi.mocked(db.marketingCampaign.updateMany).mockResolvedValue({ count: 1 } as never);
+  it.each([{ isAutomation: true }, { isVipList: true }])(
+    'réserve le budget pour une automatisation ou une relance VIP validée (%#)',
+    async (source) => {
+      mockCampaigns([
+        { id: 'campaign-b', status: MarketingCampaignStatus.READY, audienceCount: 30 },
+      ]);
+      mockMessages(
+        emailRows(30, {
+          status: 'PENDING',
+          acceptedAt: null,
+          campaign: { status: 'READY', scheduledAt: null, ...source },
+        }),
+      );
+      vi.mocked(db.marketingCampaign.updateMany).mockResolvedValue({ count: 1 } as never);
 
-    await expect(
-      startMarketingCampaign({
-        restaurantId: 'restaurant-1',
-        campaignId: 'campaign-b',
-        now: BUDGET_NOW,
-      }),
-    ).rejects.toThrow('MARKETING_DAILY_BUDGET_EXCEEDED');
-    expect(db.marketingCampaign.updateMany).not.toHaveBeenCalled();
-  });
+      await expect(
+        startMarketingCampaign({
+          restaurantId: 'restaurant-1',
+          campaignId: 'campaign-b',
+          now: BUDGET_NOW,
+        }),
+      ).rejects.toThrow('MARKETING_DAILY_BUDGET_EXCEEDED');
+      expect(db.marketingCampaign.updateMany).not.toHaveBeenCalled();
+    },
+  );
 
   it('refuse un envoi immédiat qui dépasse le reste du jour, sans rien lancer', async () => {
     mockCampaigns([{ id: 'campaign-b', status: MarketingCampaignStatus.READY, audienceCount: 20 }]);

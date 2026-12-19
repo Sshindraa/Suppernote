@@ -1,42 +1,25 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { useApi } from '../../../lib/api';
-import { featureLockFromError, type FeatureLock } from '@/lib/api-error';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { Check, ChevronDown, RefreshCw, Send } from 'lucide-react';
+import { formatDate } from '@suppernote/shared';
+import { toast } from 'sonner';
+import { useApi } from '@/lib/api';
+import { ApiError, featureLockFromError } from '@/lib/api-error';
 import { getErrorMessage } from '@/types/api';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataFetchError } from '@/components/DataFetchError';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
-import { useIsMobile } from '@/lib/useMediaQuery';
-import MobileDataCard from '@/components/MobileDataCard';
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
 import { StatusBadge as StatusPill } from '@/components/StatusBadge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { Check, ChevronDown, MoreHorizontal } from 'lucide-react';
-import { toast } from 'sonner';
-import { formatPhone } from '@/lib/utils';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { formatDate } from '@suppernote/shared';
-import { MS_PER_DAY } from '@/constants/ui';
+import { Card } from '@/components/ui/card';
+import { EmailPreview, VipSummary, type Overview } from './VipOverview';
 
 interface ReactivationCustomer {
   id: string;
   name: string;
-  phone: string | null;
   visitCount: number;
   lastSeenAt: string | null;
 }
@@ -49,8 +32,6 @@ interface ReactivationCampaign {
   createdAt: string;
   customerCount: number;
   marketingCampaignId?: string | null;
-  marketingCampaignStatus?: string | null;
-  lastErrorCode?: string | null;
   customers: ReactivationCustomer[];
 }
 
@@ -58,385 +39,434 @@ function StatusBadge({ status }: { status: string }) {
   if (status === 'PENDING') return <StatusPill level="action">En attente</StatusPill>;
   if (status === 'SENT') return <StatusPill level="done">Envoyée</StatusPill>;
   if (status === 'DISMISSED') return <StatusPill level="neutral">Ignorée</StatusPill>;
-  if (status === 'MIGRATED') return <StatusPill level="progress">Envoi préparé</StatusPill>;
+  if (status === 'MIGRATED') return <StatusPill level="progress">En préparation</StatusPill>;
   if (status === 'FAILED') return <StatusPill level="error">Échec</StatusPill>;
   if (status === 'CANCELLED') return <StatusPill level="error">Annulée</StatusPill>;
-  return <StatusPill level="neutral">{status}</StatusPill>;
+  return <StatusPill level="neutral">Statut inconnu</StatusPill>;
 }
 
-function daysSince(dateStr: string | null): string {
-  if (!dateStr) return '—';
-  const days = Math.floor((Date.now() - new Date(dateStr).getTime()) / MS_PER_DAY);
-  if (days < 30) return `${days}j`;
-  const months = Math.floor(days / 30);
-  return `${months} mois`;
+function clients(count: number) {
+  return count + ' client' + (count > 1 ? 's' : '');
 }
+
+function CampaignCustomers({ campaign }: { campaign: ReactivationCampaign }) {
+  return (
+    <details className="group border-y border-border">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium transition-all duration-200 hover:text-muted-foreground [&::-webkit-details-marker]:hidden">
+        Clients concernés
+        <ChevronDown
+          className="size-4 transition-all duration-200 group-open:rotate-180"
+          aria-hidden
+        />
+      </summary>
+      {campaign.customers.length < campaign.customerCount && (
+        <p className="pb-3 text-sm text-muted-foreground">
+          Certaines fiches ne sont plus disponibles.
+        </p>
+      )}
+      <ul className="max-h-80 divide-y divide-border overflow-y-auto">
+        {campaign.customers.map((customer) => (
+          <li
+            key={customer.id}
+            className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
+          >
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <p className="font-medium">{customer.name}</p>
+            </div>
+            <div className="sm:text-right">
+              <p>
+                {customer.visitCount} {customer.visitCount > 1 ? 'visites' : 'visite'}
+              </p>
+              <p className="text-muted-foreground">
+                {customer.lastSeenAt
+                  ? 'Dernière visite le ' + formatDate(customer.lastSeenAt)
+                  : 'Aucune visite enregistrée'}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function History({ campaigns }: { campaigns: ReactivationCampaign[] }) {
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-semibold">Historique</h2>
+      <Card className="divide-y divide-border">
+        {campaigns.map((campaign) => (
+          <div
+            key={campaign.id}
+            className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-6"
+          >
+            <div className="space-y-1 text-sm">
+              <p className="font-medium">{formatDate(campaign.sentAt || campaign.createdAt)}</p>
+              <p className="text-muted-foreground">
+                {clients(campaign.customerCount)} VIP
+                {campaign.status === 'SENT' &&
+                  ' · ' +
+                    campaign.sentCount +
+                    (campaign.sentCount > 1 ? ' messages acceptés' : ' message accepté') +
+                    ' par le prestataire'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {campaign.marketingCampaignId && (
+                <Button asChild variant="link" className="px-0">
+                  <Link
+                    href={
+                      '/dashboard/marketing?campaign=' +
+                      encodeURIComponent(campaign.marketingCampaignId)
+                    }
+                  >
+                    Voir la campagne
+                  </Link>
+                </Button>
+              )}
+              <StatusBadge status={campaign.status} />
+            </div>
+          </div>
+        ))}
+      </Card>
+    </section>
+  );
+}
+
+type Action = { kind: 'send' | 'dismiss'; campaign: ReactivationCampaign };
 
 export default function ReactivationPage() {
+  const { orgId } = useApi();
+  return <Reactivation key={orgId} />;
+}
+
+function Reactivation() {
   const { get, post, orgId } = useApi();
-  const isMobile = useIsMobile();
-
   const [campaigns, setCampaigns] = useState<ReactivationCampaign[]>([]);
+  const [overview, setOverview] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const [error, setError] = useState<unknown>();
   const [notice, setNotice] = useState('');
-  // Échec du chargement : distinct des erreurs d'action, pour ne jamais afficher « Aucune campagne » à tort.
-  const [loadError, setLoadError] = useState('');
-  const [lock, setLock] = useState<FeatureLock | null>(null);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [campaignToDismiss, setCampaignToDismiss] = useState<ReactivationCampaign | null>(null);
-  const [campaignToSend, setCampaignToSend] = useState<ReactivationCampaign | null>(null);
-  // `false` seulement quand l'API dit explicitement que les envois sont gelés ; inconnu = on laisse essayer.
-  const [sendsEnabled, setSendsEnabled] = useState<boolean | null>(null);
-
-  const fetchCampaigns = useCallback(async () => {
-    setLoading(true);
-    setLoadError('');
-    setLock(null);
-    try {
-      const [data, readiness] = await Promise.all([
-        get<ReactivationCampaign[]>('dashboard/reactivation'),
-        get<{ data?: { sendsEnabled?: boolean } }>('marketing/providers/readiness').catch(
-          () => null,
-        ),
-      ]);
-      setCampaigns(Array.isArray(data) ? data : []);
-      setSendsEnabled(
-        typeof readiness?.data?.sendsEnabled === 'boolean' ? readiness.data.sendsEnabled : null,
-      );
-    } catch (err: unknown) {
-      setLock(featureLockFromError(err));
-      setLoadError(getErrorMessage(err, 'Impossible de charger les campagnes.'));
-    }
-    setLoading(false);
-  }, [get]);
+  const [action, setAction] = useState<Action | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [emails, setEmails] = useState<Partial<Record<string, { subject: string; body: string }>>>(
+    {},
+  );
 
   useEffect(() => {
     if (!orgId) return;
-    fetchCampaigns();
-  }, [orgId, fetchCampaigns]);
+    let current = true;
+    Promise.all([
+      get<ReactivationCampaign[]>('dashboard/reactivation'),
+      get<Overview>('dashboard/reactivation/overview').catch(() => null),
+    ])
+      .then(([items, summary]) => {
+        if (!current) return;
+        if (!Array.isArray(items)) throw new Error('Impossible de charger les relances.');
+        setCampaigns(items);
+        setOverview(summary?.counts && summary.emailExample ? summary : null);
+      })
+      .catch((err) => {
+        if (current) setError(err || new Error('Impossible de charger les relances.'));
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [get, orgId, revision]);
 
-  async function sendCampaign(id: string) {
-    setActionLoading(id);
+  function refresh() {
+    setError(undefined);
+    setLoading(true);
+    setNotice('');
+    setRevision((n) => n + 1);
+  }
+
+  async function confirm() {
+    if (!action || busy || !overview?.canManage) return;
+    const { campaign, kind } = action;
+    const path = 'dashboard/reactivation/' + campaign.id + '/' + kind;
+    setBusy(true);
     setNotice('');
     try {
-      const result = await post<{
-        campaignId: string;
-        audienceCount: number;
-        droppedCustomerCount: number;
-      }>(`dashboard/reactivation/${id}/send`);
-      setCampaigns((prev) =>
-        prev.map((c) =>
-          c.id === id
-            ? {
-                ...c,
-                status: 'MIGRATED',
-                marketingCampaignId: result.campaignId,
-                marketingCampaignStatus: 'READY',
-                customerCount: result.audienceCount,
-              }
-            : c,
+      if (kind === 'send') {
+        const result = await post<{
+          campaignId: string;
+          audienceCount: number;
+          droppedCustomerCount: number;
+        }>(path, emails[campaign.id]);
+        setCampaigns((items) =>
+          items.map((item) =>
+            item.id === campaign.id
+              ? {
+                  ...item,
+                  status: 'MIGRATED',
+                  marketingCampaignId: result.campaignId,
+                  customerCount: result.audienceCount,
+                }
+              : item,
+          ),
+        );
+        // Recompute the next selection with the messages reserved by this approval.
+        const summary = await get<Overview>('dashboard/reactivation/overview').catch(() => null);
+        setOverview(summary);
+        const dropped = result.droppedCustomerCount;
+        setNotice(
+          'Relance mise en attente d’envoi pour ' +
+            clients(result.audienceCount) +
+            '. Les consentements seront vérifiés avant envoi.' +
+            (dropped
+              ? ' ' +
+                clients(dropped) +
+                (dropped === 1
+                  ? ' retiré de la liste après vérification.'
+                  : ' retirés de la liste après vérification.')
+              : ''),
+        );
+      } else {
+        await post(path);
+        setCampaigns((items) =>
+          items.map((item) => (item.id === campaign.id ? { ...item, status: 'DISMISSED' } : item)),
+        );
+        setNotice('Relance ignorée. Aucun e-mail envoyé.');
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'REACTIVATION_AUDIENCE_EMPTY') refresh();
+      toast.error(
+        getErrorMessage(
+          err,
+          kind === 'send' ? 'Impossible de lancer la relance.' : 'Impossible d’ignorer la relance.',
         ),
       );
-      setNotice(
-        `Envoi lancé pour ${result.audienceCount} client${result.audienceCount > 1 ? 's' : ''}. Ceux qui n’ont pas accepté les messages sont exclus avant l’envoi.` +
-          (result.droppedCustomerCount > 0
-            ? ` ${result.droppedCustomerCount} client${result.droppedCustomerCount > 1 ? 's' : ''} archivé${result.droppedCustomerCount > 1 ? 's' : ''} ou fusionné${result.droppedCustomerCount > 1 ? 's' : ''} retiré${result.droppedCustomerCount > 1 ? 's' : ''} de la liste.`
-            : ''),
-      );
-    } catch (err: unknown) {
-      toast.error(getErrorMessage(err, 'Impossible d’envoyer la campagne.'));
+    } finally {
+      setBusy(false);
+      setAction(null);
     }
-    setCampaignToSend(null);
-    setActionLoading(null);
   }
 
-  async function dismissCampaign(id: string) {
-    setActionLoading(id);
-    setNotice('');
-    try {
-      await post(`dashboard/reactivation/${id}/dismiss`);
-      setCampaigns((prev) => prev.map((c) => (c.id === id ? { ...c, status: 'DISMISSED' } : c)));
-    } catch (err: unknown) {
-      toast.error(getErrorMessage(err, "Impossible d'ignorer la campagne"));
-    }
-    setActionLoading(null);
-  }
-
-  const pendingCampaigns = campaigns.filter((c) => c.status === 'PENDING');
-  const pastCampaigns = campaigns.filter((c) => c.status !== 'PENDING');
-
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-32 rounded-full" />
-        <div className="space-y-2">
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-24 w-full rounded-xl" />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Réactivation VIP</h1>
-        </div>
-        {lock ? (
-          <FeatureLockCard lock={lock} feature="Réactivation VIP" />
-        ) : (
-          <DataFetchError message={loadError} onRetry={() => void fetchCampaigns()} />
-        )}
-      </div>
-    );
-  }
-
+  const pending = campaigns.filter((c) => c.status === 'PENDING');
+  const past = campaigns.filter((c) => c.status !== 'PENDING');
+  const lock = featureLockFromError(error);
+  const sending = action?.kind === 'send';
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Réactivation VIP</h1>
+    <div className="w-full space-y-6 pb-8">
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Relances VIP</h1>
+          {!loading && !error && overview?.sendsEnabled === false && (
+            <StatusPill level="neutral">Envoi d’e-mails désactivé</StatusPill>
+          )}
         </div>
-      </div>
-
-      {notice && (
+        {!lock && !error && (
+          <Button
+            variant="outline"
+            aria-label="Actualiser"
+            disabled={loading || busy}
+            onClick={refresh}
+          >
+            <RefreshCw aria-hidden className={loading ? 'animate-spin' : undefined} />
+            <span className="hidden sm:inline">Actualiser</span>
+          </Button>
+        )}
+      </header>
+      {loading ? (
         <div
+          className="grid gap-5 md:grid-cols-2"
           role="status"
-          className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success"
+          aria-label="Chargement des relances"
         >
-          <Check size={16} />
-          {notice}
+          <Skeleton className="h-72 rounded-2xl" />
+          <Skeleton className="h-72 rounded-2xl" />
         </div>
-      )}
-
-      {pendingCampaigns.length === 0 && pastCampaigns.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Aucune campagne de réactivation pour le moment
-        </p>
+      ) : lock ? (
+        <FeatureLockCard lock={lock} feature="Relances VIP" />
+      ) : error ? (
+        <DataFetchError
+          message={getErrorMessage(error, 'Impossible de charger les relances.')}
+          onRetry={refresh}
+        />
       ) : (
         <>
-          {/* Campaigns en attente */}
-          {pendingCampaigns.length > 0 && (
-            <div className="space-y-3">
-              <h2 className="text-sm font-medium text-muted-foreground">À valider</h2>
-              {pendingCampaigns.map((campaign) => (
-                <div key={campaign.id} className="suppernote-card p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">
-                        {campaign.customerCount} client{campaign.customerCount > 1 ? 's' : ''} VIP
-                        inactif
-                        {campaign.customerCount > 1 ? 's' : ''}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        ·{' '}
-                        {formatDate(campaign.createdAt, 'fr-FR', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
-                      </span>
+          {notice && (
+            <p
+              role="status"
+              className="flex items-center gap-2 rounded-xl border border-success/30 bg-success/5 p-3 text-sm text-success"
+            >
+              <Check aria-hidden className="size-4 shrink-0" />
+              {notice}
+            </p>
+          )}
+          {!overview && (
+            <DataFetchError
+              message="Le bilan des VIP est indisponible. Actualisez la page pour vérifier les options d’envoi."
+              onRetry={refresh}
+            />
+          )}
+          <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-6">
+            <div className="min-w-0 space-y-5">
+              {pending.map((campaign) => {
+                const email = emails[campaign.id];
+                const updateEmail = (change: Partial<{ subject: string; body: string }>) =>
+                  setEmails((items) => ({
+                    ...items,
+                    [campaign.id]: {
+                      subject: overview?.emailExample.subject ?? '',
+                      body: overview?.editableEmailBody ?? '',
+                      ...items[campaign.id],
+                      ...change,
+                    },
+                  }));
+                return (
+                  <Card key={campaign.id} className="space-y-4 p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h2 className="text-lg font-semibold">
+                        {clients(campaign.customerCount)} VIP à vérifier
+                      </h2>
+                      <StatusPill level="action">À valider</StatusPill>
                     </div>
-                    <StatusBadge status={campaign.status} />
-                  </div>
-
-                  <details className="group mb-4">
-                    <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium transition-all duration-200 [&::-webkit-details-marker]:hidden">
-                      <ChevronDown
-                        className="h-4 w-4 transition-all duration-200 group-open:rotate-180"
-                        aria-hidden="true"
-                      />{' '}
-                      Clients concernés
-                    </summary>
-                    <div className="mt-3">
-                      {isMobile ? (
-                        <div className="space-y-2">
-                          {campaign.customers.map((c) => (
-                            <div key={c.id} className="rounded-xl border border-border bg-card p-4">
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                  <p className="break-words text-sm font-semibold">{c.name}</p>
-                                  {c.phone && (
-                                    <p className="mt-1 break-words text-xs text-muted-foreground">
-                                      {formatPhone(c.phone)}
-                                    </p>
-                                  )}
-                                </div>
-                                <Badge variant="secondary" className="shrink-0 tabular-nums">
-                                  {c.visitCount} visites
-                                </Badge>
-                              </div>
-                              <p className="mt-3 text-xs text-muted-foreground">Dernière visite</p>
-                              <p className="text-sm tabular-nums">{daysSince(c.lastSeenAt)}</p>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="mb-4 overflow-hidden rounded-lg border border-border">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Client</TableHead>
-                                <TableHead>Téléphone</TableHead>
-                                <TableHead>Visites</TableHead>
-                                <TableHead>Dernière visite</TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {campaign.customers.map((c) => (
-                                <TableRow key={c.id}>
-                                  <TableCell className="font-medium">{c.name}</TableCell>
-                                  <TableCell className="text-muted-foreground">
-                                    {c.phone ? <span>{formatPhone(c.phone)}</span> : '—'}
-                                  </TableCell>
-                                  <TableCell>{c.visitCount}</TableCell>
-                                  <TableCell className="text-muted-foreground">
-                                    {daysSince(c.lastSeenAt)}
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      Liste du {formatDate(campaign.createdAt)}. Un seul e-mail par VIP depuis sa
+                      dernière visite.
+                    </p>
+                    <CampaignCustomers campaign={campaign} />
+                    {overview?.canManage && !overview.automationActive && (
+                      <Button
+                        variant="outline"
+                        aria-expanded={editing === campaign.id}
+                        onClick={() => {
+                          if (editing === campaign.id) setEditing(null);
+                          else {
+                            updateEmail({});
+                            setEditing(campaign.id);
+                          }
+                        }}
+                      >
+                        {editing === campaign.id ? 'Replier l’éditeur' : 'Modifier l’e-mail'}
+                      </Button>
+                    )}
+                    {overview?.canManage &&
+                      !overview.automationActive &&
+                      editing === campaign.id &&
+                      email && (
+                        <div className="space-y-4">
+                          <label className="block space-y-1 text-sm">
+                            <span>Objet de l’e-mail</span>
+                            <input
+                              className="block w-full rounded-md border border-border bg-background px-3 py-2"
+                              value={email.subject}
+                              maxLength={200}
+                              onChange={(event) => updateEmail({ subject: event.target.value })}
+                            />
+                          </label>
+                          <label className="block space-y-1 text-sm">
+                            <span>Texte de l’e-mail</span>
+                            <textarea
+                              className="block w-full rounded-md border border-border bg-background px-3 py-2"
+                              value={email.body}
+                              rows={7}
+                              maxLength={8000}
+                              onChange={(event) => updateEmail({ body: event.target.value })}
+                            />
+                          </label>
+                          <p className="text-sm text-muted-foreground">
+                            [Prénom] et [Restaurant] sont personnalisés à l’envoi. Les liens de
+                            réservation et de désinscription sont ajoutés automatiquement.
+                          </p>
                         </div>
                       )}
-                    </div>
-                  </details>
-                  {/* Actions */}
-                  {sendsEnabled === false && (
-                    <p className="mb-3 text-xs text-muted-foreground">
-                      Les envois SMS ne sont pas encore ouverts sur votre compte : vous pourrez
-                      lancer cette campagne dès leur ouverture.
-                    </p>
-                  )}
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      className="transition-all duration-200"
-                      onClick={() => setCampaignToSend(campaign)}
-                      disabled={actionLoading === campaign.id || sendsEnabled === false}
-                    >
-                      Envoyer la campagne
-                    </Button>
-                    <DropdownMenu modal={false}>
-                      <DropdownMenuTrigger asChild>
+                    {overview && email && (
+                      <EmailPreview
+                        overview={{
+                          ...overview,
+                          emailExample: {
+                            subject: email.subject,
+                            body:
+                              email.body
+                                .trim()
+                                .replaceAll('[Prénom]', 'Camille')
+                                .replaceAll('[Restaurant]', () => overview.restaurantName) +
+                              '\n\n[Lien de réservation]\n\n[Lien de désinscription]',
+                          },
+                        }}
+                      />
+                    )}
+                    {overview && !overview.canManage && (
+                      <p className="text-sm text-muted-foreground">
+                        Seul un responsable peut valider ou ignorer cette relance.
+                      </p>
+                    )}
+                    {overview?.canManage && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <Button
-                          size="icon"
-                          variant="outline"
-                          className="h-8 w-8 transition-all duration-200"
-                          aria-label={`Autres actions pour la campagne du ${formatDate(campaign.createdAt, 'fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}`}
-                          disabled={actionLoading === campaign.id}
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => setAction({ campaign, kind: 'dismiss' })}
                         >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => setCampaignToDismiss(campaign)}>
                           Ignorer
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Historique */}
-          {pastCampaigns.length > 0 && (
-            <div className="space-y-3">
-              <h2 className="text-sm font-medium text-muted-foreground">Historique</h2>
-              {isMobile ? (
-                <div className="space-y-2">
-                  {pastCampaigns.map((c) => (
-                    <MobileDataCard
-                      key={c.id}
-                      title={`${c.customerCount} client${c.customerCount > 1 ? 's' : ''} VIP`}
-                      subtitle={formatDate(c.createdAt, 'fr-FR', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })}
-                      badge={<StatusBadge status={c.status} />}
-                      details={
-                        c.status === 'SENT'
-                          ? [{ label: 'SMS envoyés', value: `${c.sentCount}/${c.customerCount}` }]
-                          : undefined
-                      }
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="suppernote-card overflow-hidden">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Clients VIP</TableHead>
-                        <TableHead>SMS envoyés</TableHead>
-                        <TableHead>Statut</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {pastCampaigns.map((c) => (
-                        <TableRow key={c.id}>
-                          <TableCell>
-                            {formatDate(c.createdAt, 'fr-FR', {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                            })}
-                          </TableCell>
-                          <TableCell>{c.customerCount}</TableCell>
-                          <TableCell>
-                            {c.status === 'SENT' ? (
-                              <span className="tabular-nums">
-                                {c.sentCount}/{c.customerCount}
-                              </span>
-                            ) : (
-                              '—'
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <StatusBadge status={c.status} />
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                        </Button>
+                        {!overview.automationActive && (
+                          <Button
+                            className="min-h-11 rounded-full"
+                            disabled={
+                              busy ||
+                              !overview.sendsEnabled ||
+                              !campaign.customers.length ||
+                              Boolean(email && (!email.body.trim() || !email.subject.trim()))
+                            }
+                            onClick={() => setAction({ campaign, kind: 'send' })}
+                          >
+                            <Send aria-hidden />
+                            Envoyer la campagne
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </Card>
+                );
+              })}
+              {overview && (!pending.length || overview.automationActive) && (
+                <VipSummary overview={overview} />
               )}
             </div>
+            {overview &&
+              !overview.automationActive &&
+              !pending.some((campaign) => emails[campaign.id]) && (
+                <EmailPreview overview={overview} />
+              )}
+          </div>
+          {past.length > 0 && <History campaigns={past} />}
+          {campaigns.length >= 20 && (
+            <p className="text-xs text-muted-foreground">
+              Les 20 dernières relances sont affichées.
+            </p>
           )}
         </>
       )}
-
-      <ConfirmDialog
-        open={campaignToDismiss !== null}
-        title="Ignorer cette campagne ?"
-        description="Cette campagne sera retirée des campagnes à valider."
-        confirmLabel="Ignorer la campagne"
-        pending={campaignToDismiss !== null && actionLoading === campaignToDismiss.id}
-        onConfirm={async () => {
-          if (campaignToDismiss) await dismissCampaign(campaignToDismiss.id);
-          setCampaignToDismiss(null);
-        }}
-        onCancel={() => setCampaignToDismiss(null)}
-      />
-      <ConfirmDialog
-        open={campaignToSend !== null}
-        title="Envoyer la campagne de réactivation ?"
-        description={
-          'Un SMS sera envoyé aux clients de cette liste qui ont accepté les messages marketing. ' +
-          'Les clients désinscrits ou sans consentement sont exclus automatiquement. ' +
-          'Cette action est irréversible.'
-        }
-        confirmLabel="Confirmer l’envoi"
-        pending={campaignToSend !== null && actionLoading === campaignToSend.id}
-        onConfirm={() => campaignToSend && void sendCampaign(campaignToSend.id)}
-        onCancel={() => setCampaignToSend(null)}
-      />
+      {action && (
+        <ConfirmDialog
+          open
+          title={sending ? 'Envoyer la campagne de réactivation ?' : 'Ignorer cette campagne ?'}
+          description={
+            sending
+              ? 'Liste du ' +
+                formatDate(action.campaign.createdAt) +
+                ' · ' +
+                clients(action.campaign.customerCount) +
+                ' VIP. Nous vérifions leur accord pour les e-mails marketing et écartons les VIP déjà relancés depuis leur dernière visite. L’envoi est irréversible.'
+              : 'La liste du ' +
+                formatDate(action.campaign.createdAt) +
+                ' passera dans l’historique. Aucun e-mail ne sera envoyé.'
+          }
+          confirmLabel={sending ? 'Confirmer l’envoi' : 'Ignorer la campagne'}
+          pending={busy}
+          onCancel={() => setAction(null)}
+          onConfirm={() => void confirm()}
+        />
+      )}
     </div>
   );
 }

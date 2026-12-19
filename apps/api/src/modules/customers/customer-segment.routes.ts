@@ -8,6 +8,7 @@ import {
   CustomerSegmentDefinitionSchema,
   ensureSystemCustomerSegments,
   getSystemCustomerSegmentDescription,
+  getSystemCustomerSegmentName,
   previewCustomerSegment,
   refreshCustomerSegment,
 } from './customer-segment.service';
@@ -78,8 +79,10 @@ export async function customerSegmentRoutes(app: FastifyInstance) {
       return reply.send({
         data: segments.map((segment) => {
           const systemDescription = getSystemCustomerSegmentDescription(segment.systemKey);
+          const systemName = getSystemCustomerSegmentName(segment.systemKey);
           return {
             ...segment,
+            ...(systemName ? { name: systemName } : {}),
             ...(systemDescription ? { systemDescription } : {}),
           };
         }),

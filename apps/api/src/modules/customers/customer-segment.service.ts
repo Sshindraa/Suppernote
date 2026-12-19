@@ -322,8 +322,8 @@ export const SYSTEM_CUSTOMER_SEGMENTS: readonly SystemCustomerSegment[] = [
   },
   {
     key: 'language_known',
-    name: 'Langue renseignée',
-    description: 'Une préférence de langue structurée est présente.',
+    name: 'Langue préférée connue',
+    description: 'Le client a une langue préférée enregistrée.',
     definition: {
       version: 1,
       operator: 'AND',
@@ -335,6 +335,12 @@ export const SYSTEM_CUSTOMER_SEGMENTS: readonly SystemCustomerSegment[] = [
 export function getSystemCustomerSegmentDescription(systemKey: string | null): string | null {
   if (!systemKey) return null;
   return SYSTEM_CUSTOMER_SEGMENTS.find((segment) => segment.key === systemKey)?.description ?? null;
+}
+
+// Le nom stocké reste celui de la création : le catalogue fait foi pour les segments système.
+export function getSystemCustomerSegmentName(systemKey: string | null): string | null {
+  if (!systemKey) return null;
+  return SYSTEM_CUSTOMER_SEGMENTS.find((segment) => segment.key === systemKey)?.name ?? null;
 }
 
 function isUniqueConstraint(error: unknown): boolean {

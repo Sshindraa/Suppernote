@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { MarketingCampaignStatus } from '@prisma/client';
 import { loadCustomerVisitStats } from '../customers/customer-lifecycle';
 import { FastifyInstance } from 'fastify';
@@ -5,15 +6,27 @@ import { db } from '../../shared/db/client';
 import { queues } from '../../shared/queue/queues';
 import { requireOrg } from '../../plugins/clerk';
 import { requireCapability } from '../entitlements/entitlement.guard';
-import { migrateLegacyReactivationCampaign } from '../marketing/legacy-reactivation.service';
+import { selectVipReactivation } from '../marketing/vip-reactivation';
+import { renderMarketingTemplate } from '../marketing/marketing-campaign.service';
+import {
+  LEGACY_REACTIVATION_BODY_TEMPLATE,
+  LEGACY_REACTIVATION_SUBJECT,
+  LEGACY_REACTIVATION_EDITABLE_BODY,
+  migrateLegacyReactivationCampaign,
+  reactivationBodyTemplate,
+} from '../marketing/legacy-reactivation.service';
 
 const requireReactivation = [requireOrg(), requireCapability('reactivation.manage')];
+
+function canManageReactivation(role?: string) {
+  return role === 'OWNER' || role === 'MANAGER';
+}
 
 async function requireReactivationWriteRole(
   request: { siteRole?: string },
   reply: { status: (code: number) => { send: (body: unknown) => unknown } },
 ) {
-  if (request.siteRole === 'OWNER' || request.siteRole === 'MANAGER') return;
+  if (canManageReactivation(request.siteRole)) return;
   return reply.status(403).send({
     error: 'REACTIVATION_WRITE_ROLE_REQUIRED',
     message: 'La validation et le rejet d’une réactivation sont réservés aux responsables.',
@@ -44,10 +57,52 @@ function displayStatus(campaign: {
  * Routes pour la réactivation des VIPs dormants (semi-automatique).
  *
  * Le cron hebdo crée des campaigns PENDING. Le gérant voit la liste
- * sur le dashboard et valide l'envoi des SMS.
+ * sur le dashboard et valide l'envoi par e-mail.
  */
 
 export async function reactivationRoutes(app: FastifyInstance) {
+  // Photo du jour, indépendante de la liste figée lors du dernier scan. Aucun envoi.
+  app.get(
+    '/dashboard/reactivation/overview',
+    { preHandler: requireReactivation },
+    async (req, reply) => {
+      const restaurantId = req.restaurantId as string;
+      const [restaurant, automation, selection] = await Promise.all([
+        db.restaurant.findUnique({
+          where: { id: restaurantId },
+          select: { name: true, onboardingDone: true },
+        }),
+        db.marketingAutomation.findFirst({
+          where: { restaurantId, type: 'DORMANT', enabled: true },
+          select: { id: true },
+        }),
+        selectVipReactivation({ restaurantId, now: new Date() }),
+      ]);
+      if (!restaurant) return reply.status(404).send({ error: 'Restaurant introuvable' });
+      const { counts, alreadyContacted, customers } = selection;
+      return reply.send({
+        counts,
+        alreadyContacted,
+        eligibleCount: customers.length,
+        onboardingDone: restaurant.onboardingDone,
+        automationActive: Boolean(automation),
+        canManage: canManageReactivation(req.siteRole),
+        sendsEnabled: process.env.MARKETING_SENDS_ENABLED === 'true',
+        restaurantName: restaurant.name,
+        editableEmailBody: LEGACY_REACTIVATION_EDITABLE_BODY,
+        emailExample: {
+          subject: LEGACY_REACTIVATION_SUBJECT,
+          body: renderMarketingTemplate(LEGACY_REACTIVATION_BODY_TEMPLATE, {
+            customer: { firstName: 'Camille', name: 'Camille' },
+            restaurant: { name: restaurant.name },
+            reservationLink: '[Lien de réservation]',
+            unsubscribeUrl: '[Lien de désinscription]',
+          }),
+        },
+      });
+    },
+  );
+
   // Liste les campaigns PENDING + SENT (historique)
   app.get('/dashboard/reactivation', { preHandler: requireReactivation }, async (req, reply) => {
     const restaurantId = req.restaurantId as string;
@@ -175,13 +230,38 @@ export async function reactivationRoutes(app: FastifyInstance) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
 
+      const email = z
+        .object({
+          subject: z
+            .string()
+            .trim()
+            .min(1)
+            .max(200)
+            .regex(/^[^\r\n]+$/),
+          body: z
+            .string()
+            .trim()
+            .min(1)
+            .max(8000)
+            .refine(
+              (body) => !body.includes('{{') && reactivationBodyTemplate(body).length <= 10000,
+            ),
+        })
+        .optional()
+        .safeParse(req.body);
+      if (!email.success) return reply.status(400).send({ error: 'REACTIVATION_EMAIL_INVALID' });
+
       let migration;
       try {
         migration = await migrateLegacyReactivationCampaign({
           restaurantId,
           reactivationCampaignId: id,
           actor: req.userId ?? undefined,
+          email: email.data,
         });
+        if (migration.campaign.channel !== 'EMAIL') {
+          return reply.status(409).send({ error: 'REACTIVATION_EMAIL_ONLY' });
+        }
         if (migration.campaign.status === MarketingCampaignStatus.CANCELLED) {
           return reply.status(409).send({
             error: 'REACTIVATION_AUDIENCE_EMPTY',
@@ -193,6 +273,12 @@ export async function reactivationRoutes(app: FastifyInstance) {
         }
       } catch (error) {
         if (error instanceof Error) {
+          if (error.message === 'REACTIVATION_CONTENT_ALREADY_APPROVED') {
+            return reply.status(409).send({ error: error.message });
+          }
+          if (error.message === 'MARKETING_DAILY_BUDGET_EXCEEDED') {
+            return reply.status(409).send({ error: error.message });
+          }
           if (error.message === 'REACTIVATION_CAMPAIGN_NOT_FOUND') {
             return reply.status(404).send({ error: 'Campagne introuvable' });
           }

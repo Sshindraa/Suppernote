@@ -1010,6 +1010,7 @@ async function countRemainingDailyEmailBudget(
             { status: { in: [MarketingCampaignStatus.SENDING, MarketingCampaignStatus.PAUSED] } },
             { status: MarketingCampaignStatus.SCHEDULED, scheduledAt: { gte: start, lt: end } },
             { status: MarketingCampaignStatus.READY, automationDispatches: { some: {} } },
+            { status: MarketingCampaignStatus.READY, legacyReactivation: { isNot: null } },
           ],
         },
       },

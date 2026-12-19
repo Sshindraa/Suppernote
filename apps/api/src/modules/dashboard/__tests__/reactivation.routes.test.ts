@@ -53,6 +53,115 @@ describe('GET /dashboard/reactivation', () => {
     expect(db.reactivationCampaign.findMany).not.toHaveBeenCalled();
   });
 
+  it('compte seulement les VIP actifs du site selon leur dernière visite, sans exposer de fiche', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+      plan: 'PRO',
+      onboardingDone: true,
+      name: 'Le Bistrot',
+    } as never);
+    vi.mocked(db.marketingAutomation.findFirst).mockResolvedValueOnce(null);
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+    vi.mocked(db.customer.findMany).mockResolvedValueOnce(
+      ids.map((id) => ({
+        id,
+        emailNormalized: 'vip@example.test',
+        marketingPermissions: [{}],
+        marketingSuppressions: [],
+        campaignMessages: id === 'c' ? [{ acceptedAt: new Date() }] : [],
+      })) as never,
+    );
+    function reservation(customerId: string, days: number, state = 'HONORED') {
+      const date = new Date();
+      date.setDate(date.getDate() - days);
+      return { customerId, state, status: 'CONFIRMED', startsAt: date, reservedAt: date };
+    }
+    vi.mocked(db.reservation.findMany).mockResolvedValueOnce([
+      reservation('a', 100),
+      reservation('a', 2),
+      reservation('b', 95),
+      reservation('c', 160),
+      reservation('d', 181),
+      reservation('e', 120, 'NO_SHOW'),
+    ] as never);
+    const response = await app.inject({
+      method: 'GET',
+      url: '/dashboard/reactivation/overview',
+      headers: AUTH,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      counts: { recent: 1, dormant: 2, older: 1, never: 2 },
+      restaurantName: 'Le Bistrot',
+      eligibleCount: 1,
+      alreadyContacted: 1,
+      editableEmailBody: expect.stringContaining('[Prénom]'),
+      emailExample: {
+        subject: expect.any(String),
+        body: expect.stringContaining('Bonjour Camille'),
+      },
+      canManage: true,
+      automationActive: false,
+      onboardingDone: true,
+      sendsEnabled: expect.any(Boolean),
+    });
+    expect(response.json().emailExample.body).not.toContain('{{');
+    expect(db.customer.findMany).toHaveBeenCalledWith({
+      where: { restaurantId: RESTAURANT_ID, isVip: true, archivedAt: null, mergedIntoId: null },
+      select: expect.objectContaining({
+        id: true,
+        marketingPermissions: expect.objectContaining({
+          where: { restaurantId: RESTAURANT_ID, channel: 'EMAIL', status: 'OPTED_IN' },
+        }),
+      }),
+    });
+    expect(db.reservation.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          restaurantId: RESTAURANT_ID,
+          customerId: { in: ids },
+          isTest: false,
+        }),
+      }),
+    );
+    expect(queues.marketingCampaign.add).not.toHaveBeenCalled();
+  });
+
+  it('signale la relance automatique et les droits en lecture seule', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+      plan: 'PRO',
+      name: 'Le Bistrot',
+      onboardingDone: true,
+    } as never);
+    vi.mocked(db.marketingAutomation.findFirst).mockResolvedValueOnce({ id: 'auto' } as never);
+    vi.mocked(db.customer.findMany).mockResolvedValueOnce([]);
+    const response = await app.inject({
+      method: 'GET',
+      url: '/dashboard/reactivation/overview',
+      headers: { ...AUTH, 'x-test-site-role': 'READ_ONLY' },
+    });
+    expect(response.json()).toMatchObject({
+      canManage: false,
+      automationActive: true,
+      counts: { dormant: 0 },
+    });
+    expect(db.marketingAutomation.findFirst).toHaveBeenCalledWith({
+      where: { restaurantId: RESTAURANT_ID, type: 'DORMANT', enabled: true },
+      select: { id: true },
+    });
+    expect(db.reservation.findMany).not.toHaveBeenCalled();
+  });
+
+  it('protège aussi le bilan avant toute lecture de VIP', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({ plan: 'STARTER' } as never);
+    const response = await app.inject({
+      method: 'GET',
+      url: '/dashboard/reactivation/overview',
+      headers: AUTH,
+    });
+    expect(response.statusCode).toBe(403);
+    expect(db.customer.findMany).not.toHaveBeenCalled();
+  });
+
   it('liste les campaigns avec customerCount + customers pour PENDING', async () => {
     vi.mocked(db.reactivationCampaign.findMany).mockResolvedValue([
       {
@@ -206,9 +315,29 @@ describe('POST /dashboard/reactivation/:id/send', () => {
       sentAt: null,
       createdAt: new Date(),
     } as never);
-    vi.mocked(db.customer.findMany).mockResolvedValue([{ id: 'cust-1', isVip: true }] as never);
+    vi.mocked(db.customer.findMany).mockResolvedValue([
+      {
+        id: 'cust-1',
+        emailNormalized: 'vip@example.test',
+        marketingPermissions: [{}],
+        marketingSuppressions: [],
+        campaignMessages: [],
+      },
+    ] as never);
+    const date = new Date(Date.now() - 105 * 86400000);
+    vi.mocked(db.reservation.findMany).mockResolvedValueOnce([
+      {
+        customerId: 'cust-1',
+        state: 'HONORED',
+        status: 'CONFIRMED',
+        startsAt: date,
+        reservedAt: date,
+      },
+    ] as never);
+    vi.mocked(db.campaignMessage.count).mockResolvedValue(0);
     vi.mocked(db.marketingCampaign.create).mockResolvedValue({
       id: 'legacy-marketing-camp-1',
+      channel: 'EMAIL',
       status: 'READY',
       audienceCount: 1,
     } as never);
@@ -217,8 +346,18 @@ describe('POST /dashboard/reactivation/:id/send', () => {
       method: 'POST',
       url: '/dashboard/reactivation/camp-1/send',
       headers: AUTH,
+      payload: { subject: 'Le nouveau menu', body: 'Bonjour [Prénom] !' },
     });
     expect(res.statusCode).toBe(200);
+    expect(db.marketingCampaign.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          subject: 'Le nouveau menu',
+          bodyTemplate:
+            'Bonjour {{customer.firstName}} !\n\n{{reservationLink}}\n\n{{unsubscribeUrl}}',
+        }),
+      }),
+    );
     expect(res.json()).toMatchObject({
       ok: true,
       campaignId: 'legacy-marketing-camp-1',

@@ -188,8 +188,8 @@ const SEGMENT_TEMPLATES: SegmentTemplate[] = [
   },
   {
     key: 'language',
-    name: 'Langue renseignée',
-    description: 'Une préférence de langue structurée est présente.',
+    name: 'Langue préférée connue',
+    description: 'Le client a une langue préférée enregistrée.',
     operator: 'AND',
     conditions: [{ field: 'preference', op: 'EXISTS', value: 'preferred_language' }],
   },

@@ -43,6 +43,7 @@ l'API.
 ## Staging deployment
 
 - CI/CD: `.github/workflows/deploy-staging.yml` triggered directly by the push to `main` (merge of a PR). The full CI is **not** re-run on `main`: the job `verify-ci` (`scripts/ops/verify-merged-tree-ci.mjs`) proves instead that the commit comes from a merged PR, that its Git tree is identical to the PR head, and that all six required checks on the PR head are green (pending checks are awaited up to 15 min). Optional checks such as CodeQL do not block staging. No proof, no deploy.
+- Train de déploiement (`current-head`, `push` uniquement) : le job compare `github.sha` à la tête courante de `refs/heads/main` (API GitHub). Si le SHA du run n'est plus la tête, `deploy` et `smoke-tests` sont sautés, le run se conclut en succès et le log affiche `run dépassé : tête main = <sha>`. Le run du SHA tête déploiera. Un `workflow_dispatch` n'est jamais sauté. La sérialisation du groupe `deploy-staging` (`cancel-in-progress: false`, `queue: max`) est conservée : un run en vol n'est jamais annulé (une annulation pendant la bascule SSH ou pendant le test de rollback laisserait staging sur l'ancienne release) et les runs en attente ne sont pas remplacés — ils passent leur contrôle `current-head` et sautent proprement.
 - Full CI on `main` remains available on demand (`gh workflow run ci.yml --ref main`) and runs every night (02:15 UTC) to catch drift. Only the secret scan runs on each push to `main`.
 - If `verify-ci` fails (no merged PR, tree mismatch, or missing/failed required check), fix or rerun the required check on the PR head before retrying the deployment. Optional checks do not block staging.
 - Protection of `main` must keep "Require branches to be up to date before merging" (`strict`); the script re-checks the tree identity anyway.
@@ -61,7 +62,7 @@ l'API.
 - CI/CD: `.github/workflows/deploy-prod.yml` triggered on `Deploy Staging` workflow success (branch `main`).
 - GitHub secrets: `PROD_SSH_KEY`, `PROD_HOST`, `PROD_USER` (or reuse `STAGING_*` if same VPS).
 - Script on VPS: `scripts/deploy.sh --env prod --confirm-production`.
-- Redundant runs are skipped (`workflow_run` only): the job exits 0 when the triggering staging run's `head_sha` is no longer the tip of `main` (a newer run will deploy it), or when `releases/.latest-hash` already equals the target SHA. `workflow_dispatch` always deploys. Runs are serialized by the `deploy-prod` concurrency group (`cancel-in-progress: false`).
+- Redundant runs are skipped (`workflow_run` only): a `preflight` job runs before `Bundle main` / `Copy bundle` and checks that the triggering staging run's `head_sha` is still the tip of `main` and that it is not already `releases/.latest-hash` on the VPS (read-only SSH read). Otherwise the `deploy` job is skipped (and therefore `smoke-tests`), the run ends in success, and the preflight log says `run dépassé : tête main = <sha>` or `déjà déployé`. `workflow_dispatch` always deploys. The guard inside the SSH script (`TRIGGER_SHA != TARGET_SHA` / `ACTIVE_SHA = TARGET_SHA`) is kept as a second line of defence. Runs are serialized by the `deploy-prod` concurrency group (`cancel-in-progress: false`).
 - The production smoke-test job also fetches `https://suppernote.com/pricing` and requires its CSS asset to return 200.
 - Déploiement manuel (fallback, seulement si la chaîne automatique a échoué) :
   ```zsh

@@ -20,10 +20,16 @@ on:
         type: boolean
         default: false
 
-# Évite les déploiements concurrents sur staging.
+# Évite les déploiements concurrents sur staging. `queue: max` conserve tous les runs
+# en attente (sans ce réglage, un run en attente est remplacé par le suivant, donc
+# annulé) : chacun se termine alors en succès en sautant deploy/smoke-tests s'il est
+# dépassé. `cancel-in-progress: false` reste impératif : annuler un run en vol tuerait
+# le script SSH en pleine bascule, ou laisserait staging sur l'ancienne release pendant
+# le test de rollback.
 concurrency:
   group: deploy-staging
   cancel-in-progress: false
+  queue: max
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
@@ -54,12 +60,50 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/ops/verify-merged-tree-ci.mjs "${{ github.sha }}"
 
+  # Train de déploiement : chaque fusion sur main déclenche un run, mais seul celui
+  # dont le SHA est encore la tête de main déploie. Un run dépassé se termine en
+  # succès (deploy et smoke-tests sautés) ; le run du dernier SHA déploiera.
+  # Un déclenchement manuel (workflow_dispatch) n'est jamais sauté.
+  current-head:
+    name: Tête courante de main
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      stale: ${{ steps.head.outputs.stale }}
+      head: ${{ steps.head.outputs.head }}
+    steps:
+      - name: Comparer github.sha à refs/heads/main
+        id: head
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          head=$(curl -fsS --retry 3 --retry-delay 2 \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/main" | jq -r .sha)
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Tête de main illisible: $head"; exit 1; }
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+            echo "run dépassé : tête main = $head (run = $GITHUB_SHA) — deploy et smoke-tests sautés."
+          else
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+            echo "run à jour : github.sha est la tête de main ($head)."
+          fi
+
   deploy:
     name: Deploy to staging VPS
-    needs: verify-ci
+    needs: [verify-ci, current-head]
     if: >-
       !cancelled() && !failure() &&
-      (github.event_name == 'workflow_dispatch' || needs.verify-ci.result == 'success')
+      (github.event_name == 'workflow_dispatch' ||
+      (needs.verify-ci.result == 'success' &&
+      needs.current-head.result == 'success' &&
+      needs.current-head.outputs.stale != 'true'))
     runs-on: ubuntu-latest
     permissions:
       contents: read

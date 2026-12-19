@@ -74,7 +74,8 @@ function makeDependencies() {
       create: vi.fn(),
     },
     customerConsent: { findFirst: vi.fn().mockResolvedValue(null) },
-    customer: { findFirst: vi.fn().mockResolvedValue({ id: 'customer-1' }) },
+    customer: { findMany: vi.fn(), findFirst: vi.fn().mockResolvedValue({ id: 'customer-1' }) },
+    reservation: { findMany: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(0),
     $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(db)),
   } as unknown as PrismaClient;
@@ -111,6 +112,7 @@ function mockEmailCampaign(
   campaign: {
     status?: MarketingCampaignStatus;
     scheduledAt?: Date | null;
+    legacyReactivation?: { createdAt: Date };
     audienceCount?: number;
   } = {},
 ) {
@@ -152,6 +154,54 @@ describe('marketing campaign worker', () => {
     process.env.API_URL = 'https://api.suppernote.test';
     vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'k'.repeat(40));
   });
+
+  it('bloque une campagne VIP SMS déjà en file', async () => {
+    const { db, deps, sendSms } = makeDependencies();
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValueOnce({
+      id: 'campaign-1',
+      restaurantId: 'restaurant-1',
+      channel: 'SMS',
+      status: 'READY',
+      legacyReactivation: { createdAt: deps.now() },
+    } as never);
+    expect((await processMarketingCampaignJob(makeJob(), deps)).processed).toBe(0);
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(deps.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'vérifie la dernière visite du VIP avant l’e-mail (revenu = %s)',
+    async (returned) => {
+      const { db, deps, sendSms } = makeDependencies();
+      mockEmailCampaign(db, 'restaurant@example.test', {
+        audienceCount: 1,
+        legacyReactivation: { createdAt: deps.now() },
+      });
+      vi.mocked(deps.sendEmail).mockResolvedValue(ACCEPTED_EMAIL as never);
+      vi.mocked(db.customer.findMany).mockResolvedValue([
+        {
+          id: 'customer-1',
+          emailNormalized: 'vip@example.test',
+          marketingPermissions: [{}],
+          marketingSuppressions: [],
+          campaignMessages: [],
+        },
+      ] as never);
+      const date = new Date(deps.now().getTime() - (returned ? 1 : 102) * 86400000);
+      vi.mocked(db.reservation.findMany).mockResolvedValue([
+        {
+          customerId: 'customer-1',
+          state: 'HONORED',
+          status: 'CONFIRMED',
+          startsAt: date,
+          reservedAt: date,
+        },
+      ] as never);
+      await processMarketingCampaignJob(makeJob(), deps);
+      expect(sendSms).not.toHaveBeenCalled();
+      expect(deps.sendEmail).toHaveBeenCalledTimes(returned ? 0 : 1);
+    },
+  );
 
   it('recontrôle le consentement, rend le message et persiste un accept provider', async () => {
     const { db, deps, sendSms } = makeDependencies();

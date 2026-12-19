@@ -596,6 +596,9 @@ export default function MarketingPage() {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="sm" className="transition-all duration-200">
+            <Link href="/dashboard/marketing/fill-service">Remplir un service</Link>
+          </Button>
           <Button asChild size="sm" className="transition-all duration-200">
             <Link href="/dashboard/marketing/campaigns/new">Nouvelle campagne</Link>
           </Button>

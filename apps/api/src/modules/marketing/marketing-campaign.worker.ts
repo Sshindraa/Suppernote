@@ -27,6 +27,7 @@ import {
   marketingRecipientAllowlist,
   toMarketingHtml,
 } from './marketing-campaign.service';
+import { selectVipReactivation } from './vip-reactivation';
 import { isTargetServiceFull } from './fill-service.service';
 import { loadOptedOutCustomerIds } from './marketing-opt-out.service';
 import {
@@ -52,6 +53,7 @@ type CampaignWorkerDb = Pick<
   | 'marketingSuppression'
   | 'marketingOptOut'
   | 'marketingFrequencyWindow'
+  | 'reservation'
   | 'customerConsent'
   | 'customer'
   | '$transaction'
@@ -267,6 +269,7 @@ async function eligibility(
   args: {
     restaurantId: string;
     customer: { id: string; phone: string; emailNormalized: string | null };
+    requireExplicitOptIn?: boolean;
     channel: MarketingChannelCode;
     now: Date;
   },
@@ -320,6 +323,7 @@ async function eligibility(
   if (optOut.optedOut.has(args.customer.id))
     return { allowed: false, reason: 'OPTED_OUT_REGISTER' };
   const legacy =
+    !args.requireExplicitOptIn &&
     args.channel !== 'WHATSAPP' &&
     !permission &&
     (await legacyOptedIn(deps, args.restaurantId, args.customer.phone));
@@ -473,6 +477,7 @@ export async function processMarketingCampaignJob(
   const campaign = await dependencies.db.marketingCampaign.findFirst({
     where: { id: job.data.campaignId, restaurantId: job.data.restaurantId },
     include: {
+      legacyReactivation: { select: { createdAt: true } },
       restaurant: {
         select: { name: true, slug: true, managerEmail: true, formattedAddress: true },
       },
@@ -491,6 +496,20 @@ export async function processMarketingCampaignJob(
     campaign.status !== MarketingCampaignStatus.SENDING
   ) {
     throw new Error('CAMPAIGN_NOT_READY');
+  }
+
+  // Old queued SMS approvals cannot be reused as approval for an email.
+  const vipList = campaign.legacyReactivation;
+  if (vipList && campaign.channel !== 'EMAIL') {
+    await dependencies.db.marketingCampaign.updateMany({
+      where: { id: campaign.id, restaurantId: campaign.restaurantId, status: campaign.status },
+      data: {
+        status: MarketingCampaignStatus.CANCELLED,
+        lastErrorCode: 'REACTIVATION_EMAIL_ONLY',
+        completedAt: now,
+      },
+    });
+    return { processed: 0, accepted: 0, failed: 0 };
   }
 
   if (campaign.channel === 'EMAIL' && !dependencies.marketingEmailFrom) {
@@ -518,7 +537,10 @@ export async function processMarketingCampaignJob(
       },
       data: { status: MarketingCampaignStatus.SENDING, startedAt: now, lastErrorCode: null },
     };
-    if (campaign.status === MarketingCampaignStatus.SCHEDULED && campaign.channel === 'EMAIL') {
+    if (
+      (campaign.status === MarketingCampaignStatus.SCHEDULED || vipList) &&
+      campaign.channel === 'EMAIL'
+    ) {
       // Une programmation repasse le contrôle pour le jour réel d'envoi : elle peut partir avant ou
       // après sa date. Refusée, elle redevient prête, sans destinataire consommé.
       const verdict = await dependencies.db.$transaction(async (tx) => {
@@ -536,7 +558,7 @@ export async function processMarketingCampaignJob(
           where: {
             id: campaign.id,
             restaurantId: job.data.restaurantId,
-            status: MarketingCampaignStatus.SCHEDULED,
+            status: campaign.status,
           },
           data: {
             status: MarketingCampaignStatus.READY,
@@ -613,7 +635,26 @@ export async function processMarketingCampaignJob(
       if (!(await claimMessage(dependencies, message.id))) continue;
       processed++;
       const currentCustomer = message.customer;
+      if (vipList) {
+        const { customers } = await selectVipReactivation(
+          {
+            restaurantId: campaign.restaurantId,
+            ids: [currentCustomer.id],
+            currentCampaignId: campaign.id,
+            selectedAt: vipList.createdAt,
+            now: dependencies.now(),
+          },
+          dependencies.db,
+        );
+        if (!customers.length) {
+          await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
+            errorCode: 'REACTIVATION_NO_LONGER_ELIGIBLE',
+          });
+          continue;
+        }
+      }
       const allowed = await eligibility(dependencies, {
+        requireExplicitOptIn: Boolean(vipList),
         restaurantId: campaign.restaurantId,
         customer: currentCustomer,
         channel: campaign.channel,
@@ -644,6 +685,7 @@ export async function processMarketingCampaignJob(
       // frequency slot reservation. Check it once more immediately before
       // making the external provider call.
       const stillAllowed = await eligibility(dependencies, {
+        requireExplicitOptIn: Boolean(vipList),
         restaurantId: campaign.restaurantId,
         customer: currentCustomer,
         channel: campaign.channel,

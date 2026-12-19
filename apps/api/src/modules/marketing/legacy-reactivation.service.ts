@@ -6,7 +6,12 @@ import {
   type MarketingCampaign,
 } from '@prisma/client';
 import { db } from '../../shared/db/client';
-import { ensureCampaignMessages, validateMarketingTemplate } from './marketing-campaign.service';
+import { selectVipReactivation } from './vip-reactivation';
+import {
+  assertDailyEmailBudget,
+  ensureCampaignMessages,
+  validateMarketingTemplate,
+} from './marketing-campaign.service';
 
 /**
  * The old VIP reactivation table is still kept for history and for the
@@ -16,8 +21,27 @@ import { ensureCampaignMessages, validateMarketingTemplate } from './marketing-c
  * single serializable transaction.
  */
 
-export const LEGACY_REACTIVATION_BODY_TEMPLATE =
-  "Bonjour {{customer.firstName}}, cela fait un moment qu'on ne vous a pas vu chez {{restaurant.name}}. On serait ravis de vous revoir ! Réservez ici : {{reservationLink}} {{unsubscribeUrl}}";
+export const LEGACY_REACTIVATION_SUBJECT = 'Et si on se retrouvait à table ?';
+export const LEGACY_REACTIVATION_EDITABLE_BODY = `Bonjour [Prénom],
+
+Cela fait un moment que nous ne vous avons pas vu à notre table. Nous serions ravis de vous accueillir à nouveau !
+
+À bientôt,
+L’équipe de [Restaurant]`;
+
+export function reactivationBodyTemplate(body: string) {
+  return (
+    body
+      .trim()
+      .replaceAll('[Prénom]', '{{customer.firstName}}')
+      .replaceAll('[Restaurant]', '{{restaurant.name}}') +
+    '\n\n{{reservationLink}}\n\n{{unsubscribeUrl}}'
+  );
+}
+
+export const LEGACY_REACTIVATION_BODY_TEMPLATE = reactivationBodyTemplate(
+  LEGACY_REACTIVATION_EDITABLE_BODY,
+);
 
 export const MAX_LEGACY_REACTIVATION_CUSTOMERS = 10_000;
 
@@ -82,6 +106,7 @@ async function migrateInTransaction(args: {
   restaurantId: string;
   reactivationCampaignId: string;
   actor?: string;
+  email?: { subject: string; body: string };
   now: Date;
 }): Promise<LegacyReactivationMigrationResult> {
   return db.$transaction(
@@ -102,6 +127,13 @@ async function migrateInTransaction(args: {
       if (!legacy) throw new Error('REACTIVATION_CAMPAIGN_NOT_FOUND');
 
       const sourceIds = uniqueIds(legacy.customerIds);
+      const { subject, bodyTemplate } = validateMarketingTemplate({
+        channel: 'EMAIL',
+        subject: args.email?.subject ?? LEGACY_REACTIVATION_SUBJECT,
+        bodyTemplate: args.email
+          ? reactivationBodyTemplate(args.email.body)
+          : LEGACY_REACTIVATION_BODY_TEMPLATE,
+      });
       if (legacy.marketingCampaignId) {
         const linked = await tx.marketingCampaign.findFirst({
           where: {
@@ -110,6 +142,13 @@ async function migrateInTransaction(args: {
           },
         });
         if (!linked) throw new Error('REACTIVATION_MIGRATION_INCONSISTENT');
+        if (
+          args.email &&
+          linked.channel === 'EMAIL' &&
+          (linked.subject !== subject || linked.bodyTemplate !== bodyTemplate)
+        ) {
+          throw new Error('REACTIVATION_CONTENT_ALREADY_APPROVED');
+        }
         return replayResult(legacy.id, linked, sourceIds.length);
       }
       if (legacy.status !== 'PENDING') {
@@ -119,37 +158,31 @@ async function migrateInTransaction(args: {
         throw new Error(`REACTIVATION_AUDIENCE_TOO_LARGE:${MAX_LEGACY_REACTIVATION_CUSTOMERS}`);
       }
 
-      const customers =
-        sourceIds.length === 0
-          ? []
-          : await tx.customer.findMany({
-              where: {
-                restaurantId: args.restaurantId,
-                id: { in: sourceIds },
-                archivedAt: null,
-                mergedIntoId: null,
-              },
-              select: { id: true, isVip: true },
-            });
+      const { customers } = await selectVipReactivation(
+        {
+          restaurantId: args.restaurantId,
+          now: args.now,
+          ids: sourceIds,
+          selectedAt: legacy.createdAt,
+        },
+        tx,
+      );
+      if (customers.length) await assertDailyEmailBudget(tx, customers.length, args.now);
 
-      const bodyTemplate = validateMarketingTemplate({
-        channel: 'SMS',
-        bodyTemplate: LEGACY_REACTIVATION_BODY_TEMPLATE,
-      }).bodyTemplate;
       const campaignId = deterministicCampaignId(legacy.id);
       const campaign = await tx.marketingCampaign.create({
         data: {
           id: campaignId,
           restaurantId: args.restaurantId,
-          name: `Réactivation VIP historique — ${legacy.createdAt.toISOString().slice(0, 10)}`,
+          name: `Réactivation VIP — ${legacy.createdAt.toISOString().slice(0, 10)}`,
           objective: 'LEGACY_REACTIVATION',
-          channel: MarketingChannel.SMS,
+          channel: MarketingChannel.EMAIL,
           segmentId: null,
           status:
             customers.length > 0
               ? MarketingCampaignStatus.READY
               : MarketingCampaignStatus.CANCELLED,
-          subject: null,
+          subject,
           bodyTemplate,
           scheduledAt: null,
           timezone: 'Europe/Paris',
@@ -172,12 +205,12 @@ async function migrateInTransaction(args: {
               source: 'reactivation_campaign',
               legacyCampaignId: legacy.id,
               capturedAt: args.now.toISOString(),
-              isVip: customer.isVip,
+              isVip: true,
             } as Prisma.InputJsonValue,
             capturedAt: args.now,
           })),
         });
-        await ensureCampaignMessages(campaign.id, 'SMS', tx);
+        await ensureCampaignMessages(campaign.id, 'EMAIL', tx);
       }
 
       const linked = await tx.reactivationCampaign.updateMany({
@@ -221,6 +254,7 @@ export async function migrateLegacyReactivationCampaign(args: {
   restaurantId: string;
   reactivationCampaignId: string;
   actor?: string;
+  email?: { subject: string; body: string };
   now?: Date;
 }): Promise<LegacyReactivationMigrationResult> {
   const now = args.now ?? new Date();
@@ -247,6 +281,14 @@ export async function migrateLegacyReactivationCampaign(args: {
             },
           });
           if (campaign) {
+            if (
+              args.email &&
+              campaign.channel === 'EMAIL' &&
+              (campaign.subject !== args.email.subject.trim() ||
+                campaign.bodyTemplate !== reactivationBodyTemplate(args.email.body))
+            ) {
+              throw new Error('REACTIVATION_CONTENT_ALREADY_APPROVED');
+            }
             return replayResult(
               args.reactivationCampaignId,
               campaign,

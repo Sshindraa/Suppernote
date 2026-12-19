@@ -1,0 +1,191 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import { CheckCircle2, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { LaunchCampaignDialog } from '../../LaunchCampaignDialog';
+import { useApi } from '@/lib/api';
+import { formatEUR } from '@/lib/format';
+import { getErrorMessage } from '@/types/api';
+import {
+  channelUsageLabel,
+  encodingLabel,
+  type CampaignPreview,
+  type CampaignTestPreview,
+  type SavedCampaign,
+} from './campaign';
+
+export function SavedDraft({
+  id,
+  campaign,
+  editable = true,
+  dirty = false,
+  sendsEnabled = true,
+  refreshKey = 0,
+  newDraft = true,
+}: {
+  id: string;
+  campaign?: SavedCampaign | null;
+  editable?: boolean;
+  dirty?: boolean;
+  sendsEnabled?: boolean;
+  refreshKey?: number;
+  newDraft?: boolean;
+}) {
+  const { post } = useApi();
+  const router = useRouter();
+  const [preview, setPreview] = useState<CampaignPreview>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
+  const [test, setTest] = useState<'idle' | 'pending' | 'done' | 'error'>('idle');
+  const [action, setAction] = useState<'test' | null>(null);
+  const [launching, setLaunching] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setFailed(false);
+    post<{ data: CampaignPreview }>('marketing/campaigns/' + id + '/preview')
+      .then(({ data }) => {
+        if (current) setPreview(data);
+      })
+      .catch(() => {
+        if (current) setFailed(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [post, id, attempt, refreshKey]);
+  async function simulate() {
+    setTest('pending');
+    try {
+      const { data } = await post<{ data: CampaignTestPreview }>(
+        'marketing/campaigns/' + id + '/test',
+      );
+      setPreview(data.preview);
+      setTest('done');
+    } catch {
+      setTest('error');
+    }
+  }
+  async function sendTest() {
+    if (!campaign) return;
+    setAction('test');
+    try {
+      const response = await post<{ data: { sentTo: string } }>(
+        `marketing/campaigns/${campaign.id}/test-send`,
+      );
+      toast.success(`Test envoyé à ${response.data.sentTo}.`);
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Le message de test n’est pas parti.'));
+    } finally {
+      setAction(null);
+    }
+  }
+  return (
+    <section className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-border bg-card p-6">
+      <h2 className="flex items-center gap-2 text-xl font-semibold" role="status">
+        <CheckCircle2 className="size-5" />
+        {newDraft ? 'Brouillon enregistré' : 'Aperçu de la campagne'}
+      </h2>
+      <p>Aucun message n’a été envoyé.</p>
+      {failed ? (
+        <div role="alert">
+          Campagne enregistrée, mais l’aperçu n’a pas pu être généré.{' '}
+          <Button
+            variant="link"
+            onClick={() => {
+              setFailed(false);
+              retry((i) => i + 1);
+            }}
+          >
+            Réessayer l’aperçu
+          </Button>
+        </div>
+      ) : preview ? (
+        <>
+          <p>
+            {preview.audience.eligible} destinataires · {preview.usage.totalUnits}{' '}
+            {channelUsageLabel(preview.usage.category)} ·{' '}
+            <span>{encodingLabel(preview.usage.encoding)}</span>
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Coût estimé · {formatEUR(preview.costEstimate.amount, 'Estimation indisponible')}
+          </p>
+          <div className="space-y-3 rounded-xl bg-muted/50 p-5 [overflow-wrap:anywhere]">
+            {preview.render.subject && <p className="font-semibold">{preview.render.subject}</p>}
+            <p className="whitespace-pre-wrap">{preview.render.body}</p>
+          </div>
+          {test === 'done' ? (
+            <p role="status">Simulation réussie. Aucun message envoyé.</p>
+          ) : (
+            <Button variant="outline" disabled={test === 'pending'} onClick={simulate}>
+              Simuler l’envoi
+            </Button>
+          )}
+          {test === 'error' && <p role="alert">La simulation a échoué. Réessayez.</p>}
+          {campaign && editable && campaign.channel === 'EMAIL' && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void sendTest()}
+                  disabled={action !== null || dirty}
+                  className="transition-all duration-200"
+                >
+                  {action === 'test' && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
+                  M’envoyer un test
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setLaunching(true)}
+                  disabled={
+                    action !== null || dirty || campaign.audienceCount === 0 || !sendsEnabled
+                  }
+                  className="transition-all duration-200"
+                >
+                  Envoyer
+                </Button>
+              </div>
+              {(dirty || !sendsEnabled) && (
+                <p className="text-xs text-muted-foreground">
+                  {dirty
+                    ? 'Enregistrez vos modifications avant d’envoyer.'
+                    : 'Les envois ne sont pas encore ouverts sur votre compte.'}
+                </p>
+              )}
+            </div>
+          )}
+          {campaign && editable && campaign.channel !== 'EMAIL' && (
+            <p className="text-xs text-muted-foreground">
+              L’envoi de campagnes par ce canal n’est pas encore ouvert.
+            </p>
+          )}
+        </>
+      ) : (
+        <Skeleton className="h-24 w-full" />
+      )}
+      <div>
+        <Button asChild>
+          <Link href={'/dashboard/marketing?campaign=' + encodeURIComponent(id)}>
+            Retrouver ma campagne
+          </Link>
+        </Button>
+      </div>
+      {campaign && launching && (
+        <LaunchCampaignDialog
+          campaign={campaign}
+          onClose={() => setLaunching(false)}
+          onLaunched={({ id: launchedId }) =>
+            router.push(`/dashboard/marketing?campaign=${encodeURIComponent(launchedId)}`)
+          }
+        />
+      )}
+    </section>
+  );
+}

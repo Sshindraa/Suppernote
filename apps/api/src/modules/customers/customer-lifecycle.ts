@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
 import { redisCache } from '../../shared/redis/client';
@@ -38,6 +39,15 @@ export const LIFECYCLE_THRESHOLDS = {
   /** Window for the no-show count shown during service. */
   noShowWindowDays: 365,
 } as const;
+
+// La page de réactivation et la sélection hebdomadaire utilisent les mêmes bornes inclusives.
+export function vipReactivationWindow(now: Date) {
+  const minDate = new Date(now);
+  minDate.setDate(minDate.getDate() - 180);
+  const maxDate = new Date(now);
+  maxDate.setDate(maxDate.getDate() - 90);
+  return { minDate, maxDate };
+}
 
 export interface LifecycleReservation {
   state: string;
@@ -187,12 +197,13 @@ export async function loadCustomerVisitStats(
   restaurantId: string,
   customerIds: string[],
   now = new Date(),
+  reader: Pick<Prisma.TransactionClient, 'reservation'> = db,
 ): Promise<Map<string, CustomerVisitStats>> {
   const ids = [...new Set(customerIds)];
   const stats = new Map<string, CustomerVisitStats>();
   if (ids.length === 0) return stats;
   // Whole history: a window made a regular from three years ago look like a new customer.
-  const reservations = await db.reservation.findMany({
+  const reservations = await reader.reservation.findMany({
     where: {
       restaurantId,
       isTest: false,

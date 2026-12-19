@@ -83,7 +83,14 @@ const CODE_MESSAGES: Record<string, string> = {
     'Le paiement des réservations n’est pas encore ouvert sur votre compte.',
   REACTIVATION_AUTOMATION_ACTIVE:
     'La relance automatique des clients dormants est déjà active dans Marketing : ces clients y sont déjà pris en charge.',
-  REACTIVATION_AUDIENCE_EMPTY: 'Aucun de ces clients n’a accepté de recevoir des SMS.',
+  REACTIVATION_EMAIL_INVALID: 'Vérifiez l’objet et le texte de l’e-mail.',
+  REACTIVATION_CONTENT_ALREADY_APPROVED:
+    'Cette relance a déjà été validée avec un autre contenu. Actualisez la page.',
+  REACTIVATION_AUDIENCE_EMPTY: 'Aucun client de cette liste ne peut encore recevoir cette relance.',
+  REACTIVATION_EMAIL_ONLY:
+    'Cette ancienne campagne ne peut plus être envoyée. Une nouvelle liste sera préparée lundi.',
+  MARKETING_DAILY_BUDGET_EXCEEDED:
+    'Le plafond quotidien d’e-mails serait dépassé. Réessayez demain.',
   REACTIVATION_AUDIENCE_TOO_LARGE:
     'Cette liste est trop longue pour un envoi direct : passez par Marketing.',
   MARKETING_QUEUE_ENQUEUE_UNKNOWN:

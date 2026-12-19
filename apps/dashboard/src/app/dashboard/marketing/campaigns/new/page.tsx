@@ -1,428 +1,367 @@
 'use client';
 
 import Link from 'next/link';
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ArrowLeft, Check, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  Check,
+  Loader2,
+  PenLine,
+  UsersRound,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
 import { takeCampaignDraft } from '@/features/companion/campaign-draft';
+import { useSiteSelection } from '@/features/sites/site-context';
 import { useApi } from '@/lib/api';
-import { featureLockFromError, type FeatureLock } from '@/lib/api-error';
+import { featureLockFromError } from '@/lib/api-error';
+import { cn } from '@/lib/utils';
+import { parisToday } from '@/lib/paris-date';
+import { fromZonedInput, toZonedInput } from '@/lib/zoned-time';
 import { getErrorMessage } from '@/types/api';
-import { LaunchCampaignDialog } from '../../LaunchCampaignDialog';
+import { groupName, Recipients, useAudience } from './Audience';
+import { ChannelPicker, MessageEditor, MessagePreview } from './Message';
+import { SavedDraft } from './SavedDraft';
+import {
+  CHANNEL_LABELS,
+  GOALS,
+  TIMEZONES,
+  messageProblem,
+  readable,
+  serialize,
+  suggestion,
+  withOptOut,
+  type Goal,
+  type MarketingChannel,
+  type Meal,
+  type SavedCampaign,
+} from './campaign';
 
-type MarketingChannel = 'SMS' | 'EMAIL' | 'WHATSAPP';
+const steps = ['Objectif', 'Clients', 'Message', 'Vérification'];
+const choices = [
+  { id: 'service', icon: CalendarDays, info: 'Proposer les tables disponibles.' },
+  { id: 'return', icon: UsersRound, info: 'Relancer après 90 jours d’absence.' },
+  { id: 'menu', icon: BookOpen, info: 'Annoncer les plats de saison.' },
+  { id: 'custom', icon: PenLine, info: 'Préparer une invitation sur mesure.' },
+] as const;
 
-type Segment = {
-  id: string;
-  name: string;
-  definitionVersion: number;
-  isSystem: boolean;
-  systemDescription?: string | null;
-  lastCount?: number | null;
-};
-
-type AudiencePreview = {
+type KeyParts = {
+  automatic: boolean;
   channel: MarketingChannel;
-  audienceVersion: number;
-  candidateCount: number;
-  eligibleCount: number;
-  excludedByReason: Record<string, number>;
-  sample: Array<{ id: string; name: string | null; isVip: boolean; inclusionReason: string }>;
-};
-
-type CampaignPreview = {
-  campaign: {
-    id: string;
-    name: string;
-    objective: string;
-    channel: MarketingChannel;
-    status: string;
-    subject: string | null;
-    bodyTemplate: string;
-    scheduledAt: string | null;
-    timezone: string;
-  };
-  audience: { captured: number; eligible: number; sampleCustomer: string | null };
-  render: { subject: string | null; body: string; usedFallbackCustomer: boolean };
-  usage: {
-    category: 'SMS_SEGMENTS' | 'WHATSAPP_MESSAGES' | 'EMAIL_MESSAGES';
-    unitsPerMessage: number;
-    totalUnits: number;
-    encoding: 'gsm7' | 'ucs2' | 'message';
-  };
-  costEstimate: {
-    amount: number | string | null;
-    currency: string;
-    status: string;
-    reason: string;
-    tariffId?: string;
-    pricePerUnit?: string;
-  };
-};
-
-type SavedCampaign = {
-  id: string;
-  name: string;
-  objective: string;
-  channel: MarketingChannel;
-  status: string;
-  segmentId: string | null;
   subject: string | null;
   bodyTemplate: string;
-  timezone: string;
-  scheduledAt: string | null;
-  audienceCount: number;
-};
-
-type Draft = {
   name: string;
   objective: string;
-  channel: MarketingChannel;
-  segmentId: string;
-  subject: string;
-  bodyTemplate: string;
   timezone: string;
+  schedule: string;
+  date: string;
+  meal: Meal;
+  segmentId: string | null;
+  manual: boolean;
 };
 
-const CHANNEL_LABELS: Record<MarketingChannel, string> = {
-  SMS: 'SMS',
-  EMAIL: 'Email',
-  WHATSAPP: 'WhatsApp',
-};
-
-const DEFAULT_BODY: Record<MarketingChannel, string> = {
-  SMS: 'Bonjour {{customer.firstName}}, réservez chez {{restaurant.name}} : {{reservationLink}} {{unsubscribeUrl}}',
-  EMAIL:
-    'Bonjour {{customer.firstName}},\n\nNous serions heureux de vous revoir chez {{restaurant.name}}.\nRéservez ici : {{reservationLink}}\n\n{{unsubscribeUrl}}',
-  WHATSAPP:
-    'Bonjour {{customer.firstName}}, vous nous manquez chez {{restaurant.name}}. Réservez ici : {{reservationLink}} {{unsubscribeUrl}}',
-};
-
-function formatEur(value: number | string | null): string {
-  if (value === null) return '—';
-  const numeric = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(numeric)) return '—';
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(numeric);
-}
-
-function channelUsageLabel(category: CampaignPreview['usage']['category']): string {
-  if (category === 'SMS_SEGMENTS') return 'segments SMS';
-  if (category === 'WHATSAPP_MESSAGES') return 'messages WhatsApp';
-  return 'emails';
-}
-
-/** Motifs d'exclusion de l'aperçu d'audience, en français. */
-const EXCLUSION_LABELS: Record<string, string> = {
-  NO_CONTACT: 'Sans coordonnées pour ce canal',
-  NO_CONSENT: 'Consentement non recueilli',
-  OPTED_OUT: 'Désinscrits',
-  OPTED_OUT_REGISTER: 'Désinscrits',
-  FREQUENCY_CAP: 'Déjà contactés récemment',
-};
-
-function exclusionLabel(reason: string): string {
-  if (reason.startsWith('SUPPRESSED:')) return 'Liste d’opposition';
-  return EXCLUSION_LABELS[reason] ?? 'Autre motif';
-}
-
-function encodingLabel(encoding: CampaignPreview['usage']['encoding']): string {
-  if (encoding === 'gsm7') return 'SMS standard';
-  if (encoding === 'ucs2') return 'SMS avec caractères spéciaux';
-  return '1 message par destinataire';
-}
-
-const MAX_BODY_LENGTH: Record<MarketingChannel, number> = {
-  SMS: 918,
-  WHATSAPP: 918,
-  EMAIL: 10_000,
-};
-
-const TIMEZONES: Array<[string, string]> = [
-  ['Europe/Paris', 'Paris (métropole)'],
-  ['Europe/Brussels', 'Bruxelles'],
-  ['Europe/Zurich', 'Zurich'],
-  ['Europe/London', 'Londres'],
-  ['America/Martinique', 'Martinique'],
-  ['America/Guadeloupe', 'Guadeloupe'],
-  ['America/Cayenne', 'Guyane'],
-  ['Indian/Reunion', 'La Réunion'],
-  ['Indian/Mayotte', 'Mayotte'],
-  ['Pacific/Tahiti', 'Polynésie française'],
-  ['Pacific/Noumea', 'Nouvelle-Calédonie'],
-];
-
-function initialDraft(): Draft {
-  return {
-    name: '',
-    objective: '',
-    channel: 'EMAIL',
-    segmentId: '',
-    subject: '',
-    bodyTemplate: DEFAULT_BODY.EMAIL,
-    timezone: 'Europe/Paris',
-  };
-}
-
-// Companion met entre crochets tout ce que le gérant doit compléter ou vérifier : aucun crochet ne part.
-const PENDING_PLACEHOLDER = /\[[^\]]*\]/;
-
-/** Contrôles avant l'appel API : on dit quoi corriger plutôt que d'attendre un refus en anglais. */
-function draftProblem(draft: Draft, audienceLocked: boolean): string | null {
-  if (
-    [draft.name, draft.objective, draft.subject, draft.bodyTemplate].some((text) =>
-      PENDING_PLACEHOLDER.test(text),
-    )
-  ) {
-    return 'Le texte contient encore un passage entre crochets, comme « [à compléter] » ou « [à vérifier] ». Complétez-le avant l’envoi.';
-  }
-  if (!draft.name.trim() || !draft.objective.trim() || (!audienceLocked && !draft.segmentId)) {
-    return 'Renseignez le nom, l’objectif et le segment de la campagne.';
-  }
-  if (draft.channel === 'EMAIL' && !draft.subject.trim()) return 'Ajoutez un objet à votre e-mail.';
-  if (!draft.bodyTemplate.trim()) return 'Rédigez le message de la campagne.';
-  if (!draft.bodyTemplate.includes('{{unsubscribeUrl}}')) {
-    return 'Gardez {{unsubscribeUrl}} dans le message : le lien de désinscription est obligatoire.';
-  }
-  if (draft.bodyTemplate.length > MAX_BODY_LENGTH[draft.channel]) {
-    return 'Votre message dépasse la longueur autorisée pour ce canal. Raccourcissez-le.';
-  }
-  return null;
-}
-
-const CAMPAIGN_ERRORS: Record<string, string> = {
-  SEGMENT_NOT_FOUND: 'Ce segment n’existe plus. Choisissez-en un autre.',
-  AUDIENCE_TOO_LARGE:
-    'Cette audience dépasse la taille maximale d’une campagne. Choisissez un segment plus restreint.',
-};
-
-function campaignErrorMessage(err: unknown, fallback: string): string {
-  const message = getErrorMessage(err, fallback);
-  return CAMPAIGN_ERRORS[message] ?? message;
+function keyOf(parts: KeyParts) {
+  return JSON.stringify(parts);
 }
 
 export default function NewMarketingCampaignPage() {
+  const { orgId } = useApi();
+  return <Composer key={orgId} />;
+}
+
+function Composer() {
   const router = useRouter();
   const { get, post, patch, orgId } = useApi();
-  const [segments, setSegments] = useState<Segment[]>([]);
-  const [draft, setDraft] = useState<Draft>(initialDraft);
-  const [audience, setAudience] = useState<AudiencePreview | null>(null);
-  const [campaignPreview, setCampaignPreview] = useState<CampaignPreview | null>(null);
+  const { activeSite } = useSiteSelection();
+  const [step, setStep] = useState(0);
+  const [goal, setGoal] = useState<Goal>('service');
+  const [channel, setChannel] = useState<MarketingChannel>('EMAIL');
+  const [meal, setMeal] = useState<Meal>('soir');
+  const [date, setDate] = useState(parisToday);
+  const [manual, setManual] = useState(false);
+  const [selectedId, setSelectedId] = useState('');
+  const [edits, setEdits] = useState<
+    Partial<Record<Goal, { body?: string; subject?: string; name?: string; objective?: string }>>
+  >({});
+  const [timezone, setTimezone] = useState('Europe/Paris');
+  const [schedule, setSchedule] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<unknown>();
   const [campaign, setCampaign] = useState<SavedCampaign | null>(null);
-  const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
+  const [loadingCampaign, setLoadingCampaign] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>();
+  const [savedKey, setSavedKey] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [sendsEnabled, setSendsEnabled] = useState(true);
-  const [launching, setLaunching] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [action, setAction] = useState<'audience' | 'save' | 'test' | null>(null);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  // Échec du chargement des segments : séparé de `error` (actions) pour rester affiché avec son « Réessayer ».
-  const [segmentsError, setSegmentsError] = useState('');
-  const [lock, setLock] = useState<FeatureLock | null>(null);
-  const [previewFailed, setPreviewFailed] = useState(false);
+  const [isNew, setIsNew] = useState(true);
+  const [created, setCreated] = useState(false);
+  const [reload, setReload] = useState(0);
+  const top = useRef<HTMLHeadingElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
 
-  const generatePreview = useCallback(
-    async (id: string) => {
-      setAction('save');
-      setPreviewFailed(false);
-      try {
-        const previewResponse = await post<{ data: CampaignPreview }>(
-          `marketing/campaigns/${id}/preview`,
+  useEffect(() => {
+    if (!orgId) return;
+    const id = new URLSearchParams(window.location.search).get('id');
+    if (!id) return;
+    let current = true;
+    setLoadingCampaign(true);
+    setLoadError(undefined);
+    Promise.all([
+      get<{ data: SavedCampaign }>(`marketing/campaigns/${encodeURIComponent(id)}`),
+      get<{ data: { sendsEnabled: boolean } }>('marketing/providers/readiness').catch(() => null),
+    ])
+      .then(([response, readiness]) => {
+        if (!current) return;
+        const existing = response.data;
+        const tz = existing.timezone || 'Europe/Paris';
+        const zoned = existing.scheduledAt ? toZonedInput(new Date(existing.scheduledAt), tz) : '';
+        const bodyText = readable(existing.bodyTemplate);
+        const subjectText = readable(existing.subject ?? '');
+        setCampaign(existing);
+        setIsNew(false);
+        setGoal('custom');
+        setManual(true);
+        setChannel(existing.channel);
+        setTimezone(tz);
+        setSchedule(zoned);
+        setSelectedId(existing.segmentId ?? '');
+        setEdits({
+          custom: {
+            name: existing.name,
+            objective: existing.objective,
+            subject: existing.channel === 'EMAIL' ? subjectText : '',
+            body: bodyText,
+          },
+        });
+        setSendsEnabled(readiness?.data?.sendsEnabled !== false);
+        setSavedKey(
+          keyOf({
+            automatic: false,
+            channel: existing.channel,
+            subject: existing.channel === 'EMAIL' ? serialize(subjectText) : null,
+            bodyTemplate: withOptOut(bodyText, existing.channel),
+            name: existing.name.trim(),
+            objective: existing.objective.trim(),
+            timezone: tz,
+            schedule: zoned,
+            date: parisToday(),
+            meal: 'soir',
+            segmentId: existing.segmentId ?? null,
+            manual: true,
+          }),
         );
-        setCampaignPreview(previewResponse.data ?? null);
-      } catch {
-        // Le brouillon existe déjà : on ne refait jamais « Créer », on propose de relancer l'aperçu.
-        setPreviewFailed(true);
-        setNotice('');
-      } finally {
-        setAction(null);
-      }
-    },
-    [post],
-  );
-
-  const loadSegments = useCallback(async () => {
-    if (!orgId) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setSegmentsError('');
-    setLock(null);
-    try {
-      const id = new URLSearchParams(window.location.search).get('id');
-      const [response, existing, readiness] = await Promise.all([
-        get<{ data: Segment[] }>('marketing/segments'),
-        id ? get<{ data: SavedCampaign }>(`marketing/campaigns/${encodeURIComponent(id)}`) : null,
-        get<{ data: { sendsEnabled: boolean } }>('marketing/providers/readiness').catch(() => null),
-      ]);
-      // Réglage illisible : on laisse le bouton, l'API refuse avec sa propre explication.
-      setSendsEnabled(readiness?.data?.sendsEnabled !== false);
-      const loaded = Array.isArray(response.data) ? response.data : [];
-      setSegments(loaded);
-      if (existing?.data) {
-        const fields = existing.data;
-        const opened: Draft = {
-          name: fields.name,
-          objective: fields.objective,
-          channel: fields.channel,
-          segmentId: fields.segmentId ?? '',
-          subject: fields.subject ?? '',
-          bodyTemplate: fields.bodyTemplate,
-          timezone: fields.timezone,
-        };
-        setCampaign(existing.data);
-        setDraft(opened);
-        setSavedDraft(opened);
-        void generatePreview(existing.data.id);
-      } else {
-        setDraft((previous) => ({
-          ...previous,
-          segmentId: previous.segmentId || loaded[0]?.id || '',
-        }));
-      }
-    } catch (err: unknown) {
-      setLock(featureLockFromError(err));
-      setSegmentsError(getErrorMessage(err, 'Impossible de charger les segments marketing.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [get, orgId, generatePreview]);
+        setStep(3);
+        setRefreshKey((key) => key + 1);
+      })
+      .catch((err: unknown) => {
+        if (current) setLoadError(err);
+      })
+      .finally(() => {
+        if (current) setLoadingCampaign(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [get, orgId, reload]);
 
   useEffect(() => {
-    void loadSegments();
-  }, [loadSegments]);
+    if (!orgId) return;
+    // Attendre le montage définitif avant de consommer le brouillon de session (Strict Mode).
+    const frame = requestAnimationFrame(() => {
+      const draft = takeCampaignDraft();
+      if (!draft) return;
+      setEdits({
+        custom: {
+          name: draft.name,
+          objective: draft.objective,
+          body: readable(draft.body).trim(),
+          subject: readable(draft.subject ?? ''),
+        },
+      });
+      setGoal('custom');
+      setChannel(draft.channel);
+      setStep(2);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [orgId]);
 
-  // Brouillon rédigé par Companion : repris une fois ; le segment reste à choisir.
-  useEffect(() => {
-    const stored = takeCampaignDraft();
-    if (!stored) return;
-    setDraft((previous) => ({
-      ...previous,
-      name: stored.name,
-      objective: stored.objective,
-      channel: stored.channel,
-      subject: stored.channel === 'EMAIL' ? (stored.subject ?? '') : previous.subject,
-      bodyTemplate: stored.body,
-    }));
-  }, []);
-
-  // Une campagne prête, ou créée pour remplir un service, garde ses destinataires et son canal.
+  function go(index: number) {
+    setStep(index);
+    setError(undefined);
+    top.current?.focus({ preventScroll: true });
+    top.current?.scrollIntoView?.({ block: 'nearest' });
+  }
+  const fill = goal === 'service';
+  const automatic = fill && !manual;
+  const audience = useAudience({
+    goal: manual ? 'custom' : goal,
+    date,
+    meal,
+    channel,
+    selectedId,
+    active: step > 0 && !campaign,
+  });
+  const template = suggestion(goal, date, meal, channel);
+  const draft = edits[goal] ?? {};
+  function update(patch: typeof draft) {
+    setEdits((current) => ({ ...current, [goal]: { ...current[goal], ...patch } }));
+    setError(undefined);
+  }
+  function changeService(nextDate: string, nextMeal: Meal) {
+    const next = suggestion('service', nextDate, nextMeal, channel);
+    update({
+      body: draft.body?.replaceAll(template.when, next.when),
+      subject: draft.subject?.replaceAll(template.when, next.when),
+    });
+    setDate(nextDate);
+    setMeal(nextMeal);
+  }
+  const body = draft.body ?? template.body;
+  const subject = draft.subject ?? template.subject;
+  const name = draft.name ?? (manual ? 'Invitation · ' + template.when : GOALS[goal]);
+  const objective = draft.objective ?? GOALS[goal];
+  const subjectValue = channel === 'EMAIL' ? serialize(subject) : null;
+  const messageError = messageProblem(body, subjectValue, channel);
+  const scheduledAt = !automatic && schedule ? fromZonedInput(schedule, timezone) : null;
+  const detailsProblem = automatic
+    ? ''
+    : !name.trim() || !objective.trim() || /\[[^\]]*\]/.test(name + objective)
+      ? 'Complétez le nom et l’objectif de la campagne.'
+      : schedule && (!scheduledAt || toZonedInput(scheduledAt, timezone) !== schedule)
+        ? 'Vérifiez la date et l’heure choisies.'
+        : '';
+  const locked = featureLockFromError(error);
+  const loadLock = featureLockFromError(loadError);
+  const dateProblem = fill && (!date || date < parisToday());
+  const editable = campaign === null || ['DRAFT', 'READY'].includes(campaign.status);
   const audienceLocked =
     campaign !== null && (campaign.status !== 'DRAFT' || campaign.segmentId === null);
-  const editable = campaign === null || ['DRAFT', 'READY'].includes(campaign.status);
-  const dirty =
-    savedDraft !== null &&
-    (Object.keys(draft) as Array<keyof Draft>).some((key) => draft[key] !== savedDraft[key]);
-
-  const selectedSegment = useMemo(
-    () => segments.find((segment) => segment.id === draft.segmentId) ?? null,
-    [draft.segmentId, segments],
-  );
-
-  function updateDraft(patch: Partial<Draft>) {
-    setDraft((previous) => ({ ...previous, ...patch }));
-    setNotice('');
-  }
-
-  function updateChannel(channel: MarketingChannel) {
-    setDraft((previous) => ({
-      ...previous,
-      channel,
-      // Le message rédigé par le gérant est conservé ; seul le texte par défaut suit le canal.
-      bodyTemplate:
-        !previous.bodyTemplate.trim() || previous.bodyTemplate === DEFAULT_BODY[previous.channel]
-          ? DEFAULT_BODY[channel]
-          : previous.bodyTemplate,
-    }));
-    setNotice('');
-    setAudience(null);
-    setCampaignPreview(null);
-  }
-
-  async function previewAudience() {
-    if (!draft.segmentId) {
-      setError('Sélectionnez un segment avant de prévisualiser l’audience.');
-      return;
-    }
-    setAction('audience');
-    setError('');
-    setNotice('');
-    try {
-      const response = await post<AudiencePreview>('marketing/campaigns/audience-preview', {
-        channel: draft.channel,
-        segmentId: draft.segmentId,
-        sampleLimit: 5,
-      });
-      setAudience(response);
-    } catch (err: unknown) {
-      setError(campaignErrorMessage(err, 'Impossible de calculer cette audience.'));
-      setAudience(null);
-    } finally {
-      setAction(null);
-    }
-  }
-
-  async function saveCampaign(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const problem = draftProblem(draft, audienceLocked);
-    if (problem) {
-      setError(problem);
-      return;
-    }
-    setAction('save');
-    setError('');
-    setNotice('');
+  const segmentIdValue = audience.segment?.id || selectedId || campaign?.segmentId || null;
+  const currentKey = keyOf({
+    automatic,
+    channel,
+    subject: subjectValue,
+    bodyTemplate: withOptOut(body, channel),
+    name: name.trim(),
+    objective: objective.trim(),
+    timezone,
+    schedule,
+    date,
+    meal,
+    segmentId: segmentIdValue,
+    manual,
+  });
+  const dirty = savedKey !== null && savedKey !== currentKey;
+  const audienceOk = campaign ? true : !audience.problem && !audience.loading;
+  const canSave =
+    editable &&
+    !dateProblem &&
+    !saving &&
+    !messageError &&
+    !detailsProblem &&
+    !locked &&
+    audienceOk;
+  async function save() {
+    if (!canSave) return;
+    setSaving(true);
+    setError(undefined);
+    const message = { channel, subject: subjectValue, bodyTemplate: withOptOut(body, channel) };
     const content = {
-      name: draft.name.trim(),
-      objective: draft.objective.trim(),
-      subject: draft.channel === 'EMAIL' ? draft.subject.trim() || null : null,
-      bodyTemplate: draft.bodyTemplate,
-      timezone: draft.timezone,
-      ...(audienceLocked ? {} : { channel: draft.channel, segmentId: draft.segmentId }),
+      channel,
+      subject: message.subject,
+      bodyTemplate: message.bodyTemplate,
+      name: name.trim(),
+      objective: objective.trim(),
+      timezone,
+      scheduledAt: scheduledAt?.toISOString() ?? null,
+      segmentId: segmentIdValue,
     };
-    let saved: SavedCampaign;
     try {
-      const response = campaign
-        ? await patch<{ data: SavedCampaign }>(`marketing/campaigns/${campaign.id}`, content)
-        : await post<{ data: SavedCampaign }>('marketing/campaigns', content);
-      saved = response.data;
-      if (!saved?.id) throw new Error('La campagne n’a pas pu être enregistrée.');
+      let saved: SavedCampaign;
+      if (automatic) {
+        const { data } = await post<{ data: Partial<SavedCampaign> & { id: string } }>(
+          'marketing/fill-service',
+          { ...message, date, service: meal },
+        );
+        if (!data?.id) throw new Error();
+        saved = {
+          id: data.id,
+          name: name.trim(),
+          objective: objective.trim(),
+          channel,
+          status: data.status ?? 'DRAFT',
+          segmentId: null,
+          subject: message.subject,
+          bodyTemplate: message.bodyTemplate,
+          timezone,
+          scheduledAt: null,
+          audienceCount: data.audienceCount ?? audience.plan?.sends ?? 0,
+        };
+      } else if (campaign) {
+        const { channel: _channel, segmentId: _segmentId, ...withoutAudience } = content;
+        const { data } = await patch<{ data: Partial<SavedCampaign> }>(
+          `marketing/campaigns/${campaign.id}`,
+          audienceLocked ? withoutAudience : content,
+        );
+        saved = {
+          ...campaign,
+          ...(data ?? {}),
+          name: content.name,
+          objective: content.objective,
+          channel: content.channel,
+          subject: content.subject,
+          bodyTemplate: content.bodyTemplate,
+          timezone: content.timezone,
+          scheduledAt: content.scheduledAt,
+          segmentId: content.segmentId,
+          status: data?.status ?? campaign.status,
+          audienceCount: data?.audienceCount ?? campaign.audienceCount,
+        };
+      } else {
+        const { data } = await post<{ data: Partial<SavedCampaign> & { id: string } }>(
+          'marketing/campaigns',
+          content,
+        );
+        if (!data?.id) throw new Error();
+        saved = {
+          name: content.name,
+          objective: content.objective,
+          channel: content.channel,
+          subject: content.subject,
+          bodyTemplate: content.bodyTemplate,
+          timezone: content.timezone,
+          scheduledAt: content.scheduledAt,
+          segmentId: content.segmentId,
+          status: 'DRAFT',
+          audienceCount: audience.group?.eligibleCount ?? 0,
+          ...data,
+          id: data.id,
+        };
+      }
       setCampaign(saved);
-      setSavedDraft(draft);
-      // Recharger la page doit rouvrir cette campagne, pas en commencer une autre.
-      window.history.replaceState(null, '', `?id=${encodeURIComponent(saved.id)}`);
-    } catch (err: unknown) {
-      setError(campaignErrorMessage(err, 'Impossible d’enregistrer cette campagne.'));
-      setAction(null);
-      return;
-    }
-    setNotice('Campagne enregistrée. Vérifiez le rendu.');
-    await generatePreview(saved.id);
-  }
-
-  async function sendTest() {
-    if (!campaign) return;
-    setAction('test');
-    try {
-      const response = await post<{ data: { sentTo: string } }>(
-        `marketing/campaigns/${campaign.id}/test-send`,
-      );
-      toast.success(`Test envoyé à ${response.data.sentTo}.`);
-    } catch (err: unknown) {
-      toast.error(getErrorMessage(err, 'Le message de test n’est pas parti.'));
+      if (!campaign) setCreated(true);
+      setSavedKey(currentKey);
+      setRefreshKey((key) => key + 1);
+      if (isNew) {
+        setIsNew(false);
+        window.history.replaceState(null, '', `?id=${encodeURIComponent(saved.id)}`);
+      }
+      top.current?.scrollIntoView?.({ block: 'nearest' });
+    } catch (err) {
+      setError(err);
     } finally {
-      setAction(null);
+      setSaving(false);
     }
   }
+  const messageProps = { channel, body, subject };
 
-  if (loading) {
+  if (loadingCampaign) {
     return (
       <div className="space-y-6">
         <Skeleton className="h-10 w-72 rounded-xl" />
@@ -430,394 +369,428 @@ export default function NewMarketingCampaignPage() {
       </div>
     );
   }
+  if (loadLock) {
+    return (
+      <div className="space-y-6">
+        <FeatureLockCard feature="Campagnes" lock={loadLock} />
+      </div>
+    );
+  }
+  if (loadError) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between"
+      >
+        <p>{getErrorMessage(loadError, 'Impossible de charger cette campagne.')}</p>
+        <Button variant="outline" size="sm" onClick={() => setReload((n) => n + 1)}>
+          Réessayer
+        </Button>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-3">
-        <Button
-          asChild
-          variant="ghost"
-          size="sm"
-          className="-ml-3 w-fit transition-all duration-200"
-        >
-          <Link href="/dashboard/marketing">
-            <ArrowLeft className="h-4 w-4" />
-            Retour au marketing
+    <div className="mx-auto w-full max-w-6xl space-y-4 pb-8">
+      <header className="flex items-center gap-3">
+        <Button asChild variant="outline" size="icon" className="rounded-full">
+          <Link href="/dashboard/marketing" aria-label="Retour aux campagnes">
+            <ArrowLeft />
           </Link>
         </Button>
-        <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
+        <h1
+          ref={top}
+          tabIndex={-1}
+          className="scroll-mt-28 text-xl font-semibold tracking-tight outline-none sm:text-2xl"
+        >
           {campaign ? 'Modifier la campagne' : 'Nouvelle campagne'}
         </h1>
       </header>
-
-      {lock && <FeatureLockCard lock={lock} feature="Campagnes" />}
-      {!lock && segmentsError && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 flex-none" />
-            <p>{segmentsError}</p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="transition-all duration-200"
-            onClick={() => void loadSegments()}
+      {locked && <FeatureLockCard feature="Campagnes" lock={locked} />}
+      {!editable && (
+        <p className="rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
+          {campaign?.status === 'SCHEDULED'
+            ? 'Cette campagne est programmée. Déprogrammez-la pour la modifier.'
+            : 'Cette campagne ne peut plus être modifiée.'}
+        </p>
+      )}
+      <nav aria-label="Étapes de création" className="grid grid-cols-4 border-b border-border">
+        {steps.map((label, index) => (
+          <button
+            key={label}
+            disabled={saving}
+            onClick={() => go(index)}
+            aria-current={step === index ? 'step' : undefined}
+            className={cn(
+              'flex min-w-0 flex-col items-center justify-center gap-1 border-b-2 pb-3 text-xs font-medium transition-all duration-200 sm:flex-row sm:gap-2 sm:text-sm',
+              step === index
+                ? 'border-foreground'
+                : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
           >
-            Réessayer
-          </Button>
-        </div>
-      )}
-      {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 flex-none" />
-          <p>{error}</p>
-        </div>
-      )}
-      {notice && (
-        <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success">
-          <Check className="h-4 w-4" /> {notice}
-        </div>
-      )}
-
-      <form className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]" onSubmit={saveCampaign}>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Contenu et ciblage</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {!editable && (
-              <p className="rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
-                {campaign?.status === 'SCHEDULED'
-                  ? 'Cette campagne est programmée. Déprogrammez-la pour la modifier.'
-                  : 'Cette campagne ne peut plus être modifiée.'}
-              </p>
-            )}
-            <fieldset disabled={!editable || action === 'save'} className="space-y-4 border-0 p-0">
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-1 text-sm font-medium">
-                  Nom
-                  <Input
-                    value={draft.name}
-                    onChange={(event) => updateDraft({ name: event.target.value })}
-                    placeholder="Relance déjeuner de septembre"
-                    maxLength={100}
-                  />
-                </label>
-                <label className="space-y-1 text-sm font-medium">
-                  Canal
-                  <select
-                    aria-label="Canal"
-                    disabled={audienceLocked}
-                    value={draft.channel}
-                    onChange={(event) => updateChannel(event.target.value as MarketingChannel)}
-                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                  >
-                    {Object.entries(CHANNEL_LABELS).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  {draft.channel !== 'EMAIL' && (
-                    <span className="block text-xs font-normal text-muted-foreground">
-                      L’envoi de campagnes par {CHANNEL_LABELS[draft.channel]} n’est pas encore
-                      ouvert.
-                    </span>
-                  )}
-                </label>
-              </div>
-
-              <label className="block space-y-1 text-sm font-medium">
-                Objectif
-                <Input
-                  value={draft.objective}
-                  onChange={(event) => updateDraft({ objective: event.target.value })}
-                  placeholder="Remplir le service du midi"
-                  maxLength={120}
-                />
-              </label>
-
-              <label className="block space-y-1 text-sm font-medium">
-                Segment
-                <select
-                  aria-label="Segment"
-                  disabled={audienceLocked}
-                  value={draft.segmentId}
-                  onChange={(event) => {
-                    updateDraft({ segmentId: event.target.value });
-                    setAudience(null);
-                    setCampaignPreview(null);
-                  }}
-                  className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                >
-                  <option value="">
-                    {segmentsError
-                      ? 'Segments indisponibles'
-                      : campaign && !campaign.segmentId
-                        ? 'Clients choisis pour ce service'
-                        : 'Sélectionner un segment'}
-                  </option>
-                  {segments.map((segment) => (
-                    <option key={segment.id} value={segment.id}>
-                      {segment.name}
-                      {segment.isSystem ? ' · système' : ''}
-                    </option>
-                  ))}
-                </select>
-                {selectedSegment?.systemDescription && (
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    {selectedSegment.systemDescription}
-                  </span>
-                )}
-              </label>
-
-              {draft.channel === 'EMAIL' && (
-                <label className="block space-y-1 text-sm font-medium">
-                  Objet email
-                  <Input
-                    value={draft.subject}
-                    onChange={(event) => updateDraft({ subject: event.target.value })}
-                    placeholder="Une attention pour votre prochaine visite"
-                    maxLength={200}
-                  />
-                </label>
+            <span
+              aria-hidden
+              className={cn(
+                'grid size-6 place-items-center rounded-full text-xs',
+                step === index ? 'bg-primary text-primary-foreground' : 'bg-muted',
               )}
-
-              <label className="block space-y-1 text-sm font-medium">
-                Message
-                <textarea
-                  value={draft.bodyTemplate}
-                  onChange={(event) => updateDraft({ bodyTemplate: event.target.value })}
-                  rows={9}
-                  maxLength={MAX_BODY_LENGTH[draft.channel]}
-                  className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                />
-                <span className="block text-xs font-normal text-muted-foreground">
-                  Variables : {'{{customer.firstName}}'}, {'{{customer.name}}'},
-                  {' {{restaurant.name}}'}, {' {{reservationLink}}'}, {' {{unsubscribeUrl}}'}.
-                </span>
-              </label>
-
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-1 text-sm font-medium">
-                  Fuseau horaire
-                  <select
-                    value={draft.timezone}
-                    onChange={(event) => updateDraft({ timezone: event.target.value })}
-                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
+            >
+              {index + 1}
+            </span>
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-8">
+        <section className="min-w-0 space-y-4">
+          <h2 className="text-lg font-semibold sm:text-xl">
+            {
+              [
+                'Que souhaitez-vous faire ?',
+                'À qui écrire ?',
+                'Que souhaitez-vous dire ?',
+                'Vérifiez votre campagne',
+              ][step]
+            }
+          </h2>
+          {step === 0 && (
+            <>
+              <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
+                {choices.map(({ id, icon: Icon, info }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={goal === id}
+                    onClick={() => {
+                      if (goal !== id) {
+                        setGoal(id);
+                        setManual(false);
+                        setSelectedId('');
+                        setSchedule('');
+                      }
+                    }}
+                    className={cn(
+                      'relative flex items-center gap-3 rounded-xl border p-3 pr-9 text-left transition-all duration-200 sm:flex-col sm:items-start sm:justify-start sm:gap-2 sm:p-4',
+                      goal === id
+                        ? 'border-foreground bg-muted/60'
+                        : 'border-border bg-card hover:border-foreground/50',
+                    )}
                   >
-                    {TIMEZONES.some(([value]) => value === draft.timezone) ? null : (
-                      <option value={draft.timezone}>{draft.timezone}</option>
+                    <Icon className="size-5 shrink-0" />
+                    {goal === id && (
+                      <span className="absolute right-3 top-3 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground">
+                        <Check className="size-3.5" />
+                      </span>
                     )}
-                    {TIMEZONES.map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <span className="block">
+                      <span className="block text-sm font-semibold sm:text-base">{GOALS[id]}</span>
+                      <span className="mt-1 hidden text-sm text-muted-foreground sm:block">
+                        {info}
+                      </span>
+                    </span>
+                  </button>
+                ))}
               </div>
-
-              <div className="flex flex-wrap gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void previewAudience()}
-                  disabled={action !== null || !draft.segmentId || audienceLocked}
-                  className="transition-all duration-200"
-                >
-                  {action === 'audience' && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
-                  Prévisualiser l’audience
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={action !== null || segmentsError !== ''}
-                  className="transition-all duration-200"
-                >
-                  {action === 'save' && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
-                  {campaign ? 'Enregistrer et prévisualiser' : 'Créer et prévisualiser'}
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">Rien n&apos;est envoyé à cette étape.</p>
-            </fieldset>
-            {campaign && (
-              <Button asChild variant="outline" className="transition-all duration-200">
-                <Link href="/dashboard/marketing">Voir dans Marketing</Link>
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="space-y-6">
-          {audience && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Audience calculée</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {audience ? (
-                  <div className="space-y-3 text-sm">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="rounded-lg border border-border bg-muted/30 p-3">
-                        <p className="text-xs text-muted-foreground">Clients candidats</p>
-                        <p className="mt-1 text-xl font-semibold">{audience.candidateCount}</p>
-                      </div>
-                      <div className="rounded-lg border border-border bg-muted/30 p-3">
-                        <p className="text-xs text-muted-foreground">Éligibles</p>
-                        <p className="mt-1 text-xl font-semibold">{audience.eligibleCount}</p>
-                      </div>
-                    </div>
-                    {Object.keys(audience.excludedByReason).length > 0 && (
-                      <div className="space-y-1 text-xs text-muted-foreground">
-                        <p className="font-medium text-foreground">Exclusions</p>
-                        {Object.entries(audience.excludedByReason).map(([reason, count]) => (
-                          <p key={reason} className="flex justify-between gap-2">
-                            <span>{exclusionLabel(reason)}</span>
-                            <strong>{count}</strong>
-                          </p>
-                        ))}
-                      </div>
-                    )}
-                    {audience.sample.length > 0 ? (
-                      <p className="text-xs text-muted-foreground">
-                        Exemples :{' '}
-                        {audience.sample.map((item) => item.name || 'Client sans nom').join(' · ')}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        Aucun client éligible sur cet aperçu.
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Lancez un aperçu pour vérifier la taille et les exclusions avant de créer le
-                    brouillon.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
-          {campaignPreview && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Aperçu du message</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {campaignPreview ? (
-                  <div className="space-y-3 text-sm">
-                    <div className="rounded-lg border border-border bg-muted/30 p-3">
-                      {campaignPreview.render.subject && (
-                        <p className="mb-2 font-medium">{campaignPreview.render.subject}</p>
-                      )}
-                      <p className="whitespace-pre-wrap">{campaignPreview.render.body}</p>
-                    </div>
-                    <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                      <Badge variant="secondary">
-                        {campaignPreview.audience.eligible} destinataires
-                      </Badge>
-                      <Badge variant="secondary">
-                        {campaignPreview.usage.totalUnits}{' '}
-                        {channelUsageLabel(campaignPreview.usage.category)}
-                      </Badge>
-                      <Badge variant="secondary">
-                        {encodingLabel(campaignPreview.usage.encoding)}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {campaignPreview.costEstimate.amount === null
-                        ? 'Coût : estimation indisponible pour le moment.'
-                        : `Coût fournisseur estimé : ${formatEur(campaignPreview.costEstimate.amount)} (${campaignPreview.costEstimate.pricePerUnit ?? 'tarif indisponible'} / unité).`}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {campaignPreview.render.usedFallbackCustomer
-                        ? 'L’aperçu utilise un client fictif, faute de client dans l’audience.'
-                        : `Exemple basé sur ${campaignPreview.audience.sampleCustomer ?? 'un client de l’audience'}.`}
-                    </p>
-                    {campaign && editable && campaign.channel === 'EMAIL' && (
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => void sendTest()}
-                          disabled={action !== null || dirty}
-                          className="transition-all duration-200"
-                        >
-                          {action === 'test' && (
-                            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+              {fill && (
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="min-w-0 text-sm font-medium">
+                    Date du service
+                    <Input
+                      type="date"
+                      min={parisToday()}
+                      value={date}
+                      className="mt-2 h-11 min-w-0 dark:[color-scheme:dark]"
+                      onChange={(event) => changeService(event.target.value, meal)}
+                    />
+                  </label>
+                  <fieldset className="min-w-0">
+                    <legend className="mb-2 text-sm font-medium">Service</legend>
+                    <div className="flex h-11 rounded-lg border border-border bg-muted/60 p-1">
+                      {(['midi', 'soir'] as const).map((value) => (
+                        <button
+                          key={value}
+                          aria-pressed={meal === value}
+                          className={cn(
+                            'flex-1 rounded-md text-sm font-medium transition-all duration-200',
+                            meal === value
+                              ? 'bg-primary text-primary-foreground shadow-sm'
+                              : 'text-muted-foreground',
                           )}
-                          M’envoyer un test
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => setLaunching(true)}
-                          disabled={
-                            action !== null ||
-                            dirty ||
-                            campaign.audienceCount === 0 ||
-                            !sendsEnabled
-                          }
-                          className="transition-all duration-200"
+                          onClick={() => changeService(date, value)}
                         >
-                          Envoyer
-                        </Button>
-                      </div>
-                    )}
-                    {campaign &&
-                      editable &&
-                      (dirty || !sendsEnabled || campaign.channel !== 'EMAIL') && (
-                        <p className="text-xs text-muted-foreground">
-                          {campaign.channel !== 'EMAIL'
-                            ? `L’envoi de campagnes par ${CHANNEL_LABELS[campaign.channel]} n’est pas encore ouvert.`
-                            : dirty
-                              ? 'Enregistrez vos modifications avant d’envoyer.'
-                              : 'Les envois ne sont pas encore ouverts sur votre compte.'}
-                        </p>
-                      )}
-                  </div>
-                ) : null}
-              </CardContent>
-            </Card>
+                          {value === 'midi' ? 'Midi' : 'Soir'}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                </div>
+              )}
+              {dateProblem && <p role="alert">Choisissez une date à partir d’aujourd’hui.</p>}
+            </>
           )}
-          {previewFailed && campaign && (
-            <div className="space-y-3 text-sm">
-              <p className="text-muted-foreground">
-                Campagne enregistrée, mais l’aperçu n’a pas pu être généré.
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void generatePreview(campaign.id)}
-                disabled={action !== null}
-                className="transition-all duration-200"
-              >
-                Réessayer l’aperçu
-              </Button>
+          {step < 3 && (
+            <div className="space-y-2">
+              {step === 0 && <p className="text-sm font-medium">Mode de contact</p>}
+              <ChannelPicker channel={channel} onChange={setChannel} />
             </div>
           )}
+          {step === 1 && (
+            <>
+              {manual && (
+                <div className="space-y-2 text-sm">
+                  <p>
+                    Vous choisissez les clients. Les places et les réservations existantes ne sont
+                    pas vérifiées.
+                  </p>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setManual(false);
+                      setSelectedId('');
+                    }}
+                  >
+                    Revenir au calcul du service
+                  </Button>
+                </div>
+              )}
+              <Recipients
+                audience={audience}
+                fill={automatic}
+                onSelect={setSelectedId}
+                chooseGroup={() => setManual(true)}
+              />
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <MessageEditor
+                {...messageProps}
+                setBody={(value) => update({ body: value })}
+                setSubject={(value) => update({ subject: value })}
+              />
+              {messageError && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  {messageError}
+                </p>
+              )}
+            </>
+          )}
+          {step === 3 && (
+            <fieldset disabled={saving || !editable} className="min-w-0 space-y-4">
+              <div className="divide-y divide-border rounded-xl border border-border px-4">
+                {[
+                  fill
+                    ? GOALS.service +
+                      ' · ' +
+                      (date
+                        ? new Date(date + 'T12:00:00').toLocaleDateString('fr-FR')
+                        : 'Date à préciser') +
+                      ' ' +
+                      meal
+                    : GOALS[goal],
+                  automatic
+                    ? 'Clients du service'
+                    : audience.segment
+                      ? groupName(audience.segment)
+                      : campaign?.segmentId
+                        ? 'Destinataires enregistrés'
+                        : 'Choisir les clients',
+                  CHANNEL_LABELS[channel],
+                ].map((value, index) => (
+                  <div key={index} className="flex items-center justify-between gap-2 py-3 text-sm">
+                    <span className="min-w-0 break-words">{value}</span>
+                    <Button
+                      variant="link"
+                      size="sm"
+                      aria-label={'Modifier · ' + steps[index]}
+                      onClick={() => go(index)}
+                    >
+                      Modifier
+                    </Button>
+                  </div>
+                ))}
+              </div>
+              {audienceLocked && campaign && (
+                <div className="grid gap-3 text-sm sm:grid-cols-2">
+                  <label className="block space-y-1 font-medium">
+                    Canal
+                    <select
+                      aria-label="Canal"
+                      disabled
+                      value={channel}
+                      className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm opacity-70"
+                    >
+                      {Object.entries(CHANNEL_LABELS).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block space-y-1 font-medium">
+                    Segment
+                    <select
+                      aria-label="Segment"
+                      disabled
+                      value={campaign.segmentId ?? ''}
+                      className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm opacity-70"
+                    >
+                      <option value={campaign.segmentId ?? ''}>
+                        {campaign.segmentId ? 'Destinataires enregistrés' : 'Clients du service'}
+                      </option>
+                    </select>
+                  </label>
+                </div>
+              )}
+              {manual && !audienceLocked && (
+                <p className="text-sm">
+                  Groupe choisi manuellement. Les disponibilités du service ne sont pas vérifiées.
+                </p>
+              )}
+              {dateProblem && <p role="alert">Choisissez une date à partir d’aujourd’hui.</p>}
+              {!audienceLocked && <Recipients audience={audience} fill={automatic} />}
+              {!automatic && (
+                <details open={detailsProblem ? true : undefined} className="space-y-3 text-sm">
+                  <summary className="cursor-pointer font-medium">
+                    Nom interne et date indicative
+                  </summary>
+                  <label className="block">
+                    Nom de la campagne
+                    <Input
+                      className="mt-1"
+                      value={name}
+                      placeholder="Relance déjeuner de septembre"
+                      maxLength={100}
+                      onChange={(event) => update({ name: event.target.value })}
+                    />
+                  </label>
+                  <label className="block">
+                    Objectif interne
+                    <Input
+                      className="mt-1"
+                      value={objective}
+                      placeholder="Remplir le service du midi"
+                      maxLength={120}
+                      onChange={(event) => update({ objective: event.target.value })}
+                    />
+                  </label>
+                  <label className="block">
+                    Date indicative
+                    <Input
+                      type="datetime-local"
+                      value={schedule}
+                      className="mt-1"
+                      onChange={(event) => setSchedule(event.target.value)}
+                    />
+                  </label>
+                  <label className="block">
+                    Fuseau horaire
+                    <select
+                      value={timezone}
+                      onChange={(event) => setTimezone(event.target.value)}
+                      className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-2 transition-all duration-200"
+                    >
+                      {TIMEZONES.map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </details>
+              )}
+              {(messageError || detailsProblem) && (
+                <p role="alert" className="text-sm text-destructive">
+                  {messageError || detailsProblem}
+                </p>
+              )}
+              <p className="text-sm text-muted-foreground">
+                Vous enregistrez un brouillon. Aucun envoi ne sera programmé.
+              </p>
+              {locked ? (
+                <FeatureLockCard feature="Campagnes" lock={locked} />
+              ) : (
+                !!error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {getErrorMessage(error, '') === 'SEGMENT_NOT_FOUND'
+                      ? 'Ce groupe n’existe plus. Choisissez-en un autre.'
+                      : getErrorMessage(error, '') === 'AUDIENCE_TOO_LARGE'
+                        ? 'Choisissez un groupe plus restreint.'
+                        : 'Impossible d’enregistrer le brouillon. Vérifiez vos choix et réessayez.'}
+                  </p>
+                )
+              )}
+            </fieldset>
+          )}
+          {step >= 2 && (
+            <Button
+              variant="link"
+              className="h-auto p-0 lg:hidden"
+              onClick={() => {
+                previewRef.current?.focus({ preventScroll: true });
+                previewRef.current?.scrollIntoView?.({ block: 'start' });
+              }}
+            >
+              Voir l’aperçu
+            </Button>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+            {step > 0 && (
+              <Button
+                variant="ghost"
+                aria-label="Retour"
+                className="px-2"
+                disabled={saving}
+                onClick={() => go(step - 1)}
+              >
+                <ArrowLeft />
+                <span className="hidden sm:inline">Retour</span>
+              </Button>
+            )}
+            {step < 3 ? (
+              <Button
+                size="lg"
+                className="ml-auto rounded-full px-5"
+                disabled={(step === 0 && dateProblem) || (step === 2 && !!messageError)}
+                onClick={() => go(step + 1)}
+              >
+                {
+                  [
+                    fill ? 'Voir les destinataires' : 'Choisir les clients',
+                    'Rédiger le message',
+                    'Vérifier la campagne',
+                  ][step]
+                }
+                <ArrowRight />
+              </Button>
+            ) : (
+              <Button
+                size="lg"
+                className="ml-auto rounded-full px-5"
+                disabled={!canSave}
+                onClick={save}
+              >
+                {saving && <Loader2 className="animate-spin" />}
+                {campaign ? 'Enregistrer et prévisualiser' : 'Enregistrer le brouillon'}
+              </Button>
+            )}
+          </div>
+          {campaign && step === 3 && (
+            <SavedDraft
+              id={campaign.id}
+              campaign={campaign}
+              editable={editable}
+              dirty={dirty}
+              sendsEnabled={sendsEnabled}
+              refreshKey={refreshKey}
+              newDraft={created || isNew}
+            />
+          )}
+        </section>
+        <div className="min-w-0 scroll-mt-24 outline-none" ref={previewRef} tabIndex={-1}>
+          <MessagePreview {...messageProps} restaurant={activeSite?.name || 'Votre restaurant'} />
         </div>
-      </form>
-
-      {campaign && launching && (
-        <LaunchCampaignDialog
-          campaign={campaign}
-          onClose={() => setLaunching(false)}
-          onLaunched={({ id }) =>
-            router.push(`/dashboard/marketing?campaign=${encodeURIComponent(id)}`)
-          }
-        />
-      )}
+      </div>
     </div>
   );
 }

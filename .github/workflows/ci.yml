@@ -75,10 +75,13 @@ jobs:
             .
 
   # ─────────────────────────────────────────────────────────────
-  # Foundation: workspace packages typecheck + test first.
+  # Foundation: workspace packages typecheck + test.
   # (prisma generate runs as part of `build`, which typecheck depends on
   #  via `^build`. tests in packages are stubs for now but the task exists
   #  so turbo's graph is uniform and ready when specs land.)
+  # Runs in parallel with the app jobs (no `needs` gate): each app job
+  # installs its own deps and builds its workspace dependencies via turbo.
+  # This check stays required on `main` (branch protection + verify-ci).
   # ─────────────────────────────────────────────────────────────
   packages:
     name: Packages (shared / config / database)
@@ -148,7 +151,6 @@ jobs:
     name: API
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: packages
     permissions:
       contents: read
     timeout-minutes: 15
@@ -221,7 +223,6 @@ jobs:
     name: API integration (Postgres)
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: packages
     permissions:
       contents: read
     timeout-minutes: 20
@@ -342,7 +343,6 @@ jobs:
     name: Dashboard
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: packages
     permissions:
       contents: read
     timeout-minutes: 30
@@ -457,7 +457,6 @@ jobs:
     name: Suppernote Connect
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: packages
     permissions:
       contents: read
     timeout-minutes: 20
@@ -506,7 +505,6 @@ jobs:
     name: Suppernote Connect e2e
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: packages
     permissions:
       contents: read
     timeout-minutes: 25

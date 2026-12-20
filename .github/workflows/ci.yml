@@ -336,8 +336,9 @@ jobs:
         run: pnpm --filter @suppernote/api exec vitest run src/shared/queue/workers/__tests__/reengagement-defer.redis.integration.test.ts
 
   # ─────────────────────────────────────────────────────────────
-  # Dashboard: ESLint CLI (flat config), TypeScript via tsc --noEmit,
-  # and next build (catches server/client component boundary errors).
+  # Dashboard (unitaire) : ESLint CLI (flat config), TypeScript via tsc --noEmit,
+  # stylelint et tests Vitest. Le build Next.js et les E2E Playwright tournent dans
+  # le job parallèle `dashboard-e2e` (check requis « Dashboard E2E »).
   # ─────────────────────────────────────────────────────────────
   dashboard:
     name: Dashboard
@@ -348,8 +349,7 @@ jobs:
     timeout-minutes: 30
     env:
       NEXT_TELEMETRY_DISABLED: 1
-      # Baked par `next build` : active le mode démo pour les E2E Playwright.
-      # Les réponses /api/proxy sont mockées dans les specs, aucune API n'est requise.
+      # Conservés aussi pour les tests unitaires (lus par les specs dashboard).
       NEXT_PUBLIC_DEMO_RESTAURANT_ID: e2e-demo-restaurant
       NEXT_PUBLIC_DEMO_STAGING: 'true'
     steps:
@@ -385,6 +385,43 @@ jobs:
 
       - name: Test
         run: pnpm turbo test --filter=@suppernote/dashboard...
+
+  # ─────────────────────────────────────────────────────────────
+  # Dashboard E2E : next build (catches server/client component boundary
+  # errors) puis Playwright. Job séparé pour que build + E2E ne s'ajoutent plus
+  # au chemin critique du job unitaire. Check requis sur `main`.
+  # ─────────────────────────────────────────────────────────────
+  dashboard-e2e:
+    name: Dashboard E2E
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      # Baked par `next build` : active le mode démo pour les E2E Playwright.
+      # Les réponses /api/proxy sont mockées dans les specs, aucune API n'est requise.
+      NEXT_PUBLIC_DEMO_RESTAURANT_ID: e2e-demo-restaurant
+      NEXT_PUBLIC_DEMO_STAGING: 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        # Construit aussi les dépendances workspace (^build) nécessaires à `next build`.
+        run: pnpm turbo typecheck --filter=@suppernote/dashboard...
 
       - name: Build
         run: pnpm --filter @suppernote/dashboard build

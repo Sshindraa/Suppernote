@@ -23,6 +23,7 @@ const REQUIRED_CHECKS = [
   'Secret Scanning',
   'API',
   'Dashboard',
+  'Dashboard E2E',
   'Suppernote Connect',
   'Packages (shared / config / database)',
   'Semgrep',
@@ -71,6 +72,13 @@ test('evaluateChecks refuse un échec, une annulation et l’absence de vérific
     'failed',
   );
   assert.equal(evaluateChecks([]).state, 'failed');
+});
+
+test('evaluateChecks exige le check requis Dashboard E2E', () => {
+  const sansE2e = requiredRuns().filter((run) => run.name !== 'Dashboard E2E');
+  const result = evaluateChecks(sansE2e);
+  assert.equal(result.state, 'failed');
+  assert.match(result.reason, /Dashboard E2E/);
 });
 
 test('evaluateChecks signale une vérification en cours sans la juger', () => {

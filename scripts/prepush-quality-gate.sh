@@ -8,6 +8,22 @@ export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/opt/node@22/bin:$
 export TURBO_TELEMETRY_DISABLED=1
 export NEXT_TELEMETRY_DISABLED=1
 
+# Les suites vitest complètes (API ~8 000 tests, dashboard ~1 590) sont
+# déléguées à la CI (déjà requise sur chaque PR). Opt-in local : PREPUSH_TESTS=1.
+RUN_TESTS="${PREPUSH_TESTS:-0}"
+
+prepush_tests_note() {
+  if [ "$RUN_TESTS" != "1" ]; then
+    echo "prepush-quality-gate: tests complets délégués à la CI (aucun vitest complet lancé ici)."
+    echo "  Cibler un fichier : pnpm --filter @suppernote/<paquet> exec vitest run <fichier>"
+    echo "  Ou relancer toutes les suites : PREPUSH_TESTS=1 bash scripts/prepush-quality-gate.sh"
+  fi
+}
+
+run_tests_enabled() {
+  [ "$RUN_TESTS" = "1" ]
+}
+
 # Garde-fou : alerte si le système est sous pression mémoire avant le push.
 # git pack-objects peut planter avec SIGBUS (signal 10) si le swap est saturé,
 # même avec pack.threads=1. On warn, on ne fail pas (le fix est déjà en place
@@ -78,34 +94,47 @@ fi
 
 if [ "$run_all" = true ]; then
   pnpm turbo typecheck
-  pnpm turbo test
   pnpm lint
+  if run_tests_enabled; then
+    pnpm turbo test
+  else
+    prepush_tests_note
+  fi
+  echo "prepush-quality-gate: PASS"
   exit 0
 fi
 
 if [ "$run_packages" = true ]; then
   pnpm turbo typecheck --filter=@suppernote/config --filter=@suppernote/database --filter=@suppernote/shared
-  pnpm turbo test --filter=@suppernote/config --filter=@suppernote/database --filter=@suppernote/shared
+  if run_tests_enabled; then
+    pnpm turbo test --filter=@suppernote/config --filter=@suppernote/database --filter=@suppernote/shared
+  fi
 fi
 
 if [ "$run_api" = true ]; then
-  # Un seul appel turbo pour typecheck + lint + test (économise 2 startups pnpm)
+  # Un seul appel turbo pour typecheck + lint (économise 2 startups pnpm)
   pnpm turbo run typecheck lint --filter=@suppernote/api...
 
-  # On skip les tests voice si aucun fichier voice n'a changé
-  # (119 tests voice, isolation pour gagner du temps prepush)
-  if printf '%s\n' "$ALL_CHANGED" | grep -Eq '^apps/api/src/modules/voice/'; then
-    pnpm turbo test --filter=@suppernote/api...
-  else
-    echo "prepush-quality-gate: voice tests unchanged, running API tests without voice..."
-    pnpm turbo test --filter=@suppernote/api -- --exclude '**/voice/**'
+  if run_tests_enabled; then
+    # On skip les tests voice si aucun fichier voice n'a changé
+    # (119 tests voice, isolation pour gagner du temps prepush)
+    if printf '%s\n' "$ALL_CHANGED" | grep -Eq '^apps/api/src/modules/voice/'; then
+      pnpm turbo test --filter=@suppernote/api...
+    else
+      echo "prepush-quality-gate: voice tests unchanged, running API tests without voice..."
+      pnpm turbo test --filter=@suppernote/api -- --exclude '**/voice/**'
+    fi
   fi
 fi
 
 if [ "$run_dashboard" = true ]; then
   pnpm turbo typecheck --filter=@suppernote/dashboard...
   pnpm --filter @suppernote/dashboard lint
-  pnpm turbo test --filter=@suppernote/dashboard...
+  if run_tests_enabled; then
+    pnpm turbo test --filter=@suppernote/dashboard...
+  fi
 fi
+
+prepush_tests_note
 
 echo "prepush-quality-gate: PASS"

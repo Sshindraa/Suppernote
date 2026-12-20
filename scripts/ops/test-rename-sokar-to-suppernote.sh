@@ -30,6 +30,8 @@ CANARY="CANARY_SECRET_9f3a7c"
 
 MUTE=0
 MUT_FAILS=0
+PAR_TAG=""
+PAR_JOBS="${PAR_JOBS:-4}"
 pass() {
     if [ "$MUTE" = 1 ]; then return 0; fi
     PASS=$((PASS + 1))
@@ -44,7 +46,7 @@ fail() {
     printf 'FAIL - %s\n' "$1"
 }
 check() { # description commande… (en cas d'échec : début de la sortie de la commande)
-    local d="$1" o="$TMP/check.out"
+    local d="$1" o="$TMP/check${PAR_TAG:+-p$PAR_TAG}.out"
     shift
     if "$@" >"$o" 2>&1; then
         pass "$d"
@@ -257,8 +259,8 @@ mkold() { # source_dépôt destination [mode]
 }
 
 new_sandbox() {
-    SB="$TMP/sb-$1"
-    STATE="$TMP/state-$1"
+    SB="$TMP/sb-$1${PAR_TAG:+-p$PAR_TAG}"
+    STATE="$TMP/state-$1${PAR_TAG:+-p$PAR_TAG}"
     rm -rf "$SB" "$STATE"
     mkdir -p "$SB" "$STATE" "$TMP/tmpdir"
     local s
@@ -350,7 +352,7 @@ snapshot() { # dossier → stdout (type, mode, cible des liens, cksum) hors jour
 # run_script <args…> : lance le script dans le bac à sable ; sortie dans $OUT, code dans $RC.
 run_script() {
     NRUN=$((NRUN + 1))
-    OUT="$TMP/out-$NRUN.txt"
+    OUT="$TMP/out-$NRUN${PAR_TAG:+-p$PAR_TAG}.txt"
     RC=0
     env PATH="$TMP/stubs:$PATH" STUB_STATE="$STATE" RENAME_ROOT_PREFIX="$SB" RENAME_ALLOW_NONROOT=1 \
         RENAME_POLL_SLEEP=0 RENAME_VERIFY_TIMEOUT=2 RENAME_MIN_FREE_KB=1024 TMPDIR="$TMP/tmpdir" \
@@ -367,6 +369,61 @@ journal_dirs() { ls -d "$SB"/root/rename-suppernote-* 2>/dev/null | wc -l | tr -
 # Fichiers installés ne contenant plus aucun ancien chemin de la table (hors variables SOKAR_ROOT, dumps, etc.).
 OLD_PATH_RX='(/opt|/var/log|/var/lib|/var/backups|/etc)/sokar|/usr/local/sbin/sokar|cron\.d/sokar|snippets/sokar-|logrotate\.d/sokar|VHOST="sokar|sokar-(api|workers|dashboard|connect|staging-)'
 no_old_refs() { ! grep -Eq "$OLD_PATH_RX" "$@"; }
+
+# ── Exécution parallèle des scénarios indépendants (section 13) ───────────────────────────────
+# Chaque tâche tourne dans un sous-shell avec ses propres PASS/FAILED/MUT_FAILS, un PAR_TAG
+# unique (préfixe des bacs à sable et fichiers temporaires) et une sortie capturée ; le
+# parent agrège sorties et compteurs dans l'ordre de lancement (sortie identique au séquentiel).
+# PAR_JOBS tâches simultanées au maximum (4 par défaut, surchargeable par l'environnement).
+PAR_DIR=""
+PAR_IDS=""
+PAR_TOTAL=0
+PAR_RUNNING=0
+par_init() {
+    PAR_DIR="$(mktemp -d "$TMP/par.XXXXXX")"
+    PAR_IDS=""
+    PAR_TOTAL=0
+    PAR_RUNNING=0
+}
+par_run() { # commande args…
+    local idx="$PAR_TOTAL"
+    PAR_TOTAL=$((PAR_TOTAL + 1))
+    PAR_IDS="${PAR_IDS:+$PAR_IDS }$idx"
+    # Job control activé : sans lui, bash lance les tâches `&` avec SIGINT/SIGQUIT ignorés, et
+    # le script testé ne pourrait plus les piéger (voir la précondition plus bas). `set -m`
+    # redonne à chaque tâche les dispositions par défaut et son propre groupe de process.
+    set -m
+    (
+        PAR_TAG="$idx"
+        PASS=0
+        FAILED=0
+        MUT_FAILS=0
+        "$@" >"$PAR_DIR/$idx.out" 2>&1 || true
+        printf '%s %s %s\n' "$PASS" "$FAILED" "$MUT_FAILS" >"$PAR_DIR/$idx.cnt"
+    ) &
+    PAR_RUNNING=$((PAR_RUNNING + 1))
+    if [ "$PAR_RUNNING" -ge "$PAR_JOBS" ]; then par_flush; fi
+}
+par_flush() {
+    local idx p f m
+    wait || true
+    set +m
+    PAR_RUNNING=0
+    for idx in $PAR_IDS; do
+        if [ -f "$PAR_DIR/$idx.out" ]; then cat "$PAR_DIR/$idx.out"; fi
+        if [ -f "$PAR_DIR/$idx.cnt" ]; then
+            p=0; f=0; m=0
+            read -r p f m <"$PAR_DIR/$idx.cnt" || true
+            PASS=$((PASS + ${p:-0}))
+            FAILED=$((FAILED + ${f:-0}))
+            MUT_FAILS=$((MUT_FAILS + ${m:-0}))
+        else
+            FAILED=$((FAILED + 1))
+            printf 'FAIL - tâche parallèle %s terminée sans compteur\n' "$idx"
+        fi
+    done
+    PAR_IDS=""
+}
 
 echo "== Tests du script rename-sokar-to-suppernote.sh =="
 make_stubs
@@ -902,8 +959,8 @@ EOF
 sig_run() {
     local cmd="$1" envx="$2" slow="$3" nth="$4" sg="$5" sg2="${6:-}" rcf
     NRUN=$((NRUN + 1))
-    OUT="$TMP/out-$NRUN.txt"
-    rcf="$TMP/rc-$NRUN"
+    OUT="$TMP/out-$NRUN${PAR_TAG:+-p$PAR_TAG}.txt"
+    rcf="$TMP/rc-$NRUN${PAR_TAG:+-p$PAR_TAG}"
     rm -f "$STATE/slow.flag" "$STATE/slow.flag2" "$STATE/slow.n" "$rcf"
     (
         set -m
@@ -969,11 +1026,12 @@ same_state() { # fichier-snapshot-avant fichier-pm2-avant
 
 # Cas A : signal pendant `apply` (phase pre) → retour arrière automatique, code 6, état initial, apply relançable.
 sig_case_apply() { # signal env slow_on nth libellé
-    local sg="$1" envx="$2" slow="$3" nth="$4" lbl="$5" old_rx
+    local sg="$1" envx="$2" slow="$3" nth="$4" lbl="$5" old_rx tg
+    tg="${PAR_TAG:+-p$PAR_TAG-}"
     if [ "$envx" = staging ]; then old_rx='^sokar-staging-.*|online|/opt/sokar-staging'; else old_rx='^sokar-[a-z]*|online|/opt/sokar/'; fi
     new_sandbox "sig-$sg-$envx"
-    snapshot "$SB" >"$TMP/sigA.snap"
-    pm2_sorted >"$TMP/sigA.pm2"
+    snapshot "$SB" >"$TMP/${tg}sigA.snap"
+    pm2_sorted >"$TMP/${tg}sigA.pm2"
     sig_run apply "$envx" "$slow" "$nth" "$sg"
     local p="$lbl [$envx, SIG$sg]"
     check "$p : le signal est parti pendant la commande lente" is_eq "$SENT" 1
@@ -982,7 +1040,7 @@ sig_case_apply() { # signal env slow_on nth libellé
     check "$p : journal « RETOUR ARRIÈRE AUTOMATIQUE »" has_text "$OUT" "RETOUR ARRIÈRE AUTOMATIQUE"
     check "$p : retour arrière terminé sans anomalie" has_text "$OUT" "revenu à son état initial"
     check "$p : 4 process anciens online" is_eq "$(online_count "$old_rx")" 4
-    check "$p : état identique à l'initial (fichiers, liens, modes, pm2)" same_state "$TMP/sigA.snap" "$TMP/sigA.pm2"
+    check "$p : état identique à l'initial (fichiers, liens, modes, pm2)" same_state "$TMP/${tg}sigA.snap" "$TMP/${tg}sigA.pm2"
     check "$p : verrou libéré" lock_free
     check "$p : cron watchdog remis (un seul, pas de .rename-hold)" watchdog_back
     run_script apply --env "$envx"
@@ -991,13 +1049,14 @@ sig_case_apply() { # signal env slow_on nth libellé
 
 # Cas B : signal pendant la vérification finale (phase post) → pas de retour arrière, code 128+n, état renommé intact.
 sig_case_post() { # signal env
-    local sg="$1" envx="$2" n p
+    local sg="$1" envx="$2" n p tg
     n="$(sig_n "$sg")"
+    tg="${PAR_TAG:+-p$PAR_TAG-}"
     p="vérification finale [$envx, SIG$sg]"
     new_sandbox "sigref-$envx"
     run_script apply --env "$envx"
-    snapshot "$SB" >"$TMP/sigB.snap"
-    pm2_sorted >"$TMP/sigB.pm2"
+    snapshot "$SB" >"$TMP/${tg}sigB.snap"
+    pm2_sorted >"$TMP/${tg}sigB.pm2"
     new_sandbox "sigpost-$sg-$envx"
     sig_run apply "$envx" 'curl:*' 1 "$sg"
     check "$p : le signal est parti pendant le curl lent" is_eq "$SENT" 1
@@ -1005,19 +1064,20 @@ sig_case_post() { # signal env
     check "$p : journal « interruption par SIG$sg » en phase post" has_text "$OUT" "interruption par SIG$sg à l'étape « vérifications » (phase post)"
     check_not "$p : aucun retour arrière automatique" has_text "$OUT" "RETOUR ARRIÈRE AUTOMATIQUE"
     check "$p : message de décision humaine (§3.11)" has_text "$OUT" "décision humaine"
-    check "$p : état « renommé » intact (identique à un apply abouti)" same_state "$TMP/sigB.snap" "$TMP/sigB.pm2"
+    check "$p : état « renommé » intact (identique à un apply abouti)" same_state "$TMP/${tg}sigB.snap" "$TMP/${tg}sigB.pm2"
     check "$p : verrou libéré" lock_free
     check "$p : cron watchdog remis" watchdog_back
 }
 
 # Cas C : signal pendant `rollback` → pas de rollback récursif, code 128+n, watchdog remis, `rollback` relançable.
 sig_case_rollback() { # signal env slow_on libellé
-    local sg="$1" envx="$2" slow="$3" lbl="$4" n p
+    local sg="$1" envx="$2" slow="$3" lbl="$4" n p tg
     n="$(sig_n "$sg")"
+    tg="${PAR_TAG:+-p$PAR_TAG-}"
     p="$lbl [rollback $envx, SIG$sg]"
     new_sandbox "sigrb-$sg-$envx"
-    snapshot "$SB" >"$TMP/sigC.snap"
-    pm2_sorted >"$TMP/sigC.pm2"
+    snapshot "$SB" >"$TMP/${tg}sigC.snap"
+    pm2_sorted >"$TMP/${tg}sigC.pm2"
     run_script apply --env "$envx"
     sig_run rollback "$envx" "$slow" 1 "$sg"
     check "$p : le signal est parti pendant la commande lente" is_eq "$SENT" 1
@@ -1030,7 +1090,7 @@ sig_case_rollback() { # signal env slow_on libellé
     check "$p : cron watchdog remis" watchdog_back
     run_script rollback --env "$envx"
     check "$p : rollback relancé ensuite : code 0" is_eq "$RC" 0
-    check "$p : état initial identique après le 2e rollback" same_state "$TMP/sigC.snap" "$TMP/sigC.pm2"
+    check "$p : état initial identique après le 2e rollback" same_state "$TMP/${tg}sigC.snap" "$TMP/${tg}sigC.pm2"
 }
 
 make_slow_stubs
@@ -1047,16 +1107,18 @@ for sg in INT HUP TERM; do
 done
 echo "-- signaux de groupe : apply interrompu (matrice SIG × étape × environnement) --"
 SIG_STEPS="pm2:stop:1:pm2-stop pm2:delete:1:pm2-delete pm2:start:1:pm2-start nginx:-t:2:nginx--t systemctl:reload:1:systemctl-reload-nginx"
+par_init
 for sgenv in staging prod; do
     for sg in INT HUP TERM; do
         for st in $SIG_STEPS; do
             slow="${st%%:*}:$(echo "$st" | cut -d: -f2)"
             nth="$(echo "$st" | cut -d: -f3)"
             lbl="$(echo "$st" | cut -d: -f4- | tr '-' ' ')"
-            sig_case_apply "$sg" "$sgenv" "$slow" "$nth" "$lbl"
+            par_run sig_case_apply "$sg" "$sgenv" "$slow" "$nth" "$lbl"
         done
     done
 done
+par_flush
 
 echo "-- signaux de groupe : avant toute modification (préflight) --"
 new_sandbox sigpf
@@ -1083,18 +1145,20 @@ check "commande preflight [SIGTERM] : rien n'a été modifié" same_state "$TMP/
 
 echo "-- signaux de groupe : vérification finale (phase post) --"
 for sg in INT HUP TERM; do
-    sig_case_post "$sg" staging
+    par_run sig_case_post "$sg" staging
 done
-sig_case_post INT prod
+par_run sig_case_post INT prod
+par_flush
 
 echo "-- signaux de groupe : rollback interrompu --"
 for sg in INT HUP TERM; do
     for st in pm2:delete pm2:start systemctl:reload; do
-        sig_case_rollback "$sg" staging "$st" "$st"
+        par_run sig_case_rollback "$sg" staging "$st" "$st"
     done
 done
-sig_case_rollback INT prod pm2:start "pm2:start"
-sig_case_rollback INT prod systemctl:reload "systemctl:reload"
+par_run sig_case_rollback INT prod pm2:start "pm2:start"
+par_run sig_case_rollback INT prod systemctl:reload "systemctl:reload"
+par_flush
 
 echo "-- signaux de groupe : second signal pendant le retour arrière automatique --"
 # apply staging interrompu au 1er `pm2 start` (SIGINT) ; le 2e `pm2 start` (celui du retour arrière) est lent à son
@@ -1118,11 +1182,12 @@ echo "-- signaux de groupe : signal pendant le retour arrière déclenché par u
 #   X1 : le 2e `nginx -t` (1er après les modifications) échoue ; le signal part pendant le 3e (celui du rollback).
 #   X2 : le 1er `pm2 start` échoue ; le signal part pendant le 2e (celui du rollback).
 sig_case_errrb() { # signal nginx|pm2
-    local sg="$1" kind="$2" want p old_rx
+    local sg="$1" kind="$2" want p old_rx tg
+    tg="${PAR_TAG:+-p$PAR_TAG-}"
     old_rx='^sokar-staging-.*|online|/opt/sokar-staging'
     new_sandbox "errrb-$kind-$sg"
-    snapshot "$SB" >"$TMP/sigD.snap"
-    pm2_sorted >"$TMP/sigD.pm2"
+    snapshot "$SB" >"$TMP/${tg}sigD.snap"
+    pm2_sorted >"$TMP/${tg}sigD.pm2"
     if [ "$kind" = nginx ]; then
         want=4
         p="X1 nginx -t en échec puis SIG$sg pendant le rollback"
@@ -1146,16 +1211,17 @@ sig_case_errrb() { # signal nginx|pm2
     check "$p : retour arrière terminé sans anomalie" has_text "$OUT" "revenu à son état initial"
     check "$p : un seul rollback (une seule ligne d'ouverture « ══ ROLLBACK … ══ »)" is_eq "$(rollback_starts_in_out)" 1
     check "$p : 4 process anciens online" is_eq "$(online_count "$old_rx")" 4
-    check "$p : état identique à l'initial (fichiers, liens, modes, pm2)" same_state "$TMP/sigD.snap" "$TMP/sigD.pm2"
+    check "$p : état identique à l'initial (fichiers, liens, modes, pm2)" same_state "$TMP/${tg}sigD.snap" "$TMP/${tg}sigD.pm2"
     check "$p : verrou libéré" lock_free
     check "$p : cron watchdog remis (un seul, pas de .rename-hold)" watchdog_back
     run_script apply --env staging
     check "$p : apply relancé ensuite : code 0" is_eq "$RC" 0
 }
 for sg in INT HUP TERM; do
-    sig_case_errrb "$sg" nginx
-    sig_case_errrb "$sg" pm2
+    par_run sig_case_errrb "$sg" nginx
+    par_run sig_case_errrb "$sg" pm2
 done
+par_flush
 
 # La commande `rollback` MANUELLE reste interruptible (code 128+n, un seul rollback, pas de récursion) : couverte plus
 # haut par sig_case_rollback. Le correctif d'abort_apply ne doit pas la rendre sourde aux signaux.
@@ -1165,7 +1231,8 @@ done
 # fonction atteint. Le script est chargé sans `main`, abort_apply est remplacé par une sentinelle : avec AUTO_RB=1,
 # on_signal ne doit PAS relancer de retour arrière (sortie 130, sentinelle jamais appelée).
 guard_on_signal_case() {
-    local lib="$TMP/script-lib-$NRUN.sh" o="$TMP/guard-$NRUN.out" rc=0
+    local tg="${PAR_TAG:+-p$PAR_TAG}"
+    local lib="$TMP/script-lib-$NRUN$tg.sh" o="$TMP/guard-$NRUN$tg.out" rc=0
     NRUN=$((NRUN + 1))
     grep -v '^main "\$@"$' "$SCRIPT" >"$lib"
     bash -c '
@@ -1201,12 +1268,13 @@ mutant_must_fail() { # description commande…
     MUTE=0
     if [ "$before" -gt 0 ]; then pass "mutation : $d → échoue sans trap ($before contrôle(s) rouge(s))"; else fail "mutation : $d devrait échouer sans trap"; fi
 }
-mutant_must_fail "apply staging, SIGINT pendant pm2 delete" sig_case_apply INT staging pm2:delete 1 "mutant pm2 delete"
-mutant_must_fail "apply staging, SIGHUP pendant systemctl reload" sig_case_apply HUP staging systemctl:reload 1 "mutant reload"
-mutant_must_fail "apply prod, SIGTERM pendant pm2 start" sig_case_apply TERM prod pm2:start 1 "mutant pm2 start"
-mutant_must_fail "apply staging, SIGINT pendant nginx -t" sig_case_apply INT staging nginx:-t 2 "mutant nginx -t"
-mutant_must_fail "vérification finale, SIGINT" sig_case_post INT staging
-mutant_must_fail "rollback interrompu, SIGHUP" sig_case_rollback HUP staging pm2:start "mutant rollback"
+par_run mutant_must_fail "apply staging, SIGINT pendant pm2 delete" sig_case_apply INT staging pm2:delete 1 "mutant pm2 delete"
+par_run mutant_must_fail "apply staging, SIGHUP pendant systemctl reload" sig_case_apply HUP staging systemctl:reload 1 "mutant reload"
+par_run mutant_must_fail "apply prod, SIGTERM pendant pm2 start" sig_case_apply TERM prod pm2:start 1 "mutant pm2 start"
+par_run mutant_must_fail "apply staging, SIGINT pendant nginx -t" sig_case_apply INT staging nginx:-t 2 "mutant nginx -t"
+par_run mutant_must_fail "vérification finale, SIGINT" sig_case_post INT staging
+par_run mutant_must_fail "rollback interrompu, SIGHUP" sig_case_rollback HUP staging pm2:start "mutant rollback"
+par_flush
 SCRIPT="$SCRIPT_REAL"
 
 # Mutation B1 : sans le `trap '' INT TERM HUP` d'abort_apply (état de 499e1279), les cas X1/X2 doivent ÉCHOUER
@@ -1222,9 +1290,10 @@ mutant_b1_ok() {
 check "mutation B1 : la ligne a bien été retirée d'abort_apply seul (on_signal garde la sienne)" mutant_b1_ok
 SCRIPT="$MUT_B1"
 for sg in INT HUP TERM; do
-    mutant_must_fail "X1 nginx -t en échec, SIG$sg pendant le rollback" sig_case_errrb "$sg" nginx
-    mutant_must_fail "X2 pm2 start en échec, SIG$sg pendant le rollback" sig_case_errrb "$sg" pm2
+    par_run mutant_must_fail "X1 nginx -t en échec, SIG$sg pendant le rollback" sig_case_errrb "$sg" nginx
+    par_run mutant_must_fail "X2 pm2 start en échec, SIG$sg pendant le rollback" sig_case_errrb "$sg" pm2
 done
+par_flush
 SCRIPT="$SCRIPT_REAL"
 
 # Mutation M3 : garde AUTO_RB retirée du gestionnaire on_signal (survivant de la QA, inatteignable par un vrai signal

@@ -22,6 +22,7 @@ const REQUIRED_CHECKS = [
   'Secret Scanning',
   'API',
   'Dashboard',
+  'Dashboard E2E',
   'Suppernote Connect',
   'Packages (shared / config / database)',
   'Semgrep',

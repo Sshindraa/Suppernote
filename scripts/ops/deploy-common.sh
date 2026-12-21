@@ -485,17 +485,32 @@ cleanup_previous_next_builds() {
 # Garde les $1 plus récents (défaut 2) et la cible active de `.next`. Les noms portent
 # l'horodatage UTC : le tri par nom est le tri par date.
 prune_stale_next_builds() {
-    local keep="${1:-2}" app app_dir active build count
+    local keep="${1:-2}" app app_dir active build count match sorted
+    local -a builds
     for app in dashboard connect; do
         app_dir="$SUPPERNOTE_ROOT/apps/$app"
         active="$(readlink "$app_dir/.next" 2>/dev/null || true)"
         count=0
+        builds=()
+        # Glob sans correspondance : il reste littéral sans nullglob, on filtre
+        # avec -e/-L. Pas de `ls` sur glob non résolu (exit 2) dans une
+        # substitution de processus : le trap ERR hérité (set -E) exécuterait
+        # recover_services dans le sous-shell puis le parent continuerait.
+        for match in "$app_dir"/.next-deploy-*; do
+            if [ -e "$match" ] || [ -L "$match" ]; then
+                builds+=("$match")
+            fi
+        done
+        if [ "${#builds[@]}" -eq 0 ]; then
+            continue
+        fi
+        sorted="$(printf '%s\n' "${builds[@]}" | sort -r)"
         while IFS= read -r build; do
             count=$((count + 1))
             if [ "$count" -le "$keep" ]; then continue; fi
             if [ "${build##*/}" = "$active" ]; then continue; fi
             rm -rf "$build"
-        done < <(ls -1d "$app_dir"/.next-deploy-* 2>/dev/null | sort -r)
+        done <<< "$sorted"
     done
 }
 
@@ -503,6 +518,16 @@ prune_stale_next_builds() {
 # Utilise RESTORE_ON_FAIL (snapshot pré-build) et les variables PM2_*.
 recover_services() {
     local exit_code=${1:-$?}
+    # Hors shell principal (sous-shell ou substitution de processus, où le trap
+    # ERR est hérité par set -E), ne rien faire d'autre que propager le code :
+    # aucun log, restauration, notify ni suppression du snapshot pré-build. Le
+    # parent poursuit sinon comme si le déploiement avait réussi.
+    # BASHPID (bash ≥ 4) est le seul témoin fiable dans une substitution de
+    # processus ; BASH_SUBSHELL y vaut 0 mais couvre les sous-shells explicites
+    # de bash 3.2 (macOS), où BASHPID n'existe pas.
+    if [ "${BASHPID:-$$}" != "$$" ] || [ "${BASH_SUBSHELL:-0}" -gt 0 ]; then
+        exit "$exit_code"
+    fi
     trap - ERR
     log info ""
     log_error "Déploiement ${DEPLOY_ENV} interrompu (code ${exit_code})."

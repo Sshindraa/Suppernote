@@ -112,6 +112,104 @@ for app in dashboard connect; do
 done
 SUPPERNOTE_ROOT="$SUPPERNOTE_ROOT_BEFORE_PRUNE"
 
+# ── Trap ERR hérité dans une substitution de processus ─────────────────────
+# Régression staging (dashboard sans `.next-deploy-*` après nettoyage VPS) :
+# prune_stale_next_builds ne doit produire aucune erreur, ne déclencher aucun
+# recover_services et laisser le parent poursuivre en succès ; le snapshot
+# pré-build (RESTORE_ON_FAIL) reste intact.
+SUBSHELL_PRUNE_ROOT="$TMP_ROOT/subsell-prune"
+SUBSHELL_PRUNE_SNAP="$SUBSHELL_PRUNE_ROOT/releases/20260101T000000Z-pre"
+mkdir -p \
+  "$SUBSHELL_PRUNE_ROOT/apps/dashboard/.next" \
+  "$SUBSHELL_PRUNE_ROOT/apps/connect/.next" \
+  "$SUBSHELL_PRUNE_SNAP/apps/api/dist"
+printf 'snapshot\n' > "$SUBSHELL_PRUNE_SNAP/apps/api/dist/main.js"
+printf 'keep\n' > "$SUBSHELL_PRUNE_SNAP/pre-build-only.txt"
+SUBSHELL_PRUNE_LOG="$TMP_ROOT/subsell-prune.log"
+(
+  SUPPERNOTE_ROOT="$SUBSHELL_PRUNE_ROOT"
+  DEPLOY_ENV=staging
+  BRANCH=main
+  RESTORE_ON_FAIL="$SUBSHELL_PRUNE_SNAP"
+  NEXT_BUILDS_ACTIVATED=false
+  NEED_API=false
+  trap recover_services ERR
+  prune_stale_next_builds
+  echo "PARENT-CONTINUED"
+  if [ -e "$RESTORE_ON_FAIL/pre-build-only.txt" ]; then echo "SNAPSHOT-INTACT"; fi
+) > "$SUBSHELL_PRUNE_LOG" 2>&1
+! grep -qE 'interrompu|restaurés à l.état pré-build' "$SUBSHELL_PRUNE_LOG"
+grep -qx 'PARENT-CONTINUED' "$SUBSHELL_PRUNE_LOG"
+grep -qx 'SNAPSHOT-INTACT' "$SUBSHELL_PRUNE_LOG"
+test -f "$SUBSHELL_PRUNE_SNAP/pre-build-only.txt"
+
+# recover_services appelée dans un sous-shell : totalement inerte (aucun log,
+# aucune restauration, aucun notify, snapshot intact), code de sortie propagé.
+SUBSHELL_RECOVER_ROOT="$TMP_ROOT/subsell-recover"
+SUBSHELL_RECOVER_SNAP="$SUBSHELL_RECOVER_ROOT/releases/20260101T000000Z-pre"
+RECOVER_NOTIFY_LOG="$TMP_ROOT/subsell-recover-notify.log"
+mkdir -p "$SUBSHELL_RECOVER_ROOT/apps/api/dist" "$SUBSHELL_RECOVER_SNAP/apps/api/dist"
+printf 'current\n' > "$SUBSHELL_RECOVER_ROOT/apps/api/dist/main.js"
+printf 'pre-build\n' > "$SUBSHELL_RECOVER_SNAP/apps/api/dist/main.js"
+printf 'keep\n' > "$SUBSHELL_RECOVER_SNAP/pre-build-only.txt"
+SUBSHELL_RECOVER_LOG="$TMP_ROOT/subsell-recover.log"
+SUBSHELL_RECOVER_STATUS=0
+set +e
+(
+  set -e
+  SUPPERNOTE_ROOT="$SUBSHELL_RECOVER_ROOT"
+  DEPLOY_ENV=staging
+  BRANCH=main
+  RESTORE_ON_FAIL="$SUBSHELL_RECOVER_SNAP"
+  NEXT_BUILDS_ACTIVATED=false
+  NEED_API=false
+  ALERT_CMD="printf notified > '$RECOVER_NOTIFY_LOG'"
+  recover_services 2
+) > "$SUBSHELL_RECOVER_LOG" 2>&1
+SUBSHELL_RECOVER_STATUS=$?
+set -e
+test "$SUBSHELL_RECOVER_STATUS" = 2
+test ! -s "$SUBSHELL_RECOVER_LOG"
+test "$(cat "$SUBSHELL_RECOVER_ROOT/apps/api/dist/main.js")" = 'current'
+test -f "$SUBSHELL_RECOVER_SNAP/pre-build-only.txt"
+test -f "$SUBSHELL_RECOVER_SNAP/apps/api/dist/main.js"
+test ! -e "$RECOVER_NOTIFY_LOG"
+
+# Une vraie erreur en shell principal déclenche toujours recover_services et
+# restaure les artefacts pré-build (rollback inchangé).
+RECOVER_MAIN_ROOT="$TMP_ROOT/recover-main"
+RECOVER_MAIN_SNAP="$RECOVER_MAIN_ROOT/releases/20260101T000000Z-pre"
+RECOVER_MAIN_SCRIPT="$TMP_ROOT/recover-main-scenario.sh"
+RECOVER_MAIN_LOG="$TMP_ROOT/recover-main.log"
+cat > "$RECOVER_MAIN_SCRIPT" <<'SCENARIO'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+REPO_ROOT="$1"
+FIXTURE="$2"
+source "$REPO_ROOT/scripts/ops/logging.sh"
+source "$REPO_ROOT/scripts/ops/deploy-common.sh"
+SUPPERNOTE_ROOT="$FIXTURE"
+DEPLOY_ENV=staging
+BRANCH=main
+KEEP_RELEASES=3
+RESTORE_ON_FAIL="$FIXTURE/releases/20260101T000000Z-pre"
+NEXT_BUILDS_ACTIVATED=false
+NEED_API=false
+printf 'broken-build\n' > "$SUPPERNOTE_ROOT/apps/api/dist/main.js"
+trap recover_services ERR
+false
+echo "UNREACHABLE"
+SCENARIO
+mkdir -p "$RECOVER_MAIN_ROOT/apps/api/dist" "$RECOVER_MAIN_SNAP/apps/api/dist"
+printf 'pre-build\n' > "$RECOVER_MAIN_SNAP/apps/api/dist/main.js"
+RECOVER_MAIN_STATUS=0
+bash "$RECOVER_MAIN_SCRIPT" "$ROOT" "$RECOVER_MAIN_ROOT" > "$RECOVER_MAIN_LOG" 2>&1 || RECOVER_MAIN_STATUS=$?
+test "$RECOVER_MAIN_STATUS" = 1
+grep -q 'Déploiement staging interrompu (code 1)' "$RECOVER_MAIN_LOG"
+grep -q 'Services staging restaurés à l.état pré-build' "$RECOVER_MAIN_LOG"
+test "$(cat "$RECOVER_MAIN_ROOT/apps/api/dist/main.js")" = 'pre-build'
+test ! -e "$RECOVER_MAIN_SNAP"
+
 # Types générés par un build précédent : supprimés avant le build suivant, sans toucher au reste du
 # build servi (ici `.next` est un lien vers le dernier build activé, comme sur le VPS).
 mkdir -p "$TMP_ROOT/apps/connect/.next/types/app/widget/[slug]" "$TMP_ROOT/apps/connect/.next/dev/types"

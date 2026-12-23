@@ -89,7 +89,12 @@ describe('annoncer un plat', () => {
     mockApi();
     render(<AnnounceDishPage />);
     fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
-    // Le service de ce soir sera passé au départ.
+    // Après 20 h, le premier service annonçable est celui de demain.
+    expect(screen.getByLabelText('Date du service')).toHaveValue('2027-01-08');
+    // Celui de ce soir sera passé au départ : c'est dit sous la date.
+    fireEvent.change(screen.getByLabelText('Date du service'), {
+      target: { value: '2027-01-07' },
+    });
     expect(await screen.findByText(/ce service sera passé/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Date du service'), {
       target: { value: '2027-01-08' },
@@ -210,6 +215,24 @@ describe('annoncer un plat', () => {
     expect(screen.getByRole('button', { name: 'Envoyer l’annonce' })).toBeDisabled();
     expect(calls('marketing/campaigns')).toHaveLength(0);
   });
+  it('enregistre un brouillon sans rien envoyer, même envois coupés', async () => {
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/providers/readiness' ? { data: { sendsEnabled: false } } : answer(path),
+    );
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    const save = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+
+    expect(await screen.findByText('Brouillon enregistré')).toBeInTheDocument();
+    expect(calls('marketing/campaigns')).toHaveLength(1);
+    expect(calls('marketing/campaigns/campaign-1/prepare')).toHaveLength(0);
+    expect(calls('marketing/campaigns/campaign-1/send')).toHaveLength(0);
+  });
+
   it('ne crée pas de doublon quand l’envoi est refusé', async () => {
     mockApi(async () => {
       throw toApiError(503, { error: 'MARKETING_SENDS_DISABLED' });

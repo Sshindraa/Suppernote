@@ -114,7 +114,8 @@ function Composer({
   onSelect: (key: string) => void;
 }) {
   const { get, post } = useApi();
-  const [date, setDate] = useState(parisToday);
+  // Le premier service encore annonçable : après 20 h, les e-mails ne partent que demain.
+  const [date, setDate] = useState(() => nextSendSlot()?.date ?? parisToday());
   const [meal, setMeal] = useState<Meal>('soir');
   const [groupId, setGroupId] = useState('');
   const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>({});
@@ -126,6 +127,7 @@ function Composer({
   const [sending, setSending] = useState(false);
   const [created, setCreated] = useState<{ id: string; prepared: boolean }>();
   const [sent, setSent] = useState<{ slot: SendSlot }>();
+  const [draftSaved, setDraftSaved] = useState(false);
   const [error, setError] = useState<unknown>();
   const [sendsOff, setSendsOff] = useState(false);
   useEffect(() => {
@@ -227,40 +229,63 @@ function Composer({
   const slot = nextSendSlot();
   // Au départ différé, le service annoncé doit être encore à venir.
   const tooLate = (at: SendSlot) => !!at && date < at.date;
+  // Ce qui tient à la date se lit sous la date, même envois coupés.
+  const dateProblem = !dish
+    ? ''
+    : !validDate
+      ? 'Choisissez une date à partir d’aujourd’hui.'
+      : (closed !== NO_FLOOR_PLAN && closed) || (tooLate(slot) ? TOO_LATE : '');
+  const contentProblem = dish && validDate ? messageProblem(body, serialize(subject), 'EMAIL') : '';
   const problem = !dish
     ? ''
     : sendsOff
       ? 'Envois désactivés : aucun message ne part pour l’instant.'
-      : !validDate
-        ? 'Choisissez une date à partir d’aujourd’hui.'
-        : closed ||
-          (tooLate(slot) ? TOO_LATE : '') ||
-          messageProblem(body, serialize(subject), 'EMAIL') ||
-          audience.problem ||
-          (audience.group && !count ? 'Aucun client de ce groupe n’accepte vos e-mails.' : '');
+      : dateProblem ||
+        closed ||
+        contentProblem ||
+        audience.problem ||
+        (audience.group && !count ? 'Aucun client de ce groupe n’accepte vos e-mails.' : '');
   const lock = featureLockFromError(error);
+
+  /** Enregistre l'annonce une seule fois ; rien ne part. */
+  async function save(item: Dish) {
+    if (created) return created;
+    const { data } = await post<{ data: { id: string } }>('marketing/campaigns', {
+      name: `Annonce · ${item.name}`.slice(0, 100),
+      objective: 'Annoncer un plat',
+      channel: 'EMAIL',
+      segmentId: audience.segment?.id,
+      subject: serialize(subject),
+      bodyTemplate: withOptOut(body, 'EMAIL'),
+      targetService: { date, service: meal },
+      ...(photo ? { photo } : {}),
+      house: { ...house, ...(logo ? { logo } : {}) },
+    });
+    const campaign = { id: data.id, prepared: false };
+    setCreated(campaign);
+    return campaign;
+  }
+
+  async function saveDraft() {
+    if (!dish) return;
+    setSending(true);
+    setError(undefined);
+    try {
+      await save(dish);
+      setDraftSaved(true);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setSending(false);
+    }
+  }
 
   async function send(at: SendSlot) {
     if (!dish) return;
     setSending(true);
     setError(undefined);
     try {
-      let campaign = created;
-      if (!campaign) {
-        const { data } = await post<{ data: { id: string } }>('marketing/campaigns', {
-          name: `Annonce · ${dish.name}`.slice(0, 100),
-          objective: 'Annoncer un plat',
-          channel: 'EMAIL',
-          segmentId: audience.segment?.id,
-          subject: serialize(subject),
-          bodyTemplate: withOptOut(body, 'EMAIL'),
-          targetService: { date, service: meal },
-          ...(photo ? { photo } : {}),
-          house: { ...house, ...(logo ? { logo } : {}) },
-        });
-        campaign = { id: data.id, prepared: false };
-        setCreated(campaign);
-      }
+      const campaign = await save(dish);
       if (!campaign.prepared) {
         await post(`marketing/campaigns/${campaign.id}/prepare`);
         setCreated({ ...campaign, prepared: true });
@@ -282,6 +307,23 @@ function Composer({
       setSending(false);
       setConfirming(undefined);
     }
+  }
+
+  if (draftSaved && created) {
+    return (
+      <section className="max-w-2xl space-y-4 rounded-2xl border border-border bg-card p-6">
+        <h2 className="flex items-center gap-2 text-xl font-semibold" role="status">
+          <CheckCircle2 className="size-5" />
+          Brouillon enregistré
+        </h2>
+        <p>Rien n’a été envoyé. Vous le retrouvez dans vos campagnes.</p>
+        <Button asChild>
+          <Link href={`/dashboard/marketing?campaign=${encodeURIComponent(created.id)}`}>
+            Voir dans vos campagnes
+          </Link>
+        </Button>
+      </section>
+    );
   }
 
   if (sent && created) {
@@ -384,6 +426,12 @@ function Composer({
             </fieldset>
           </div>
 
+          {dateProblem && (
+            <p role="status" className="!mt-3 text-sm font-medium text-destructive">
+              {dateProblem}
+            </p>
+          )}
+
           {dish && validDate && (
             <>
               <div className="space-y-3">
@@ -435,7 +483,7 @@ function Composer({
 
       {dish && (
         <div className="min-w-0 space-y-3 border-t border-border pt-4 lg:col-start-1">
-          {problem && problem !== audience.problem && (
+          {problem && problem !== audience.problem && problem !== dateProblem && (
             <p role="status" className="text-sm text-muted-foreground">
               {problem}
             </p>
@@ -447,7 +495,7 @@ function Composer({
               <p role="alert" className="text-sm text-destructive">
                 {error instanceof ApiError
                   ? error.message
-                  : 'L’envoi n’est pas confirmé. Vérifiez vos campagnes avant de recommencer.'}
+                  : 'Rien n’est confirmé. Vérifiez vos campagnes avant de recommencer.'}
               </p>
             )
           )}
@@ -466,6 +514,17 @@ function Composer({
               {sending && <Loader2 className="animate-spin" />}
               {slot ? `Programmer ${slot.label}` : 'Envoyer l’annonce'}
             </Button>
+            {!created && (
+              <Button
+                size="lg"
+                variant="outline"
+                className="rounded-full px-5"
+                disabled={!validDate || !!contentProblem || audience.loading || sending || !!lock}
+                onClick={() => void saveDraft()}
+              >
+                Enregistrer en brouillon
+              </Button>
+            )}
             {created && !!error && (
               <Button asChild variant="link">
                 <Link href={`/dashboard/marketing?campaign=${encodeURIComponent(created.id)}`}>

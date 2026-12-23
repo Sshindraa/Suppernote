@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
+import { useRestaurantTimeZone } from '@/lib/use-restaurant-time';
+import { zonedClock, zonedDayKey } from '@/lib/zoned-time';
 import { useApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -20,7 +22,9 @@ export type CustomerChange = {
 };
 
 const REFRESH_MS = 60_000;
-const hour = (iso: string) => format(new Date(iso), 'HH:mm');
+/** Heure du restaurant ; « — » si son fuseau manque. */
+const hour = (iso: string, timeZone?: string) =>
+  timeZone ? zonedClock(new Date(iso), timeZone) : '—';
 
 /** Changements des dernières 24 h, du plus récent au plus ancien, rafraîchis chaque minute. */
 export function useCustomerChanges(): CustomerChange[] {
@@ -61,14 +65,18 @@ export function latestChangeByReservation(changes: CustomerChange[]) {
   return map;
 }
 
-export function describeCustomerChange(change: CustomerChange): string {
-  const when = format(new Date(change.startsAt), 'EEEE d MMMM', { locale: fr });
+export function describeCustomerChange(change: CustomerChange, timeZone?: string): string {
+  const when = timeZone
+    ? format(parseISO(zonedDayKey(new Date(change.startsAt), timeZone)), 'EEEE d MMMM', {
+        locale: fr,
+      })
+    : 'date à relire';
   if (change.kind === 'cancelled')
-    return `${change.customerName} a annulé (${change.partySize} pers., ${when} à ${hour(change.startsAt)})`;
+    return `${change.customerName} a annulé (${change.partySize} pers., ${when} à ${hour(change.startsAt, timeZone)})`;
   const time =
     change.previousStartsAt && change.previousStartsAt !== change.startsAt
-      ? `${hour(change.previousStartsAt)} → ${hour(change.startsAt)}`
-      : hour(change.startsAt);
+      ? `${hour(change.previousStartsAt, timeZone)} → ${hour(change.startsAt, timeZone)}`
+      : hour(change.startsAt, timeZone);
   const size =
     change.previousPartySize && change.previousPartySize !== change.partySize
       ? `${change.previousPartySize} → ${change.partySize} pers.`
@@ -77,10 +85,12 @@ export function describeCustomerChange(change: CustomerChange): string {
 }
 
 export function CustomerChangeBadge({ change }: { change?: CustomerChange }) {
+  const timeZone = useRestaurantTimeZone();
   if (!change) return null;
   return (
     <StatusBadge level="action">
-      {change.kind === 'cancelled' ? 'Annulée' : 'Modifiée'} par le client à {hour(change.at)}
+      {change.kind === 'cancelled' ? 'Annulée' : 'Modifiée'} par le client à{' '}
+      {hour(change.at, timeZone)}
     </StatusBadge>
   );
 }
@@ -90,6 +100,7 @@ const seenKey = (orgId: string) => `customer-changes-seen:${orgId}`;
 /** Bandeau des changements clients pas encore vus sur cet appareil. */
 export function CustomerChangesBanner({ changes }: { changes: CustomerChange[] }) {
   const { orgId } = useApi();
+  const timeZone = useRestaurantTimeZone();
   const [seenAt, setSeenAt] = useState<string | null>(null);
   useEffect(() => {
     if (!orgId) return;
@@ -125,8 +136,8 @@ export function CustomerChangesBanner({ changes }: { changes: CustomerChange[] }
           <ul className="space-y-1 text-sm text-muted-foreground">
             {unseen.map((change) => (
               <li key={`${change.reservationId}-${change.at}`}>
-                <span className="tabular-nums">{hour(change.at)}</span> ·{' '}
-                {describeCustomerChange(change)}
+                <span className="tabular-nums">{hour(change.at, timeZone)}</span> ·{' '}
+                {describeCustomerChange(change, timeZone)}
               </li>
             ))}
           </ul>

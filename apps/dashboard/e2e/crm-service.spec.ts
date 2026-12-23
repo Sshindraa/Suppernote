@@ -30,6 +30,7 @@ for (const [width, height] of [
                 role: 'STAFF',
                 siteStatus: 'ACTIVE',
                 isPrimary: true,
+                timezone: 'Europe/Paris',
               },
             ],
           });

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useEffect, useState } from 'react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { ServiceCardBadges, useServiceCards } from '@/components/reservation/service-card-badges';
 import { VipBadge } from '@/components/reservations/VipBadge';
@@ -16,29 +16,37 @@ import { serviceOf } from '@/lib/service-period';
 import { getErrorMessage, type Reservation } from '@/types/api';
 import { RoomStatistics } from './RoomStatistics';
 import { summarizeBriefing, upcomingReservations } from './briefing-summary';
+import { reservationTime } from '@/lib/reservation-confirmation';
+import { RestaurantTimeNotice } from '@/components/RestaurantTimeNotice';
+import { useRestaurantTimeZone } from '@/lib/use-restaurant-time';
+import { zonedClock, zonedDayKey } from '@/lib/zoned-time';
 
 const REFRESH_MS = 30_000;
 
 export default function BriefingPage() {
   const { get, orgId } = useApi();
-  const [reservations, setReservations] = useState<Reservation[] | null>(null);
+  // Le service du jour est celui du restaurant ; sans son fuseau, aucun jour n'est deviné.
+  const timeZone = useRestaurantTimeZone();
+  const today = timeZone ? zonedDayKey(new Date(), timeZone) : '';
+  // Les lignes restent attachées à leur maison et à leur jour : jamais montrées ailleurs.
+  const scope = `${orgId}|${today}`;
+  const [loaded, setLoaded] = useState<{ scope: string; rows: Reservation[] } | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   // Augmente à chaque relecture : les fiches et la salle se relisent avec la liste.
   const [revision, setRevision] = useState(0);
-  const today = format(new Date(), 'yyyy-MM-dd');
+  const reservations = loaded?.scope === scope ? loaded.rows : null;
 
   useEffect(() => {
-    if (!orgId) return;
-    setReservations(null);
+    if (!orgId || !today) return;
     setError('');
     const controller = new AbortController();
     const load = () =>
       getDayReservations(get, today, controller.signal)
         .then((data) => {
           if (controller.signal.aborted) return;
-          setReservations(data);
+          setLoaded({ scope: `${orgId}|${today}`, rows: data });
           setLoadedAt(new Date());
           setError('');
         })
@@ -86,11 +94,12 @@ export default function BriefingPage() {
     { label: 'Risque d’absence', value: cardsUnknown ? null : summary.noShowRisks, alert: true },
   ];
   // Repères midi / soir seulement quand la journée a les deux services.
-  const splitServices = new Set(rows.map((row) => serviceOf(row.reservedAt))).size > 1;
+  const splitServices = new Set(rows.map((row) => serviceOf(row.reservedAt, timeZone))).size > 1;
 
   const staleNotice = error && loadedAt && (
     <p role="alert" className="text-sm text-destructive">
-      Mise à jour impossible. Données de {format(loadedAt, 'HH:mm')}.
+      Mise à jour impossible. Données de{' '}
+      {timeZone ? zonedClock(loadedAt, timeZone) : format(loadedAt, 'HH:mm')}.
     </p>
   );
 
@@ -101,11 +110,14 @@ export default function BriefingPage() {
           Briefing du service
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Aujourd’hui, {format(new Date(), 'EEEE d MMMM', { locale: fr })}
+          Aujourd’hui
+          {today ? `, ${format(parseISO(today), 'EEEE d MMMM', { locale: fr })}` : ''}
         </p>
       </div>
 
-      {error && reservations === null ? (
+      {!timeZone ? (
+        <RestaurantTimeNotice />
+      ) : error && reservations === null ? (
         <Card className="border-destructive/40">
           <CardContent className="flex items-start gap-3 pt-6 text-sm text-destructive">
             <div className="space-y-3">
@@ -180,12 +192,15 @@ export default function BriefingPage() {
               <ol aria-label="Réservations du jour" className="divide-y divide-border text-sm">
                 {rows.map((reservation, index) => {
                   const customerId = serviceCards.cards.get(reservation.id)?.customerId;
-                  const service = serviceOf(reservation.reservedAt);
-                  const serviceRows = rows.filter((row) => serviceOf(row.reservedAt) === service);
+                  const service = serviceOf(reservation.reservedAt, timeZone);
+                  const serviceRows = rows.filter(
+                    (row) => serviceOf(row.reservedAt, timeZone) === service,
+                  );
                   return (
                     <Fragment key={reservation.id}>
                       {splitServices &&
-                        (index === 0 || serviceOf(rows[index - 1].reservedAt) !== service) && (
+                        (index === 0 ||
+                          serviceOf(rows[index - 1].reservedAt, timeZone) !== service) && (
                           <li className="bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
                             <span className="text-sm font-semibold text-foreground">{service}</span>{' '}
                             · {serviceRows.length} réservation{serviceRows.length === 1 ? '' : 's'}{' '}
@@ -195,10 +210,10 @@ export default function BriefingPage() {
                       <li className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
                         <div className="flex min-w-0 items-center gap-4">
                           <time
-                            dateTime={reservation.reservedAt}
+                            dateTime={reservationTime(reservation)}
                             className="w-14 shrink-0 font-semibold tabular-nums"
                           >
-                            {format(new Date(reservation.reservedAt), 'HH:mm')}
+                            {zonedClock(new Date(reservationTime(reservation)), timeZone)}
                           </time>
                           <div className="min-w-0">
                             <div className="flex min-w-0 items-center gap-1.5">
@@ -238,7 +253,7 @@ export default function BriefingPage() {
           </Card>
         </>
       )}
-      <RoomStatistics key={orgId} today={today} revision={revision} />
+      {today && <RoomStatistics key={orgId} today={today} revision={revision} />}
     </div>
   );
 }

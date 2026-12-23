@@ -68,3 +68,16 @@ describe('summarizeBriefing', () => {
     });
   });
 });
+
+describe('créneau effectif', () => {
+  it('place 20 h 15 avant la table déplacée à 20 h 30, puis départage par identifiant', () => {
+    const row = (id: string, reservedAt: string, startsAt: string | null) =>
+      ({ id, reservedAt, startsAt, state: 'CONFIRMED', status: 'CONFIRMED' }) as Reservation;
+    const rows = upcomingReservations([
+      row('moved', '2026-12-22T19:00:00.000Z', '2026-12-22T19:30:00.000Z'),
+      row('b', '2026-12-22T19:15:00.000Z', null),
+      row('a', '2026-12-22T19:00:00.000Z', '2026-12-22T19:15:00.000Z'),
+    ]);
+    expect(rows.map((reservation) => reservation.id)).toEqual(['a', 'b', 'moved']);
+  });
+});

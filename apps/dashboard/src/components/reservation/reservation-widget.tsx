@@ -164,6 +164,8 @@ interface ConfirmedReservation {
   customerPhone: string;
   customerEmail?: string;
   status: string;
+  state?: string;
+  customerStatus?: string;
 }
 
 interface AvailabilityResponse {
@@ -978,6 +980,8 @@ export default function ReservationWidget({
       const confirmation = await publicApiFetch<{
         reservationId: string;
         status: string;
+        customerStatus?: string;
+        state?: string;
         managementUrl?: string;
         whatsappWithdrawalToken?: string;
         cardGuarantee?: { checkoutUrl: string | null; pageUrl: string };
@@ -1029,6 +1033,8 @@ export default function ReservationWidget({
         customerName,
         customerPhone: phone,
         status: confirmation.status,
+        state: confirmation.state,
+        customerStatus: confirmation.customerStatus,
         managementUrl: confirmation.managementUrl,
         whatsappWithdrawalToken: confirmation.whatsappWithdrawalToken,
       };
@@ -1075,6 +1081,11 @@ export default function ReservationWidget({
 
   const bookingConfirmation = useMemo(() => {
     if (!confirmedReservation || !restaurant || !selectedDate) return null;
+    const awaitingValidation =
+      confirmedReservation.state === 'PENDING' ||
+      confirmedReservation.status === 'awaiting_validation' ||
+      confirmedReservation.customerStatus === 'AWAITING_RESTAURANT_VALIDATION' ||
+      confirmedReservation.customerStatus === 'AWAITING_CARD_GUARANTEE';
     return {
       reservation: {
         restaurantName: restaurant.name,
@@ -1084,7 +1095,7 @@ export default function ReservationWidget({
         date: formatDateParam(selectedDate),
         time: selectedTime,
         partySize: confirmedReservation.partySize,
-        state: confirmedReservation.status.toUpperCase(),
+        state: awaitingValidation ? 'PENDING' : 'CONFIRMED',
         test: testBooking,
         whatsappReminder: {
           visible: Boolean(confirmedReservation.whatsappWithdrawalToken),
@@ -1433,9 +1444,14 @@ export default function ReservationWidget({
         notice={
           testBooking
             ? undefined
-            : customerEmail.trim()
-              ? `Confirmation envoyée par e-mail à ${customerEmail.trim()}.`
-              : `Confirmation envoyée par SMS au ${customerPhone.trim()}.`
+            : confirmedReservation.state === 'PENDING' ||
+                confirmedReservation.status === 'awaiting_validation' ||
+                confirmedReservation.customerStatus === 'AWAITING_RESTAURANT_VALIDATION' ||
+                confirmedReservation.customerStatus === 'AWAITING_CARD_GUARANTEE'
+              ? 'Votre demande est en attente de validation par le restaurant.'
+              : customerEmail.trim()
+                ? `Confirmation envoyée par e-mail à ${customerEmail.trim()}.`
+                : `Confirmation envoyée par SMS au ${customerPhone.trim()}.`
         }
         actions={
           <>

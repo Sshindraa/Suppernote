@@ -105,8 +105,11 @@ function describe(payment: Payment): { label: string; detail: string } {
  */
 export function ReservationCardGuarantee({
   reservation,
+  readOnly = false,
 }: {
   reservation: { id: string; reservedAt: string; state: string };
+  /** L'état reste lisible ; demande, prélèvement et remboursement sont masqués. */
+  readOnly?: boolean;
 }) {
   const { get, post } = useApi();
   const allowed = useCapabilities()?.['reservations.payments'] === true;
@@ -139,11 +142,13 @@ export function ReservationCardGuarantee({
 
   const upcoming = new Date(reservation.reservedAt).getTime() > Date.now();
   const canRequest =
+    !readOnly &&
     available &&
     upcoming &&
     ['CONFIRMED', 'PENDING'].includes(reservation.state) &&
     (!payment || ['CANCELLED', 'EXPIRED'].includes(payment.status));
   const canResend =
+    !readOnly &&
     payment?.status === 'REQUIRES_PAYMENT_METHOD' &&
     !!payment.expiresAt &&
     new Date(payment.expiresAt).getTime() > Date.now();
@@ -170,11 +175,13 @@ export function ReservationCardGuarantee({
 
   const withinWindow = Date.now() <= new Date(reservation.reservedAt).getTime() + CAPTURE_WINDOW_MS;
   const capturable =
+    !readOnly &&
     payment?.status === 'AUTHORIZED' &&
     !(payment.capturedAmount && !payment.failureCode) &&
     ['NO_SHOW', 'CANCELLED'].includes(reservation.state) &&
     withinWindow;
   const refundable =
+    !readOnly &&
     (payment?.status === 'CAPTURED' || payment?.status === 'PARTIALLY_REFUNDED') &&
     !!payment.capturedAmount;
   const maxCents = payment
@@ -233,8 +240,9 @@ export function ReservationCardGuarantee({
       )}
       {!payment && canRequest && (
         <p className="text-muted-foreground">
-          Le client reçoit par SMS un lien pour enregistrer sa carte. La réservation reste
-          confirmée.
+          {reservation.state === 'CONFIRMED'
+            ? 'Le client reçoit par SMS un lien pour enregistrer sa carte. La réservation reste confirmée.'
+            : 'Le client reçoit par SMS un lien pour enregistrer sa carte. La réservation ne sera confirmée qu’après l’enregistrement de l’empreinte.'}
         </p>
       )}
       {(canRequest || canResend) && (

@@ -6,6 +6,14 @@ import BriefingPage from './page';
 
 const apiMocks = vi.hoisted(() => ({ get: vi.fn() }));
 
+// Même fuseau que l'appareil du test : les heures attendues restent celles de `format`.
+vi.mock('@/features/sites/site-context', () => ({
+  useSiteSelection: () => ({
+    status: 'ready',
+    activeSite: { id: 'org_test', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    refresh: () => undefined,
+  }),
+}));
 vi.mock('@/lib/api', () => ({
   useApi: () => ({ get: apiMocks.get, orgId: 'org_test_123' }),
 }));
@@ -227,5 +235,26 @@ describe('BriefingPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Réessayer/ }));
     expect(await screen.findByText('Aucune réservation à servir aujourd’hui.')).toBeInTheDocument();
     expect(loadBriefing).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('BriefingPage : créneau effectif', () => {
+  it('affiche l’heure du créneau déplacé, pas l’heure demandée', async () => {
+    const reservedAt = '2026-12-22T19:00:00.000Z';
+    const startsAt = '2026-12-22T19:30:00.000Z';
+    apiMocks.get.mockImplementation((path: string) =>
+      path === `v2/reservations/day?date=${today}`
+        ? Promise.resolve([reservation({ customerName: 'Alice Martin', reservedAt, startsAt })])
+        : path.startsWith('customers/service-cards?')
+          ? Promise.resolve({ data: [] })
+          : Promise.reject(new Error(`route inattendue : ${path}`)),
+    );
+    render(<BriefingPage />);
+    await screen.findByText('Alice Martin');
+    expect(screen.getByText(format(new Date(startsAt), 'HH:mm'))).toHaveAttribute(
+      'dateTime',
+      startsAt,
+    );
+    expect(screen.queryByText(format(new Date(reservedAt), 'HH:mm'))).toBeNull();
   });
 });

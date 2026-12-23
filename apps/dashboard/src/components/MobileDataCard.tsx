@@ -28,7 +28,7 @@ export type MobileDataCardProps = {
   /** Optional background actions revealed on swipe-left */
   actions?: MobileDataCardAction[];
   /** Next useful action, visible without opening the overflow menu. */
-  primaryAction?: MobileDataCardAction & { disabled?: boolean };
+  primaryAction?: MobileDataCardAction & { disabled?: boolean; className?: string };
 };
 
 export default function MobileDataCard({
@@ -165,15 +165,16 @@ export default function MobileDataCard({
         )}
       >
         {/* Header: title + badge */}
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
+        {/* Des badges larges passent à la ligne au lieu d’écraser le nom. */}
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-[7rem] flex-1">
             <p className="text-sm font-semibold text-foreground truncate">{title}</p>
             {subtitle && (
               <p className="mt-0.5 text-xs text-muted-foreground truncate">{subtitle}</p>
             )}
           </div>
-          <div className="flex flex-shrink-0 items-center gap-1.5">
-            {badge ? <div>{badge}</div> : null}
+          <div className="flex max-w-full flex-shrink-0 items-center gap-1.5">
+            {badge ? <div className="min-w-0">{badge}</div> : null}
             {actions && actions.length > 0 ? (
               <button
                 type="button"
@@ -213,7 +214,10 @@ export default function MobileDataCard({
               event.stopPropagation();
               primaryAction.onClick(event);
             }}
-            className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition-all duration-200 disabled:opacity-50"
+            className={cn(
+              'mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition-all duration-200 disabled:opacity-50',
+              primaryAction.className,
+            )}
           >
             {primaryAction.icon}
             {primaryAction.label}

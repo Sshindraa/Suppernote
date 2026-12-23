@@ -1,6 +1,6 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { SiteProvider, useSiteSelection } from './site-context';
+import { SiteLoadError, SiteProvider, useSiteSelection } from './site-context';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -90,4 +90,18 @@ it('garde le site actif pendant une actualisation de la même organisation', asy
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(seen).not.toContain(undefined);
   expect(screen.getByText('site-b')).toBeInTheDocument();
+});
+
+it('dit que les établissements n’ont pas chargé et permet de réessayer', async () => {
+  const fetchMock = vi.fn(async () => new Response('{}', { status: 429 }));
+  vi.stubGlobal('fetch', fetchMock);
+  render(
+    <SiteProvider organizationId="org_1">
+      <SiteLoadError />
+    </SiteProvider>,
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Réessayer' }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('alert')).toBeInTheDocument();
 });

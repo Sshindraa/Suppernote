@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { DataFetchError } from '@/components/DataFetchError';
 import { cn } from '@/lib/utils';
 
 export type RestaurantSite = {
@@ -218,6 +219,20 @@ export function SiteProvider({
 
 export function useSiteSelection() {
   return useContext(SiteContext);
+}
+
+/** Sans la liste, l'écran retombe sur l'établissement par défaut : il faut le dire. */
+export function SiteLoadError() {
+  const { status, refresh } = useSiteSelection();
+  if (status !== 'error') return null;
+  return (
+    <div className="mb-3">
+      <DataFetchError
+        message="Vos établissements n’ont pas pu être chargés. Ce qui s’affiche peut venir de votre établissement principal."
+        onRetry={refresh}
+      />
+    </div>
+  );
 }
 
 /**

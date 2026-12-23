@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Banc de test · parcours photo</title>
+<link rel="stylesheet" href="style.css">
+<style>label.field{display:block;margin:10px 0;font-size:15px}input[type=text],input[type=number],textarea{font:inherit;width:100%;background:var(--card);color:var(--ivory);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px}textarea{min-height:140px}.formats{flex-wrap:wrap}.formats button{width:auto;flex:1 1 110px;min-height:44px}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row img{width:100%;aspect-ratio:4/5;object-fit:contain;background:#000;border-radius:8px}</style>
+<main>
+  <p class="small">Réservé à la personne qui mène l’essai</p>
+  <h1>Banc de test</h1>
+
+  <h2>1. Préparer</h2>
+  <label class="field">Plat <input type="text" id="dishName"></label>
+  <label class="field">Service <input type="text" id="when"></label>
+  <label class="field">Horaires <input type="text" id="hours"></label>
+  <label class="field">Phrase en plus (facultative) <input type="text" id="note"></label>
+  <label class="check"><input type="checkbox" id="serviceRush"> <span>Service en cours (ne pas demander de reprise)</span></label>
+  <label class="check"><input type="checkbox" id="availableBeforeSend"> <span>Le plat peut être photographié avant l’envoi</span></label>
+  <label class="check"><input type="checkbox" id="cameraUnavailable"> <span>Simuler un appareil photo indisponible</span></label>
+  <label class="field">Jours depuis la dernière demande (vide : jamais) <input type="number" id="daysSinceLastAsk" min="0"></label>
+  <div class="stack"><button id="new" class="primary">Nouvel essai (efface tout)</button><button id="again">Nouvelle invitation (garde les photos)</button></div>
+  <p id="status" role="status"></p>
+
+  <h2>2. Premier cliché spontané</h2>
+  <p>Avant d’ouvrir l’invitation : « Prenez le plat en photo comme vous le feriez d’habitude. » Aucun conseil.</p>
+  <label class="btn">Prendre ou choisir le cliché spontané<input type="file" id="spontaneous" accept="image/*"></label>
+
+  <h2>3. Parcours guidé</h2>
+  <div class="stack"><a class="btn primary" href="index.html">Ouvrir l’invitation</a></div>
+
+  <h2>4. Mesures</h2>
+  <div class="stack"><button id="measure">Afficher les mesures</button></div>
+
+  <h2>5. Comparer à l’aveugle</h2>
+  <label class="field">Participant n° <input type="number" id="who" min="1" value="1"></label>
+  <div class="stack"><button id="compare">Comparer les clichés</button></div>
+  <div id="pairs"></div>
+
+  <h2>Export</h2>
+  <p>Sans les photos. À copier avant un nouvel essai.</p>
+  <textarea id="out" readonly aria-label="Export"></textarea>
+</main>
+<script src="../photo-core.js"></script>
+<script src="../../experiments/galerie-v2/balance.js"></script>
+<script type="module">
+import { read, write, reset, readFile, workingCopy, loadPhotos, photoUrl, deletePhoto } from './store.js';
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(Boolean)); return n; };
+const TEXT = ['dishName', 'when', 'hours', 'note'], CHECK = ['serviceRush', 'availableBeforeSend', 'cameraUnavailable'];
+
+const s = read().scenario;
+TEXT.forEach((k) => ($('#' + k).value = s[k]));
+CHECK.forEach((k) => ($('#' + k).checked = s[k]));
+$('#daysSinceLastAsk').value = s.daysSinceLastAsk ?? '';
+const form = () => {
+  const dishName = $('#dishName').value.trim() || 'Plat du jour';
+  return {
+    dishName, when: $('#when').value.trim() || 'Aujourd’hui', hours: $('#hours').value.trim(), note: $('#note').value.trim(),
+    dishId: dishName.toLocaleLowerCase('fr-FR'), dishVersion: 1,
+    ...Object.fromEntries(CHECK.map((k) => [k, $('#' + k).checked])),
+    daysSinceLastAsk: $('#daysSinceLastAsk').value === '' ? null : Number($('#daysSinceLastAsk').value),
+  };
+};
+$('#new').onclick = () => { read().assets.forEach((a) => deletePhoto(a.id)); reset(form()); $('#status').textContent = 'Essai vidé et prêt.'; $('#pairs').replaceChildren(); $('#out').value = ''; };
+
+$('#again').onclick = () => {
+  const state = read();
+  Object.assign(state, { scenario: form(), draft: null, declined: false, log: [], compare: {} });
+  write(state); $('#status').textContent = 'Nouvelle invitation prête, photos conservées.'; $('#pairs').replaceChildren(); $('#out').value = '';
+};
+
+$('#spontaneous').onchange = async (e) => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const copy = workingCopy(await readFile(file), 1000);
+    const state = read(); state.spontaneous = copy.toDataURL('image/jpeg', 0.84);
+    $('#status').textContent = write(state) ? 'Cliché spontané enregistré sur ce téléphone.' : 'Impossible de garder le cliché : sortez de la navigation privée.';
+  } catch { $('#status').textContent = 'Cette photo ne s’ouvre pas.'; }
+  $('#status').scrollIntoView({ block: 'nearest' });
+};
+
+function measures(state) {
+  const first = state.log.find((e) => e.type === 'ouverture'), done = state.log.filter((e) => e.type === 'pret').at(-1);
+  const count = (t) => state.log.filter((e) => e.type === t).length;
+  const choice = state.log.filter((e) => ['garde_ajustee', 'garde_originale', 'sans_photo'].includes(e.type)).at(-1)?.type ?? null;
+  return {
+    plat: state.scenario.dishName,
+    secondes_jusqu_a_pret: first && done ? Math.round((done.t - first.t) / 1000) : null,
+    reprises: Math.max(0, count('prise') + count('import') - 1),
+    choix_final: choice,
+    comparaisons: state.compare,
+    journal: state.log.map((e) => ({ s: first ? Math.round((e.t - first.t) / 1000) : null, quoi: e.type })),
+  };
+}
+const print = () => ($('#out').value = JSON.stringify(measures(read()), null, 1));
+$('#measure').onclick = () => { print(); $('#out').scrollIntoView(); };
+
+const loadUrl = (url) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+const corrected = async (url) => { const img = await loadUrl(url); return PhotoCore.correct(img, PhotoCore.measure(img)).toDataURL('image/jpeg', 0.86); };
+
+$('#compare').onclick = async () => {
+  const state = read(), person = Number($('#who').value), box = $('#pairs');
+  box.replaceChildren();
+  const asset = state.assets.find((a) => a.id === state.draft?.assetId && !a.withdrawn);
+  const pairs = [];
+  if (state.spontaneous) pairs.push({ id: 'correction_spontane', a: ['spontane', state.spontaneous], b: ['spontane_corrige', await corrected(state.spontaneous)] });
+  if (asset) await loadPhotos([asset.id]);
+  const original = asset && photoUrl(asset.id, 'originale');
+  const adjusted = asset && photoUrl(asset.id, 'corrigee');
+  if (original) pairs.push({ id: 'correction_guide', a: ['guide', original], b: ['guide_corrige', adjusted !== original ? adjusted : await corrected(original)] });
+  if (state.spontaneous && original) pairs.push({ id: 'guidage', a: ['spontane', state.spontaneous], b: ['guide', original] });
+  if (!pairs.length || !Number.isInteger(person) || person < 1) { box.append(el('p', { textContent: 'Il faut un numéro de participant et au moins un cliché.' })); return; }
+  // Ordre des questions tourné selon le participant, côtés contrebalancés.
+  pairs.map((_, i) => pairs[(i + person - 1) % pairs.length]).forEach((pair, i) => {
+    const sides = Balance.order(person, i, [pair.a, pair.b]);
+    const ask = (key, title, options) => {
+      const group = el('div', { className: 'formats' });
+      for (const [value, label] of options) {
+        const b = el('button', { type: 'button', textContent: label });
+        b.setAttribute('aria-pressed', 'false');
+        b.onclick = () => {
+          const now = read();
+          now.compare[pair.id] = { ...now.compare[pair.id], participant: person, gauche: sides[0][0], droite: sides[1][0], [key]: value === '1' ? sides[0][0] : value === '2' ? sides[1][0] : value };
+          write(now);
+          group.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+          print();
+        };
+        group.append(b);
+      }
+      return [el('p', { textContent: title }), group];
+    };
+    box.append(el('h2', { textContent: `Comparaison ${i + 1}` }),
+      el('div', { className: 'row' }, ...sides.map(([, url], k) => el('img', { src: url, alt: `Photo ${k + 1}` }))),
+      ...ask('envie', 'Laquelle donne le plus envie ?', [['1', '1'], ['2', '2'], ['pareil', 'Aucune différence'], ['aucune', 'Aucune des deux']]),
+      ...ask('trahit', 'Laquelle trahit l’assiette réelle ?', [['aucune_des_deux', 'Aucune'], ['1', '1'], ['2', '2'], ['les_deux', 'Les deux'], ['impossible', 'Impossible à juger']]));
+  });
+};
+</script>
+</html>

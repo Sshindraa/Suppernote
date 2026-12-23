@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="fr" class="dark">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pilotage V2 — comparaison frise (points vs segments arrondis)</title>
+<style>
+:root{
+  --bg:#090909; --card:#151515; --fg:hsl(60 13% 95.5%); --muted:hsl(40 7.4% 68.2%);
+  --border:hsl(0 0% 100% / .08); --accent:hsl(38 7.8% 52%);
+}
+html.light{
+  --bg:hsl(60 13% 95.5%); --card:hsl(60 17% 97.6%); --fg:hsl(0 0% 6.7%); --muted:hsl(38 7.8% 42%);
+  --border:hsl(43 13% 90%); --accent:hsl(38 7.8% 52%);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Inter",sans-serif;padding:28px}
+.wrap{max-width:1384px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;border-bottom:1px solid var(--border);padding-bottom:12px}
+.head h1{font-size:22px;font-weight:600;letter-spacing:-.01em}
+.head p{color:var(--muted);font-size:12px}
+.scenario{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px 22px}
+.scenario>header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:14px}
+.scenario h2{font-size:16px;font-weight:600}
+.scenario .meta{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.treat{border:1px solid var(--border);border-radius:12px;padding:14px 16px 12px;background:color-mix(in srgb, var(--bg) 45%, transparent)}
+.treat h3{font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.treat h3 span{color:var(--muted);font-weight:400;font-size:11px;white-space:nowrap}
+.plot{position:relative;height:164px;margin-top:16px;padding:0 4px}
+.baseline{position:absolute;left:0;right:0;bottom:22px;height:1px;background:var(--border)}
+.slots{position:absolute;inset:0 0 22px 0;display:flex}
+.slot{flex:1 1 0;min-width:36px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;position:relative}
+.count{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;margin-bottom:4px;line-height:1}
+.stack{display:flex;flex-direction:column-reverse;align-items:center;gap:2px}
+.stack.future{opacity:.38}
+.stack.points{gap:3px}
+.dot{width:6px;height:6px;border-radius:999px;background:var(--accent);display:block}
+.seg{width:7px;height:5px;border-radius:3px;background:var(--accent);display:block}
+.cap{width:24px;height:15px;border-radius:999px;border:1px solid var(--accent);color:var(--fg);font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;line-height:1;font-style:normal}
+.time{position:absolute;bottom:0;left:4px;right:4px;display:flex;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.time span{flex:1 1 0;text-align:center;min-width:36px}
+.nowline{position:absolute;top:20px;bottom:22px;width:1px;background:var(--muted);opacity:.65}
+.nowlabel{position:absolute;top:-2px;transform:translateX(-50%);font-size:10px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:11px}
+.legend b{color:var(--fg);font-weight:600}
+.swatch{display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--accent);margin-right:5px;vertical-align:middle}
+.placeholder{visibility:hidden}
+</style></head>
+<body>
+  <div class="wrap">
+    <header class="head">
+      <h1>Pilotage V2 — comparaison de la frise sur volumes réels Carmelo</h1>
+      <p>Source : GET /dashboard/service-context · fenêtres de 30 min · données de démo locales (sokar_preview) · maquette statique Lot A</p>
+    </header>
+    
+  <section class="scenario" id="sc-faible">
+    <header>
+      <h2>Volume faible — Carmelo, vendredi 20 novembre 2026, dîner</h2>
+      <div class="meta">2 couverts confirmés · service 18:15 – 22:45 · repère 20:15 · 1 fenêtre(s) non vide(s) sur 9</div>
+    </header>
+    <div class="pair">
+      
+    <div class="treat" data-kind="points">
+      <h3>A — Points<span>1 point = 1 couvert · 6 px, écart 3 px · seuil 12</span></h3>
+      <div class="plot">
+        <div class="baseline"></div>
+        <div class="slots"><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot" title="20:00 · 2 couverts · 1 réservation(s)"><span class="count">2</span><div class="stack points"><i class="dot"></i><i class="dot"></i></div></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
+        <div class="time"><span>18:00</span><span>18:30</span><span>19:00</span><span>19:30</span><span>20:00</span><span>20:30</span><span>21:00</span><span>21:30</span><span>22:00</span></div>
+        <div class="nowline" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);"></div>
+        <div class="nowlabel" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);">20:15</div>
+      </div>
+    </div>
+      
+    <div class="treat" data-kind="segments">
+      <h3>B — Segments arrondis verticaux empilés<span>1 segment = 1 couvert · 7 × 5 px, rayon 3 px, écart 2 px · seuil 12</span></h3>
+      <div class="plot">
+        <div class="baseline"></div>
+        <div class="slots"><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot" title="20:00 · 2 couverts · 1 réservation(s)"><span class="count">2</span><div class="stack segments"><i class="seg"></i><i class="seg"></i></div></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
+        <div class="time"><span>18:00</span><span>18:30</span><span>19:00</span><span>19:30</span><span>20:00</span><span>20:30</span><span>21:00</span><span>21:30</span><span>22:00</span></div>
+        <div class="nowline" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);"></div>
+        <div class="nowlabel" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);">20:15</div>
+      </div>
+    </div>
+    </div>
+    <div class="legend">
+      <span><i class="swatch"></i>Accent unique champagne <b>--brand</b> (38 7.8% 52%)</span>
+      <span>Passé : opacité <b>1</b> · Futur : opacité <b>.38</b></span>
+      <span>Repère d'heure courante : filet 1 px <b>--muted-foreground</b> · sans quadrillage</span>
+      <span>Agrégation au-delà de <b>12</b> couverts : <b>+N</b> — chiffre exact toujours affiché au-dessus de la colonne</span>
+    </div>
+  </section>
+  <section class="scenario" id="sc-moyen">
+    <header>
+      <h2>Volume moyen — Carmelo, samedi 14 novembre 2026, dîner</h2>
+      <div class="meta">43 couverts confirmés · service 18:15 – 22:45 · repère 20:15 · 5 fenêtre(s) non vide(s) sur 9</div>
+    </header>
+    <div class="pair">
+      
+    <div class="treat" data-kind="points">
+      <h3>A — Points<span>1 point = 1 couvert · 6 px, écart 3 px · seuil 12</span></h3>
+      <div class="plot">
+        <div class="baseline"></div>
+        <div class="slots"><div class="slot" title="18:00 · 7 couverts · 2 réservation(s)"><span class="count">7</span><div class="stack points"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div></div><div class="slot" title="18:30 · 11 couverts · 3 réservation(s)"><span class="count">11</span><div class="stack points"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div></div><div class="slot" title="19:00 · 6 couverts · 2 réservation(s)"><span class="count">6</span><div class="stack points"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div></div><div class="slot" title="19:30 · 8 couverts · 1 réservation(s)"><span class="count">8</span><div class="stack points"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div></div><div class="slot"></div><div class="slot" title="20:30 · 11 couverts · 2 réservation(s)"><span class="count">11</span><div class="stack points future"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div></div><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
+        <div class="time"><span>18:00</span><span>18:30</span><span>19:00</span><span>19:30</span><span>20:00</span><span>20:30</span><span>21:00</span><span>21:30</span><span>22:00</span></div>
+        <div class="nowline" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);"></div>
+        <div class="nowlabel" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);">20:15</div>
+      </div>
+    </div>
+      
+    <div class="treat" data-kind="segments">
+      <h3>B — Segments arrondis verticaux empilés<span>1 segment = 1 couvert · 7 × 5 px, rayon 3 px, écart 2 px · seuil 12</span></h3>
+      <div class="plot">
+        <div class="baseline"></div>
+        <div class="slots"><div class="slot" title="18:00 · 7 couverts · 2 réservation(s)"><span class="count">7</span><div class="stack segments"><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i></div></div><div class="slot" title="18:30 · 11 couverts · 3 réservation(s)"><span class="count">11</span><div class="stack segments"><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i></div></div><div class="slot" title="19:00 · 6 couverts · 2 réservation(s)"><span class="count">6</span><div class="stack segments"><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i></div></div><div class="slot" title="19:30 · 8 couverts · 1 réservation(s)"><span class="count">8</span><div class="stack segments"><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i></div></div><div class="slot"></div><div class="slot" title="20:30 · 11 couverts · 2 réservation(s)"><span class="count">11</span><div class="stack segments future"><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i></div></div><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
+        <div class="time"><span>18:00</span><span>18:30</span><span>19:00</span><span>19:30</span><span>20:00</span><span>20:30</span><span>21:00</span><span>21:30</span><span>22:00</span></div>
+        <div class="nowline" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);"></div>
+        <div class="nowlabel" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);">20:15</div>
+      </div>
+    </div>
+    </div>
+    <div class="legend">
+      <span><i class="swatch"></i>Accent unique champagne <b>--brand</b> (38 7.8% 52%)</span>
+      <span>Passé : opacité <b>1</b> · Futur : opacité <b>.38</b></span>
+      <span>Repère d'heure courante : filet 1 px <b>--muted-foreground</b> · sans quadrillage</span>
+      <span>Agrégation au-delà de <b>12</b> couverts : <b>+N</b> — chiffre exact toujours affiché au-dessus de la colonne</span>
+    </div>
+  </section>
+  <section class="scenario" id="sc-eleve">
+    <header>
+      <h2>Volume élevé — Carmelo, vendredi 13 novembre 2026, dîner</h2>
+      <div class="meta">47 couverts confirmés · service 18:15 – 22:45 · repère 20:15 · 5 fenêtre(s) non vide(s) sur 9</div>
+    </header>
+    <div class="pair">
+      
+    <div class="treat" data-kind="points">
+      <h3>A — Points<span>1 point = 1 couvert · 6 px, écart 3 px · seuil 12</span></h3>
+      <div class="plot">
+        <div class="baseline"></div>
+        <div class="slots"><div class="slot"></div><div class="slot"></div><div class="slot" title="19:00 · 6 couverts · 2 réservation(s)"><span class="count">6</span><div class="stack points"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div></div><div class="slot" title="19:30 · 12 couverts · 3 réservation(s)"><span class="count">12</span><div class="stack points"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div></div><div class="slot" title="20:00 · 17 couverts · 4 réservation(s)"><span class="count">17</span><div class="stack points"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="cap">+5</i></div></div><div class="slot" title="20:30 · 10 couverts · 3 réservation(s)"><span class="count">10</span><div class="stack points future"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div></div><div class="slot" title="21:00 · 2 couverts · 1 réservation(s)"><span class="count">2</span><div class="stack points future"><i class="dot"></i><i class="dot"></i></div></div><div class="slot"></div><div class="slot"></div></div>
+        <div class="time"><span>18:00</span><span>18:30</span><span>19:00</span><span>19:30</span><span>20:00</span><span>20:30</span><span>21:00</span><span>21:30</span><span>22:00</span></div>
+        <div class="nowline" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);"></div>
+        <div class="nowlabel" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);">20:15</div>
+      </div>
+    </div>
+      
+    <div class="treat" data-kind="segments">
+      <h3>B — Segments arrondis verticaux empilés<span>1 segment = 1 couvert · 7 × 5 px, rayon 3 px, écart 2 px · seuil 12</span></h3>
+      <div class="plot">
+        <div class="baseline"></div>
+        <div class="slots"><div class="slot"></div><div class="slot"></div><div class="slot" title="19:00 · 6 couverts · 2 réservation(s)"><span class="count">6</span><div class="stack segments"><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i></div></div><div class="slot" title="19:30 · 12 couverts · 3 réservation(s)"><span class="count">12</span><div class="stack segments"><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i></div></div><div class="slot" title="20:00 · 17 couverts · 4 réservation(s)"><span class="count">17</span><div class="stack segments"><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="cap">+5</i></div></div><div class="slot" title="20:30 · 10 couverts · 3 réservation(s)"><span class="count">10</span><div class="stack segments future"><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i><i class="seg"></i></div></div><div class="slot" title="21:00 · 2 couverts · 1 réservation(s)"><span class="count">2</span><div class="stack segments future"><i class="seg"></i><i class="seg"></i></div></div><div class="slot"></div><div class="slot"></div></div>
+        <div class="time"><span>18:00</span><span>18:30</span><span>19:00</span><span>19:30</span><span>20:00</span><span>20:30</span><span>21:00</span><span>21:30</span><span>22:00</span></div>
+        <div class="nowline" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);"></div>
+        <div class="nowlabel" style="left:calc(4px + 50.00% - 4px * 50.00 / 100);">20:15</div>
+      </div>
+    </div>
+    </div>
+    <div class="legend">
+      <span><i class="swatch"></i>Accent unique champagne <b>--brand</b> (38 7.8% 52%)</span>
+      <span>Passé : opacité <b>1</b> · Futur : opacité <b>.38</b></span>
+      <span>Repère d'heure courante : filet 1 px <b>--muted-foreground</b> · sans quadrillage</span>
+      <span>Agrégation au-delà de <b>12</b> couverts : <b>+N</b> — chiffre exact toujours affiché au-dessus de la colonne</span>
+    </div>
+  </section>
+  </div>
+</body>
+</html>

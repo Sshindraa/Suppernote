@@ -1,0 +1,132 @@
+== Lot F — vérifications techniques (2026-12-21 20:14:10 CET) ==
+branche: wip/connect-19-12 | fichiers staged: 0 | dernier commit: d0146610 wip(19-12): sauvegarde avant intégration — Connect, widget/QR, campagnes, VIP, dashboard
+
+== 1. typecheck dashboard ==
+
+> @suppernote/dashboard@0.0.1 typecheck /Users/hamza/Projects/Suppernote/apps/dashboard
+> tsc --noEmit -p tsconfig.typecheck.json
+
+TYPECHECK_EXIT=0
+
+== 2. ESLint ciblé (page.tsx, page.test.tsx, _pilotage) ==
+ESLINT_EXIT=0
+
+== 3. Vitest ciblé (_pilotage/__tests__, page.test.tsx, DashboardJourneys.test.tsx) ==
+
+ RUN  v4.1.12 /Users/hamza/Projects/Suppernote/apps/dashboard
+
+
+ Test Files  14 passed (14)
+      Tests  215 passed (215)
+   Start at  20:14:19
+   Duration  11.37s (transform 1.24s, setup 1.11s, import 15.03s, tests 10.55s, environment 10.30s)
+
+VITEST_EXIT=0
+
+== 4. pnpm lint:css ==
+
+> suppernote@ lint:css /Users/hamza/Projects/Suppernote
+> stylelint --config packages/config/.stylelintrc.json "apps/*/src/**/*.css"
+
+LINT_CSS_EXIT=0
+
+== 5. pnpm verify:precommit ==
+
+> suppernote@ verify:precommit /Users/hamza/Projects/Suppernote
+> scripts/precommit-review.sh
+
+precommit-review: no staged files
+PRECOMMIT_EXIT=0
+
+== 6. Grep classes interdites (fichiers de production Pilotage, hors tests/fixtures) ==
+-- uppercase / tracking-wide / text-[10px] / text-[11px] (hors first-letter:uppercase) --
+(aucune occurrence)
+-- hex couleur / dégradé / glassmorphism / halo --
+(aucune occurrence)
+-- animations (hors motion-safe:animate-in/fade-in/spin de chargement) --
+(aucune occurrence)
+-- animate-spin (uniquement Loader2 pendant un chargement, conditionnel) --
+apps/dashboard/src/app/dashboard/_pilotage/ActivityJournal.tsx:79:              className={refreshing ? 'motion-safe:animate-spin' : undefined}
+apps/dashboard/src/app/dashboard/_pilotage/DecisionFocus.tsx:439:                                className="h-4 w-4 motion-safe:animate-spin"
+apps/dashboard/src/app/dashboard/_pilotage/DecisionList.tsx:266:                <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />
+apps/dashboard/src/app/dashboard/_pilotage/DecisionList.tsx:436:                    <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />
+apps/dashboard/src/app/dashboard/_pilotage/ImpactSimulation.tsx:112:              <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />
+-- first-letter:uppercase (date de service, majuscule initiale uniquement) --
+apps/dashboard/src/app/dashboard/page.tsx:60:            <p className="mt-1 text-sm text-muted-foreground first-letter:uppercase">
+-- imports de fixtures dans le bundle de production --
+(aucune occurrence)
+
+== 7. Captures après : dimensions réelles (en-tête PNG vs nom de fichier) ==
+captures lotf-apres: total=79 mismatch=0
+
+== 8. Contrastes calculés (contrast-calc.cjs) ==
+alpha=0.38 dark=1.78 light=1.50
+alpha=0.5 dark=2.20 light=1.72
+alpha=0.55 dark=2.41 light=1.83
+alpha=0.6 dark=2.63 light=1.95
+alpha=0.65 dark=2.87 light=2.08
+alpha=0.7 dark=3.13 light=2.22
+alpha=0.75 dark=3.41 light=2.37
+alpha=0.8 dark=3.71 light=2.54
+alpha=0.85 dark=4.02 light=2.72
+alpha=0.9 dark=4.36 light=2.92
+alpha=1 dark=5.09 light=3.38
+muted dark on card 8.27
+muted light on card 4.91
+muted light on bg 4.68
+foreground dark on card 16.57
+foreground light on card 17.96
+
+== 9. Mesures navigateur (revue avant/après, verifs, probe) ==
+== revue-avant.json ==
+generatedAt: 2026-12-21T18:52:45.947Z
+frames: 79 | totalFrames: 79
+overflow: []
+timeControls: 0
+fixtureTextLeak: []
+euroIssues: []
+lowContrastFrames: [('244-pilotage-lotf-avant-tres-charge-1440x900-dark.png', 5), ('245-pilotage-lotf-avant-tres-charge-390x844-dark.png', 5)]
+forbiddenDom: [{'tag': 'P', 'cls': 'mt-1 text-sm text-muted-foreground first-letter:uppercase', 'reasons': ['classe interdite']}]
+bottomBar: [{'viewport': '820x1180', 'navTop': 1098, 'lastSectionBottom': 1180, 'mainBottom': 1180, 'clearance': -82, 'scrollY': 781, 'maxScroll': 781}, {'viewport': '390x844', 'navTop': 778, 'lastSectionBottom': 844, 'mainBottom': 844, 'clearance': -66, 'scrollY': 1404, 'maxScroll': 1404}, {'viewport': '375x812', 'navTop': 746, 'lastSectionBottom': 812, 'mainBottom': 812, 'clearance': -66, 'scrollY': 1468, 'maxScroll': 1468}]
+smallTargetsMobile frames: [('222-pilotage-lotf-avant-mobile-390x844-dark.png', 6), ('226-pilotage-lotf-avant-mobile-390x844-light.png', 6), ('230-pilotage-lotf-avant-petit-mobile-375x812-dark.png', 6), ('234-pilotage-lotf-avant-petit-mobile-375x812-light.png', 6), ('239-pilotage-lotf-avant-matin-390x844-dark.png', 6), ('241-pilotage-lotf-avant-prepa-diner-390x844-dark.png', 6), ('243-pilotage-lotf-avant-fermeture-390x844-dark.png', 6), ('245-pilotage-lotf-avant-tres-charge-390x844-dark.png', 6)]
+network: 1072 writes: []
+
+== revue-apres.json ==
+generatedAt: 2026-12-21T19:05:19.282Z
+frames: 79 | totalFrames: 79
+overflow: []
+timeControls: 0
+fixtureTextLeak: []
+euroIssues: []
+lowContrastFrames: []
+forbiddenDom: []
+reducedMotion: {'significantCount': 0, 'sample': [], 'runningAnimations': 0}
+bottomBar: [{'viewport': '820x1180', 'navTop': 1098, 'lastSectionBottom': 1056, 'mainBottom': 1180, 'clearance': 42, 'scrollY': 801, 'maxScroll': 801}, {'viewport': '390x844', 'navTop': 778, 'lastSectionBottom': 724, 'mainBottom': 844, 'clearance': 54, 'scrollY': 1340, 'maxScroll': 1340}, {'viewport': '375x812', 'navTop': 746, 'lastSectionBottom': 692, 'mainBottom': 812, 'clearance': 54, 'scrollY': 1388, 'maxScroll': 1388}]
+smallTargetsMobile frames: [('282-pilotage-lotf-apres-mobile-390x844-dark.png', 4), ('286-pilotage-lotf-apres-mobile-390x844-light.png', 4), ('290-pilotage-lotf-apres-petit-mobile-375x812-dark.png', 4), ('294-pilotage-lotf-apres-petit-mobile-375x812-light.png', 4), ('299-pilotage-lotf-apres-matin-390x844-dark.png', 4), ('301-pilotage-lotf-apres-prepa-diner-390x844-dark.png', 4), ('303-pilotage-lotf-apres-fermeture-390x844-dark.png', 4), ('305-pilotage-lotf-apres-tres-charge-390x844-dark.png', 4)]
+network: 1071 writes: []
+
+== verifs-lotf.json ==
+barClearance 820x1180 dark clearance= 42 atBottom= True scrollWidth/innerWidth= 820 / 820
+barClearance 820x1180 light clearance= 42 atBottom= True scrollWidth/innerWidth= 820 / 820
+barClearance 390x844 dark clearance= 54 atBottom= True scrollWidth/innerWidth= 390 / 390
+barClearance 390x844 light clearance= 54 atBottom= True scrollWidth/innerWidth= 390 / 390
+barClearance 375x812 dark clearance= 54 atBottom= True scrollWidth/innerWidth= 375 / 375
+barClearance 375x812 light clearance= 54 atBottom= True scrollWidth/innerWidth= 375 / 375
+keyboard tabOrder: {'totalStops': 68, 'mainStops': 40, 'withoutVisibleFocusRing': 0}
+keyboard timeline: {'firstLabel': '12:00 · 6 couverts · 2 réservations', 'secondLabel': '12:30 · 4 couverts · 1 réservation', 'detailOpen': 1, 'detailClosed': 0, 'focusBack': '12:30 · 4 couverts · 1 réservation'}
+keyboard period: {'pressed': 'true', 'focusVisible': True, 'boxShadow': 'rgb(255, 255, 255) 0px 0px 0px 0px, rgb(142, 135, 123) 0px 0px 0px 2px, rgba(0, 0, 0, 0.05) 0px 1px 2px 0px'}
+keyboard periodRings: [{'label': 'Aujourd’hui', 'focusVisible': True, 'boxShadow': 'rgb(255, 255, 255) 0px 0px 0px 0px, rgb(142, 135, 123) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px', 'height': 32}, {'label': '7 jours', 'focusVisible': True, 'boxShadow': 'rgb(255, 255, 255) 0px 0px 0px 0px, rgb(142, 135, 123) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px', 'height': 32}, {'label': '30 jours', 'focusVisible': True, 'boxShadow': 'rgb(255, 255, 255) 0px 0px 0px 0px, rgb(142, 135, 123) 0px 0px 0px 2px, rgba(0, 0, 0, 0.05) 0px 1px 2px 0px', 'height': 32}]
+stress 375x812 dark scrollWidth/innerWidth= 375 / 375 amounts= [('100\xa0€ / réservation', False, 1), ('1\u202f234\u202f567\xa0€', False, 1)]
+stress 375x812 light scrollWidth/innerWidth= 375 / 375 amounts= [('100\xa0€ / réservation', False, 1), ('1\u202f234\u202f567\xa0€', False, 1)]
+stress 1440x900 dark scrollWidth/innerWidth= 1440 / 1440 amounts= [('100\xa0€ / réservation', False, 1), ('1\u202f234\u202f567\xa0€', False, 1)]
+stress 1440x900 light scrollWidth/innerWidth= 1440 / 1440 amounts= [('100\xa0€ / réservation', False, 1), ('1\u202f234\u202f567\xa0€', False, 1)]
+
+== probe-apres.json ==
+mobile-390 scrollLeft= 188 visibleSlots= ['19:00', '19:30', '20:00', '20:30', '21:00', '21:30'] card= (148, 793) attentionTitle= (817, 845) headerButtons= [('Voir les appels', 44, 44), ('Réservations', 133, 44), ('Réservations', 71, 54)]
+mobile-375 scrollLeft= 196 visibleSlots= ['19:00', '19:30', '20:00', '20:30', '21:00', '21:30'] card= (148, 793) attentionTitle= (817, 845) headerButtons= [('Voir les appels', 44, 44), ('Réservations', 44, 44), ('Réservations', 68, 54)]
+desktop cards: [('32px', 96), ('32px', 96), ('32px', 96)]
+journalDesktop closeSize: {'w': 44, 'h': 44} children: [('DIV', 24, 88), ('DIV', 104, 148), ('UL', 164, 302), ('BUTTON', 8, 52)]
+journalMobile closeSize: {'w': 44, 'h': 44, 'top': 8, 'right': 382} children: [('DIV', 16, 80), ('DIV', 96, 140), ('UL', 156, 294), ('BUTTON', 8, 52)]
+ferme: {'fermeCount': 1, 'bannerText': 'Comprendre', 'headline': 'Fermé aujourd’hui'}
+avantDejeuner emptyNote: {'x': 677, 'y': 487, 'w': 698, 'h': 120, 'text': 'Aucune arrivée prévue'}
+tresCharge capsules: [('+12', '1', '1'), ('+12', '1', '1'), ('+12', '1', '1'), ('+22', '1', '1'), ('+22', '1', '1'), ('+22', '1', '1')]

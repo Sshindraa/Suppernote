@@ -75,7 +75,7 @@ Liste les réservations du restaurant authentifié ; `date` facultative (`AAAA-M
 
 ### GET /v2/reservations/day
 
-Lecture cohérente du service : `date` obligatoire (`AAAA-MM-JJ`), même garde et même périmètre que la route historique. Les pages sont lues dans une transaction PostgreSQL en `REPEATABLE READ` et renvoyées ensemble : la liste reflète le début de la lecture, pas les modifications ultérieures.
+Lecture cohérente du service : `date` obligatoire (`AAAA-MM-JJ`), même garde et même périmètre que la route historique. Les pages sont lues dans une transaction PostgreSQL en `REPEATABLE READ` et renvoyées ensemble : la liste reflète le début de la lecture, pas les modifications ultérieures. `date` désigne la journée civile dans le fuseau du restaurant, appliquée au créneau effectif `startsAt ?? reservedAt` (tri par créneau puis identifiant) ; une ancienne ligne sans `startsAt` reste à son heure demandée.
 
 ### POST /reservations
 
@@ -88,6 +88,22 @@ service ; les réservations publiques utilisent les routes Connect
 ### PATCH /reservations/:id / DELETE /reservations/:id
 
 Mise à jour / suppression.
+
+`expected` (facultatif, depuis le 2026-12-22) : précondition d'une confirmation, `{ status: 'CONFIRMED', expected: { startsAt: <ISO avec offset>, partySize } }`. Refusé (400) avec tout autre statut, `partySize` ou `customerName`. Comparaison sous verrou de ligne à `startsAt ?? reservedAt` (instant exact) et à la taille. `409 { error, code }` : `RESERVATION_CHANGED`, `RESERVATION_ALREADY_PROCESSED`, `RESERVATION_TIME_PASSED` (aucune écriture, aucun message) ; `GUARANTEE_PENDING` pour l'empreinte attendue. Sans `expected`, le contrat est inchangé. Une demande déjà confirmée avec les mêmes faits répond 200 sans nouvel effet. Pilotage, Salle et Réservations confirment désormais par la route dédiée ci-dessous ; le `PATCH` reste pour les autres consommateurs.
+
+### POST /reservations/:id/confirm (2026-12-22)
+
+Confirmation avec précondition obligatoire. Corps strict `{ "expected": { "startsAt": <ISO avec offset>, "partySize": n } }` : aucun statut ni autre champ (400). Droits identiques au `PATCH` (`requireOrg`, `STAFF` autorisé, `READ_ONLY` 403). Même service, mêmes `409 { error, code }` que ci-dessus, `200` sans nouvel effet si déjà confirmée à l'identique ; `404` si la réservation n'est pas celle de l'établissement. Une API antérieure répond 404 à cette route : un retour arrière ne peut pas confirmer sans comparer.
+
+### POST /reservations/:id/no-show (2026-12-22)
+
+« Marquer absent » depuis le carnet. Corps strict `{ expected: { startsAt, state: 'CONFIRMED'|'SEATED' } }`,
+comparé sous verrou à `startsAt ?? reservedAt` et à l'état. Vue périmée : 409 `RESERVATION_CHANGED`,
+aucune écriture ni effet. Mêmes contrôles métier que le PATCH (créneau commencé, rôle). Aucun
+repli sur une API ancienne (404). `PATCH` reste inchangé.
+
+`GET /restaurants/sites` expose aussi `timezone` (ajout) : toutes les heures de service du
+dashboard s'affichent et se saisissent dans ce fuseau.
 
 ### Protection bancaire (fondation locale)
 

@@ -1,0 +1,220 @@
+{
+  "mobile-390": {
+    "innerHeight": 844,
+    "h1": {
+      "top": 68,
+      "bottom": 100,
+      "left": 16,
+      "right": 100,
+      "h": 32
+    },
+    "card": {
+      "top": 148,
+      "bottom": 833,
+      "left": 16,
+      "right": 374,
+      "h": 685
+    },
+    "headline": {
+      "top": 213,
+      "bottom": 249,
+      "left": 33,
+      "right": 78,
+      "h": 36
+    },
+    "timelineTitle": {
+      "top": 360,
+      "bottom": 380,
+      "left": 33,
+      "right": 237,
+      "h": 20
+    },
+    "timelineScroll": {
+      "clientWidth": 324,
+      "scrollWidth": 592,
+      "scrollLeft": 0
+    },
+    "servicesTitle": [
+      {
+        "text": "Arrivées par créneau de 30 min",
+        "top": 360
+      },
+      {
+        "text": "Services",
+        "top": 643
+      }
+    ],
+    "attentionTitle": {
+      "top": 857,
+      "bottom": 885,
+      "left": 16,
+      "right": 374,
+      "h": 28
+    },
+    "attentionCard": {
+      "top": 897,
+      "bottom": 1250,
+      "left": 16,
+      "right": 374,
+      "h": 353
+    },
+    "attentionArticle": {
+      "top": 980,
+      "bottom": 1004,
+      "left": 33,
+      "right": 357,
+      "h": 24
+    },
+    "navTop": 778,
+    "cardPadding": {
+      "top": "16px",
+      "left": "16px"
+    }
+  },
+  "mobile-375": {
+    "innerHeight": 812,
+    "h1": {
+      "top": 68,
+      "bottom": 100,
+      "left": 16,
+      "right": 100,
+      "h": 32
+    },
+    "card": {
+      "top": 148,
+      "bottom": 833,
+      "left": 16,
+      "right": 359,
+      "h": 685
+    },
+    "headline": {
+      "top": 213,
+      "bottom": 249,
+      "left": 33,
+      "right": 78,
+      "h": 36
+    },
+    "timelineTitle": {
+      "top": 360,
+      "bottom": 380,
+      "left": 33,
+      "right": 237,
+      "h": 20
+    },
+    "timelineScroll": {
+      "clientWidth": 309,
+      "scrollWidth": 592,
+      "scrollLeft": 0
+    },
+    "servicesTitle": [
+      {
+        "text": "Arrivées par créneau de 30 min",
+        "top": 360
+      },
+      {
+        "text": "Services",
+        "top": 643
+      }
+    ],
+    "attentionTitle": {
+      "top": 857,
+      "bottom": 885,
+      "left": 16,
+      "right": 359,
+      "h": 28
+    },
+    "attentionCard": {
+      "top": 897,
+      "bottom": 1266,
+      "left": 16,
+      "right": 359,
+      "h": 369
+    },
+    "attentionArticle": {
+      "top": 980,
+      "bottom": 1004,
+      "left": 33,
+      "right": 342,
+      "h": 24
+    },
+    "navTop": 746,
+    "cardPadding": {
+      "top": "16px",
+      "left": "16px"
+    }
+  },
+  "desktopAlign": {
+    "h1": {
+      "left": 96,
+      "right": 201,
+      "paddingLeft": "0px",
+      "paddingRight": "0px"
+    },
+    "cards": [
+      {
+        "cls": "rounded-2xl border border-border bg-card text-card-foreground shadow-s",
+        "left": 96,
+        "right": 1408,
+        "pLeft": "32px"
+      },
+      {
+        "cls": "rounded-2xl border border-border text-card-foreground shadow-sm transi",
+        "left": 96,
+        "right": 1408,
+        "pLeft": "20px"
+      },
+      {
+        "cls": "rounded-2xl border border-border bg-card text-card-foreground shadow-s",
+        "left": 96,
+        "right": 1408,
+        "pLeft": "32px"
+      }
+    ],
+    "inner": {
+      "headline": 129,
+      "timelineTitle": 129,
+      "attentionTitle": 96,
+      "attentionBadge": 117,
+      "suppernoteTitle": 96,
+      "suppernoteFacts": null,
+      "healthTitle": 96,
+      "healthCaption": null
+    },
+    "headingTops": [
+      {
+        "text": "Ce qui mérite mon attention",
+        "fontSize": "20px",
+        "top": 838
+      },
+      {
+        "text": "Avec Suppernote",
+        "fontSize": "20px",
+        "top": 1200
+      },
+      {
+        "text": "La santé de mon restaurant",
+        "fontSize": "20px",
+        "top": 1416
+      }
+    ]
+  },
+  "segmentContrast": {
+    "brandOnDarkCard": "5.09",
+    "brandOnLightCard": "3.38",
+    "futureDark38": "1.78",
+    "futureLight60": "1.95",
+    "futureDark50": "2.20",
+    "futureLight80": "2.54",
+    "futureLight90": "2.92",
+    "brand45OnLight": "1.62"
+  },
+  "tokens": {
+    "background": "0 0% 3.5%",
+    "card": "0 0% 8.6% / 0.8",
+    "brand": "38 7.8% 52%",
+    "mutedForeground": "40 7.4% 68.2%",
+    "foreground": "60 13% 95.5%",
+    "bodyBg": "rgb(9, 9, 9)",
+    "cardBg": "rgba(22, 22, 22, 0.8)"
+  }
+}

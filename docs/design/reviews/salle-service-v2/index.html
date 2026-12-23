@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Salle V2 · quatre personnes à 19 h 45</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 1280px;
+        padding: 20px 16px 60px;
+        background: #090909;
+        color: #f3f2ee;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 6px;
+      }
+      h2 {
+        font-size: 19px;
+        margin: 34px 0 10px;
+      }
+      a {
+        color: #e9e4da;
+      }
+      .go {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 14px 0;
+      }
+      .go a {
+        border: 1px solid #444;
+        border-radius: 12px;
+        padding: 12px 16px;
+        text-decoration: none;
+      }
+      .go a.main {
+        background: #f3f1ec;
+        color: #111;
+        font-weight: 700;
+      }
+      .strip {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(230px, 1fr);
+        gap: 12px;
+        overflow-x: auto;
+      }
+      figure {
+        margin: 0;
+      }
+      figure img {
+        width: 100%;
+        border: 1px solid #2c2c2c;
+        border-radius: 12px;
+        display: block;
+      }
+      figcaption {
+        color: #b5b0a5;
+        font-size: 13px;
+        padding: 6px 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Salle V2 · quatre personnes à 19 h 45</h1>
+    <p>
+      Données fictives, gestes simulés, rien n’est envoyé. Touchez « 4 », puis T14, puis installez.
+    </p>
+    <div class="go">
+      <a class="main" href="prototype.html?scene=2">La scène à 19 h 45 (repas de 2 h)</a>
+      <a href="banc.html">Banc : 90 min, conflits, pannes, rôles</a>
+      <a href="README.md">Bilan</a>
+      <a href="correctif-walk-in.md">Correctif indépendant</a>
+      <a href="../salle-service-v1/index.html">V1</a>
+    </div>
+
+    <h2>
+      Salle actuelle et V2 au premier écran, iPad paysage (l’actuelle avec des repas de 90 min)
+    </h2>
+    <div class="strip">
+      <figure>
+        <img src="captures/actuelle-paysage.jpg" alt="Salle actuelle" />
+        <figcaption>Actuelle</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/accueil-paysage.jpg" alt="V2" />
+        <figcaption>V2 : chaises, noms, heure de fin et contour du repas</figcaption>
+      </figure>
+    </div>
+
+    <h2>V1 et V2 : même heure, repas de 90 min, mêmes données, « 4 » touché</h2>
+    <div class="strip">
+      <figure>
+        <img src="captures/v1-4-ipad.jpg" alt="V1 iPad" />
+        <figcaption>V1, iPad</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/comparatif-90-ipad.jpg" alt="V2 iPad" />
+        <figcaption>V2, iPad</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/v1-4-tel.jpg" alt="V1 téléphone" />
+        <figcaption>V1, téléphone</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/comparatif-90-tel.jpg" alt="V2 téléphone" />
+        <figcaption>V2, téléphone</figcaption>
+      </figure>
+    </div>
+
+    <h2>Référence à 120 min : seule T14 convient</h2>
+    <div class="strip">
+      <figure>
+        <img src="captures/accueil-ipad.jpg" alt="Accueil iPad" />
+        <figcaption>Avant tout geste</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/1-quatre-ipad.jpg" alt="4 iPad" />
+        <figcaption>1. « 4 »</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/2-t14-ipad.jpg" alt="T14 iPad" />
+        <figcaption>2. T14</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/3-installe-ipad.jpg" alt="Installé iPad" />
+        <figcaption>3. Installé, 22 h intact</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/conflit-ipad.jpg" alt="Conflit iPad" />
+        <figcaption>Conflit : T14 prise entre deux gestes</figcaption>
+      </figure>
+    </div>
+    <h2>Téléphone</h2>
+    <div class="strip">
+      <figure>
+        <img src="captures/accueil-tel.jpg" alt="Accueil" />
+        <figcaption>Avant tout geste</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/1-quatre-tel.jpg" alt="4" />
+        <figcaption>1. « 4 »</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/2-t14-tel.jpg" alt="T14" />
+        <figcaption>2. T14</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/3-installe-tel.jpg" alt="Installé" />
+        <figcaption>3. Installé</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/conflit-tel.jpg" alt="Conflit" />
+        <figcaption>Conflit</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/t19-tel.jpg" alt="T19" />
+        <figcaption>Pourquoi pas T19</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/refus-global-tel.jpg" alt="Refus global" />
+        <figcaption>Refus global</figcaption>
+      </figure>
+    </div>
+
+    <h2>Paysage, ordinateur, clair</h2>
+    <div class="strip">
+      <figure>
+        <img src="captures/accueil-paysage.jpg" alt="Paysage" />
+        <figcaption>1180 × 820</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/quatre-paysage.jpg" alt="Paysage 4" />
+        <figcaption>1180 × 820, « 4 »</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/quatre-ordinateur-clair.jpg" alt="Ordinateur" />
+        <figcaption>1440 × 900, clair</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/quatre-tel-clair.jpg" alt="Téléphone clair" />
+        <figcaption>Téléphone, clair</figcaption>
+      </figure>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Banc · de la carte à l’invitation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;color:#1b1b1b;display:grid;grid-template-columns:300px minmax(0,1fr);height:100dvh}
+nav{overflow:auto;padding:12px;border-right:1px solid #ccc}h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:16px 0 4px}
+button{display:block;width:100%;min-height:40px;margin-top:6px;font:inherit;text-align:left;padding:6px 10px}
+.avis{background:#fff6e5;border-left:3px solid #9a5b00;padding:8px 10px;font-size:13px}iframe{border:0;width:100%;height:100%}
+#journal{font-size:13px;white-space:pre-wrap}
+@media (max-width:820px){body{grid-template-columns:1fr;grid-template-rows:auto 80dvh;height:auto}}
+</style></head><body>
+<nav><h1>Banc de test (pas pour le gérant)</h1>
+<p class="avis">Toutes les liaisons avec Connect sont simulées : les données sont fictives, au format réel. La lecture d’une ligne collée est scénarisée (quelques repères).</p>
+<h2>Entrée et maison</h2>
+<button data-envoi='{"vue":"connect"}'>Entrer par Connect (la carte)</button>
+<button data-envoi='{"vue":"studio","service":0}'>Studio, jeudi midi</button>
+<button data-envoi='{"service":2}'>Passer à vendredi midi</button>
+<button data-envoi='{"maison":"le-comptoir","service":0}'>Autre restaurant : Le Comptoir</button>
+<button data-envoi='{"maison":"la-remise","service":0}'>Revenir à La Remise</button>
+<h2>Le site de La Remise change</h2>
+<button data-site="prix">Republier la joue à 19 €</button>
+<button data-site="convives">Même prix, joue « Pour 4 convives »</button>
+<button data-site="ponctuation">Corriger la ponctuation de la joue</button>
+<button data-site="huitres">Ajouter « Huîtres, les six, 17 € »</button>
+<button data-site="retire">Retirer la joue et republier</button>
+<button data-site="autre">Modifier un autre plat et republier</button>
+<button data-site="ordre">Réordonner la carte et republier</button>
+<button data-site="nom">Renommer la joue et republier</button>
+<button data-site="brouillon">Changer le brouillon Connect sans publier</button>
+<button data-site="masque">Masquer la rubrique carte</button>
+<button data-site="lien">Remplacer la carte par un lien</button>
+<button data-site="jamais">Site jamais publié</button>
+<button data-site="origine">Revenir à la carte d’origine</button>
+<p id="journal" aria-live="polite"></p></nav>
+<iframe id="parcours" src="parcours.html" title="Parcours"></iframe>
+<script>__MOTEUR__</script>
+<script>
+const cadre = document.querySelector('#parcours');
+let connect = Studio.REMISE;
+const tous = (d) => d.menu.flatMap((c) => c.dishes);
+const joue = (d) => d.menu.find((c) => c.name === 'Plats')?.dishes.find((x) => x.name.startsWith('Joue'));
+const publie = (fn) => Studio.publier(connect, Studio.modifier(connect.published ?? Studio.REMISE.published, fn));
+const CHANGEMENTS = {
+  prix: () => publie((d) => { const p = joue(d); if (p) p.price = '19'; }),
+  convives: () => publie((d) => { const p = joue(d); if (p) p.description = 'Pour 4 convives'; }),
+  ponctuation: () => publie((d) => { const p = joue(d); if (p) { p.name = 'Joue de porc braisée – purée de céleri'; p.description = 'Cuisson longue ; jus réduit.'; } }),
+  huitres: () => publie((d) => { const c = d.menu.find((x) => x.name === 'Plats'); if (c) c.dishes.unshift({ name: 'Huîtres', description: 'Les six', price: '17', image: '' }); }),
+  retire: () => publie((d) => { const c = d.menu.find((x) => x.name === 'Plats'); if (c) c.dishes = c.dishes.filter((x) => !x.name.startsWith('Joue')); }),
+  autre: () => publie((d) => { const p = tous(d).find((x) => x.name.startsWith('Crème')); if (p) p.price = '8'; }),
+  ordre: () => publie((d) => { d.menu.reverse(); d.menu.forEach((c) => c.dishes.reverse()); }),
+  nom: () => publie((d) => { const p = joue(d); if (p) p.name = 'Joue de porc confite, purée de céleri'; }),
+  brouillon: () => ({ ...connect, revision: connect.revision + 1, draft: Studio.modifier(connect.draft, (d) => { const p = joue(d); if (p) p.price = '20'; }) }),
+  masque: () => publie((d) => { d.hidden = ['carte']; }),
+  lien: () => publie((d) => { d.menu = []; d.menuUrl = 'https://exemple.test/carte.pdf'; }),
+  jamais: () => ({ ...connect, published: null, history: [] }),
+  origine: () => Studio.REMISE,
+};
+document.querySelectorAll('[data-envoi]').forEach((e) => (e.onclick = () => cadre.contentWindow.postMessage(JSON.parse(e.dataset.envoi), '*')));
+document.querySelectorAll('[data-site]').forEach((e) => (e.onclick = () => {
+  connect = CHANGEMENTS[e.dataset.site]();
+  cadre.contentWindow.postMessage({ connect }, '*');
+  document.querySelector('#journal').textContent = `${e.textContent} : fait. Révision ${connect.revision}.`;
+}));
+</script>
+</body></html>

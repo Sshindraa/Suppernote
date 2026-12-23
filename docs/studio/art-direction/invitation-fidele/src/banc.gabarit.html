@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Banc de test · invitation fidèle</title>
+<style>
+*{box-sizing:border-box}body{max-width:900px;margin:0 auto;padding:16px;font:16px/1.5 system-ui,sans-serif;color:#1b1b1b}
+h1{font-size:22px}h2{font-size:18px;margin-top:32px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+input:not([type=checkbox]),select{font:inherit;width:100%;min-height:44px;padding:6px 10px}label{display:block;margin:8px 0}
+.avis{background:#fff6e5;border-left:3px solid #9a5b00;padding:10px 12px}iframe{display:none}
+</style></head><body>
+<h1>Banc de test (pas pour le gérant)</h1>
+<h2>Les deux erreurs, sur le second jet d’origine</h2>
+<table><thead><tr><th></th><th>Avant</th><th>Après</th></tr></thead><tbody id="erreurs"></tbody></table>
+<h2>Essayer une phrase</h2>
+<p>Une proposition libre, par exemple d’un modèle. Sans source établie, Studio ne met pas d’accroche.</p>
+<label>Phrase <input id="phrase" value="Servi en terrasse."></label>
+<label><input type="checkbox" data-preuve="terrasse"> Preuve : terrasse ouverte ce midi (saisie par le gérant)</label>
+<label><input type="checkbox" data-preuve="dernieres_places"> Preuve simulée : 4 places restantes relevées aujourd’hui (seuil de la maison : 6)</label>
+<label><input type="checkbox" data-preuve="chaque_semaine"> Preuve : rendez-vous chaque mardi</label>
+<label><input type="checkbox" id="approuvee"> La maison a approuvé cette phrase comme formule de style</label>
+<p id="verdict" class="avis" aria-live="polite"></p>
+<h2>Retouche : le motif est SCÉNARISÉ</h2>
+<p class="avis">Studio ne comprend pas le motif. Il cherche quelques mots repères (« trop chargé », « on ne parle pas comme ça »). Sinon, il propose une autre piste.</p>
+<label>Motif <input id="motif" value="trop chargé"></label>
+<label><input type="checkbox" id="photo"> Avec une photo d’inspiration</label>
+<p id="effet" aria-live="polite"></p>
+<script>__DONNEES__</script>
+<script>__ANCIEN__</script>
+<script>__MOTEUR__</script>
+<script>
+const $ = (s) => document.querySelector(s);
+const source = DONNEES.gabarits['second-jet'];
+function jouer(moteur, ordre) {
+  const d = new DOMParser().parseFromString(source, 'text/html');
+  const r = moteur.composer(d, { offre: DONNEES.offre, maison: DONNEES.maison, ordre });
+  return { objet: r.objet, accroche: d.querySelector('.accroche')?.textContent.trim() || '(rien)' };
+}
+for (const [titre, champ, ordre] of [['Phrase sous le nom', 'accroche', 'DEFAULT'], ['Objet', 'objet', 'DEFAULT'], ['Objet, prix en premier', 'objet', 'PRICE_FIRST']]) {
+  const tr = $('#erreurs').insertRow();
+  for (const t of [titre, jouer(Ancien, ordre)[champ], jouer(Studio, ordre)[champ]]) tr.insertCell().textContent = t;
+}
+const faits = Studio.faitsPublies({ offre: DONNEES.offre, maison: DONNEES.maison }).faits;
+function verdict() {
+  const preuves = [...document.querySelectorAll('[data-preuve]:checked')].map((c) => ({ type: c.dataset.preuve, maison: DONNEES.maison.id, date: DONNEES.offre.date, service: 'midi', source: 'gérant', releve: '2027-01-11', restantes: 4, seuil: 6 }));
+  const phrase = $('#phrase').value;
+  const r = Studio.choisirAccroche(phrase, faits, { date: DONNEES.offre.date, aujourdhui: '2027-01-11', preuves, approuves: $('#approuvee').checked ? [{ texte: phrase, maison: DONNEES.maison.id, portee: 'style' }] : [] });
+  $('#verdict').textContent = (r.gardee ? `Gardée (${r.source}) : ` : 'Non établie. Studio ne met pas d’accroche.') + r.texte;
+}
+function effet() {
+  const r = Studio.retoucher({ gabarit: 'premier-jet', voix: null, allege: false }, $('#motif').value, $('#photo').checked);
+  $('#effet').textContent = `Lu comme : ${r.motif}. Composition : ${r.gabarit}${r.allege ? ', allégée' : ''}. Voix : ${r.voix ?? 'inchangée'}. Message au gérant : « ${r.message} »`;
+}
+document.querySelectorAll('#phrase,[data-preuve],#approuvee').forEach((e) => (e.oninput = verdict));
+document.querySelectorAll('#motif,#photo').forEach((e) => (e.oninput = effet));
+verdict(); effet();
+</script>
+</body></html>

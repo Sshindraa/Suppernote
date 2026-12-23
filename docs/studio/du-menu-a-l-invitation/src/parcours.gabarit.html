@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>De la carte à l’invitation</title>
+<style>
+__POLICES__
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:16px/1.45 Karla,system-ui,sans-serif;background:#ecebe7;color:#1b1b1b}
+#studio{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
+header{padding:6px 16px;background:#fff;border-bottom:1px solid #ddd}
+header small{display:block;color:#5c5c5c;font-size:13px}
+h1{font:400 20px/1.25 'Young Serif',Georgia,serif;margin:2px 0 0}
+.titre{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.titre button{width:auto;margin:0;padding:8px 0;font-size:14px}
+header small{line-height:1.3}
+@media (max-width:819px){h1{font-size:18px}}
+main{overflow:auto;padding:12px}
+.mail-boite{position:relative;max-width:640px;margin:0 auto;background:#fff;border:1px solid #d5d3cd;border-radius:10px;overflow:hidden}
+.mail-boite.attente iframe{opacity:.55}
+.attente-note{margin:0;padding:8px 14px;background:#fff6e5;font-size:14px}
+.entete{padding:10px 14px;border-bottom:1px solid #e4e2dc;font-size:14px}
+.entete b{display:block;font-size:15px;overflow-wrap:anywhere}
+iframe{display:block;width:100%;border:0;height:600px}
+#bloque{margin:0;padding:20px}
+aside{background:#fff;border-top:1px solid #ddd;padding:10px 16px calc(10px + env(safe-area-inset-bottom));max-height:52dvh;overflow:auto}
+aside p{margin:0 0 8px}
+button,input,textarea{font:inherit;width:100%;min-height:46px;border-radius:8px;border:1px solid #6f6f6f;background:#fff;color:#1b1b1b;padding:8px 14px;margin-top:6px}
+textarea{min-height:76px}
+button{cursor:pointer}
+button.principal{background:#14532d;border-color:#14532d;color:#fff;font-weight:700}
+button.lien{border:0;background:none;text-decoration:underline;min-height:44px}
+button.plat{display:flex;justify-content:space-between;gap:12px;text-align:left}
+button.plat b{font-weight:700;white-space:nowrap}
+button.plat small{display:block;color:#5c5c5c;font-size:13px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.actions{display:flex;gap:8px}.actions button{flex:1}.actions .principal{flex:2}
+[data-vue]:focus{outline:none}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #b4532f;outline-offset:2px}
+label{display:block;margin-top:8px;font-size:14px}
+.ecart{margin:0 0 10px;padding:8px 10px;border-left:3px solid #9a5b00;background:#fff6e5;font-size:14px}
+.note{font-size:14px;color:#4d4d4d;margin-top:4px}
+.rangee{display:flex;gap:8px}
+[hidden]{display:none!important}
+#connect{min-height:100%;background:#111214;color:#f2efe8;padding:16px}
+#connect .boite{max-width:720px;margin:0 auto}
+#connect h2{font-size:16px;margin:20px 0 6px}
+#connect .ligne{display:flex;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid #2e3036;padding:8px 0;min-height:48px;line-height:1.3}
+#connect .ligne>span:first-child{flex:1}
+#c-carte .annoncer{color:#c9cbd1;font-size:14px;white-space:nowrap}
+#connect small{color:#a7a9b0;display:block;font-size:13px}
+#c-carte button{margin:0;background:transparent;color:#f2efe8;border:0;border-bottom:1px solid #2e3036;border-radius:0;padding:8px 0;text-align:left}
+dialog{color:#1b1b1b;background:#fff;border:0;border-radius:14px;padding:18px;max-width:min(440px,92vw);width:100%}
+dialog::backdrop{background:#0009}
+@media (min-width:820px){
+ #studio{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}
+ header{grid-column:1/-1}
+ aside{border-top:0;border-left:1px solid #ddd;max-height:none;padding:20px}
+}
+</style></head><body>
+<div id="connect" hidden><div class="boite">
+ <small>Connect · Votre site · simulation de l’écran existant</small><h1>La carte</h1>
+ <small>Touchez un plat publié pour l’annoncer.</small>
+ <div id="c-carte"></div>
+ <dialog id="c-annonce" aria-labelledby="c-tete"><p class="note" id="c-tete">Préparer une annonce</p><p><b id="c-titre"></b></p><p class="note" id="c-publie"></p><div id="c-services"></div><button class="lien" id="c-fermer">Annuler</button></dialog>
+</div></div>
+<div id="studio">
+<header><small>Démonstration · maison fictive · rien n’est envoyé</small>
+ <div class="titre"><h1 id="h-titre"></h1><button class="lien" id="h-changer" aria-label="Changer de service">Changer</button></div><div class="rangee" id="h-services" hidden></div></header>
+<main><div class="mail-boite"><p class="attente-note" id="attente" hidden>Aperçu aux couleurs de la maison. Le plat manque.</p><div class="entete"><b id="objet"></b>De : <span id="de"></span> · À : vos clients qui l’acceptent</div>
+<p id="bloque" hidden>Cette proposition n’a pas passé le contrôle du texte. Elle n’est pas montrée.</p><iframe id="apercu" title="Aperçu de l’invitation"></iframe></div></main>
+<aside aria-live="polite">
+ <section tabindex="-1" data-vue="choisir">
+  <p><b id="q-plat"></b></p><p class="note" id="q-source"></p><div id="q-plats"></div>
+  <button class="lien" id="q-tout">Voir toute la carte</button>
+  <button class="lien" id="q-coller">Coller une ligne</button>
+  <form id="f-ligne" hidden><label>La ligne que vous avez déjà écrite <textarea id="i-ligne" placeholder="Jeudi midi : lentilles et saucisse fumée, 16 € le plat"></textarea></label><div id="lu"></div><button class="principal">Reprendre cette ligne</button></form>
+ </section>
+ <section tabindex="-1" data-vue="relire" hidden>
+  <div id="ecart"></div><p id="message" class="note"></p>
+  <div id="portee"></div><div id="notes"></div>
+  <div class="actions"><button id="corriger">Corriger</button><button class="principal" id="oui">Garder en brouillon</button></div><button class="lien" id="retour1" hidden>Revenir à la première proposition</button></section>
+ <section tabindex="-1" data-vue="quoi" hidden><p><b>Qu’est-ce qu’on corrige ?</b></p>
+  <button id="c-prix"></button><button id="c-plat"></button><button id="c-portee">Ce que couvre le prix</button><button id="c-mot">Écrire avec mes mots</button><button id="c-style">Ça ne nous ressemble pas</button>
+  <button class="lien" data-retour>Annuler</button></section>
+ <section tabindex="-1" data-vue="prix" hidden><form id="f-prix">
+  <label id="l-prix"></label><input id="i-prix" inputmode="decimal" pattern="\d{1,3}([.,]\d{1,2})?" aria-labelledby="l-prix">
+  <p class="note" id="n-prix"></p><button class="principal" id="b-prix"></button></form><button class="lien" data-retour>Annuler</button></section>
+ <section tabindex="-1" data-vue="couvre" hidden><p><b id="q-couvre"></b></p>
+  <button data-couvre="plat">Le plat seul</button><button data-couvre="formule">Une formule</button><button data-couvre="personne">Un prix par personne</button><button data-couvre="sans-prix">Continuer sans prix</button></section>
+ <section tabindex="-1" data-vue="mot" hidden><form id="f-mot">
+  <label>Objet de l’e-mail <input id="i-objet"></label><div id="e-objet"></div>
+  <label>Votre mot <textarea id="i-mot"></textarea></label><div id="e-mot"></div>
+  <button class="principal">Garder mon texte</button></form><button class="lien" data-retour>Annuler</button></section>
+ <section tabindex="-1" data-vue="refus" hidden><form id="f-refus">
+  <label>En quelques mots, qu’est-ce qui ne va pas ? (facultatif) <input id="i-refus"></label>
+  <button class="principal">Proposer autrement</button></form><button class="lien" data-retour>Annuler</button></section>
+ <section tabindex="-1" data-vue="gardee" hidden><p><b id="g-titre"></b></p><p class="note">Rien n’est envoyé ni programmé. Votre site n’a pas changé.</p><button id="g-revoir">Revoir</button></section>
+</aside>
+</div>
+<script>__DONNEES__</script>
+<script>__MOTEUR__</script>
+<script>__UI__</script>
+</body></html>

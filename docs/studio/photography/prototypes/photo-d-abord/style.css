@@ -1,0 +1,33 @@
+/* Une main : l'action principale reste en bas, sous le pouce. */
+main{min-height:100dvh;display:flex;flex-direction:column}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px}
+.top button{width:auto;min-height:44px;padding:8px 10px;font-size:14px}
+.dock{position:sticky;bottom:0;margin-top:auto;padding:10px 0 calc(8px + env(safe-area-inset-bottom));background:var(--bg);display:flex;flex-direction:column;gap:6px}
+.pair{display:grid;grid-template-columns:1.5fr 1fr;gap:8px}
+.pair button{font-size:15px;min-height:44px}
+.lens{flex:1;min-height:240px;border:1px solid var(--line);border-radius:16px;background:var(--card);display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;margin:4px 0 8px}
+.big{min-height:64px;font-size:18px}
+.known{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+.known p{margin:0;color:var(--ivory);font-size:15px}
+.known small{display:block;color:var(--muted);font-size:13px}
+.known button{width:auto;flex:none;min-height:44px;font-size:14px;padding:8px 12px}
+.photo{view-transition-name:shot}
+.photo.small-shot{max-height:34vh}
+/* Petits écrans : la photo cède de la place pour que le jour et le plat se lisent sans défiler. */
+@media (max-height:720px){.framed .invite .media.email{max-height:21vh}.framed .invite .words{padding-top:3cqw}.framed .invite .dish{font-size:28px;margin:2px 0 6px}.framed .invite .hours{padding-top:6px}.framed>button{top:46px}.known{margin-bottom:6px}h1{margin-bottom:8px}}
+.framed{position:relative;width:100%;margin:0 auto}
+.framed.instagram_post{max-width:380px}
+.framed.story{max-width:320px}
+.framed .invite .media{view-transition-name:shot}
+.framed>button{position:absolute;right:8px;top:8px;width:auto;min-height:44px;font-size:14px;background:rgba(9,9,9,.82);border-color:transparent;padding:8px 12px}
+.framed.email>button{top:52px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.grid button{flex-direction:column;gap:6px;padding:6px;font-size:14px;min-height:44px}
+.grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}
+dialog{width:min(430px,100%);max-width:100%;margin:auto auto 0;border:1px solid var(--line);border-radius:16px 16px 0 0;background:var(--card);color:var(--ivory);padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 8px}
+dialog .field{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+dialog input[type=text]{font:inherit;width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ivory);padding:10px}
+::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.2s}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none}}

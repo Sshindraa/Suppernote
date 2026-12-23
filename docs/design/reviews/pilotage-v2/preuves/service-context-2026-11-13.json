@@ -1,0 +1,300 @@
+{
+  "generatedAt": "2026-12-21T14:07:49.527Z",
+  "timeZone": "Europe/Paris",
+  "civilDate": "2026-12-21",
+  "civilTime": "15:07",
+  "weekday": 1,
+  "operatingDate": "2026-12-21",
+  "consultedDate": "2026-11-13",
+  "operationalContext": "BETWEEN_SERVICES",
+  "hoursStatus": "CONFIGURED",
+  "services": [
+    {
+      "id": "svc:2026-11-13:0",
+      "operatingDate": "2026-11-13",
+      "index": 0,
+      "start": "2026-11-13T10:45:00.000Z",
+      "end": "2026-11-13T13:00:00.000Z",
+      "startLocal": "2026-11-13T11:45",
+      "endLocal": "2026-11-13T14:00",
+      "openingTime": "11:45",
+      "closingTime": "14:00",
+      "lastBookingTime": "13:45",
+      "lastBookingAt": "2026-11-13T12:45:00.000Z",
+      "crossesMidnight": false,
+      "durationMinutes": 135,
+      "status": "PAST"
+    },
+    {
+      "id": "svc:2026-11-13:1",
+      "operatingDate": "2026-11-13",
+      "index": 1,
+      "start": "2026-11-13T17:15:00.000Z",
+      "end": "2026-11-13T21:45:00.000Z",
+      "startLocal": "2026-11-13T18:15",
+      "endLocal": "2026-11-13T22:45",
+      "openingTime": "18:15",
+      "closingTime": "22:45",
+      "lastBookingTime": "21:15",
+      "lastBookingAt": "2026-11-13T20:15:00.000Z",
+      "crossesMidnight": false,
+      "durationMinutes": 270,
+      "status": "PAST"
+    }
+  ],
+  "currentService": null,
+  "nextService": {
+    "id": "svc:2026-12-21:1",
+    "operatingDate": "2026-12-21",
+    "index": 1,
+    "start": "2026-12-21T17:15:00.000Z",
+    "end": "2026-12-21T21:15:00.000Z",
+    "startLocal": "2026-12-21T18:15",
+    "endLocal": "2026-12-21T22:15",
+    "openingTime": "18:15",
+    "closingTime": "22:15",
+    "lastBookingTime": "21:15",
+    "lastBookingAt": "2026-12-21T20:15:00.000Z",
+    "crossesMidnight": false,
+    "durationMinutes": 240,
+    "status": "UPCOMING"
+  },
+  "previousService": {
+    "id": "svc:2026-12-21:0",
+    "operatingDate": "2026-12-21",
+    "index": 0,
+    "start": "2026-12-21T10:45:00.000Z",
+    "end": "2026-12-21T13:00:00.000Z",
+    "startLocal": "2026-12-21T11:45",
+    "endLocal": "2026-12-21T14:00",
+    "openingTime": "11:45",
+    "closingTime": "14:00",
+    "lastBookingTime": "13:45",
+    "lastBookingAt": "2026-12-21T12:45:00.000Z",
+    "crossesMidnight": false,
+    "durationMinutes": 135,
+    "status": "PAST"
+  },
+  "nextTransition": {
+    "type": "SERVICE_START",
+    "at": "2026-12-21T17:15:00.000Z",
+    "localDateTime": "2026-12-21T18:15",
+    "serviceId": "svc:2026-12-21:1"
+  },
+  "selection": {
+    "mode": "AUTO",
+    "reason": "LAST_SERVICE",
+    "serviceId": "svc:2026-11-13:1"
+  },
+  "service": {
+    "id": "svc:2026-11-13:1",
+    "operatingDate": "2026-11-13",
+    "index": 1,
+    "start": "2026-11-13T17:15:00.000Z",
+    "end": "2026-11-13T21:45:00.000Z",
+    "startLocal": "2026-11-13T18:15",
+    "endLocal": "2026-11-13T22:45",
+    "openingTime": "18:15",
+    "closingTime": "22:45",
+    "lastBookingTime": "21:15",
+    "lastBookingAt": "2026-11-13T20:15:00.000Z",
+    "crossesMidnight": false,
+    "durationMinutes": 270,
+    "status": "PAST",
+    "indicators": {
+      "categories": {
+        "confirmedAwaiting": {
+          "reservations": 13,
+          "covers": 47
+        },
+        "awaitingHumanValidation": {
+          "reservations": 0,
+          "covers": 0
+        },
+        "awaitingCardGuarantee": {
+          "reservations": 0,
+          "covers": 0
+        },
+        "otherPending": {
+          "reservations": 0,
+          "covers": 0
+        },
+        "seated": {
+          "reservations": 0,
+          "covers": 0
+        },
+        "honored": {
+          "reservations": 0,
+          "covers": 0
+        },
+        "cancelled": {
+          "reservations": 0,
+          "covers": 0
+        },
+        "noShow": {
+          "reservations": 0,
+          "covers": 0
+        },
+        "failed": {
+          "reservations": 0,
+          "covers": 0
+        },
+        "expired": {
+          "reservations": 0,
+          "covers": 0
+        }
+      },
+      "totals": {
+        "reservations": 13,
+        "covers": 47,
+        "confirmedForService": {
+          "reservations": 13,
+          "covers": 47
+        },
+        "pending": {
+          "reservations": 0,
+          "covers": 0
+        },
+        "walkInSeated": {
+          "reservations": 0,
+          "covers": 0
+        }
+      },
+      "covers": {
+        "confirmedForService": 47,
+        "stillExpected": 47,
+        "seated": 0,
+        "honored": 0,
+        "alreadyWelcomed": 0,
+        "pending": 0,
+        "walkInSeated": 0,
+        "installedNow": 0
+      },
+      "reservations": {
+        "total": 13,
+        "confirmedForService": 13,
+        "stillExpected": 13,
+        "seated": 0,
+        "honored": 0,
+        "pending": 0,
+        "walkInSeated": 0
+      },
+      "walkIns": {
+        "reservations": 0,
+        "covers": 0
+      },
+      "conditionsUnavailable": false,
+      "balanced": true
+    },
+    "arrivals": {
+      "windowMinutes": 30,
+      "windows": [
+        {
+          "start": "2026-11-13T18:00:00.000Z",
+          "end": "2026-11-13T18:30:00.000Z",
+          "startLocal": "2026-11-13T19:00",
+          "endLocal": "2026-11-13T19:30",
+          "arrivals": 2,
+          "covers": 6,
+          "pendingArrivals": 0,
+          "pendingCovers": 0
+        },
+        {
+          "start": "2026-11-13T18:30:00.000Z",
+          "end": "2026-11-13T19:00:00.000Z",
+          "startLocal": "2026-11-13T19:30",
+          "endLocal": "2026-11-13T20:00",
+          "arrivals": 3,
+          "covers": 12,
+          "pendingArrivals": 0,
+          "pendingCovers": 0
+        },
+        {
+          "start": "2026-11-13T19:00:00.000Z",
+          "end": "2026-11-13T19:30:00.000Z",
+          "startLocal": "2026-11-13T20:00",
+          "endLocal": "2026-11-13T20:30",
+          "arrivals": 4,
+          "covers": 17,
+          "pendingArrivals": 0,
+          "pendingCovers": 0
+        },
+        {
+          "start": "2026-11-13T19:30:00.000Z",
+          "end": "2026-11-13T20:00:00.000Z",
+          "startLocal": "2026-11-13T20:30",
+          "endLocal": "2026-11-13T21:00",
+          "arrivals": 3,
+          "covers": 10,
+          "pendingArrivals": 0,
+          "pendingCovers": 0
+        },
+        {
+          "start": "2026-11-13T20:00:00.000Z",
+          "end": "2026-11-13T20:30:00.000Z",
+          "startLocal": "2026-11-13T21:00",
+          "endLocal": "2026-11-13T21:30",
+          "arrivals": 1,
+          "covers": 2,
+          "pendingArrivals": 0,
+          "pendingCovers": 0
+        }
+      ],
+      "firstWindow": {
+        "start": "2026-11-13T18:00:00.000Z",
+        "end": "2026-11-13T18:30:00.000Z",
+        "startLocal": "2026-11-13T19:00",
+        "endLocal": "2026-11-13T19:30",
+        "arrivals": 2,
+        "covers": 6,
+        "pendingArrivals": 0,
+        "pendingCovers": 0
+      },
+      "peak": {
+        "covers": 17,
+        "windows": [
+          {
+            "start": "2026-11-13T19:00:00.000Z",
+            "end": "2026-11-13T19:30:00.000Z",
+            "startLocal": "2026-11-13T20:00",
+            "endLocal": "2026-11-13T20:30",
+            "arrivals": 4,
+            "covers": 17
+          }
+        ],
+        "tied": false
+      },
+      "nextArrival": null,
+      "nextPendingArrival": null,
+      "remaining": {
+        "arrivals": 13,
+        "covers": 47,
+        "pendingArrivals": 0,
+        "pendingCovers": 0
+      },
+      "nextTwoHours": {
+        "from": "2026-12-21T14:07:49.527Z",
+        "to": "2026-12-21T16:07:49.527Z",
+        "arrivals": 0,
+        "covers": 0,
+        "pendingArrivals": 0,
+        "pendingCovers": 0
+      }
+    }
+  },
+  "unassigned": {
+    "date": "2026-11-13",
+    "reason": "OUTSIDE_OPENING_HOURS",
+    "reservations": 3,
+    "covers": 12,
+    "pending": {
+      "reservations": 0,
+      "covers": 0
+    }
+  },
+  "reliability": {
+    "level": "COMPLETE",
+    "issues": [],
+    "seatingTracking": "MANUAL_NOT_LIVE"
+  }
+}

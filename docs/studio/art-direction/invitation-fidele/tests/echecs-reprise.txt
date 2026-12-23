@@ -1,0 +1,36 @@
+Sorties avant correction (moteur livré le 22/12), Chromium 159.0.8154.112.
+
+## tests/coeur.test.mjs
+not ok 1 - « Servi en terrasse. » sans preuve : pas d’accroche
+not ok 3 - « Les dernières places pour mardi. » sans preuve : pas d’accroche
+not ok 5 - « Comme chaque mardi, on vous attend. » sans preuve : pas d’accroche
+not ok 23 - « dernières places » sans date de relevé ni date du jour : aucune fraîcheur
+not ok 24 - ancien texte libre sans portée explicite : jamais réutilisé, même chaleureux
+not ok 25 - formule de style correctement limitée : gardée chez elle, pas ailleurs
+not ok 26 - jour incompatible : ni par l’approbation, ni par la preuve, même sans « jours » déclaré
+not ok 27 - une approbation ne remplace jamais une preuve
+not ok 28 - expression de la maison liée à une preuve : gardée avec la preuve, retirée sans
+not ok 29 - preuve expirée ou occasion passée : retirée
+not ok 30 - « dernières places » : il faut un nombre relevé ce jour, pas seulement une date
+not ok 31 - texte approuvé pour une occasion : pas réutilisé à une autre date
+not ok 32 - contrainte que le programme ne sait pas évaluer : pas de réutilisation
+not ok 33 - type d’offre changé : l’ancien libellé ne survit pas, ni dans le corps ni dans l’objet
+# tests 33
+# pass 19
+# fail 14
+
+## tests/rendu.test.mjs
+not ok 14 - voix directe : « Servi en terrasse. » approuvée ne passe pas sans preuve ni le bon jour
+not ok 15 - rédaction ordinaire : « Servi en terrasse. » approuvée ne passe pas davantage
+not ok 16 - voix directe : « Les dernières places pour mardi. » approuvée ne passe pas sans preuve ni le bon jour
+not ok 17 - rédaction ordinaire : « Les dernières places pour mardi. » approuvée ne passe pas davantage
+not ok 18 - voix directe : « À vendredi ! » approuvée ne passe pas sans preuve ni le bon jour
+not ok 20 - trois gabarits, voix par défaut, directe et sobre : aucun des trois contournements
+not ok 21 - phrase propre à la maison : gardée en voix directe sur les trois gabarits, pas chez une autre maison
+not ok 22 - sans mots applicables, la voix directe suit la maison : pas la même phrase partout, ou aucune
+not ok 23 - accroche non établie : le plat se suffit, aucune phrase de remplacement
+not ok 24 - contrôle final indépendant : une phrase émise à tort est signalée dans le corps, le pied et l’objet
+not ok 25 - tarif devenu formule avec l’ancien libellé : corps et objet suivent le type
+# tests 25
+# pass 14
+# fail 11

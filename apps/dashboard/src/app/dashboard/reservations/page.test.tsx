@@ -13,12 +13,25 @@ const mocks = vi.hoisted(() => ({
   isMobile: false,
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  siteTimeZone: undefined as string | undefined,
   searchParams: new URLSearchParams(),
   replace: vi.fn(),
   customerChanges: [] as unknown[],
 }));
 
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
+
+// Les commandes attendent un rôle connu : ici un responsable, sites chargés.
+vi.mock('@/features/sites/site-context', () => ({
+  useSiteSelection: () => ({
+    activeSiteId: 'org_test',
+    activeSite: {
+      id: 'org_test',
+      timezone: mocks.siteTimeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    },
+    status: 'ready',
+  }),
+}));
 
 vi.mock('@/lib/api', () => ({
   useApi: () => mocks,
@@ -51,6 +64,8 @@ vi.mock('@/components/ConfirmDialog', () => ({
     confirmLabel: string;
   }) => (open ? <button onClick={onConfirm}>{confirmLabel}</button> : null),
 }));
+
+const PAST = { reservedAt: '2020-06-05T19:00:00.000Z', startsAt: '2020-06-05T19:00:00.000Z' };
 
 function makeReservation(overrides: Partial<Reservation> = {}): Reservation {
   return {
@@ -89,6 +104,7 @@ function makeWaitingListEntry(overrides: Partial<WaitingListEntry> = {}): Waitin
 
 describe('ReservationsPage', () => {
   beforeEach(() => {
+    mocks.siteTimeZone = undefined;
     vi.clearAllMocks();
     mocks.isMobile = false;
     Element.prototype.scrollIntoView = vi.fn();
@@ -113,6 +129,7 @@ describe('ReservationsPage', () => {
 
   describe('création par l’équipe', () => {
     beforeEach(() => {
+      mocks.siteTimeZone = 'Europe/Paris';
       mocks.get.mockImplementation((path: string) => {
         if (path.startsWith('reservations/staff-availability'))
           return Promise.resolve({
@@ -695,7 +712,8 @@ describe('ReservationsPage', () => {
   });
 
   it('termine le service via la transition canonique et recharge la réponse serveur', async () => {
-    const seated = makeReservation({ state: 'SEATED', status: 'SEATED', tableId: 't1' });
+    // « Terminer » n'existe qu'à partir du créneau.
+    const seated = makeReservation({ state: 'SEATED', status: 'SEATED', tableId: 't1', ...PAST });
     mocks.get
       .mockResolvedValueOnce([seated])
       .mockResolvedValueOnce([
@@ -718,7 +736,7 @@ describe('ReservationsPage', () => {
   it('garde le statut et bloque une seconde action pendant une mutation échouée', async () => {
     let rejectMutation!: (reason: Error) => void;
     mocks.get.mockResolvedValue([makeReservation({ state: 'PENDING' })]);
-    mocks.patch.mockReturnValue(
+    mocks.post.mockReturnValue(
       new Promise((_resolve, reject) => {
         rejectMutation = reject;
       }),
@@ -728,9 +746,88 @@ describe('ReservationsPage', () => {
     fireEvent.click(confirm);
     expect(screen.getByRole('button', { name: 'En cours…' })).toBeDisabled();
     rejectMutation(new Error('Service indisponible'));
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Service indisponible'));
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith('Alice : Service indisponible'),
+    );
     expect(screen.getByText('En attente')).toBeInTheDocument();
-    expect(mocks.patch).toHaveBeenCalledTimes(1);
+    expect(mocks.post).toHaveBeenCalledTimes(1);
+    expect(mocks.patch).not.toHaveBeenCalled();
+  });
+
+  it('explique l’indisponibilité tant que l’empreinte est attendue (confirmation désactivée)', async () => {
+    mocks.get.mockResolvedValue([
+      makeReservation({
+        id: 'pending-guarantee',
+        state: 'PENDING',
+        confirmationRequirements: {
+          requiresManualValidation: true,
+          requiresCardGuarantee: true,
+          guaranteeState: 'AWAITING',
+        },
+      }),
+    ]);
+    render(<ReservationsPage />);
+
+    const action = await screen.findByRole('button', { name: 'Empreinte attendue' });
+    expect(action).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Confirmer' })).not.toBeInTheDocument();
+    fireEvent.click(action);
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.patch).not.toHaveBeenCalled();
+  });
+
+  it('propose « À valider » une fois l’empreinte enregistrée', async () => {
+    mocks.get.mockResolvedValue([
+      makeReservation({
+        id: 'pending-valid',
+        state: 'PENDING',
+        confirmationRequirements: {
+          requiresManualValidation: true,
+          requiresCardGuarantee: true,
+          guaranteeState: 'SATISFIED',
+        },
+      }),
+    ]);
+    mocks.post.mockResolvedValue(
+      makeReservation({ id: 'pending-valid', state: 'CONFIRMED', status: 'CONFIRMED' }),
+    );
+    render(<ReservationsPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'À valider' }));
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith('reservations/pending-valid/confirm', {
+        expected: { startsAt: '2099-06-05T19:00:00.000Z', partySize: 2 },
+      }),
+    );
+  });
+
+  it('affiche proprement un 409 GUARANTEE_PENDING si la confirmation est contournée', async () => {
+    mocks.get.mockResolvedValue([
+      makeReservation({
+        id: 'pending-race',
+        state: 'PENDING',
+        confirmationRequirements: {
+          requiresManualValidation: true,
+          requiresCardGuarantee: true,
+          guaranteeState: 'SATISFIED',
+        },
+      }),
+    ]);
+    mocks.post.mockRejectedValue(
+      toApiError(409, {
+        error:
+          "Empreinte bancaire attendue : la réservation pourra être confirmée une fois l'empreinte enregistrée.",
+        code: 'GUARANTEE_PENDING',
+      }),
+    );
+    render(<ReservationsPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'À valider' }));
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        'Empreinte bancaire attendue : la réservation pourra être confirmée une fois l’empreinte enregistrée.',
+      ),
+    );
   });
 
   it('traduit un conflit d’état (créneau terminé, liste périmée) et rafraîchit la liste', async () => {
@@ -766,6 +863,7 @@ describe('ReservationsPage', () => {
         status: 'SEATED',
         customerName: 'Bob',
         tableId: 't1',
+        ...PAST,
       }),
       makeReservation({
         id: 'honored',
@@ -1325,7 +1423,7 @@ describe('ReservationsPage — lien depuis la carte « Ce soir »', () => {
     expect(mocks.get).toHaveBeenCalledWith('v2/reservations/day?date=2099-06-05');
   });
 
-  it('retire la réservation et le jour de l’URL à la fermeture, pour les rouvrir au clic suivant', async () => {
+  it('retire la réservation de l’URL à la fermeture et garde le jour choisi', async () => {
     mocks.searchParams = new URLSearchParams({ date: '2099-06-05', reservation: 'r1' });
     mocks.get.mockResolvedValue([makeReservation({ id: 'r1' })]);
     render(<ReservationsPage />);
@@ -1336,7 +1434,7 @@ describe('ReservationsPage — lien depuis la carte « Ce soir »', () => {
     expect(mocks.replace).toHaveBeenCalledTimes(1);
     const [url, options] = mocks.replace.mock.calls[0];
     expect(url).not.toContain('reservation=');
-    expect(url).not.toContain('date=');
+    expect(url).toContain('date=2099-06-05');
     expect(options).toEqual({ scroll: false });
   });
 });

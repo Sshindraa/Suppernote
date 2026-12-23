@@ -119,7 +119,7 @@ export function useApi(options: { requireSession?: boolean } = {}) {
   );
 
   const get = useCallback(
-    <T = unknown>(path: string, options?: { signal?: AbortSignal }) =>
+    <T = unknown>(path: string, options?: Pick<ApiRequestOptions, 'signal' | 'headers'>) =>
       apiFetch<T>('GET', path, undefined, options),
     [apiFetch],
   );

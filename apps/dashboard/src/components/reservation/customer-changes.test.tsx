@@ -34,7 +34,9 @@ describe('customer changes', () => {
   beforeEach(() => localStorage.clear());
 
   it('décrit l’ancien et le nouvel horaire', () => {
-    expect(describeCustomerChange(modified)).toContain('20:00 → 21:30, 2 → 4 pers.');
+    expect(
+      describeCustomerChange(modified, Intl.DateTimeFormat().resolvedOptions().timeZone),
+    ).toContain('20:00 → 21:30, 2 → 4 pers.');
     expect(describeCustomerChange(cancelled)).toContain('Bob a annulé');
   });
 

@@ -172,16 +172,23 @@ automatiquement les artefacts d'avant le build et redémarre les services.
 
 ### Rollback manuel (deploy réussi mais régression en prod)
 
+> ⚠️ `rollback` agit **immédiatement**, même sans nom de release : ce n'est pas une commande de
+> liste. Toujours nommer la release visée.
+
 ```bash
-# Lister les releases disponibles
-ssh suppernote 'bash /opt/suppernote/scripts/deploy.sh --env prod --confirm-production rollback'
+ssh suppernote
+cd /opt/suppernote
 
-# Rollback vers la release précédente (recommandé)
-ssh suppernote 'bash /opt/suppernote/scripts/deploy.sh --env prod --confirm-production rollback'
+# Lecture seule : les releases complètes, la plus récente d'abord (noms = dates UTC).
+# La 1re ligne est la version en ligne, la 2e la précédente.
+ls -r releases | grep -E '^[0-9]{8}T[0-9]{6}Z$' | head -3
 
-# Rollback vers une release spécifique
-ssh suppernote 'bash /opt/suppernote/scripts/deploy.sh --env prod --confirm-production rollback 20260626T130000Z'
+# Revenir à la release choisie (exemple de nom : 20260626T130000Z)
+bash scripts/deploy.sh --env prod --confirm-production rollback <RELEASE>
 ```
+
+Sans nom, le script prend le 2e dossier, `-pre` compris. Après un déploiement sans build
+(documentation seule), ce dossier contient la version déjà en ligne.
 
 Le rollback :
 
@@ -284,7 +291,7 @@ le cron correspondant sur le VPS, sinon la sauvegarde s'arrête sans message.
 | `scripts/database/backup-postgres-r2.sh`      | Copie hors site R2 : garde-fou de quota, upload, SHA256, rétention 30 j                                                             | Cron `/etc/cron.d/suppernote-r2-backup`, chemin direct `/opt/suppernote/scripts/database/` ; versionné dans `infra/cron/suppernote-r2-backup`                                                                | Actif                    |
 | `scripts/database/backup-staging-postgres.sh` | Wrapper staging : fixe `POSTGRES_DB=sokar_staging` et `BACKUP_DIR=/var/backups/suppernote-staging`, puis lance `backup-postgres.sh` | Cron `/etc/cron.d/suppernote-staging-postgres-backup` via `/usr/local/sbin/suppernote-staging-backup-postgres` ; installé par `suppernote-deploy-root install-runtime staging` et `setup-staging.sh`         | Actif                    |
 | `scripts/ops/db-backup.sh`                    | Bibliothèque sourcée par `deploy.sh` : dump et restauration avant déploiement, utilisés par le rollback                             | `deploy.sh` (pas de cron)                                                                                                                                                                                    | Actif                    |
-| `scripts/database/restore-postgres-backup.sh` | Restaure un dump dans une base. Refuse la base `sokar` sauf avec `SKIP_PROD_GUARD=1`                                                | Manuel, procédure P0 ci-dessous                                                                                                                                                                              | Actif                    |
+| `scripts/database/restore-postgres-backup.sh` | Restaure un dump dans une base. Refuse la base `sokar` sauf avec `SKIP_PROD_GUARD=1`                                                | Manuel, voir « Restauration en production »                                                                                                                                                                  | Actif                    |
 | `scripts/database/test-restore-vierge.sh`     | Exercice de restauration de bout en bout dans une base temporaire                                                                   | `suppernote-deploy-root restore-test` (root) ou manuel                                                                                                                                                       | Actif                    |
 | `scripts/_archive/install-r2-backup.sh`       | Installation ponctuelle du cron R2                                                                                                  | Rien : déjà exécutée sur le VPS                                                                                                                                                                              | Archivé, ne pas relancer |
 
@@ -321,74 +328,45 @@ KEEP_DB=1 bash scripts/database/test-restore-vierge.sh
 **À exécuter au moins une fois après chaque changement de schéma
 (migration Prisma) et idéalement une fois par semaine.**
 
-### Procédure de restauration en production (P0 — perte de données)
+### Restauration en production (P0 — perte de données)
 
-> ⚠️ Cette procédure écrase la base de production. À n'utiliser qu'en cas
-> de perte de données confirmée (corruption, drop accidentel, ransomware).
+> ⚠️ **Il n'existe pas de script de restauration de la production testé.** L'ancienne suite de
+> commandes a été retirée : elle ne pouvait pas aboutir (renommage de la base depuis elle-même,
+> nom horodaté non interprété, seule l'API arrêtée). Ne pas improviser seul.
 
-1. **Identifier le dump à restaurer** :
+Une restauration efface tout ce qui est arrivé après la sauvegarde choisie. Sans risque pour la base
+en service, à faire d'abord :
 
-   ```bash
-   rclone lsf r2:sokar-backups/postgres/ --sort-by modtime --max-depth 1 | tail -5
-   ```
+```bash
+# Copie vérifiée de l'état actuel
+sudo /usr/local/sbin/suppernote-deploy-root backup-db prod
 
-2. **Télécharger le dump** :
+# La dernière copie R2 se restaure-t-elle ? (base temporaire, pas la production)
+sudo /usr/local/sbin/suppernote-deploy-root restore-test prod
 
-   ```bash
-   rclone copyto r2:sokar-backups/postgres/<TIMESTAMP>.dump /tmp/restore.dump
-   ```
+# Copies disponibles hors site
+PATH="$HOME/bin:$PATH" rclone lsf r2:sokar-backups/postgres/ | sort | tail -5
+```
 
-3. **Stopper l'API** (éviter les écritures pendant le restore) :
+La restauration elle-même se prépare à deux, avec ces règles :
 
-   ```bash
-   pm2 stop suppernote-api
-   ```
-
-4. **Sauvegarder la base cassée** (pour forensic) :
-
-   ```bash
-   docker exec infra-postgres-1 psql -U sokar -c \
-     'ALTER DATABASE sokar RENAME TO sokar_broken_$(date +%Y%m%d);'
-   ```
-
-5. **Restaurer** (la garde anti-prod est levée explicitement) :
-
-   ```bash
-   SKIP_PROD_GUARD=1 bash scripts/database/restore-postgres-backup.sh /tmp/restore.dump sokar
-   ```
-
-6. **Vérifier l'intégrité** :
-
-   ```bash
-   docker exec infra-postgres-1 psql -U sokar -c \
-     "SELECT count(*) FROM pg_tables WHERE schemaname = 'public';"
-   docker exec infra-postgres-1 psql -U sokar -c \
-     "SELECT count(*) FROM restaurants;"
-   ```
-
-7. **Relancer l'API** :
-
-   ```bash
-   pm2 start suppernote-api
-   curl -fsS https://api.suppernote.com/health
-   ```
-
-8. **Post-mortem** : documenter la cause de la perte, le RTO/RPO observé,
-   et vérifier que le backup suivant s'exécute normalement.
+- arrêter les quatre services (`suppernote-api`, `suppernote-workers`, `suppernote-dashboard`,
+  `suppernote-connect`), pas seulement l'API ;
+- restaurer dans une **nouvelle** base, la vérifier, puis échanger les noms en gardant l'ancienne ;
+- ne pas lancer `restore-postgres-backup.sh` avec `SKIP_PROD_GUARD=1` sur `sokar` : il supprime la
+  base avant de restaurer.
 
 ### Vérifier que le cron tourne sur le VPS
 
 ```bash
-ssh suppernote 'crontab -l | grep backup'
+ssh suppernote 'ls /etc/cron.d/ | grep suppernote'
 ssh suppernote 'tail -20 /var/log/suppernote/postgres-r2-backup.log'
-rclone ls r2:sokar-backups/postgres/ | tail -5
+ssh suppernote 'PATH="$HOME/bin:$PATH" rclone lsf r2:sokar-backups/postgres/ | sort | tail -5'
 ```
 
-Si le dernier dump date de plus de 24h, redéployer :
-
-```bash
-VPS_HOST=suppernote bash scripts/_archive/install-r2-backup.sh --test
-```
+Si le dernier dump date de plus de 24 h, lire le journal ci-dessus avant toute action. Les crons
+sont installés par `suppernote-deploy-root install-runtime prod` ; ne pas relancer le script archivé
+`install-r2-backup.sh`.
 
 ---
 

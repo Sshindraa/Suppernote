@@ -3,18 +3,20 @@ import { StatusBadge } from '@/components/StatusBadge';
 import type { ReportedDelay } from '@/types/api';
 
 function arrivalLabel(delay: ReportedDelay, timeZone?: string): string {
+  if (!timeZone) return `Retard annoncé · +${delay.minutes} min`;
   const parts = new Intl.DateTimeFormat('fr-FR', {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-    ...(timeZone ? { timeZone } : {}),
+    timeZone,
   }).formatToParts(new Date(delay.expectedAt));
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '00';
   return `Retard annoncé · vers ${Number(get('hour'))} h ${get('minute')}`;
 }
 
 /**
- * Retard annoncé par le client au téléphone. Sans fuseau, l'heure suit celle de la vue (navigateur).
+ * Retard annoncé par le client au téléphone. Sans fuseau, seule la durée est montrée : l'heure
+ * d'arrivée n'est jamais convertie avec celui de l'appareil.
  * `compact` : plan de salle, où la place manque ; le détail reste lisible au survol et par lecteur d'écran.
  */
 export function ReportedDelayBadge({

@@ -14,7 +14,8 @@
 # Anti-spam : cooldown 30 min par check, état dans ${STATE_DIR}. Un message de
 # rétablissement ✅ est envoyé quand un check repasse au vert.
 #
-# Heartbeat externe (panne totale du VPS) : si tous les checks passent et que
+# Heartbeat externe (panne totale du VPS) : si aucun check n'échoue (l'avertissement disque ne
+# compte pas) et que
 # HEALTHCHECKS_PING_URL est défini, l'URL est pingée. Chez un superviseur
 # externe (healthchecks.io, Better Stack, Uptime Kuma…), configurer un
 # heartbeat toutes les 10 min : si le VPS est totalement down, l'absence de
@@ -155,10 +156,13 @@ check_offsite_backup() {
       "Journal de backup offsite introuvable ($log). Vérifier le cron suppernote-r2-backup."
     return 0
   fi
-  local recent last
-  recent=$(find "$log" -mmin "-$max_age" -print -quit 2>/dev/null)
-  last=$(tail -n 1 "$log" 2>/dev/null)
-  if [ -n "$recent" ] && [ "${last#*Backup offsite sokar terminé}" != "$last" ]; then
+  # On juge la dernière réussite horodatée, pas la dernière ligne : pendant la sauvegarde
+  # (04:00, heure de Paris), le journal finit par une ligne d'étape.
+  local last_ok cutoff
+  last_ok=$(grep -F 'Backup offsite sokar terminé' "$log" 2>/dev/null | tail -n 1 | sed -n 's/^\[\([^]]*\)\].*/\1/p')
+  cutoff=$(date -u -d "-$max_age minutes" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null ||
+    date -u -v "-${max_age}M" '+%Y-%m-%dT%H:%M:%SZ')
+  if [[ -n "$last_ok" && "$last_ok" > "$cutoff" ]]; then
     ok "offsite-backup" "Backup offsite R2"
   else
     fail "offsite-backup" "CRITIQUE" \
@@ -176,8 +180,12 @@ check_disk() {
     fail "disk" "CRITIQUE" \
       "Disque / à ${usage}% (seuil ${DISK_CRIT_PCT}%). Libérer : anciennes releases /opt/suppernote/releases, dumps /var/backups/suppernote, logs /var/log/suppernote, docker system prune."
   elif [ "$usage" -ge "$DISK_WARN_PCT" ]; then
+    # Alerte sans couper le heartbeat : sinon la production passe « DOWN » à l'extérieur
+    # alors qu'elle répond.
+    local all_ok="$ALL_OK"
     fail "disk" "WARNING" \
       "Disque / à ${usage}% (seuil d'attention ${DISK_WARN_PCT}%). Prévoir un nettoyage avant saturation."
+    ALL_OK="$all_ok"
   else
     ok "disk" "Disque /"
   fi

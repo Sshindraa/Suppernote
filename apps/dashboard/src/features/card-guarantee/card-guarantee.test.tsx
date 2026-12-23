@@ -157,6 +157,31 @@ describe('empreinte sur la fiche réservation', () => {
     );
   });
 
+  it('ne présente pas une réservation en attente comme confirmée quand la carte manque', async () => {
+    mocks.get.mockResolvedValue({ data: null });
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+    render(
+      <ReservationCardGuarantee
+        reservation={{ id: 'res-1', reservedAt: tomorrow, state: 'PENDING' }}
+      />,
+    );
+    expect(
+      await screen.findByText(/ne sera confirmée qu’après l’enregistrement de l’empreinte/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/La réservation reste confirmée/)).not.toBeInTheDocument();
+  });
+
+  it('conserve la formulation existante pour une réservation déjà confirmée', async () => {
+    mocks.get.mockResolvedValue({ data: null });
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+    render(
+      <ReservationCardGuarantee
+        reservation={{ id: 'res-1', reservedAt: tomorrow, state: 'CONFIRMED' }}
+      />,
+    );
+    expect(await screen.findByText(/La réservation reste confirmée/)).toBeInTheDocument();
+  });
+
   it('renvoie le lien tant que la carte n’est pas enregistrée', async () => {
     const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
     mocks.get.mockResolvedValue({

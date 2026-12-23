@@ -26,6 +26,8 @@ export type RestaurantSite = {
   siteStatus: string;
   isPrimary: boolean;
   role: string;
+  /** Fuseau IANA de l'établissement. */
+  timezone?: string | null;
 };
 
 type SitesResponse = {

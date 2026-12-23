@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useApi } from '@/lib/api';
 import { useSiteSelection } from '@/features/sites/site-context';
@@ -22,6 +22,8 @@ import {
 import { FloorPlanCanvas } from './_components/FloorPlanCanvas';
 import { FloorPlanCrud } from './_components/FloorPlanCrud';
 import { DataFetchError } from '@/components/DataFetchError';
+import { RestaurantTimeNotice } from '@/components/RestaurantTimeNotice';
+import { useRestaurantTimeZone } from '@/lib/use-restaurant-time';
 import { Plus } from 'lucide-react';
 
 function getDefaultFloorPlan(floorPlans: FloorPlanSummary[]): FloorPlanSummary | null {
@@ -38,11 +40,14 @@ export default function FloorPlanPage() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const activeView = searchParams.get('view') === 'edit-plan' ? 'edit-plan' : 'service-live';
-  // Créer un plan est réservé aux responsables : l'équipe de service et la lecture seule voient une consigne.
-  const { activeSite } = useSiteSelection();
+  // Modifier le plan est réservé aux responsables (ancien compte sans rôle compris). Droits pas
+  // encore connus, lecture seule ou équipe de service : la vue de service, même par lien direct.
+  const { activeSite, status: rightsStatus } = useSiteSelection();
   const canEditPlan =
-    !activeSite?.role || activeSite.role === 'OWNER' || activeSite.role === 'MANAGER';
+    rightsStatus === 'ready' &&
+    (!activeSite?.role || activeSite.role === 'OWNER' || activeSite.role === 'MANAGER');
+  const activeView =
+    searchParams.get('view') === 'edit-plan' && canEditPlan ? 'edit-plan' : 'service-live';
   const requestedFloorPlanId = searchParams.get('floorPlanId');
   const reportedReservationId = searchParams.get('reservationId');
   const reportedDelayReportId = searchParams.get('delayReportId');
@@ -66,6 +71,17 @@ export default function FloorPlanPage() {
   const [selectedFloorPlanId, setSelectedFloorPlanId] = useState<string | null>(null);
   const [listError, setListError] = useState('');
   const [listLoading, setListLoading] = useState(true);
+  const timeZone = useRestaurantTimeZone();
+  // Changement d'établissement : ni les plans ni la sélection de la maison précédente.
+  const [siteShown, setSiteShown] = useState(orgId);
+  if (siteShown !== orgId) {
+    setSiteShown(orgId);
+    setFloorPlans(null);
+    setSelectedFloorPlanId(null);
+    setListLoading(true);
+  }
+  const orgRef = useRef(orgId);
+  orgRef.current = orgId;
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [createName, setCreateName] = useState('');
@@ -90,6 +106,7 @@ export default function FloorPlanPage() {
     setListError('');
     try {
       const data = await get<FloorPlanSummary[]>(`restaurants/${orgId}/floor-plans`);
+      if (orgRef.current !== orgId) return;
       setFloorPlans(data);
       const defaultPlan = getDefaultFloorPlan(data);
       let persistedFloorPlanId: string | null = null;
@@ -258,15 +275,18 @@ export default function FloorPlanPage() {
         </div>
       )}
 
-      {selectedFloorPlanId && activeView === 'service-live' && (
+      {selectedFloorPlanId && activeView === 'service-live' && !timeZone && (
+        <RestaurantTimeNotice />
+      )}
+      {selectedFloorPlanId && activeView === 'service-live' && timeZone && (
         <FloorPlanCanvas
-          key={`service-live-${selectedFloorPlanId}`}
+          key={`service-live-${orgId}-${selectedFloorPlanId}`}
           orgId={orgId}
           mode="service"
           floorPlanId={selectedFloorPlanId}
           initialDelayImpact={initialDelayImpact}
           onInitialDelayApplied={clearReportedDelay}
-          onRequestEdit={openFloorPlanEditor}
+          onRequestEdit={canEditPlan ? openFloorPlanEditor : undefined}
         />
       )}
       {selectedFloorPlanId && activeView === 'edit-plan' && designTab === 'visual' && (

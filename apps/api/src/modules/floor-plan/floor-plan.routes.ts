@@ -156,6 +156,11 @@ const DateQuerySchema = z.object({
   floorPlanId: z.string().optional(),
 });
 
+const PlanningQuerySchema = DateQuerySchema.extend({
+  // La Salle en direct demande aussi les tables restées assises depuis la veille.
+  carrySeated: z.string().optional(),
+});
+
 const ReallocateReservationSchema = z.object({
   tableId: z.string().min(1),
 });
@@ -995,8 +1000,10 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
         return reply.status(403).send({ error: 'Accès refusé' });
       }
 
-      const query = DateQuerySchema.parse(req.query);
-      const reservations = await service.getPlanning(restaurantId, query.date, query.floorPlanId);
+      const query = PlanningQuerySchema.parse(req.query);
+      const reservations = await service.getPlanning(restaurantId, query.date, query.floorPlanId, {
+        carrySeated: query.carrySeated === '1',
+      });
       return reply.send(reservations);
     },
   );

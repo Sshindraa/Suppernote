@@ -574,6 +574,7 @@ export class FloorPlanService {
     restaurantId: string,
     date: string,
     floorPlanId?: string,
+    { carrySeated = false }: { carrySeated?: boolean } = {},
   ): Promise<PlanningReservation[]> {
     let floorPlan: FloorPlanWithSections;
     if (floorPlanId) {
@@ -596,13 +597,23 @@ export class FloorPlanService {
     const timeZone = restaurant?.timezone ?? 'Europe/Paris';
     const start = zonedTimeToUtc(date, '00:00', timeZone);
     const end = zonedTimeToUtc(date, '23:59:59.999', timeZone);
+    const day: Prisma.ReservationWhereInput = {
+      startsAt: { gte: start, lte: end },
+      state: { in: ['PENDING', 'CONFIRMED', 'SEATED'] },
+    };
+    // Après minuit, un groupe assis la veille occupe toujours sa table. Au-delà de 12 h avant
+    // minuit, c'est une libération oubliée : on ne la fait pas réapparaître.
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
+    const carried: Prisma.ReservationWhereInput | null =
+      carrySeated && date === today
+        ? {
+            state: 'SEATED',
+            startsAt: { gte: new Date(start.getTime() - 12 * 60 * 60_000), lt: start },
+          }
+        : null;
 
     const reservations = await this.prisma.reservation.findMany({
-      where: {
-        restaurantId,
-        startsAt: { gte: start, lte: end },
-        state: { in: ['PENDING', 'CONFIRMED', 'SEATED'] },
-      },
+      where: { restaurantId, ...(carried ? { OR: [day, carried] } : day) },
       select: {
         id: true,
         tableId: true,

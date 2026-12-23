@@ -2441,6 +2441,8 @@ function TableCard({
               >
                 {status.status === 'free' ? (
                   <CircleCheck size={screenPx?.(8) ?? 12} className="shrink-0 text-success" />
+                ) : screenPx && lit ? (
+                  <span className="tabular-nums">fin {liveEndTime}</span>
                 ) : screenPx && liveStartTime ? (
                   // Sur une petite carte, l'heure dit plus que le mot « Réservée ».
                   <span className="tabular-nums">{liveStartTime}</span>
@@ -2466,6 +2468,22 @@ function TableCard({
             />
           ) : null}
         </div>
+        {/* Petite carte : le prénom ne tient pas dedans, il se lit dessous. */}
+        {screenPx && lit && liveReservation && !isOverlay ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute z-10 truncate text-center font-semibold text-floor-table-text"
+            style={{
+              top: liveBodyTop + liveBodyHeight + screenPx(3),
+              left: -screenPx(8),
+              width: width + screenPx(16),
+              fontSize: screenPx(10),
+              lineHeight: 1.2,
+            }}
+          >
+            {formatCustomerName(liveReservation.customerName)}
+          </span>
+        ) : null}
       </>
       {isSelected && editable && !isOverlay && onResizeStart ? (
         <div
@@ -4070,7 +4088,8 @@ export function FloorPlanCanvas({
           planResult,
         ] = await Promise.allSettled([
           getRef.current<PlanningReservation[]>(
-            `restaurants/${orgId}/floor-plan/reservations?${query}`,
+            // La salle montre aussi les tables encore assises depuis la veille.
+            `restaurants/${orgId}/floor-plan/reservations?${query}&carrySeated=1`,
             {
               signal: controller.signal,
             },

@@ -27,6 +27,9 @@ bash scripts/deploy.sh --env prod --confirm-production rollback
 bash scripts/deploy.sh --env prod --confirm-production rollback 20260726T194319Z
 ```
 
+Les releases ne contiennent pas le cache de compilation de Next (`.next/cache`) : après un retour
+arrière, le serveur le recrée au besoin.
+
 ## Rollback avec restauration DB
 
 Par défaut, le rollback restaure uniquement les artefacts (API, dashboard, connect).

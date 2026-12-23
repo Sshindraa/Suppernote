@@ -210,6 +210,29 @@ grep -q 'Services staging restaurés à l.état pré-build' "$RECOVER_MAIN_LOG"
 test "$(cat "$RECOVER_MAIN_ROOT/apps/api/dist/main.js")" = 'pre-build'
 test ! -e "$RECOVER_MAIN_SNAP"
 
+# Snapshot puis retour arrière : le cache de compilation n'est pas copié, le reste revient à
+# l'identique, que `.next` soit un dossier ou un lien vers le build actif.
+for shape in dir link; do
+  SNAP_ROOT="$TMP_ROOT/snap-$shape"
+  build="$SNAP_ROOT/apps/dashboard/.next"
+  [ "$shape" = link ] && build="$SNAP_ROOT/apps/dashboard/.next-deploy-20260101T000000Z-1-dashboard"
+  mkdir -p "$build/cache/webpack" "$build/standalone/node_modules" "$build/server"
+  [ "$shape" = link ] && ln -s "${build##*/}" "$SNAP_ROOT/apps/dashboard/.next"
+  printf 'big\n' > "$build/cache/webpack/0.pack"
+  printf 'id-1\n' > "$build/BUILD_ID"
+  ln -s ../server "$build/standalone/node_modules/link"
+  (
+    SUPPERNOTE_ROOT="$SNAP_ROOT"
+    snapshot_artifacts "$SNAP_ROOT/releases/r1" test apps/dashboard/.next >/dev/null
+    printf 'id-2\n' > "$build/BUILD_ID"
+    restore_artifacts "$SNAP_ROOT/releases/r1" apps/dashboard/.next >/dev/null
+  )
+  test ! -e "$SNAP_ROOT/releases/r1/apps/dashboard/.next/cache"
+  test "$(cat "$SNAP_ROOT/apps/dashboard/.next/BUILD_ID")" = id-1
+  test -L "$SNAP_ROOT/apps/dashboard/.next/standalone/node_modules/link"
+  test -d "$SNAP_ROOT/apps/dashboard/.next/server"
+done
+
 # Types générés par un build précédent : supprimés avant le build suivant, sans toucher au reste du
 # build servi (ici `.next` est un lien vers le dernier build activé, comme sur le VPS).
 mkdir -p "$TMP_ROOT/apps/connect/.next/types/app/widget/[slug]" "$TMP_ROOT/apps/connect/.next/dev/types"

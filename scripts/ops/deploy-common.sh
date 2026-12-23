@@ -148,17 +148,22 @@ snapshot_artifacts() {
         local destination="$target/$p"
         if [ -e "$source" ]; then
             install -d -m 0755 "$target/$(dirname "$p")"
-            if [ -L "$source" ]; then
+            if [ -L "$source" ] || [[ "$p" == */.next ]]; then
                 # `.next` peut être un symlink vers la release active. On
                 # dereference uniquement ce lien de premier niveau, tout en
                 # conservant les symlinks pnpm internes du standalone.
-                local resolved_source
-                resolved_source="$(readlink "$source")"
-                if [[ "$resolved_source" != /* ]]; then
-                    resolved_source="$(cd "$(dirname "$source")" && cd "$resolved_source" && pwd)"
+                local resolved_source="$source"
+                if [ -L "$source" ]; then
+                    resolved_source="$(readlink "$source")"
+                    if [[ "$resolved_source" != /* ]]; then
+                        resolved_source="$(cd "$(dirname "$source")" && cd "$resolved_source" && pwd)"
+                    fi
                 fi
                 install -d -m 0755 "$destination"
-                cp -a "$resolved_source"/. "$destination"/
+                # `cache` est le cache de compilation de Next (~1,8 Go par release), inutile au
+                # retour arrière : le serveur le recrée au besoin.
+                find "$resolved_source" -mindepth 1 -maxdepth 1 ! -name cache \
+                    -exec sh -c 'cp -a "$@" "$0"/' "$destination" {} +
             else
                 cp -a "$source" "$target/$(dirname "$p")/"
             fi

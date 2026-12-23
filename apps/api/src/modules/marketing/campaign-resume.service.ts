@@ -17,12 +17,55 @@ import { hasServiceEnded } from './service-send-window';
 
 const SUFFIX = ' (reprise)';
 
+/** Service encore à venir : le brouillon le vise toujours, et l'en-tête garde son jour. */
+function isStillAhead(
+  { targetServiceStart: start, targetServiceEnd: end }: MarketingCampaign,
+  timezone: string | null | undefined,
+  now: Date,
+) {
+  return Boolean(start && end && !hasServiceEnded({ start, end }, timezone, now));
+}
+
+/** Photo et habillage tels que le brouillon les reprendra. */
+function carriedVisual(
+  visual: { photoDataUrl: string | null; house: Prisma.JsonValue },
+  stillAhead: boolean,
+) {
+  return {
+    photoDataUrl: visual.photoDataUrl,
+    // Service passé : le grand jour de l'en-tête, que le gérant ne peut pas corriger, tombe.
+    house: visual.house
+      ? { ...(visual.house as Prisma.JsonObject), ...(!stillAhead && { day: '' }) }
+      : null,
+  };
+}
+
+/** Ce que la relecture montre avant de reprendre ; `null` sans photo ni habillage. */
+export async function resumeVisual(args: { restaurantId: string; campaignId: string; now?: Date }) {
+  const source = await db.marketingCampaign.findFirst({
+    where: { id: args.campaignId, restaurantId: args.restaurantId },
+  });
+  if (!source) throw new Error('CAMPAIGN_NOT_FOUND');
+  const [restaurant, visual] = await Promise.all([
+    db.restaurant.findUnique({ where: { id: args.restaurantId }, select: { timezone: true } }),
+    db.marketingCampaignVisual.findUnique({ where: { campaignId: source.id } }),
+  ]);
+  return (
+    visual &&
+    carriedVisual(visual, isStillAhead(source, restaurant?.timezone, args.now ?? new Date()))
+  );
+}
+
 export async function resumeStoppedCampaign(args: {
   restaurantId: string;
   campaignId: string;
   /** Absents : le texte approuvé est repris tel quel. */
   subject?: string | null;
   bodyTemplate?: string;
+  /** Titre de l'en-tête ; absent, il est repris. */
+  headline?: string;
+  /** `null` retire la photo ; absente, elle est reprise. */
+  photo?: string | null;
   createdBy?: string;
   now?: Date;
 }): Promise<MarketingCampaign> {
@@ -67,9 +110,10 @@ export async function resumeStoppedCampaign(args: {
   ).length;
   if (audienceCount === 0) throw new Error('AUDIENCE_EMPTY');
 
-  // Service encore à venir : le brouillon le vise toujours, avec les mêmes protections.
+  // Service encore à venir : mêmes protections que l'original.
   const { targetServiceStart: start, targetServiceEnd: end } = source;
-  const stillAhead = start && end && !hasServiceEnded({ start, end }, restaurant?.timezone, now);
+  const stillAhead = isStillAhead(source, restaurant?.timezone, now);
+  const carried = visual && carriedVisual(visual, stillAhead);
 
   return db.$transaction(async (tx) => {
     const claimed = await tx.marketingCampaign.updateMany({
@@ -104,19 +148,13 @@ export async function resumeStoppedCampaign(args: {
         targetServiceStart: stillAhead ? start : null,
         targetServiceEnd: stillAhead ? end : null,
         createdByHash: hashActor(args.createdBy),
-        ...(visual && {
+        ...(carried && {
           visual: {
             create: {
-              photoDataUrl: visual.photoDataUrl,
-              // Service passé : le grand jour de l'en-tête, que le gérant ne peut pas corriger, tombe.
-              ...(visual.house
-                ? {
-                    house: {
-                      ...(visual.house as Prisma.JsonObject),
-                      ...(!stillAhead && { day: '' }),
-                    },
-                  }
-                : {}),
+              photoDataUrl: args.photo === undefined ? carried.photoDataUrl : args.photo,
+              ...(carried.house && {
+                house: { ...carried.house, ...(args.headline && { headline: args.headline }) },
+              }),
             },
           },
         }),

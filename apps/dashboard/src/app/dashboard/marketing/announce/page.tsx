@@ -2,14 +2,13 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, ImagePlus, Loader2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataFetchError } from '@/components/DataFetchError';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useSiteSelection } from '@/features/sites/site-context';
 import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError } from '@/lib/api-error';
 import { parisToday } from '@/lib/paris-date';
@@ -34,6 +33,8 @@ import {
   type Dish,
 } from './announce';
 import { MailPreview } from './MailPreview';
+import { PhotoField } from './PhotoField';
+import { useSender } from './useSender';
 
 const NO_FLOOR_PLAN = 'Renseignez votre plan de salle : sans lui, l’invitation ne part pas.';
 const TOO_LATE =
@@ -112,15 +113,13 @@ function Composer({
   dish?: Dish;
   onSelect: (key: string) => void;
 }) {
-  const { get, post, orgId } = useApi();
-  const { activeSite } = useSiteSelection();
+  const { get, post } = useApi();
   const [date, setDate] = useState(parisToday);
   const [meal, setMeal] = useState<Meal>('soir');
   const [groupId, setGroupId] = useState('');
   const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>({});
   // Par plat : une chaîne vide dit « sans photo », l'absence laisse celle de la carte.
   const [photos, setPhotos] = useState<Record<string, string>>({});
-  const [badPhoto, setBadPhoto] = useState('');
   const [unavailable, setUnavailable] = useState({ service: '', reason: '' });
   // `slot` : départ différé à 8 h, fixé au moment du toucher ; `null`, l'e-mail part maintenant.
   const [confirming, setConfirming] = useState<{ slot: SendSlot }>();
@@ -135,16 +134,6 @@ function Composer({
       // Sans réponse, le serveur refuse lui-même l'envoi quand il est coupé.
       .catch(() => {});
   }, [get]);
-
-  // Le nom et l'adresse du pied de l'e-mail, tels que l'API les écrira.
-  const [record, setRecord] = useState<{ name?: string; formattedAddress?: string | null }>();
-  useEffect(() => {
-    if (!orgId) return;
-    get<{ name?: string; formattedAddress?: string | null }>(`restaurants/${orgId}`)
-      .then(setRecord)
-      // Sans réponse, l'aperçu garde le nom de l'établissement, sans adresse.
-      .catch(() => {});
-  }, [get, orgId]);
 
   const audience = useAudience({
     goal: 'menu',
@@ -199,10 +188,7 @@ function Composer({
     };
   }, [design.logo]);
 
-  const restaurant = {
-    name: record?.name || activeSite?.name || design.title || 'Votre restaurant',
-    formattedAddress: record?.formattedAddress,
-  };
+  const restaurant = useSender(design.title);
   const house =
     dish && validDate
       ? houseMail(design, dish.name.slice(0, 120), dayLabel(date).split(' ')[0].toLowerCase())
@@ -236,20 +222,6 @@ function Composer({
       current = false;
     };
   }, [post, date, meal, validDate]);
-
-  async function pickPhoto(file: File | undefined) {
-    if (!file || !dish) return;
-    setBadPhoto('');
-    const url = URL.createObjectURL(file);
-    try {
-      const data = await toEmailImage(url);
-      setPhotos((all) => ({ ...all, [dish.key]: data }));
-    } catch {
-      setBadPhoto(dish.key);
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-  }
 
   const count = audience.group?.eligibleCount ?? 0;
   const slot = nextSendSlot();
@@ -433,38 +405,11 @@ function Composer({
 
               <div className="space-y-2">
                 <h2 className="text-lg font-semibold">Photo</h2>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium transition-all duration-200 hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
-                    <ImagePlus className="size-4" />
-                    {photo ? 'Changer la photo' : 'Ajouter une photo'}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="sr-only"
-                      onChange={(event) => {
-                        void pickPhoto(event.target.files?.[0]);
-                        event.target.value = '';
-                      }}
-                    />
-                  </label>
-                  {photo && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setPhotos((all) => ({ ...all, [dish.key]: '' }))}
-                    >
-                      Retirer
-                    </Button>
-                  )}
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  Choisissez une photo que vous avez le droit d’utiliser.
-                </p>
-                {badPhoto === dish.key && (
-                  <p role="alert" className="text-sm text-destructive">
-                    Cette image ne peut pas être utilisée. Essayez une autre photo.
-                  </p>
-                )}
+                <PhotoField
+                  key={dish.key}
+                  photo={photo}
+                  onChange={(data) => setPhotos((all) => ({ ...all, [dish.key]: data }))}
+                />
               </div>
 
               <div className="space-y-3">

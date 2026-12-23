@@ -2,33 +2,43 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, ImagePlus, Loader2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataFetchError } from '@/components/DataFetchError';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useSiteSelection } from '@/features/sites/site-context';
 import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError } from '@/lib/api-error';
 import { parisToday } from '@/lib/paris-date';
 import { cn } from '@/lib/utils';
 import { houseMail, type ConnectDesign } from '@suppernote/shared';
 import { Recipients, useAudience } from '../campaigns/new/Audience';
-import { messageProblem, serialize, withOptOut, type Meal } from '../campaigns/new/campaign';
+import {
+  messageProblem,
+  SERVICE_OVER,
+  serialize,
+  withOptOut,
+  type Meal,
+} from '../campaigns/new/campaign';
 import { MessageEditor } from '../campaigns/new/Message';
 import {
   dayLabel,
   invitation,
+  nextSendSlot,
   previewHtml,
   publishedDishes,
   toEmailImage,
   type Dish,
 } from './announce';
 import { MailPreview } from './MailPreview';
+import { PhotoField } from './PhotoField';
+import { useSender } from './useSender';
 
 const NO_FLOOR_PLAN = 'Renseignez votre plan de salle : sans lui, l’invitation ne part pas.';
+const TOO_LATE =
+  'Les e-mails partent entre 8 h et 20 h : au prochain départ, ce service sera passé. Choisissez une autre date.';
 
 export default function AnnounceDishPage() {
   const { orgId } = useApi();
@@ -90,6 +100,8 @@ function Announce() {
   );
 }
 
+type SendSlot = ReturnType<typeof nextSendSlot>;
+
 function Composer({
   design,
   dishes,
@@ -102,19 +114,18 @@ function Composer({
   onSelect: (key: string) => void;
 }) {
   const { get, post } = useApi();
-  const { activeSite } = useSiteSelection();
   const [date, setDate] = useState(parisToday);
   const [meal, setMeal] = useState<Meal>('soir');
   const [groupId, setGroupId] = useState('');
   const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>({});
   // Par plat : une chaîne vide dit « sans photo », l'absence laisse celle de la carte.
   const [photos, setPhotos] = useState<Record<string, string>>({});
-  const [badPhoto, setBadPhoto] = useState('');
   const [unavailable, setUnavailable] = useState({ service: '', reason: '' });
-  const [confirming, setConfirming] = useState(false);
+  // `slot` : départ différé à 8 h, fixé au moment du toucher ; `null`, l'e-mail part maintenant.
+  const [confirming, setConfirming] = useState<{ slot: SendSlot }>();
   const [sending, setSending] = useState(false);
   const [created, setCreated] = useState<{ id: string; prepared: boolean }>();
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<{ slot: SendSlot }>();
   const [error, setError] = useState<unknown>();
   const [sendsOff, setSendsOff] = useState(false);
   useEffect(() => {
@@ -177,7 +188,7 @@ function Composer({
     };
   }, [design.logo]);
 
-  const restaurant = activeSite?.name || design.title || 'Votre restaurant';
+  const restaurant = useSender(design.title);
   const house =
     dish && validDate
       ? houseMail(design, dish.name.slice(0, 120), dayLabel(date).split(' ')[0].toLowerCase())
@@ -186,7 +197,7 @@ function Composer({
   useEffect(() => {
     if (!validDate) return;
     let current = true;
-    post<{ data: { status: string } }>('marketing/fill-service/preview', {
+    post<{ data: { status: string; over?: boolean } }>('marketing/fill-service/preview', {
       date,
       service: meal,
       channel: 'EMAIL',
@@ -197,7 +208,9 @@ function Composer({
           data.status === 'SERVICE_CLOSED'
             ? 'Le restaurant est fermé pour ce service.'
             : data.status === 'SERVICE_FULL'
-              ? 'Ce service est déjà complet.'
+              ? data.over
+                ? SERVICE_OVER
+                : 'Ce service est déjà complet.'
               : data.status === 'CAPACITY_UNKNOWN'
                 ? NO_FLOOR_PLAN
                 : '';
@@ -210,21 +223,10 @@ function Composer({
     };
   }, [post, date, meal, validDate]);
 
-  async function pickPhoto(file: File | undefined) {
-    if (!file || !dish) return;
-    setBadPhoto('');
-    const url = URL.createObjectURL(file);
-    try {
-      const data = await toEmailImage(url);
-      setPhotos((all) => ({ ...all, [dish.key]: data }));
-    } catch {
-      setBadPhoto(dish.key);
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-  }
-
   const count = audience.group?.eligibleCount ?? 0;
+  const slot = nextSendSlot();
+  // Au départ différé, le service annoncé doit être encore à venir.
+  const tooLate = (at: SendSlot) => !!at && date < at.date;
   const problem = !dish
     ? ''
     : sendsOff
@@ -232,12 +234,13 @@ function Composer({
       : !validDate
         ? 'Choisissez une date à partir d’aujourd’hui.'
         : closed ||
+          (tooLate(slot) ? TOO_LATE : '') ||
           messageProblem(body, serialize(subject), 'EMAIL') ||
           audience.problem ||
           (audience.group && !count ? 'Aucun client de ce groupe n’accepte vos e-mails.' : '');
   const lock = featureLockFromError(error);
 
-  async function send() {
+  async function send(at: SendSlot) {
     if (!dish) return;
     setSending(true);
     setError(undefined);
@@ -262,15 +265,22 @@ function Composer({
         await post(`marketing/campaigns/${campaign.id}/prepare`);
         setCreated({ ...campaign, prepared: true });
       }
-      await post(`marketing/campaigns/${campaign.id}/send`);
-      setSent(true);
+      if (at) {
+        await post(`marketing/campaigns/${campaign.id}/schedule`, {
+          scheduledAt: at.at.toISOString(),
+        });
+      } else {
+        await post(`marketing/campaigns/${campaign.id}/send`);
+      }
+      setSent({ slot: at });
     } catch (err) {
       // Déjà parti : la réponse précédente s'était perdue.
-      if (err instanceof ApiError && err.code === 'CAMPAIGN_ALREADY_RUNNING') setSent(true);
+      if (err instanceof ApiError && err.code === 'CAMPAIGN_ALREADY_RUNNING')
+        setSent({ slot: null });
       else setError(err);
     } finally {
       setSending(false);
-      setConfirming(false);
+      setConfirming(undefined);
     }
   }
 
@@ -279,12 +289,18 @@ function Composer({
       <section className="max-w-2xl space-y-4 rounded-2xl border border-border bg-card p-6">
         <h2 className="flex items-center gap-2 text-xl font-semibold" role="status">
           <CheckCircle2 className="size-5" />
-          Envoi lancé
+          {sent.slot ? 'Envoi programmé' : 'Envoi lancé'}
         </h2>
+        {sent.slot && (
+          <p>
+            Départ {sent.slot.label}. Si le service est alors complet ou fermé, rien ne part. Vous
+            pouvez annuler depuis vos campagnes.
+          </p>
+        )}
         <p>Les réservations venues de cette annonce apparaîtront dans le rapport de la campagne.</p>
         <Button asChild>
           <Link href={`/dashboard/marketing?campaign=${encodeURIComponent(created.id)}`}>
-            Suivre les réservations
+            {sent.slot ? 'Voir dans vos campagnes' : 'Suivre les réservations'}
           </Link>
         </Button>
       </section>
@@ -293,8 +309,9 @@ function Composer({
 
   const categories = [...new Set(dishes.map((item) => item.category))];
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-      <div className="min-w-0 space-y-8">
+    // Sur téléphone l'aperçu précède le bouton d'envoi ; sur grand écran il reste à droite.
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+      <div className="min-w-0">
         {/* Une annonce enregistrée ne change plus : on la renvoie telle quelle. */}
         <fieldset disabled={sending || !!created} className="min-w-0 space-y-8">
           <div className="space-y-3">
@@ -388,38 +405,11 @@ function Composer({
 
               <div className="space-y-2">
                 <h2 className="text-lg font-semibold">Photo</h2>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium transition-all duration-200 hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
-                    <ImagePlus className="size-4" />
-                    {photo ? 'Changer la photo' : 'Ajouter une photo'}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="sr-only"
-                      onChange={(event) => {
-                        void pickPhoto(event.target.files?.[0]);
-                        event.target.value = '';
-                      }}
-                    />
-                  </label>
-                  {photo && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setPhotos((all) => ({ ...all, [dish.key]: '' }))}
-                    >
-                      Retirer
-                    </Button>
-                  )}
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  Choisissez une photo que vous avez le droit d’utiliser.
-                </p>
-                {badPhoto === dish.key && (
-                  <p role="alert" className="text-sm text-destructive">
-                    Cette image ne peut pas être utilisée. Essayez une autre photo.
-                  </p>
-                )}
+                <PhotoField
+                  key={dish.key}
+                  photo={photo}
+                  onChange={(data) => setPhotos((all) => ({ ...all, [dish.key]: data }))}
+                />
               </div>
 
               <div className="space-y-3">
@@ -429,69 +419,82 @@ function Composer({
             </>
           )}
         </fieldset>
-
-        {dish && (
-          <div className="space-y-3 border-t border-border pt-4">
-            {problem && problem !== audience.problem && (
-              <p role="status" className="text-sm text-muted-foreground">
-                {problem}
-              </p>
-            )}
-            {lock ? (
-              <FeatureLockCard feature="Campagnes" lock={lock} />
-            ) : (
-              !!error && (
-                <p role="alert" className="text-sm text-destructive">
-                  {error instanceof ApiError
-                    ? error.message
-                    : 'L’envoi n’est pas confirmé. Vérifiez vos campagnes avant de recommencer.'}
-                </p>
-              )
-            )}
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                size="lg"
-                className="rounded-full px-5"
-                disabled={!!problem || audience.loading || sending || !!lock}
-                onClick={() => setConfirming(true)}
-              >
-                {sending && <Loader2 className="animate-spin" />}
-                Envoyer l’annonce
-              </Button>
-              {created && !!error && (
-                <Button asChild variant="link">
-                  <Link href={`/dashboard/marketing?campaign=${encodeURIComponent(created.id)}`}>
-                    Voir dans vos campagnes
-                  </Link>
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
       {house && (
-        <MailPreview
-          subject={subject}
-          html={previewHtml(house, body, restaurant, {
-            photoSrc: photo || undefined,
-            logoSrc: logo || undefined,
-          })}
-        />
+        <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <MailPreview
+            subject={subject}
+            html={previewHtml(house, body, restaurant, {
+              photoSrc: photo || undefined,
+              logoSrc: logo || undefined,
+            })}
+          />
+        </div>
+      )}
+
+      {dish && (
+        <div className="min-w-0 space-y-3 border-t border-border pt-4 lg:col-start-1">
+          {problem && problem !== audience.problem && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {problem}
+            </p>
+          )}
+          {lock ? (
+            <FeatureLockCard feature="Campagnes" lock={lock} />
+          ) : (
+            !!error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error instanceof ApiError
+                  ? error.message
+                  : 'L’envoi n’est pas confirmé. Vérifiez vos campagnes avant de recommencer.'}
+              </p>
+            )
+          )}
+          {slot && !problem && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Les e-mails partent entre 8 h et 20 h. Cette annonce partira {slot.label}.
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              size="lg"
+              className="rounded-full px-5"
+              disabled={!!problem || audience.loading || sending || !!lock}
+              onClick={() => setConfirming({ slot: nextSendSlot() })}
+            >
+              {sending && <Loader2 className="animate-spin" />}
+              {slot ? `Programmer ${slot.label}` : 'Envoyer l’annonce'}
+            </Button>
+            {created && !!error && (
+              <Button asChild variant="link">
+                <Link href={`/dashboard/marketing?campaign=${encodeURIComponent(created.id)}`}>
+                  Voir dans vos campagnes
+                </Link>
+              </Button>
+            )}
+          </div>
+        </div>
       )}
 
       <ConfirmDialog
-        open={confirming}
+        open={!!confirming}
         pending={sending}
-        title={`Envoyer à ${count} client${count > 1 ? 's' : ''} ?`}
+        title={`${confirming?.slot ? 'Programmer l’envoi' : 'Envoyer'} à ${count} client${count > 1 ? 's' : ''} ?`}
         description={
           validDate
-            ? `« ${subject} »\nPour le ${dayLabel(date).toLowerCase()}, ${meal}. L’e-mail part maintenant et ne peut pas être rappelé.`
+            ? `« ${subject} »\nPour le ${dayLabel(date).toLowerCase()}, ${meal}. ${
+                confirming?.slot
+                  ? `L’e-mail partira ${confirming.slot.label}. Vous pourrez l’annuler avant.`
+                  : 'L’e-mail part maintenant et ne peut pas être rappelé.'
+              }`
             : ''
         }
-        confirmLabel="Envoyer l’annonce"
-        onCancel={() => setConfirming(false)}
-        onConfirm={() => void send()}
+        confirmLabel={
+          confirming?.slot ? `Programmer ${confirming.slot.label}` : 'Envoyer l’annonce'
+        }
+        onCancel={() => setConfirming(undefined)}
+        onConfirm={() => confirming && void send(confirming.slot)}
       />
     </div>
   );

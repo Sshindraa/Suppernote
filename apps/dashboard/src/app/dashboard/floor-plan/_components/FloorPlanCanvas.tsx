@@ -24,6 +24,7 @@ import {
   type FloorPlanZone,
   type FloorPlanTableCombination,
   type PlanningReservation,
+  type Restaurant,
   type ServiceCopilotDelayImpact,
   type ServiceCopilotDelayRecoveryHistoryItem,
   type ServiceCopilotDelayRecoveryHistoryResponse,
@@ -3348,6 +3349,32 @@ export function FloorPlanCanvas({
   const [releaseAllOpen, setReleaseAllOpen] = useState(false);
   // « Sans réservation » : taille du groupe à l'entrée ; allume les tables où il tient un repas entier.
   const [walkInPartySize, setWalkInPartySize] = useState<number | null>(null);
+  // Durée d'un repas appliquée par le serveur au walk-in : elle décide si la table peut le recevoir.
+  const [serverMealMinutes, setServerMealMinutes] = useState<number | null>(null);
+  useEffect(() => {
+    if (!live || !orgId) return;
+    let cancelled = false;
+    setServerMealMinutes(null);
+    void getRef.current<Restaurant>(`restaurants/${orgId}`).then(
+      (restaurant) => {
+        const specials = (restaurant?.exposureSettings?.capacitySpecials ?? {}) as Record<
+          string,
+          unknown
+        >;
+        const minutes = [
+          specials.serviceDurationMinutes,
+          specials.defaultServiceDurationMinutes,
+        ].find((value): value is number => typeof value === 'number' && value > 0);
+        // 120 : le défaut du serveur (DEFAULT_SERVICE_DURATION_MINUTES).
+        if (!cancelled) setServerMealMinutes(minutes ?? 120);
+      },
+      // En cas d'échec, la durée médiane du jour reste le repère ; le serveur garde le dernier mot.
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [live, orgId]);
   const [suggestions, setSuggestions] = useState<TableSuggestion[]>([]);
   const [headerAssignment, setHeaderAssignment] = useState<{
     reservation: PlanningReservation;
@@ -4659,7 +4686,7 @@ export function FloorPlanCanvas({
     const shown = releasingReservationIds.size
       ? reservations.filter((r) => !releasingReservationIds.has(r.id))
       : reservations;
-    const mealMinutes = getMealMinutes(shown);
+    const mealMinutes = serverMealMinutes ?? getMealMinutes(shown);
     for (const table of allTables) {
       map.set(table.id, {
         ...getTableStatus(table, shown, now),
@@ -4669,7 +4696,7 @@ export function FloorPlanCanvas({
       });
     }
     return map;
-  }, [live, allTables, reservations, releasingReservationIds]);
+  }, [live, allTables, reservations, releasingReservationIds, serverMealMinutes]);
 
   const serverSummary = useMemo(() => {
     const counts = new Map<string, number>();
@@ -7951,8 +7978,17 @@ export function FloorPlanCanvas({
   const selectedServiceTimeLabel = formatTableTimeWindow(selectedServiceStatus);
   // Réservée pour plus tard : la table est vide maintenant, le serveur refuse si le repas chevauche.
   const reservedLater = selectedServiceStatus?.status === 'reserved';
+  const { freeUntil: nextArrival, mealMinutes, now: statusNow } = selectedServiceStatus ?? {};
+  const walkInTooShort =
+    Boolean(nextArrival && statusNow && mealMinutes) &&
+    differenceInMinutes(nextArrival!, statusNow!) < mealMinutes!;
   const walkInPlacement = (className?: string) =>
-    selectedServiceTable ? (
+    !selectedServiceTable ? null : walkInTooShort ? (
+      <p className={cn('w-full text-xs text-muted-foreground', className)}>
+        Pas de walk-in : un repas dure {formatMinutes(mealMinutes!)} et la table est attendue à{' '}
+        {format(nextArrival!, 'HH:mm')}.
+      </p>
+    ) : (
       <WalkInPlacement
         key={selectedServiceTable.id}
         table={{
@@ -7967,7 +8003,7 @@ export function FloorPlanCanvas({
         }}
         className={className}
       />
-    ) : null;
+    );
   const unassignedReservations = useMemo(
     () =>
       (loadedLiveDate === liveDate ? reservations : [])
@@ -8551,7 +8587,7 @@ export function FloorPlanCanvas({
                 <Button
                   type="button"
                   size="sm"
-                  variant={reservedLater ? 'outline' : 'default'}
+                  variant={reservedLater && !walkInTooShort ? 'outline' : 'default'}
                   className="h-10 min-w-0 flex-1 transition-all duration-200"
                   disabled={updatingReservationStateId === selectedServiceReservation.id}
                   onClick={() =>
@@ -8897,7 +8933,7 @@ export function FloorPlanCanvas({
                 {['PENDING', 'CONFIRMED'].includes(selectedServiceReservation.state) && (
                   <Button
                     size="sm"
-                    variant={reservedLater ? 'outline' : 'default'}
+                    variant={reservedLater && !walkInTooShort ? 'outline' : 'default'}
                     className="flex-1"
                     title="Confirme l’arrivée réelle du groupe et occupe la table"
                     disabled={updatingReservationStateId === selectedServiceReservation.id}

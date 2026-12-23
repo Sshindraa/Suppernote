@@ -34,7 +34,12 @@ import { DashboardThemeProvider, useDashboardTheme } from '@/features/theme/dash
 import { useApi } from '@/lib/api';
 import { CompanionPanel } from '@/features/companion/CompanionPanel';
 import { SubscribeFromPricing } from './SubscribeFromPricing';
-import { SiteProvider, SiteSwitcher, useSiteSelection } from '@/features/sites/site-context';
+import {
+  SiteLoadError,
+  SiteProvider,
+  SiteSwitcher,
+  useSiteSelection,
+} from '@/features/sites/site-context';
 import { SERVICE_STAFF_HOME, canOpenDashboardPath, isServiceStaff } from '@/features/team/roles';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -266,7 +271,7 @@ export function DashboardModeSwitcher({
           <Link
             href={salleHref}
             aria-current="page"
-            className="absolute inset-0 z-0 flex min-w-0 items-center justify-center rounded-full px-10 py-2 hover:text-primary-foreground"
+            className="absolute inset-0 z-0 flex min-w-0 items-center justify-center rounded-full py-2 pl-3 pr-7 hover:text-primary-foreground sm:px-10"
           >
             <span className="max-w-full truncate">{salleLabel}</span>
           </Link>
@@ -279,7 +284,7 @@ export function DashboardModeSwitcher({
               setSallePlanOpen((open) => !open);
               setCompanionOpen(false);
             }}
-            className="relative z-10 ml-auto mr-1 flex h-8 w-8 flex-none items-center justify-center rounded-full text-primary-foreground/75 transition-all duration-200 hover:bg-primary-foreground/10 hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="relative z-10 ml-auto flex h-8 w-6 flex-none items-center justify-center rounded-full text-primary-foreground/75 sm:mr-1 sm:w-8 transition-all duration-200 hover:bg-primary-foreground/10 hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronDown
               size={15}
@@ -812,13 +817,24 @@ function DashboardShell({ children }: { children: ReactNode }) {
         onExpandedChange={setSidebarExpanded}
       />
       <CreateOfferDialog open={createOfferOpen} onOpenChange={setCreateOfferOpen} />
+      {/* Fond de l'en-tête : le contenu défile dessous sans se mêler aux commandes. */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          'dashboard-desktop-only pointer-events-none fixed right-0 top-0 z-40 h-[4.25rem] border-b border-border bg-background/95 backdrop-blur-xl',
+          sidebarExpanded ? 'left-60' : 'left-20',
+        )}
+      />
       <div
         className={cn(
           'dashboard-desktop-only fixed top-3 z-50 h-12 items-center gap-3',
-          sidebarExpanded ? 'left-64 max-w-[calc(50vw-22rem)]' : 'left-24 max-w-[calc(50vw-18rem)]',
+          // La place laissée par les onglets centrés dans la zone de travail.
+          sidebarExpanded
+            ? 'left-64 max-w-[calc(50vw-23.5rem)]'
+            : 'left-24 max-w-[calc(50vw-18.5rem)]',
         )}
       >
-        <SiteSwitcher />
+        <SiteSwitcher className="max-w-full" />
       </div>
       <div className="dashboard-desktop-only fixed right-8 top-3 z-50 h-12 items-center gap-2">
         <AccountMenu showSettings={showRestaurantSettings} />
@@ -854,12 +870,14 @@ function DashboardShell({ children }: { children: ReactNode }) {
             <AccountMenu showSettings={showRestaurantSettings} />
           </div>
         </div>
+        <SiteSwitcher className="mb-3 w-full md:hidden" />
         <main
           className={cn(
             'min-h-[calc(100vh-12rem)] md:min-h-[calc(100vh-14rem)]',
             salleMode && 'flex flex-1 flex-col min-h-0',
           )}
         >
+          <SiteLoadError />
           {isLegacyOperatorPath && operatorAccess !== true ? (
             <div
               className="flex min-h-[calc(100vh-16rem)] items-center justify-center text-sm text-muted-foreground"

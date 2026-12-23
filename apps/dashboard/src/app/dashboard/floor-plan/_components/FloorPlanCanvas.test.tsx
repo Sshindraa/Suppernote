@@ -1522,6 +1522,40 @@ describe('FloorPlanCanvas — actions Live service', () => {
     expect(screen.queryByRole('button', { name: 'Aujourd’hui' })).not.toBeInTheDocument();
   });
 
+  it('montre la réservation d’un jour à venir et n’y propose aucune installation', async () => {
+    apiMocks.get.mockImplementation(async (path: string) => {
+      if (path.includes('/floor-plan/reservations')) {
+        return [
+          {
+            id: 'res-future',
+            tableId: floorPlan.tables![0].id,
+            customerName: 'Camille Essai',
+            partySize: 2,
+            startsAt: '2099-01-05T12:00:00.000Z',
+            endsAt: '2099-01-05T13:30:00.000Z',
+            state: 'CONFIRMED',
+          },
+        ];
+      }
+      if (path.includes('/waiting-list')) return [];
+      return floorPlan;
+    });
+
+    render(<FloorPlanCanvas orgId="org_test" mode="service" />);
+
+    fireEvent.change(await screen.findByLabelText('Date du service'), {
+      target: { value: '2099-01-05' },
+    });
+
+    expect(await screen.findByText('À venir')).toBeInTheDocument();
+    const table = await screen.findByRole('button', { name: /Camille Essai/ });
+    expect(table).toHaveAccessibleDescription(/Réservée/);
+    fireEvent.click(table.querySelector('[role="presentation"]')!);
+    expect(screen.queryByRole('button', { name: /Installer/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/sans réservation|Sans résa/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Libre ce soir|Arrivée dans|En retard/)).not.toBeInTheDocument();
+  });
+
   it('regroupe date, fraîcheur et compteurs et propose le recadrage en service', async () => {
     apiMocks.get.mockImplementation(async (path: string) => {
       if (path.includes('/floor-plan/reservations') || path.includes('/waiting-list')) return [];

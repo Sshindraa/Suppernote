@@ -29,6 +29,7 @@ import styles from './signature.module.css';
 import { PageViewTracker } from '@/components/page-view-tracker';
 import { isValidSlug } from '@/lib/widget-colors';
 import { todayInTimezone } from '@/lib/restaurant-day';
+import { formatAddress } from '@/lib/address';
 import { parseTestBookingToken, TEST_BOOKING_BANNER } from '@/lib/test-booking';
 import { DemoRestaurant } from './demo-restaurant';
 import { PreviewSize } from './preview-size';
@@ -392,12 +393,7 @@ export default async function RestaurantPage({
       [restaurant.images.cover, ...restaurant.images.gallery].filter((url): url is string => !!url),
     ),
   );
-  const address = [
-    restaurant.address.line1,
-    [restaurant.address.postalCode, restaurant.address.city].filter(Boolean).join(' '),
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const address = formatAddress(restaurant.address);
   const noise: Record<string, string> = {
     ANIME: 'Ambiance animée',
     CALME: 'Ambiance calme',
@@ -553,7 +549,7 @@ export default async function RestaurantPage({
           <header className={styles.nav}>
             <a className={styles.address} href={mapsUrl} target="_blank" rel="noopener noreferrer">
               <MapPin />
-              {restaurant.address.line1}, {restaurant.address.city}
+              {formatAddress(restaurant.address, true)}
               <ArrowUpRight />
             </a>
             <nav className={styles.quickLinks} aria-label="Accès rapide">

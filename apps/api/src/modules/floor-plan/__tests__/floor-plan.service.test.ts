@@ -243,6 +243,29 @@ describe('FloorPlanService', () => {
       expect(out.map((r) => r.isVip)).toEqual([true, false]);
     });
 
+    it('après minuit, garde les tables assises la veille, pour la Salle du jour seulement', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-07-17T22:30:00Z')); // 00 h 30 le 18 à Paris
+      mocks.reservation.findMany.mockResolvedValue([]);
+      mocks.reservationAuditLog.findMany.mockResolvedValue([]);
+      const where = () => mocks.reservation.findMany.mock.calls.at(-1)![0].where;
+
+      await svc.getPlanning('rest-1', '2026-07-18', undefined, { carrySeated: true });
+      expect(where().OR[1]).toEqual({
+        state: 'SEATED',
+        startsAt: {
+          gte: new Date('2026-07-17T10:00:00Z'),
+          lt: new Date('2026-07-17T22:00:00Z'),
+        },
+      });
+
+      await svc.getPlanning('rest-1', '2026-07-19', undefined, { carrySeated: true });
+      expect(where().OR).toBeUndefined();
+      await svc.getPlanning('rest-1', '2026-07-18');
+      expect(where().OR).toBeUndefined();
+      vi.useRealTimers();
+    });
+
     it('mappe seatedAt depuis levent reservation_seated', async () => {
       const seatedAt = new Date('2026-07-17T22:55:48.567Z');
       mocks.reservation.findMany.mockResolvedValue([

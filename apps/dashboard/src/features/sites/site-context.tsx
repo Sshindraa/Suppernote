@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { DataFetchError } from '@/components/DataFetchError';
 import { cn } from '@/lib/utils';
 
 export type RestaurantSite = {
@@ -220,6 +221,20 @@ export function useSiteSelection() {
   return useContext(SiteContext);
 }
 
+/** Sans la liste, l'écran retombe sur l'établissement par défaut : il faut le dire. */
+export function SiteLoadError() {
+  const { status, refresh } = useSiteSelection();
+  if (status !== 'error') return null;
+  return (
+    <div className="mb-3">
+      <DataFetchError
+        message="Vos établissements n’ont pas chargé : l’écran peut montrer le principal."
+        onRetry={refresh}
+      />
+    </div>
+  );
+}
+
 /**
  * Compact selector used in the dashboard header. It is hidden for a legacy
  * or single-site account, while the active site still travels with every API
@@ -241,7 +256,8 @@ export function SiteSwitcher({ className }: { className?: string }) {
         aria-label="Établissement actif"
         disabled={status === 'loading'}
       >
-        <span className="flex min-w-0 items-center gap-2">
+        {/* `!flex` : le déclencheur impose sinon une boîte qui empile l’icône sur le nom. */}
+        <span className="!flex min-w-0 items-center gap-2">
           {status === 'loading' ? (
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
           ) : (

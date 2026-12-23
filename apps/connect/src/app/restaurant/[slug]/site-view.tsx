@@ -12,6 +12,7 @@ import { ArrowUp, ArrowUpRight, ArrowDown, MapPin } from 'lucide-react';
 import type { ConnectDesign, SiteSection } from '@suppernote/shared';
 import type { PublicRestaurantDto } from '@/lib/api-client';
 import type { PublicExperience } from '@/lib/api/experiences';
+import { formatAddress } from '@/lib/address';
 import { Header, Slideshow, Photo, Menu, Album, Gift } from './site-interactions';
 import s from './site.module.css';
 
@@ -136,12 +137,7 @@ export function RestaurantSite({
       dashboard,
     );
   }
-  const address = [
-    r.address.line1,
-    [r.address.postalCode, r.address.city].filter(Boolean).join(' '),
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const address = formatAddress(r.address);
   const [line, ...rest] = site.storyTitle.split('\n');
   const { lat, lng } = r;
   const blocks: Record<SiteSection, ReactNode> = {
@@ -317,7 +313,7 @@ export function RestaurantSite({
         {!site.hidden.includes('horaires') && (
           <a href="#horaires" className={s.location}>
             <MapPin />
-            {r.address.line1}, {r.address.city}
+            {formatAddress(r.address, true)}
             {status && <span>{status.text}</span>}
           </a>
         )}

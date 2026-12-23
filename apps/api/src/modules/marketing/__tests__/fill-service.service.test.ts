@@ -209,6 +209,18 @@ describe('remplissage de service', () => {
     expect(buildAudience).not.toHaveBeenCalled();
   });
 
+  it('service dont l’heure est passée : le plein est signalé comme terminé', async () => {
+    mockFloor({ tables: [{ capacity: 30, minCapacity: 1 }], booked: 0, bookable: false });
+    const plan = await planServiceFill({
+      restaurantId: 'r1',
+      date: DATE,
+      service: 'midi',
+      channel: 'SMS',
+      now: new Date('2026-11-04T15:00:00.000Z'),
+    });
+    expect(plan).toMatchObject({ status: 'SERVICE_FULL', over: true });
+  });
+
   it('classe par palier : le créneau d’abord, puis les réguliers', async () => {
     mockFloor({
       tables: [{ capacity: 100, minCapacity: 1 }],

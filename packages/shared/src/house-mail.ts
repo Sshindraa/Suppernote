@@ -54,6 +54,18 @@ export function toMarketingHtml(text: string, linkLabels: Record<string, string>
   return linked.replaceAll(/\r?\n/g, '<br>');
 }
 
+/** Pied de tout e-mail marketing : qui écrit, et pourquoi. L'aperçu montre le même que l'envoi. */
+export function marketingEmailFooter(restaurant: {
+  name: string;
+  formattedAddress?: string | null;
+}): string {
+  const address = restaurant.formattedAddress?.trim();
+  return [
+    `${restaurant.name}${address ? `, ${address}` : ''}`,
+    'Vous recevez ce message car vous avez accepté de recevoir les actualités de ce restaurant par e-mail.',
+  ].join('\n');
+}
+
 export function houseMailHtml(
   mail: HouseMail,
   content: {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../../shared/db/client';
-import { resumeStoppedCampaign } from '../campaign-resume.service';
+import { resumeStoppedCampaign, resumeVisual } from '../campaign-resume.service';
 
 vi.mock('../../../shared/db/client', () => {
   const db = {
@@ -116,6 +116,32 @@ describe('reprendre en brouillon une invitation arrêtée', () => {
     world({ lastErrorCode: 'TARGET_SERVICE_ENDED' });
     await resume({ now: new Date('2027-01-07T15:00:00.000Z') });
     expect(created()).toMatchObject({ visual: { create: { house: { day: '' } } } });
+  });
+
+  it('titre et photo corrigés : le reste de l’habillage est repris ; photo retirée', async () => {
+    const visual = {
+      photoDataUrl: 'data:image/jpeg;base64,AA',
+      house: { headline: 'A', day: 'x' },
+    };
+    vi.mocked(db.marketingCampaignVisual.findUnique).mockResolvedValue(visual as never);
+    world();
+    await resume({ headline: 'B', photo: null });
+    expect(created()).toMatchObject({
+      visual: { create: { photoDataUrl: null, house: { headline: 'B', day: 'x' } } },
+    });
+  });
+
+  it('ce qui sera repris : sans jour une fois le service passé ; rien hors du restaurant', async () => {
+    const visual = { photoDataUrl: null, house: { headline: 'A', day: 'jeudi' } };
+    vi.mocked(db.marketingCampaignVisual.findUnique).mockResolvedValue(visual as never);
+    world();
+    const args = { restaurantId: 'r1', campaignId: 'source' };
+    await expect(
+      resumeVisual({ ...args, now: new Date('2027-01-07T15:00:00.000Z') }),
+    ).resolves.toEqual({ photoDataUrl: null, house: { headline: 'A', day: '' } });
+
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue(null);
+    await expect(resumeVisual(args)).rejects.toThrow('CAMPAIGN_NOT_FOUND');
   });
 
   it('service passé : le brouillon n’est plus lié à un service', async () => {

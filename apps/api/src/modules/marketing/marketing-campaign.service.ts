@@ -1,4 +1,4 @@
-import { toMarketingHtml, type HouseMail } from '@suppernote/shared';
+import { marketingEmailFooter, toMarketingHtml, type HouseMail } from '@suppernote/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   MarketingCampaignStatus,
@@ -185,16 +185,7 @@ export function renderMarketingTemplate(
   });
 }
 
-export function marketingEmailFooter(restaurant: {
-  name: string;
-  formattedAddress?: string | null;
-}): string {
-  const address = restaurant.formattedAddress?.trim();
-  return [
-    `${restaurant.name}${address ? `, ${address}` : ''}`,
-    'Vous recevez ce message car vous avez accepté de recevoir les actualités de ce restaurant par e-mail.',
-  ].join('\n');
-}
+export { marketingEmailFooter };
 
 export function buildMarketingReservationLink(
   slug: string | null | undefined,

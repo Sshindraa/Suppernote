@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toApiError } from '@/lib/api-error';
-import { publishedDishes } from './announce';
+import { nextSendSlot, previewHtml, publishedDishes } from './announce';
 import AnnounceDishPage from './page';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), orgId: 'org_1' }));
@@ -63,7 +63,83 @@ async function confirmSend() {
 }
 
 describe('annoncer un plat', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Midi à Paris : l'envoi immédiat est ouvert, quelle que soit l'heure de la machine.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-07T11:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('propose le prochain départ à 8 h hors des heures d’envoi', () => {
+    expect(nextSendSlot(new Date('2027-01-07T11:00:00Z'))).toBeNull();
+    expect(nextSendSlot(new Date('2027-01-07T19:30:00Z'))).toMatchObject({
+      date: '2027-01-08',
+      label: 'demain à 8 h',
+      at: new Date('2027-01-08T07:00:00Z'),
+    });
+    expect(nextSendSlot(new Date('2027-01-07T05:00:00Z'))).toMatchObject({
+      date: '2027-01-07',
+      label: 'à 8 h',
+    });
+  });
+
+  it('programme à 8 h une annonce composée le soir pour un service à venir', async () => {
+    vi.setSystemTime(new Date('2027-01-07T20:30:00Z'));
+    mockApi();
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    // Le service de ce soir sera passé au départ.
+    expect(await screen.findByText(/ce service sera passé/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Date du service'), {
+      target: { value: '2027-01-08' },
+    });
+    const open = await screen.findByRole('button', { name: 'Programmer demain à 8 h' });
+    await waitFor(() => expect(open).toBeEnabled());
+    fireEvent.click(open);
+    expect(await screen.findByText('Programmer l’envoi à 12 clients ?')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Programmer demain à 8 h' }).at(-1)!);
+
+    expect(await screen.findByText('Envoi programmé')).toBeInTheDocument();
+    expect(calls('marketing/campaigns/campaign-1/schedule')[0][1]).toEqual({
+      scheduledAt: '2027-01-08T07:00:00.000Z',
+    });
+    expect(calls('marketing/campaigns/campaign-1/send')).toHaveLength(0);
+  });
+
+  it('montre dans l’aperçu le pied que l’e-mail portera', () => {
+    const html = previewHtml(
+      {
+        shape: 'feuille',
+        accent: '#623529',
+        paper: '#fff8ee',
+        name: 'La Cantine',
+        signature: '',
+        headline: 'Joue de porc',
+        day: 'jeudi',
+      },
+      'Bonjour',
+      { name: 'La Cantine', formattedAddress: '3 rue des Halles, 44000 Nantes' },
+      {},
+    );
+    expect(html).toContain('La Cantine, 3 rue des Halles, 44000 Nantes');
+    expect(html).toContain('Vous recevez ce message car');
+  });
+
+  it('dit que les réservations sont closes quand le service est passé', async () => {
+    mockApi();
+    const answer = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string) =>
+      path === 'marketing/fill-service/preview'
+        ? { data: { status: 'SERVICE_FULL', over: true } }
+        : answer(path),
+    );
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    expect(
+      await screen.findByText('Les réservations pour ce service sont closes.'),
+    ).toBeInTheDocument();
+  });
 
   it('garde le prix des plats rangés en entrées, desserts ou boissons', () => {
     const menu = ['Entrées', 'Desserts', 'Boissons', 'Formules'].map((name) => ({

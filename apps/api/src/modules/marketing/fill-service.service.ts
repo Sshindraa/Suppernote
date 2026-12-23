@@ -67,7 +67,8 @@ export type ServiceFillPlan =
   /** Le restaurant n'ouvre pas ce service ce jour-là : aucun créneau n'existe, rien à remplir. */
   | { status: 'SERVICE_CLOSED' }
   /** Plein : le moteur de disponibilité ne propose plus aucun créneau pour 2 couverts. */
-  | { status: 'SERVICE_FULL'; capacity: number; booked: number }
+  /** `over` : l'heure du dernier créneau est passée, le service n'est pas forcément plein. */
+  | { status: 'SERVICE_FULL'; capacity: number; booked: number; over?: true }
   | {
       status: 'PLANNED';
       window: ServiceWindow;
@@ -102,7 +103,7 @@ const BOOKABLE_PARTY_SIZE = 2;
 
 /** Texte par défaut : pas de promotion, un lien de réservation et la désinscription obligatoire. */
 export const DEFAULT_FILL_BODY =
-  'Bonjour {{customer.firstName}}, une table est disponible chez {{restaurant.name}} pour ce service. Réservez ici : {{reservationLink}} STOP : {{unsubscribeUrl}}';
+  'Bonjour {{customer.firstName}}, {{restaurant.name}} a une table disponible pour ce service. Réservez ici : {{reservationLink}} STOP : {{unsubscribeUrl}}';
 export const DEFAULT_FILL_SUBJECT = 'Une table disponible ce soir-là';
 
 /**
@@ -139,7 +140,9 @@ export async function serviceAvailability(args: {
   restaurantId: string;
   start: Date;
   end: Date;
-}): Promise<{ open: boolean; bookable: boolean; firstSlotAt: Date | null }> {
+  now?: Date;
+}): Promise<{ open: boolean; bookable: boolean; firstSlotAt: Date | null; over: boolean }> {
+  const now = args.now ?? new Date();
   const date = parisParts(args.start).dayKey;
   const availability = await new CapacityAwareAvailabilityService(db).getAvailability({
     restaurantId: args.restaurantId,
@@ -153,6 +156,7 @@ export async function serviceAvailability(args: {
   return {
     open: inService.length > 0,
     bookable: inService.some((slot) => slot.available),
+    over: inService.length > 0 && inService.every((slot) => slot.at <= now),
     // Premier créneau du service (disponible ou non) : sert à exiger un délai avant le service.
     firstSlotAt: inService.reduce<Date | null>(
       (first, slot) => (first && first <= slot.at ? first : slot.at),
@@ -295,15 +299,21 @@ type OpenService = Extract<ServiceCapacity, { known: true }>;
 async function checkServiceState(
   restaurantId: string,
   window: ServiceWindow,
+  now?: Date,
 ): Promise<
   Exclude<ServiceFillPlan, { status: 'PLANNED' }> | { status: 'OPEN'; capacity: OpenService }
 > {
   const capacity = await serviceCapacity({ restaurantId, ...window });
   if (!capacity.known) return { status: 'CAPACITY_UNKNOWN' };
-  const availability = await serviceAvailability({ restaurantId, ...window });
+  const availability = await serviceAvailability({ restaurantId, ...window, now });
   if (!availability.open) return { status: 'SERVICE_CLOSED' };
   if (!availability.bookable) {
-    return { status: 'SERVICE_FULL', capacity: capacity.capacity, booked: capacity.booked };
+    return {
+      status: 'SERVICE_FULL',
+      capacity: capacity.capacity,
+      booked: capacity.booked,
+      ...(availability.over && { over: true }),
+    };
   }
   return { status: 'OPEN', capacity };
 }
@@ -442,7 +452,7 @@ export async function planServiceFill(args: {
   const now = args.now ?? new Date();
   const window = serviceWindow(args.date, args.service);
   // Fermé, plein ou capacité inconnue : on s'arrête avant de charger l'audience.
-  const state = await checkServiceState(args.restaurantId, window);
+  const state = await checkServiceState(args.restaurantId, window, args.now);
   if (state.status !== 'OPEN') return state;
   const context = await loadServiceFillContext({
     restaurantId: args.restaurantId,
@@ -540,6 +550,7 @@ export async function previewServiceFill(args: FillServiceInput & { now?: Date }
     template,
     status: plan.status,
     full: plan.status === 'SERVICE_FULL',
+    ...(plan.status === 'SERVICE_FULL' && plan.over && { over: true }),
   };
   if (plan.status !== 'PLANNED') {
     return {

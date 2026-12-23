@@ -3442,6 +3442,8 @@ export function FloorPlanCanvas({
   );
   const [waitingListEntryErrors, setWaitingListEntryErrors] = useState<Record<string, string>>({});
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  // La dernière relecture a échoué : la salle affichée est celle de `lastUpdatedAt`.
+  const [planStale, setPlanStale] = useState(false);
   const [loadedLiveDate, setLoadedLiveDate] = useState<string | null>(null);
   const waitingListCount =
     loadedLiveDate === liveDate && !waitingListLoading
@@ -4171,15 +4173,15 @@ export function FloorPlanCanvas({
           setServicePulse(null);
         }
         setReservationsError(secondaryError);
+        setPlanStale(false);
         setLastUpdatedAt(Date.now());
         setLoadedLiveDate(liveDate);
         return reservationsResult.value;
       } catch (err) {
         if (pollAbortRef.current !== controller) return;
         if (controller.signal.aborted) return;
-        setReservationsError(
-          `${getErrorMessage(err, 'Impossible de charger les réservations.')} La salle affichée n’est peut-être plus à jour.`,
-        );
+        setReservationsError(getErrorMessage(err, 'Impossible de charger les réservations.'));
+        setPlanStale(true);
       } finally {
         if (pollAbortRef.current === controller) {
           setWaitingListLoading(false);
@@ -10643,20 +10645,25 @@ export function FloorPlanCanvas({
         {live && (error || reservationsError) ? (
           <div className="suppernote-error m-4 text-sm">
             <AlertCircle size={16} />
-            <p className="min-w-0 flex-1">{error || reservationsError}</p>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="size-8 shrink-0 rounded-full p-0 transition-all duration-200"
-              aria-label="Fermer le message"
-              onClick={() => {
-                setError('');
-                setReservationsError('');
-              }}
-            >
-              <X size={16} />
-            </Button>
+            <p className="min-w-0 flex-1">
+              {error || reservationsError}
+              {planStale
+                ? ` La salle affichée ${lastUpdatedAt ? `date de ${clockAt(new Date(lastUpdatedAt).toISOString(), timeZone)} et ` : ''}n’est peut-être plus à jour.`
+                : null}
+            </p>
+            {/* Une erreur d'action se ferme ; un plan pas à jour reste signalé jusqu'au retour. */}
+            {error ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="size-8 shrink-0 rounded-full p-0 transition-all duration-200"
+                aria-label="Fermer le message"
+                onClick={() => setError('')}
+              >
+                <X size={16} />
+              </Button>
+            ) : null}
           </div>
         ) : null}
 

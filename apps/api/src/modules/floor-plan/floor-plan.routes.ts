@@ -1062,7 +1062,7 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
           if (err.code === 'TABLE_NOT_FOUND') {
             return reply.status(404).send({ error: err.message });
           }
-          if (err.code === 'TABLE_NOT_AVAILABLE') {
+          if (err.code === 'TABLE_NOT_AVAILABLE' || err.code === 'TABLE_OCCUPIED') {
             return reply.status(409).send({ error: err.message, code: err.code });
           }
           return reply.status(400).send({ error: err.message });
@@ -1111,7 +1111,7 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
           if (err.code === 'TABLE_NOT_FOUND') {
             return reply.status(404).send({ error: err.message });
           }
-          if (err.code === 'TABLE_NOT_AVAILABLE') {
+          if (err.code === 'TABLE_NOT_AVAILABLE' || err.code === 'TABLE_OCCUPIED') {
             return reply.status(409).send({ error: err.message });
           }
           return reply.status(400).send({ error: err.message });
@@ -1204,7 +1204,11 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
       } catch (err) {
         if (err instanceof TableAllocationError) {
           const status =
-            err.code === 'TABLE_NOT_AVAILABLE' ? 409 : err.code.endsWith('_NOT_FOUND') ? 404 : 400;
+            err.code === 'TABLE_NOT_AVAILABLE' || err.code === 'TABLE_OCCUPIED'
+              ? 409
+              : err.code.endsWith('_NOT_FOUND')
+                ? 404
+                : 400;
           return reply.status(status).send({ error: err.message });
         }
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {

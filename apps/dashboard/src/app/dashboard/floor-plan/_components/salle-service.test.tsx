@@ -187,16 +187,18 @@ describe('Salle : « Libérer la table »', () => {
 });
 
 describe('Salle : messages', () => {
-  it('réseau coupé : le dit en français et prévient que le plan n’est plus à jour', async () => {
+  it('réseau coupé : le plan reste signalé comme pas à jour jusqu’au retour', async () => {
     render(<FloorPlanCanvas orgId="site_a" mode="service" />);
     await screen.findByRole('button', { name: /Alice/ });
     offline = true;
     await wait(10_000);
-    expect(
-      await screen.findByText(
-        /Connexion impossible\. Vérifiez votre réseau, puis réessayez\. La salle affichée n’est peut-être plus à jour\./,
-      ),
-    ).toBeTruthy();
+    const stale =
+      /Connexion impossible\. Vérifiez votre réseau, puis réessayez\. La salle affichée date de 20:45 et n’est peut-être plus à jour\./;
+    expect(await screen.findByText(stale)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Fermer le message' })).toBeNull();
+    offline = false;
+    await wait(10_000);
+    expect(screen.queryByText(stale)).toBeNull();
   });
 
   it('un refus du serveur s’affiche tel quel et se ferme', async () => {

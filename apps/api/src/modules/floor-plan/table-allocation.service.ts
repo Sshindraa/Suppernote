@@ -433,7 +433,7 @@ export class TableAllocationService {
     });
     if (occupant) {
       throw new TableAllocationError(
-        'TABLE_NOT_AVAILABLE',
+        'TABLE_OCCUPIED',
         'Cette table est encore occupée. Libérez-la d’abord.',
       );
     }

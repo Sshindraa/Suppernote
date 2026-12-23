@@ -20,8 +20,9 @@ export type Dish = {
 };
 
 /** La carte ne dit pas ce que couvre le prix (formule, « pour deux »…) : aucun montant n'est repris. */
-const AMBIGUOUS_PRICE =
-  /formule|menu|pour (deux|2)|à partager|par personne|entrée|dessert|boisson|compris/i;
+const AMBIGUOUS_PRICE = /formule|menu|pour (deux|2)|à partager|par personne|compris/i;
+/** Dans un plat, ces mots annoncent une offre composée ; en nom de rubrique, ils classent seulement. */
+const COMBINED_OFFER = /entrée|dessert|boisson/i;
 
 /** Les plats réellement visibles sur le site publié. */
 export function publishedDishes(design: ConnectDesign | null | undefined): Dish[] {
@@ -31,7 +32,9 @@ export function publishedDishes(design: ConnectDesign | null | undefined): Dish[
       const name = dish.name.trim();
       if (!name) return [];
       const cents = Math.round(Number(dish.price.replace(',', '.')) * 100);
-      const ambiguous = AMBIGUOUS_PRICE.test(`${category.name} ${name} ${dish.description}`);
+      const text = `${name} ${dish.description}`;
+      const ambiguous =
+        AMBIGUOUS_PRICE.test(`${category.name} ${text}`) || COMBINED_OFFER.test(text);
       return [
         {
           key: `${c}:${d}`,

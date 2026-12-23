@@ -65,6 +65,32 @@ async function confirmSend() {
 describe('annoncer un plat', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('garde le prix des plats rangés en entrées, desserts ou boissons', () => {
+    const menu = ['Entrées', 'Desserts', 'Boissons', 'Formules'].map((name) => ({
+      name,
+      image: '',
+      dishes: [dish('Tarte', '9')],
+    }));
+    expect(publishedDishes({ ...design, menu } as never).map((item) => item.price)).toEqual([
+      '9\u00a0€',
+      '9\u00a0€',
+      '9\u00a0€',
+      null,
+    ]);
+  });
+  it('n’annonce pas un envoi qui serait retenu faute de plan de salle', async () => {
+    mockApi();
+    const answer = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string) =>
+      path === 'marketing/fill-service/preview'
+        ? { data: { status: 'CAPACITY_UNKNOWN' } }
+        : answer(path),
+    );
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    expect(await screen.findByText(/Renseignez votre plan de salle/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Envoyer l’annonce' })).toBeDisabled();
+  });
   it('ne reprend ni un prix ambigu ni une carte masquée', () => {
     expect(publishedDishes(design as never).map((item) => item.price)).toEqual(['17\u00a0€', null]);
     expect(publishedDishes({ ...design, hidden: ['carte'] } as never)).toEqual([]);

@@ -28,6 +28,8 @@ import {
 } from './announce';
 import { MailPreview } from './MailPreview';
 
+const NO_FLOOR_PLAN = 'Renseignez votre plan de salle : sans lui, l’invitation ne part pas.';
+
 export default function AnnounceDishPage() {
   const { orgId } = useApi();
   return <Announce key={orgId} />;
@@ -135,11 +137,14 @@ function Composer({
   // Le texte suit le plat et le service : une retouche ne vaut que pour ceux qu'elle cite.
   const draftKey = `${dish?.key}|${date}|${meal}`;
   const service = `${date}|${meal}`;
-  const closed = unavailable.service === service ? unavailable.reason : '';
   const proposal = dish && validDate ? invitation(dish, date, meal) : { subject: '', body: '' };
   const subject = edits[draftKey]?.subject ?? proposal.subject;
   const body = edits[draftKey]?.body ?? proposal.body;
   const photo = dish ? photos[dish.key] : undefined;
+  const state = unavailable.service === service ? unavailable.reason : '';
+  // Sans plan de salle, le serveur retient une invitation qui porte un lien de réservation.
+  const closed =
+    state !== NO_FLOOR_PLAN || serialize(body).includes('{{reservationLink}}') ? state : '';
   const update = (patch: { subject?: string; body?: string }) =>
     setEdits((all) => ({ ...all, [draftKey]: { ...all[draftKey], ...patch } }));
 
@@ -193,7 +198,9 @@ function Composer({
             ? 'Le restaurant est fermé pour ce service.'
             : data.status === 'SERVICE_FULL'
               ? 'Ce service est déjà complet.'
-              : '';
+              : data.status === 'CAPACITY_UNKNOWN'
+                ? NO_FLOOR_PLAN
+                : '';
         setUnavailable({ service: `${date}|${meal}`, reason });
       })
       // Vérification de confort : l'envoi s'arrête de lui-même si le service est complet ou passé.

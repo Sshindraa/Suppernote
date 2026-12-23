@@ -35,6 +35,7 @@ export * from './privacy';
 export * from './marketing-consent';
 export * from './card-guarantee';
 export * from './gift-card-redaction';
+export * from './sentry-request-data';
 
 export * from './connect-site';
 export * from './house-mail';

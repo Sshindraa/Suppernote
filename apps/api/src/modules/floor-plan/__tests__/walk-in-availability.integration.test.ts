@@ -195,6 +195,6 @@ describeIntegration('client sans réservation : disponibilités — PostgreSQL',
   it('refuse un second client sur une table déjà occupée', async () => {
     await createRestaurant({});
     await placeClient();
-    await expect(placeClient()).rejects.toMatchObject({ code: 'TABLE_NOT_AVAILABLE' });
+    await expect(placeClient()).rejects.toMatchObject({ code: 'TABLE_OCCUPIED' });
   });
 });

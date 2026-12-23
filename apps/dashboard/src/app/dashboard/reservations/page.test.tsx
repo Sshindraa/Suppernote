@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   siteTimeZone: undefined as string | undefined,
   searchParams: new URLSearchParams(),
   replace: vi.fn(),
+  push: vi.fn(),
   customerChanges: [] as unknown[],
 }));
 
@@ -48,7 +49,7 @@ vi.mock('@/lib/useMediaQuery', () => ({
 }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: mocks.replace }),
+  useRouter: () => ({ replace: mocks.replace, push: mocks.push }),
   usePathname: () => '/dashboard/reservations',
   useSearchParams: () => mocks.searchParams,
 }));
@@ -851,6 +852,28 @@ describe('ReservationsPage', () => {
     expect(
       mocks.get.mock.calls.filter(([path]) => String(path).startsWith('v2/reservations/day?')),
     ).toHaveLength(2);
+  });
+
+  it('table encore occupée : renvoie vers la Salle pour la libérer', async () => {
+    mocks.get.mockResolvedValue([
+      makeReservation({ state: 'CONFIRMED', tableId: 't1', table: { name: 'Terrasse 1' } }),
+    ]);
+    mocks.patch.mockRejectedValue(
+      toApiError(409, {
+        error: 'Cette table est encore occupée. Libérez-la d’abord.',
+        code: 'TABLE_OCCUPIED',
+      }),
+    );
+    render(<ReservationsPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Installer' }));
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalled());
+    const [message, options] = mocks.toastError.mock.calls.at(-1)!;
+    expect(message).toBe('Cette table est encore occupée. Libérez-la d’abord dans la Salle.');
+    expect(options.action.label).toBe('Ouvrir la Salle');
+    options.action.onClick();
+    expect(mocks.push).toHaveBeenCalledWith('/dashboard/floor-plan');
   });
 
   it('donne sur mobile la même prochaine action et cache celles des états terminaux', async () => {

@@ -414,6 +414,7 @@ describe('FloorPlanService', () => {
           partySize: 3,
           startsAt: expect.any(Date),
           endsAt: expect.any(Date),
+          seatingNow: true,
         }),
         expect.any(Object),
       );

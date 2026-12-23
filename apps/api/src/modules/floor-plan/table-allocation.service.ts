@@ -219,20 +219,20 @@ export class TableAllocationService {
     }
 
     if (!table.isActive) {
-      throw new TableAllocationError('TABLE_NOT_ACTIVE', 'Table is not active');
+      throw new TableAllocationError('TABLE_NOT_ACTIVE', 'Cette table est désactivée.');
     }
 
     if (table.capacity < reservation.partySize) {
       throw new TableAllocationError(
         'TABLE_CAPACITY_TOO_SMALL',
-        'Capacity too small for party size',
+        'Cette table est trop petite pour ce groupe.',
       );
     }
 
     if (table.minCapacity > reservation.partySize) {
       throw new TableAllocationError(
         'TABLE_MIN_CAPACITY_TOO_HIGH',
-        'Party size is below the table minimum capacity',
+        'Ce groupe est trop petit pour cette table.',
       );
     }
 
@@ -260,7 +260,15 @@ export class TableAllocationService {
 
       const locked = await this.lockTable(tx, newTableId);
       if (!locked) {
-        throw new TableAllocationError('TABLE_NOT_AVAILABLE', 'Target table is not available');
+        throw new TableAllocationError(
+          'TABLE_NOT_AVAILABLE',
+          'Cette table n’est pas disponible sur ce créneau.',
+        );
+      }
+
+      // Prévoir une table occupée reste permis ; y déplacer un groupe déjà assis, non.
+      if (reservation.state === 'SEATED') {
+        await this.assertTableNotOccupied(restaurantId, newTableId, reservationId, tx);
       }
 
       const available = await this.isTableAvailable(
@@ -274,7 +282,10 @@ export class TableAllocationService {
       );
 
       if (!available) {
-        throw new TableAllocationError('TABLE_NOT_AVAILABLE', 'Target table is not available');
+        throw new TableAllocationError(
+          'TABLE_NOT_AVAILABLE',
+          'Cette table n’est pas disponible sur ce créneau.',
+        );
       }
 
       const updated = await tx.reservation.update({
@@ -324,6 +335,8 @@ export class TableAllocationService {
       startsAt: Date;
       endsAt: Date;
       excludeReservationId?: string;
+      /** Le groupe s'assied maintenant : la table ne doit porter aucun autre groupe assis. */
+      seatingNow?: boolean;
     },
     tx: Prisma.TransactionClient,
   ): Promise<void> {
@@ -373,6 +386,15 @@ export class TableAllocationService {
       );
     }
 
+    if (args.seatingNow) {
+      await this.assertTableNotOccupied(
+        args.restaurantId,
+        args.tableId,
+        args.excludeReservationId,
+        tx,
+      );
+    }
+
     const available = await this.isTableAvailable(
       {
         tableId: args.tableId,
@@ -385,6 +407,35 @@ export class TableAllocationService {
 
     if (!available) {
       throw new TableAllocationError('TABLE_NOT_AVAILABLE', 'Table non disponible sur ce créneau');
+    }
+  }
+
+  /**
+   * Un groupe assis dont le créneau est passé ne bloque pas `isTableAvailable`, mais il est
+   * toujours à table. Au-delà de 12 h c'est une libération oubliée (la Salle ne le montre plus).
+   */
+  private async assertTableNotOccupied(
+    restaurantId: string,
+    tableId: string,
+    excludeReservationId: string | undefined,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    const occupant = await tx.reservation.findFirst({
+      where: {
+        restaurantId,
+        tableId,
+        state: 'SEATED',
+        isTest: false,
+        startsAt: { gte: new Date(Date.now() - 12 * 3_600_000) },
+        ...(excludeReservationId ? { id: { not: excludeReservationId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (occupant) {
+      throw new TableAllocationError(
+        'TABLE_OCCUPIED',
+        'Cette table est encore occupée. Libérez-la d’abord.',
+      );
     }
   }
 

@@ -748,9 +748,18 @@ export default function ReservationsPage() {
     } catch (err: unknown) {
       if (err instanceof ApiError && err.kind === 'conflict') {
         // La liste affichée est périmée (autre appareil) ou le créneau est terminé : on la rafraîchit.
-        toast.error(
-          'Cette réservation a changé entre-temps ou son créneau est terminé. Liste actualisée.',
-        );
+        if (err.code === 'TABLE_OCCUPIED') {
+          toast.error('Cette table est encore occupée. Libérez-la d’abord dans la Salle.', {
+            action: {
+              label: 'Ouvrir la Salle',
+              onClick: () => router.push('/dashboard/floor-plan'),
+            },
+          });
+        } else {
+          toast.error(
+            'Cette réservation a changé entre-temps ou son créneau est terminé. Liste actualisée.',
+          );
+        }
         try {
           const data = await getDayReservations(get, dateParam);
           if (scopeRef.current !== startedScope) return;

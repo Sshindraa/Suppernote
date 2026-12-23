@@ -76,16 +76,16 @@ export function getTableStatus(
 }
 
 /**
- * Début de la prochaine réservation pas encore assise sur la table ; null si rien d'autre aujourd'hui.
+ * Prochaine réservation pas encore assise sur la table ; null si rien d'autre aujourd'hui.
  * Une réservation commencée depuis moins d'une heure compte encore : ses clients attendent peut-être.
  */
-export function getFreeUntil(
+export function getNextArrival(
   table: FloorPlanTable,
   reservations: PlanningReservation[],
   now: Date,
   timeZone?: string,
-): Date | null {
-  const starts = reservations
+): PlanningReservation | null {
+  const [next] = reservations
     .filter(
       (r) =>
         r.tableId === table.id &&
@@ -93,8 +93,19 @@ export function getFreeUntil(
         isAfter(parseISO(r.startsAt), new Date(now.getTime() - 60 * 60_000)) &&
         sameDay(parseISO(r.startsAt), now, timeZone),
     )
-    .map((r) => parseISO(r.startsAt).getTime());
-  return starts.length ? new Date(Math.min(...starts)) : null;
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  return next ?? null;
+}
+
+/** Début de cette prochaine réservation. */
+export function getFreeUntil(
+  table: FloorPlanTable,
+  reservations: PlanningReservation[],
+  now: Date,
+  timeZone?: string,
+): Date | null {
+  const next = getNextArrival(table, reservations, now, timeZone);
+  return next ? parseISO(next.startsAt) : null;
 }
 
 /** Durée d'un repas : la durée médiane des créneaux réservés du jour, 90 min à défaut. */

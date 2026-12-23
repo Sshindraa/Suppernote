@@ -173,6 +173,9 @@ function makeMockPrisma(
         const tableId = where.tableId;
         const state = where.state as { in?: string[] } | undefined;
         const or = where.OR as Array<Record<string, unknown>> | undefined;
+        if (where.state === 'SEATED') {
+          return Array.from(reservations.values()).find((r) => matchesWhere(r, where)) ?? null;
+        }
         const matchesRange = (value: Date | null | undefined, range: unknown) => {
           if (!(value instanceof Date)) return false;
           const bounds = range as { gte?: Date; gt?: Date; lt?: Date };
@@ -974,6 +977,79 @@ describe('TableAllocationService', () => {
       });
 
       expect(available).toBe(false);
+    });
+  });
+
+  describe('groupe encore assis (créneau dépassé)', () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+    const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000);
+    function setup(moving: 'SEATED' | 'CONFIRMED', seatedSince = 3) {
+      return makeMockPrisma({
+        tables: [
+          makeTable({ id: 't-1', floorPlanId, capacity: 2 }),
+          makeTable({ id: 't-2', floorPlanId, capacity: 2 }),
+        ],
+        reservations: [
+          makeReservation({
+            id: 'overstay',
+            tableId: 't-2',
+            state: 'SEATED',
+            startsAt: hoursAgo(seatedSince),
+            endsAt: hoursAgo(seatedSince - 1),
+            partySize: 2,
+          }),
+          makeReservation({
+            id: 'moving',
+            tableId: 't-1',
+            state: moving,
+            startsAt: hoursAgo(0),
+            endsAt: inHours(2),
+            partySize: 2,
+          }),
+        ],
+      });
+    }
+    const seat = (prisma: PrismaClient, excludeReservationId = 'moving') =>
+      new TableAllocationService(prisma).assertTableAvailableForSeating(
+        {
+          restaurantId,
+          tableId: 't-2',
+          partySize: 2,
+          startsAt: new Date(),
+          endsAt: inHours(2),
+          excludeReservationId,
+          seatingNow: true,
+        },
+        prisma,
+      );
+
+    it('refuse d’installer un second groupe sur la table', async () => {
+      const { prisma } = setup('CONFIRMED');
+      await expect(seat(prisma)).rejects.toThrow('Cette table est encore occupée');
+    });
+
+    it('ne compte pas le groupe lui-même', async () => {
+      const { prisma } = setup('CONFIRMED');
+      await expect(seat(prisma, 'overstay')).resolves.toBeUndefined();
+    });
+
+    it('ignore une libération oubliée depuis plus de 12 h', async () => {
+      const { prisma } = setup('CONFIRMED', 20);
+      await expect(seat(prisma)).resolves.toBeUndefined();
+    });
+
+    it('refuse d’y déplacer un groupe assis', async () => {
+      const { prisma, reservations } = setup('SEATED');
+      await expect(
+        new TableAllocationService(prisma).reallocate(restaurantId, 'moving', 't-2'),
+      ).rejects.toThrow('Cette table est encore occupée');
+      expect(reservations.get('moving')?.tableId).toBe('t-1');
+    });
+
+    it('laisse prévoir un groupe pas encore arrivé sur cette table', async () => {
+      const { prisma, reservations } = setup('CONFIRMED');
+      await new TableAllocationService(prisma).reallocate(restaurantId, 'moving', 't-2');
+      expect(reservations.get('moving')?.tableId).toBe('t-2');
     });
   });
 

@@ -4601,3 +4601,9 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 2026-12-23 — [essai gérant] Points 1 à 9 de l'essai « La Cantine du Coin » corrigés sur `claude/project-thread-wfladp` (PR en brouillon, non fusionnée) : Salle d'un autre jour et sur téléphone, brouillon d'« Annoncer un plat », date proposée, en-tête, erreur de chargement des établissements, aperçu e-mail, adresse publique en double, accord « réservé ». La double attribution de table est déjà refusée par la base (`reservations_no_overlap_active`, lu dans les migrations). Points 10 à 16 en attente du choix de Hamza.
 
 2026-12-23 — [essai gérant] PR 915 : la Salle du jour garde les tables assises la veille (`carrySeated=1`, jusqu’à 12 h avant minuit) ; sur téléphone, table occupée avec heure de fin et prénom.
+
+## 2026-12-24 — Salle : table qui déborde, « Annuler », messages d'erreur
+
+- Le serveur refuse d'installer un groupe (« Installer », sans résa, déplacement d'un groupe assis) sur une table qui porte encore un groupe assis depuis moins de 12 h : `seatingNow` dans `assertTableAvailableForSeating`. Les réservations à venir et les holds ne sont pas bloqués.
+- Salle : fiche d'une table occupée = client suivant, « Libérer et installer » (s'il est attendu sous 30 min) et « Changer la table ». « Libérer la table » a « Annuler » partout ; réutiliser la table pendant ces 5 s envoie d'abord la libération.
+- Erreurs : « Failed to fetch » remplacé par un message français (reste une `TypeError`, les écrans de confirmation s'en servent), bandeau fermable, messages de table en français.

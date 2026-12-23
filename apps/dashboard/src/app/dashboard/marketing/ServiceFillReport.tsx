@@ -36,6 +36,7 @@ export type ServiceFillReportData = {
     difference: number;
   } | null;
   truncated?: boolean;
+  /** Envoi arrêté à cause de l'heure, et non parce que le service s'est rempli. */
   /** Règle des 5 réservants calculée par l'API ; absent des anciennes réponses. */
   proven?: boolean;
 };

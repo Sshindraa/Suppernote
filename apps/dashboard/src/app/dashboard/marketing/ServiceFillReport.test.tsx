@@ -133,7 +133,8 @@ describe('ServiceFillReport : mesure de l’effet', () => {
   it('campagne tronquée : message dédié', () => {
     renderFill({ truncated: true, conclusive: false, effect: { difference: 20, margin95: 5 } });
 
-    expect(screen.getByText(/service s’est rempli/)).toBeInTheDocument();
+    expect(screen.getByText(/envoi s’est arrêté avant la fin/)).toBeInTheDocument();
+    expect(screen.queryByText(/rempli/)).not.toBeInTheDocument();
     expect(screen.queryByText('Effet démontré')).not.toBeInTheDocument();
   });
 

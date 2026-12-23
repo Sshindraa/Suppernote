@@ -530,10 +530,16 @@ export async function applyMarketingProviderEvent(
     ) {
       await tx.marketingCampaign.update({
         where: { id: message.campaignId },
-        data: {
-          failedCount: { increment: 1 },
-          lastErrorCode: transition.errorCode ?? `PROVIDER_${transition.status}`,
+        data: { failedCount: { increment: 1 } },
+      });
+      // Le motif d'une pause reste celui qu'on lit : un retour tardif du fournisseur ne l'efface pas.
+      await tx.marketingCampaign.updateMany({
+        where: {
+          id: message.campaignId,
+          restaurantId: message.campaign?.restaurantId,
+          status: { not: 'PAUSED' },
         },
+        data: { lastErrorCode: transition.errorCode ?? `PROVIDER_${transition.status}` },
       });
     }
 

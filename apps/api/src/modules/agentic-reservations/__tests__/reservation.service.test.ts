@@ -1259,6 +1259,60 @@ describe('reservation.service', () => {
     invalidate.mockRestore();
   });
 
+  it.each([
+    ['r-1', 1],
+    ['autre-restaurant', 0],
+  ])(
+    'compte la réservation venue d’une invitation même avec un autre numéro (lien de %s)',
+    async (restaurantId, counted) => {
+      const spies = [
+        vi.spyOn(confirmationOutbox, 'enqueueReservationConfirmation').mockResolvedValue(true),
+        vi.spyOn(CustomerService, 'lookupOrCreate').mockResolvedValue({ id: 'reserve' } as never),
+        vi.spyOn(CustomerService, 'recordReservationEvent').mockResolvedValue(undefined as never),
+        vi.spyOn(marketingAttribution, 'recordMarketingAttributionClick').mockResolvedValue({
+          restaurantId,
+          campaignId: 'campagne',
+          customerId: 'invite',
+          expiresAt: new Date(Date.now() + 86_400_000),
+        } as never),
+      ];
+      const conversion = vi
+        .spyOn(marketingAttribution, 'recordMarketingConversion')
+        .mockResolvedValue(undefined as never);
+      try {
+        const fakes = makeFakes();
+        const startsAt = new Date(Date.now() + 3_600_000);
+        await fakes.reservationsService.createReservation(
+          {
+            restaurantId: 'r-1',
+            partySize: 2,
+            startsAt,
+            endsAt: new Date(startsAt.getTime() + 90 * 60_000),
+            customerName: 'Jean Test',
+            customerPhone: '+33600000000',
+            channel: 'WEB',
+            policy,
+            actor: 'connect:web',
+            marketingAttributionToken: 'x'.repeat(40),
+          },
+          {
+            scope: 'web:test',
+            key: `key-${restaurantId}`,
+            payloadHash: hashPayload({ restaurantId, startsAt }),
+            ttlSeconds: 300,
+          },
+        );
+        expect(conversion).toHaveBeenCalledTimes(counted);
+        if (counted)
+          expect(conversion).toHaveBeenCalledWith(
+            expect.objectContaining({ campaignId: 'campagne', customerId: 'invite' }),
+          );
+      } finally {
+        for (const spy of [...spies, conversion]) spy.mockRestore();
+      }
+    },
+  );
+
   it('crée une réservation test sans client CRM, attribution ni carte cadeau', async () => {
     vi.mocked(noShow.inspectNoShowCustomer).mockClear();
     const intent = vi

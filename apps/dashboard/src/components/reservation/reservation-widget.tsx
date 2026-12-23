@@ -192,6 +192,15 @@ function parseRequestedDate(value: string | null, now: Date): Date | null {
   return date >= firstDay && date <= lastDay ? date : null;
 }
 
+/** Même coupure midi / soir (16 h) que les invitations envoyées par l'API. */
+const INVITED_SERVICES: Record<
+  string,
+  { tab: string; label: string; includes: (time: string) => boolean }
+> = {
+  midi: { tab: 'Déjeuner', label: 'à midi', includes: (time) => time < '16:00' },
+  soir: { tab: 'Dîner', label: 'au soir', includes: (time) => time >= '16:00' },
+};
+
 function parseRequestedPartySize(value: string | null): number | null {
   if (!value || !/^[1-8]$/.test(value)) return null;
   return Number(value);
@@ -319,6 +328,9 @@ export default function ReservationWidget({
   );
   const requestedTime = parseRequestedTime(searchParams.get('time'));
   const requestedDate = parseRequestedDate(requestedDateParam, new Date());
+  // Lien d'une invitation : `service` désigne le repas annoncé pour la date demandée.
+  const invitedService = INVITED_SERVICES[searchParams.get('service') ?? ''];
+  const invitedDate = invitedService && !modification ? requestedDateParam : null;
   const isEmbedded = Boolean(modification) || searchParams.get('embedded') === '1';
   // Le site Connect présente déjà les dates et les horaires. La réservation reste
   // attribuée à la fiche, indépendamment du widget intégré sur les sites tiers.
@@ -393,7 +405,7 @@ export default function ReservationWidget({
     Boolean(connectForm && requestedDate && requestedTime && requestedPartySize),
   );
   const [selectionNotice, setSelectionNotice] = useState('');
-  const [chosenService, setChosenService] = useState<string | null>(null);
+  const [chosenService, setChosenService] = useState<string | null>(invitedService?.tab ?? null);
   const [activeSection, setActiveSection] = useState<'party' | 'date' | 'time'>('party');
   const [availabilityRefreshing, setAvailabilityRefreshing] = useState(false);
   const [availabilityError, setAvailabilityError] = useState('');
@@ -1201,6 +1213,25 @@ export default function ReservationWidget({
   const selectedDateShort = selectedDate ? formatShortFrenchDate(selectedDate) : 'Date';
   const hasService = timeSlots.length > 0;
   const selectedOpeningSlots = selectedDate ? getSlotsForDate(selectedDate) : [];
+  // Service annoncé fermé ou complet : le dire, sans changer de jour à la place du client.
+  let invitationNotice = '';
+  if (invitedService && invitedDate && !requestedDate) {
+    invitationNotice =
+      'La date de votre invitation n’est plus réservable en ligne. Choisissez un autre jour.';
+  } else if (
+    invitedService &&
+    invitedDate &&
+    selectedDate &&
+    invitedDate === selectedDateKey &&
+    availabilityDate === invitedDate &&
+    !availabilityRefreshing &&
+    !timeSlots.some(invitedService.includes)
+  ) {
+    const when = `${formatLongFrenchDate(selectedDate).toLowerCase()} ${invitedService.label}`;
+    invitationNotice = selectedOpeningSlots.some(invitedService.includes)
+      ? `Il n’y a plus de table ${when}, la date de votre invitation, pour ${partySize} ${partySize > 1 ? 'personnes' : 'personne'}.`
+      : `Le restaurant n’a pas de service ${when}, la date de votre invitation.`;
+  }
   const isOpen = Boolean(modification) || selectedOpeningSlots.length > 0;
   const isFullyBooked =
     !availabilityRefreshing && !availabilityError && isOpen && timeSlots.length === 0;
@@ -2099,6 +2130,14 @@ export default function ReservationWidget({
                             )
                           )}
                         </div>
+                        {invitationNotice && !availabilityError && (
+                          <p
+                            role="status"
+                            className="rounded-xl border border-border bg-white/60 px-3 py-2 text-sm font-medium text-[hsl(var(--reservation-ink))]"
+                          >
+                            {invitationNotice}
+                          </p>
+                        )}
                         {selectionNotice && !availabilityRefreshing && !availabilityError && (
                           <p
                             role="status"

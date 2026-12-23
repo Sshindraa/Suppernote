@@ -11,7 +11,7 @@ import {
 } from '../marketing-campaign.service';
 import {
   createServiceFillDraft,
-  isTargetServiceFull,
+  targetServiceTableStop,
   planServiceFill,
   previewServiceFill,
   serviceAvailability,
@@ -510,14 +510,22 @@ describe('remplissage de service', () => {
     );
   });
 
-  it('service visé complet : pause ; capacité inconnue : rien ne bloque', async () => {
-    const window = serviceWindow(DATE, 'midi');
+  it('plus de table : arrêt ; capacité inconnue : ne bloque que l’invitation avec lien', async () => {
+    const window = {
+      slots: [{ date: DATE, time: '12:30' }],
+      minLeadTimeMinutes: 0,
+      online: false,
+      now: NOW,
+    };
+    const stop = (online = false) =>
+      targetServiceTableStop({ restaurantId: 'r1', ...window, online });
     mockFloor({ tables: [{ capacity: 10, minCapacity: 1 }], bookable: false });
-    await expect(isTargetServiceFull({ restaurantId: 'r1', ...window })).resolves.toBe(true);
+    await expect(stop()).resolves.toBe('TARGET_SERVICE_FULL');
     mockFloor({ tables: [{ capacity: 10, minCapacity: 1 }], bookable: true });
-    await expect(isTargetServiceFull({ restaurantId: 'r1', ...window })).resolves.toBe(false);
+    await expect(stop(true)).resolves.toBeNull();
     mockFloor({ tables: [], bookable: false });
-    await expect(isTargetServiceFull({ restaurantId: 'r1', ...window })).resolves.toBe(false);
+    await expect(stop()).resolves.toBeNull();
+    await expect(stop(true)).resolves.toBe('TARGET_SERVICE_NO_FLOOR_PLAN');
   });
 
   it('le témoin ne reçoit aucune ligne de message', async () => {

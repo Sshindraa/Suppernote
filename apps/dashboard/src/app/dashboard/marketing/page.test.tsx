@@ -11,6 +11,10 @@ const apiMocks = vi.hoisted(() => ({
   orgId: 'org_test_123' as string | undefined,
 }));
 
+vi.mock('@/features/sites/site-context', () => ({
+  useSiteSelection: () => ({ activeSite: { name: 'La Cantine' } }),
+}));
+
 vi.mock('@/lib/api', () => ({
   useApi: () => ({
     orgId: apiMocks.orgId,
@@ -57,6 +61,7 @@ const campaign = {
 describe('MarketingPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    Element.prototype.scrollIntoView = vi.fn(); // absent de jsdom
     apiMocks.orgId = 'org_test_123';
     apiMocks.get.mockImplementation((path: string) => {
       if (path.startsWith('marketing/automations')) return Promise.resolve({ data: [automation] });
@@ -378,5 +383,154 @@ describe('MarketingPage', () => {
     fireEvent.click(sms);
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('en e-mail'));
     expect(apiMocks.put).toHaveBeenCalledTimes(1);
+  });
+
+  const stopped = {
+    ...campaign,
+    channel: 'EMAIL',
+    status: 'PAUSED',
+    audienceCount: 28,
+    acceptedCount: 11,
+    failedCount: 1,
+    lastErrorCode: 'TARGET_SERVICE_ENDED',
+    subject: 'Déjeuner de jeudi',
+    bodyTemplate: 'Venez jeudi midi, {{customer.firstName}}.\n\n{{unsubscribeUrl}}',
+    targetServiceStart: '2026-12-24T11:00:00.000Z',
+  };
+
+  async function renderWith(row: Record<string, unknown>) {
+    const answer = apiMocks.get.getMockImplementation()!;
+    apiMocks.get.mockImplementation((path: string) =>
+      path.startsWith('marketing/campaigns') ? Promise.resolve({ data: [row] }) : answer(path),
+    );
+    render(<MarketingPage />);
+    await screen.findByText('Merci première visite');
+  }
+
+  it('service terminé en cours d’envoi : dit ce qui s’est passé, sans relance', async () => {
+    await renderWith({ ...stopped, sendOutcome: { accepted: 11, toVerify: 1, notSent: 16 } });
+
+    expect(screen.getByText('Arrêtée')).toBeInTheDocument();
+    expect(screen.getByText('Le service est terminé. Envoi interrompu.')).toBeInTheDocument();
+    expect(
+      screen.getByText('11 acceptés par le fournisseur · 1 à vérifier · 16 non envoyés'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('En pause')).toBeNull();
+    expect(screen.queryByText(/incident|complet|délivrés|échecs/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /envoyer|relancer|préparer/i })).toBeNull();
+  });
+
+  it('service terminé sans aucun envoi ni doute : « Aucun e-mail n’a été envoyé »', async () => {
+    await renderWith({
+      ...stopped,
+      acceptedCount: 0,
+      failedCount: 0,
+      sendOutcome: { accepted: 0, toVerify: 0, notSent: 28 },
+    });
+
+    expect(
+      screen.getByText('Le service est terminé. Aucun e-mail n’a été envoyé.'),
+    ).toBeInTheDocument();
+  });
+
+  it('résultat inconnu seul : ne dit jamais « aucun e-mail »', async () => {
+    await renderWith({
+      ...stopped,
+      lastErrorCode: 'TARGET_SERVICE_BOOKING_CLOSED',
+      sendOutcome: { accepted: 0, toVerify: 1, notSent: 27 },
+    });
+
+    expect(
+      screen.getByText('Les réservations pour ce service sont closes. Envoi interrompu.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Aucun e-mail/)).toBeNull();
+  });
+
+  it.each([
+    ['TARGET_SERVICE_CLOSED', 'Le restaurant est fermé pour ce service.'],
+    ['TARGET_SERVICE_SEND_INTERRUPTED', 'L’envoi n’a pas pu se terminer après plusieurs essais.'],
+  ])('%s : motif lisible, jamais « service complet »', async (lastErrorCode, reason) => {
+    await renderWith({
+      ...stopped,
+      lastErrorCode,
+      sendOutcome: { accepted: 0, toVerify: 0, notSent: 28 },
+    });
+
+    expect(screen.getByText(`${reason} Aucun e-mail n’a été envoyé.`)).toBeInTheDocument();
+    expect(screen.getByText('Arrêtée')).toBeInTheDocument();
+    expect(screen.queryByText(/complet|incident est survenu/)).toBeNull();
+  });
+
+  it('sans plan de salle : dit pourquoi l’invitation est retenue', async () => {
+    await renderWith({
+      ...stopped,
+      lastErrorCode: 'TARGET_SERVICE_NO_FLOOR_PLAN',
+      sendOutcome: { accepted: 0, toVerify: 0, notSent: 28 },
+    });
+
+    expect(screen.getByText(/aucun plan de salle n’est enregistré/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reprendre en brouillon' })).toBeInTheDocument();
+  });
+
+  it('reprendre sans correction : relit le texte, ne transmet rien d’autre, n’envoie rien', async () => {
+    apiMocks.post.mockResolvedValue({
+      data: {
+        ...campaign,
+        id: 'campaign-2',
+        name: 'Merci première visite (reprise)',
+        status: 'DRAFT',
+        audienceCount: 16,
+        acceptedCount: 0,
+        failedCount: 0,
+        subject: stopped.subject,
+        bodyTemplate: stopped.bodyTemplate,
+        targetServiceStart: null,
+      },
+    });
+    await renderWith({ ...stopped, sendOutcome: { accepted: 11, toVerify: 1, notSent: 16 } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reprendre en brouillon' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/16 personnes n’ont pas reçu/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Votre message')).toHaveValue(
+      'Venez jeudi midi, «Prénom».',
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Créer le brouillon' }));
+
+    expect(await screen.findByText('Merci première visite (reprise)')).toBeInTheDocument();
+    expect(apiMocks.post).toHaveBeenCalledTimes(1);
+    expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/campaign-1/resume', {});
+    expect(toast.success).toHaveBeenCalledWith(
+      expect.stringContaining('ce brouillon n’a plus d’échéance'),
+    );
+    expect(screen.getByText('Reprise')).toBeInTheDocument();
+    expect(screen.queryByText('Arrêtée')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reprendre en brouillon' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('corriger le message ne réécrit pas l’objet', async () => {
+    apiMocks.post.mockRejectedValue(toApiError(409, { error: 'Déjà reprise.' }));
+    await renderWith({ ...stopped, sendOutcome: { accepted: 0, toVerify: 0, notSent: 28 } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reprendre en brouillon' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Votre message'), {
+      target: { value: 'Venez vendredi midi, «Prénom».' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Créer le brouillon' }));
+
+    await waitFor(() =>
+      expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/campaign-1/resume', {
+        bodyTemplate: 'Venez vendredi midi, {{customer.firstName}}.\n\n{{unsubscribeUrl}}',
+      }),
+    );
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Déjà reprise.');
+  });
+
+  it('tout le monde a reçu ou peut-être reçu : rien à reprendre', async () => {
+    await renderWith({ ...stopped, sendOutcome: { accepted: 27, toVerify: 1, notSent: 0 } });
+
+    expect(screen.queryByRole('button', { name: 'Reprendre en brouillon' })).toBeNull();
   });
 });

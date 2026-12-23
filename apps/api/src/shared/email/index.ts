@@ -44,6 +44,13 @@ export interface SendEmailOptions {
   replyTo?: string | null;
   /** En-têtes supplémentaires, par exemple `List-Unsubscribe` pour un message marketing. */
   headers?: Record<string, string>;
+  /** Images jointes, citées dans le HTML par `cid:<contentId>`. */
+  attachments?: Array<{
+    content: string;
+    filename: string;
+    contentType: string;
+    contentId: string;
+  }>;
   usage?: MessagingUsageContext;
 }
 
@@ -178,6 +185,7 @@ export async function sendEmail(opts: SendEmailOptions): Promise<void | Notifica
       subject: opts.subject,
       html: opts.html,
       ...(opts.headers ? { headers: opts.headers } : {}),
+      ...(opts.attachments ? { attachments: opts.attachments } : {}),
     }),
     DEFAULT_PROVIDER_TIMEOUT_MS,
     'resend.emails.send',

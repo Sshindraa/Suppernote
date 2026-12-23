@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { LaunchCampaignDialog, recipientsLabel } from './LaunchCampaignDialog';
+import { ResumeDialog, type ResumeChanges } from './ResumeDialog';
 import { ServiceFillReport, type ServiceFillReportData } from './ServiceFillReport';
 import {
   DropdownMenu,
@@ -54,6 +55,9 @@ type Campaign = {
   objective: string;
   channel: MarketingChannel;
   status: string;
+  subject: string | null;
+  bodyTemplate: string;
+  targetServiceStart: string | null;
   audienceCount: number;
   acceptedCount: number;
   deliveredCount: number;
@@ -64,6 +68,8 @@ type Campaign = {
   completedAt: string | null;
   lastErrorCode: string | null;
   updatedAt: string;
+  /** Présent seulement quand l'envoi a été arrêté à cause de l'heure du service. */
+  sendOutcome?: { accepted: number; toVerify: number; notSent: number };
 };
 
 type CampaignReport = {
@@ -255,6 +261,42 @@ function campaignErrorLabel(code: string): string {
   return labels[code] ?? 'Un incident est survenu';
 }
 
+/** Invitation arrêtée pour son service : jamais relancée, seulement reprise en brouillon. */
+function serviceStop(
+  campaign: Campaign,
+): { message: string; counts: string | null; resumable: number } | null {
+  const resumed = campaign.lastErrorCode === 'TARGET_SERVICE_RESUMED';
+  if (campaign.status !== 'PAUSED' && !resumed) return null;
+  const reason = {
+    TARGET_SERVICE_ENDED: 'Le service est terminé.',
+    TARGET_SERVICE_CLOSED: 'Le restaurant est fermé pour ce service.',
+    TARGET_SERVICE_BOOKING_CLOSED: 'Les réservations pour ce service sont closes.',
+    TARGET_SERVICE_FULL: 'Aucune table pour 2 personnes n’a été trouvée sur ce service.',
+    TARGET_SERVICE_NO_FLOOR_PLAN:
+      'Votre page de réservation ne propose aucun créneau : aucun plan de salle n’est enregistré.',
+    TARGET_SERVICE_SEND_INTERRUPTED: 'L’envoi n’a pas pu se terminer après plusieurs essais.',
+    TARGET_SERVICE_RESUMED: 'Reprise dans un nouveau brouillon.',
+  }[campaign.lastErrorCode ?? ''];
+  if (!reason) return null;
+  const outcome = campaign.sendOutcome;
+  if (!outcome) {
+    return { message: `${reason} Envoi arrêté.`, counts: null, resumable: campaign.audienceCount };
+  }
+  const { accepted, toVerify, notSent } = outcome;
+  const reached = accepted + toVerify > 0;
+  const resumable = resumed ? 0 : reached ? notSent : campaign.audienceCount;
+  if (accepted === 0 && toVerify === 0) {
+    const item = campaign.channel === 'EMAIL' ? 'e-mail' : 'message';
+    return { message: `${reason} Aucun ${item} n’a été envoyé.`, counts: null, resumable };
+  }
+  const s = (count: number) => (count > 1 ? 's' : '');
+  return {
+    resumable,
+    message: resumed ? reason : `${reason} Envoi interrompu.`,
+    counts: `${accepted} accepté${s(accepted)} par le fournisseur · ${toVerify} à vérifier · ${notSent} non envoyé${s(notSent)}`,
+  };
+}
+
 /** Statut de coût du rapport ; `null` quand le montant parle de lui-même. */
 function costStatusLabel(status: string): string | null {
   if (status === 'PARTIAL') return 'partiel';
@@ -356,6 +398,8 @@ export default function MarketingPage() {
   const [editingAutomation, setEditingAutomation] = useState<AutomationType | null>(null);
   const [campaignToLaunch, setCampaignToLaunch] = useState<Campaign | null>(null);
   const [campaignToCancel, setCampaignToCancel] = useState<Campaign | null>(null);
+  const [campaignToResume, setCampaignToResume] = useState<Campaign | null>(null);
+  const [resumeError, setResumeError] = useState('');
   // Campagne créée depuis le remplissage de service : mise en évidence et amenée à l'écran.
   const [highlightedCampaign, setHighlightedCampaign] = useState<string | null>(null);
 
@@ -533,6 +577,37 @@ export default function MarketingPage() {
     setCampaignToCancel(null);
   }
 
+  async function resumeCampaign(source: Campaign, changes: ResumeChanges) {
+    setAction(`resume:${source.id}`);
+    setResumeError('');
+    try {
+      const { data } = await post<{ data: Campaign }>(
+        `marketing/campaigns/${source.id}/resume`,
+        changes,
+      );
+      if (!data) return;
+      setCampaigns((previous) => [
+        data,
+        ...previous.map((item) =>
+          item.id === source.id
+            ? { ...item, status: 'CANCELLED', lastErrorCode: 'TARGET_SERVICE_RESUMED' }
+            : item,
+        ),
+      ]);
+      setCampaignToResume(null);
+      setHighlightedCampaign(data.id);
+      toast.success(
+        source.targetServiceStart && !data.targetServiceStart
+          ? 'Brouillon créé, rien n’a été envoyé. Le service visé est passé : ce brouillon n’a plus d’échéance.'
+          : 'Brouillon créé, rien n’a été envoyé.',
+      );
+    } catch (err: unknown) {
+      setResumeError(getErrorMessage(err, 'Impossible de reprendre la campagne'));
+    } finally {
+      setAction(null);
+    }
+  }
+
   async function loadReport(campaignId: string) {
     setAction(`report:${campaignId}`);
     setError('');
@@ -600,6 +675,9 @@ export default function MarketingPage() {
             <Link href="/dashboard/marketing/fill-service">Remplir un service</Link>
           </Button>
           <Button asChild size="sm" className="transition-all duration-200">
+            <Link href="/dashboard/marketing/announce">Annoncer un plat</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm" className="transition-all duration-200">
             <Link href="/dashboard/marketing/campaigns/new">Nouvelle campagne</Link>
           </Button>
           <Button asChild variant="outline" size="sm" className="transition-all duration-200">
@@ -648,6 +726,7 @@ export default function MarketingPage() {
           <div className="space-y-3">
             {campaigns.map((campaign) => {
               const report = reports[campaign.id];
+              const stop = serviceStop(campaign);
               return (
                 <Card
                   key={campaign.id}
@@ -658,8 +737,18 @@ export default function MarketingPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-medium">{campaign.name}</p>
-                        <StatusBadge level={campaignState(campaign).level}>
-                          {campaignState(campaign).label}
+                        <StatusBadge
+                          level={
+                            stop && campaign.lastErrorCode !== 'TARGET_SERVICE_FULL'
+                              ? 'neutral'
+                              : campaignState(campaign).level
+                          }
+                        >
+                          {!stop || campaign.lastErrorCode === 'TARGET_SERVICE_FULL'
+                            ? campaignState(campaign).label
+                            : campaign.status === 'PAUSED'
+                              ? 'Arrêtée'
+                              : 'Reprise'}
                         </StatusBadge>
                         <span className="text-xs text-muted-foreground">
                           {channelLabel(campaign.channel)} ·{' '}
@@ -670,11 +759,19 @@ export default function MarketingPage() {
                         {campaign.status === 'SCHEDULED' && campaign.scheduledAt
                           ? `Départ le ${formatDate(campaign.scheduledAt, campaign.timezone)}`
                           : `Mise à jour ${formatDate(campaign.updatedAt)}`}
-                        {campaign.lastErrorCode
+                        {campaign.lastErrorCode && !stop
                           ? ` · ${campaignErrorLabel(campaign.lastErrorCode)}`
                           : ''}
                       </p>
-                      {!['DRAFT', 'READY', 'SCHEDULED'].includes(campaign.status) && (
+                      {stop && (
+                        <div className="mt-2 text-sm">
+                          <p className="text-foreground">{stop.message}</p>
+                          {stop.counts && (
+                            <p className="mt-1 text-xs text-muted-foreground">{stop.counts}</p>
+                          )}
+                        </div>
+                      )}
+                      {!['DRAFT', 'READY', 'SCHEDULED'].includes(campaign.status) && !stop && (
                         <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
                           <span>
                             <strong className="text-foreground">{campaign.acceptedCount}</strong>{' '}
@@ -733,6 +830,17 @@ export default function MarketingPage() {
                       {report?.serviceFill && <ServiceFillReport fill={report.serviceFill} />}
                     </div>
                     <div className="flex flex-wrap gap-2 md:justify-end">
+                      {stop && stop.resumable > 0 && (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setResumeError('');
+                            setCampaignToResume(campaign);
+                          }}
+                        >
+                          Reprendre en brouillon
+                        </Button>
+                      )}
                       {launchable(campaign) ? (
                         <>
                           <Button
@@ -1052,6 +1160,17 @@ export default function MarketingPage() {
           })}
         </div>
       </section>
+
+      {campaignToResume && (
+        <ResumeDialog
+          campaign={campaignToResume}
+          recipients={serviceStop(campaignToResume)?.resumable ?? campaignToResume.audienceCount}
+          pending={action === `resume:${campaignToResume.id}`}
+          error={resumeError}
+          onConfirm={(changes) => void resumeCampaign(campaignToResume, changes)}
+          onCancel={() => setCampaignToResume(null)}
+        />
+      )}
 
       {campaignToLaunch && (
         <LaunchCampaignDialog

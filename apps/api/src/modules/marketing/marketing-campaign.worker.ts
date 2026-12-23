@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { UnrecoverableError, Worker, type Job } from 'bullmq';
+import { DelayedError, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { MarketingCampaignStatus, MarketingMessageStatus, type PrismaClient } from '@prisma/client';
 import { env } from '../../env';
 import { db } from '../../shared/db/client';
@@ -11,6 +11,7 @@ import {
   type NotificationSendResult,
 } from '../../shared/queue/notification-idempotency';
 import { redisQueue } from '../../shared/redis/client';
+import { logger } from '../../shared/logger/pino';
 import { setupWorkerListeners, jobLogger } from '../../shared/queue/workers/helper';
 import { normalizeCustomerEmail } from '../customers/customer-crm.service';
 import type { MessagingUsageContext } from '../usage/messaging-usage.service';
@@ -19,16 +20,20 @@ import {
   dayWindow,
   ensureCampaignMessages,
   MAX_SENDS_PER_FREQUENCY_WINDOW,
+  messageWasNotSent,
   remainingDailyEmailBudget,
-  TARGET_SERVICE_FULL,
+  TARGET_SERVICE_SEND_INTERRUPTED,
+  type StoppedServiceCode,
   renderMarketingTemplate,
+  usesReservationLink,
   marketingEmailFooter,
   marketingFromHeader,
   marketingRecipientAllowlist,
-  toMarketingHtml,
 } from './marketing-campaign.service';
+import { houseMailHtml, toMarketingHtml, type HouseMail } from '@suppernote/shared';
 import { selectVipReactivation } from './vip-reactivation';
-import { isTargetServiceFull } from './fill-service.service';
+import { targetServiceTableStop } from './fill-service.service';
+import { targetServiceCheck } from './service-send-window';
 import { loadOptedOutCustomerIds } from './marketing-opt-out.service';
 import {
   resolveMarketingPermission,
@@ -56,6 +61,7 @@ type CampaignWorkerDb = Pick<
   | 'reservation'
   | 'customerConsent'
   | 'customer'
+  | 'restaurant'
   | '$transaction'
 > & {
   campaignAudienceMember: PrismaClient['campaignAudienceMember'];
@@ -196,15 +202,6 @@ function safeErrorCode(error: unknown): string {
   return normalized || 'PROVIDER_ERROR';
 }
 
-function messageWasNotSent(errorCode: string): boolean {
-  return (
-    errorCode === 'PROVIDER_REFUSED' ||
-    errorCode === 'RECIPIENT_NOT_ALLOWLISTED' ||
-    errorCode === 'NO_CONTACT' ||
-    errorCode.startsWith('RESEND_API_ERROR:')
-  );
-}
-
 async function markMessage(
   deps: MarketingCampaignWorkerDependencies,
   messageId: string,
@@ -229,6 +226,44 @@ async function markCampaignCounter(
   });
 }
 
+/** Le dernier incident d'un envoi ne remplace jamais le motif d'un arrêt, d'une pause ou d'une annulation. */
+async function noteCampaignError(
+  deps: MarketingCampaignWorkerDependencies,
+  campaign: { id: string; restaurantId: string },
+  lastErrorCode: string,
+): Promise<void> {
+  await deps.db.marketingCampaign.updateMany({
+    where: {
+      id: campaign.id,
+      restaurantId: campaign.restaurantId,
+      status: MarketingCampaignStatus.SENDING,
+    },
+    data: { lastErrorCode },
+  });
+}
+
+/** Met la campagne en pause pour de bon. Une annulation ou un motif déjà posé ne sont pas écrasés. */
+async function stopForService(
+  deps: MarketingCampaignWorkerDependencies,
+  campaign: { id: string; restaurantId: string },
+  lastErrorCode: StoppedServiceCode,
+): Promise<void> {
+  await deps.db.marketingCampaign.updateMany({
+    where: {
+      id: campaign.id,
+      restaurantId: campaign.restaurantId,
+      status: {
+        in: [
+          MarketingCampaignStatus.READY,
+          MarketingCampaignStatus.SCHEDULED,
+          MarketingCampaignStatus.SENDING,
+        ],
+      },
+    },
+    data: { status: MarketingCampaignStatus.PAUSED, lastErrorCode },
+  });
+}
+
 /**
  * A process can die after claiming a row and before persisting the provider
  * result. We do not automatically resend such a row: the provider may have
@@ -237,13 +272,13 @@ async function markCampaignCounter(
  */
 async function failStaleMessageClaims(
   deps: MarketingCampaignWorkerDependencies,
-  campaignId: string,
+  campaign: { id: string; restaurantId: string },
   now: Date,
 ): Promise<number> {
   const staleBefore = new Date(now.getTime() - MARKETING_MESSAGE_STALE_AFTER_MS);
   const result = await deps.db.campaignMessage.updateMany({
     where: {
-      campaignId,
+      campaignId: campaign.id,
       status: MarketingMessageStatus.SENDING,
       updatedAt: { lt: staleBefore },
     },
@@ -254,12 +289,10 @@ async function failStaleMessageClaims(
   });
   if (result.count > 0) {
     await deps.db.marketingCampaign.update({
-      where: { id: campaignId },
-      data: {
-        failedCount: { increment: result.count },
-        lastErrorCode: 'STALE_CLAIM_MANUAL_REVIEW',
-      },
+      where: { id: campaign.id },
+      data: { failedCount: { increment: result.count } },
     });
+    await noteCampaignError(deps, campaign, 'STALE_CLAIM_MANUAL_REVIEW');
   }
   return result.count;
 }
@@ -358,6 +391,7 @@ async function sendOne(
     channel: MarketingChannelCode;
     subject: string | null;
     bodyTemplate: string;
+    visual?: { photoDataUrl: string | null; house: unknown } | null;
     restaurant: {
       name: string;
       slug: string | null;
@@ -373,7 +407,7 @@ async function sendOne(
   now: Date,
 ): Promise<{ result: NotificationSendResult; renderedBody: string }> {
   let attributionToken: string | undefined;
-  if (campaign.bodyTemplate.includes('{{reservationLink}}') && campaign.restaurant.slug) {
+  if (usesReservationLink(campaign.bodyTemplate) && campaign.restaurant.slug) {
     const createAttributionLink = deps.createAttributionLink ?? createMarketingAttributionLink;
     const attribution = await createAttributionLink({
       restaurantId: campaign.restaurantId,
@@ -418,15 +452,42 @@ async function sendOne(
     if (!message.customer.emailNormalized) throw new Error('NO_CONTACT');
     // Garde-fou : sans expéditeur dédié, sendEmail retomberait sur EMAIL_FROM.
     if (!deps.marketingEmailFrom) throw new Error('MARKETING_EMAIL_FROM_MISSING');
+    // Photo et identité de la maison, facultatives, écrites et validées par la route de création.
+    const house = campaign.visual?.house as (HouseMail & { logo?: string }) | null | undefined;
+    const images = [
+      { contentId: 'photo', dataUrl: campaign.visual?.photoDataUrl },
+      { contentId: 'logo', dataUrl: house?.logo },
+    ].flatMap(({ contentId, dataUrl }) => {
+      const [, contentType, content] =
+        /^data:(image\/(?:jpeg|png));base64,(.+)$/.exec(dataUrl ?? '') ?? [];
+      return content
+        ? [{ content, contentType, contentId, filename: `${contentId}.${contentType.slice(6)}` }]
+        : [];
+    });
+    const photoSrc = campaign.visual?.photoDataUrl ? 'cid:photo' : undefined;
+    const text = `${rendered}\n\n${marketingEmailFooter(campaign.restaurant)}`;
+    const html = house
+      ? houseMailHtml(house, {
+          text,
+          reservationUrl: context.reservationLink,
+          unsubscribeUrl: context.unsubscribeUrl,
+          photoSrc,
+          logoSrc: house.logo ? 'cid:logo' : undefined,
+        })
+      : (photoSrc
+          ? `<img src="${photoSrc}" alt="Photo du plat" style="max-width:100%;height:auto"><br><br>`
+          : '') +
+        toMarketingHtml(text, {
+          [context.reservationLink]: 'Réserver une table',
+          [context.unsubscribeUrl]: 'Se désinscrire',
+        });
     return {
       result: normalizeNotificationSendResult(
         await deps.sendEmail({
           to: message.customer.emailNormalized,
           subject: campaign.subject ?? campaign.restaurant.name,
-          html: toMarketingHtml(`${rendered}\n\n${marketingEmailFooter(campaign.restaurant)}`, {
-            [context.reservationLink]: 'Réserver une table',
-            [context.unsubscribeUrl]: 'Se désinscrire',
-          }),
+          html,
+          ...(images.length ? { attachments: images } : {}),
           from: marketingFromHeader(campaign.restaurant.name, deps.marketingEmailFrom),
           replyTo: normalizeCustomerEmail(campaign.restaurant.managerEmail),
           // Désinscription en un clic (RFC 8058) : Gmail et Outlook affichent un bouton natif.
@@ -470,6 +531,7 @@ async function claimMessage(
 export async function processMarketingCampaignJob(
   job: Job<MarketingCampaignJobData>,
   dependencies: MarketingCampaignWorkerDependencies = defaultDependencies(),
+  token?: string,
 ): Promise<{ processed: number; accepted: number; failed: number }> {
   const log = jobLogger(job);
   if (!dependencies.sendsEnabled) throw new Error('MARKETING_SENDS_DISABLED');
@@ -478,15 +540,27 @@ export async function processMarketingCampaignJob(
     where: { id: job.data.campaignId, restaurantId: job.data.restaurantId },
     include: {
       legacyReactivation: { select: { createdAt: true } },
+      visual: { select: { photoDataUrl: true, house: true } },
       restaurant: {
-        select: { name: true, slug: true, managerEmail: true, formattedAddress: true },
+        select: {
+          name: true,
+          slug: true,
+          managerEmail: true,
+          formattedAddress: true,
+          timezone: true,
+          openingHours: true,
+          closures: true,
+          exposureSettings: { select: { minLeadTimeMinutes: true } },
+        },
       },
     },
   });
   if (!campaign) return { processed: 0, accepted: 0, failed: 0 };
+  // Une campagne en pause ne reprend pas seule : une tâche rejouée n'a rien à faire.
   if (
     campaign.status === MarketingCampaignStatus.CANCELLED ||
-    campaign.status === MarketingCampaignStatus.SENT
+    campaign.status === MarketingCampaignStatus.SENT ||
+    campaign.status === MarketingCampaignStatus.PAUSED
   ) {
     return { processed: 0, accepted: 0, failed: 0 };
   }
@@ -509,6 +583,42 @@ export async function processMarketingCampaignJob(
         completedAt: now,
       },
     });
+    return { processed: 0, accepted: 0, failed: 0 };
+  }
+
+  const target =
+    campaign.targetServiceStart && campaign.targetServiceEnd
+      ? { start: campaign.targetServiceStart, end: campaign.targetServiceEnd }
+      : null;
+  const hasLink = usesReservationLink(campaign.bodyTemplate);
+  let service = target ? targetServiceCheck(target, campaign.restaurant, hasLink) : null;
+  const stopReason = () => service?.stop(validNow(dependencies.now())) ?? null;
+  const stopped = stopReason();
+  if (stopped) {
+    const failed = await failStaleMessageClaims(dependencies, campaign, now);
+    await stopForService(dependencies, campaign, stopped);
+    log.warn({ campaignId: campaign.id, reason: stopped }, 'marketing campaign stopped');
+    return { processed: 0, accepted: 0, failed };
+  }
+
+  // Tâche en avance sur l'heure choisie : on la repousse, sans la consommer.
+  if (
+    campaign.status === MarketingCampaignStatus.SCHEDULED &&
+    campaign.scheduledAt &&
+    campaign.scheduledAt > now
+  ) {
+    if (!token) throw new Error('CAMPAIGN_NOT_DUE');
+    await job.moveToDelayed(campaign.scheduledAt.getTime(), token);
+    throw new DelayedError();
+  }
+
+  // Programmation refusée par une tentative précédente : redevenue « prête », elle attend le gérant.
+  if (
+    campaign.status === MarketingCampaignStatus.READY &&
+    !vipList &&
+    (campaign.lastErrorCode === 'MARKETING_DAILY_BUDGET_EXCEEDED' ||
+      campaign.lastErrorCode === 'MARKETING_EMAIL_FROM_MISSING')
+  ) {
     return { processed: 0, accepted: 0, failed: 0 };
   }
 
@@ -541,8 +651,8 @@ export async function processMarketingCampaignJob(
       (campaign.status === MarketingCampaignStatus.SCHEDULED || vipList) &&
       campaign.channel === 'EMAIL'
     ) {
-      // Une programmation repasse le contrôle pour le jour réel d'envoi : elle peut partir avant ou
-      // après sa date. Refusée, elle redevient prête, sans destinataire consommé.
+      // Une programmation repasse le contrôle pour le jour réel d'envoi : elle peut partir après sa
+      // date. Refusée, elle redevient prête, sans destinataire consommé.
       const verdict = await dependencies.db.$transaction(async (tx) => {
         if (campaign.audienceCount > (await remainingDailyEmailBudget(tx, now, campaign.id))) {
           return 'BUDGET_EXCEEDED';
@@ -581,8 +691,18 @@ export async function processMarketingCampaignJob(
   await ensureCampaignMessages(campaign.id, campaign.channel, dependencies.db);
   let processed = 0;
   let accepted = 0;
-  let failed = await failStaleMessageClaims(dependencies, campaign.id, now);
-  while (true) {
+  let failed = await failStaleMessageClaims(dependencies, campaign, now);
+  // L'heure est relue avant chaque destinataire ; la disponibilité, elle, une fois par lot.
+  let halted = false;
+  const haltIfDue = async (): Promise<boolean> => {
+    const reason = stopReason();
+    if (!reason) return false;
+    halted = true;
+    await stopForService(dependencies, campaign, reason);
+    log.warn({ campaignId: campaign.id, reason }, 'marketing campaign stopped');
+    return true;
+  };
+  while (!halted) {
     const latest = await dependencies.db.marketingCampaign.findFirst({
       where: { id: campaign.id, restaurantId: campaign.restaurantId },
       select: { status: true },
@@ -605,25 +725,41 @@ export async function processMarketingCampaignJob(
       },
     });
     if (messages.length === 0) break;
-    // Avant chaque lot : service visé complet = la campagne se met en pause, sans envoi.
-    if (
-      campaign.targetServiceStart &&
-      campaign.targetServiceEnd &&
-      (await isTargetServiceFull({
+    // Avant chaque lot, horaires et fermetures sont relus : une fermeture saisie pendant l'envoi
+    // arrête le lot suivant. Une lecture en échec n'autorise rien.
+    if (target) {
+      const restaurant = await dependencies.db.restaurant.findUnique({
+        where: { id: campaign.restaurantId },
+        select: {
+          timezone: true,
+          openingHours: true,
+          closures: true,
+          exposureSettings: { select: { minLeadTimeMinutes: true } },
+        },
+      });
+      if (restaurant) service = targetServiceCheck(target, restaurant, hasLink);
+    }
+    if (await haltIfDue()) break;
+    // Puis les tables : plus rien à réserver pour ce service = la campagne s'arrête, sans envoi.
+    const nothingToBook =
+      service &&
+      (await targetServiceTableStop({
         restaurantId: campaign.restaurantId,
-        start: campaign.targetServiceStart,
-        end: campaign.targetServiceEnd,
-      }))
-    ) {
+        slots: service.slots,
+        minLeadTimeMinutes: service.leadMinutes,
+        online: hasLink,
+        now: validNow(dependencies.now()),
+      }));
+    if (nothingToBook) {
       await dependencies.db.marketingCampaign.updateMany({
         where: {
           id: campaign.id,
           restaurantId: campaign.restaurantId,
           status: MarketingCampaignStatus.SENDING,
         },
-        data: { status: MarketingCampaignStatus.PAUSED, lastErrorCode: TARGET_SERVICE_FULL },
+        data: { status: MarketingCampaignStatus.PAUSED, lastErrorCode: nothingToBook },
       });
-      log.warn({ campaignId: campaign.id }, 'marketing campaign paused: target service is full');
+      log.warn({ campaignId: campaign.id, reason: nothingToBook }, 'marketing campaign stopped');
       break;
     }
     for (const message of messages) {
@@ -631,7 +767,14 @@ export async function processMarketingCampaignJob(
         where: { id: campaign.id, restaurantId: campaign.restaurantId },
         select: { status: true },
       });
-      if (!current || current.status === MarketingCampaignStatus.CANCELLED) break;
+      if (
+        !current ||
+        current.status === MarketingCampaignStatus.CANCELLED ||
+        current.status === MarketingCampaignStatus.PAUSED
+      ) {
+        break;
+      }
+      if (await haltIfDue()) break;
       if (!(await claimMessage(dependencies, message.id))) continue;
       processed++;
       const currentCustomer = message.customer;
@@ -697,6 +840,22 @@ export async function processMarketingCampaignJob(
         });
         continue;
       }
+      // Le créneau de pression commerciale n'est consommé que par un message qui part.
+      const releaseSlot = () =>
+        releaseMarketingFrequencySlot(
+          {
+            restaurantId: campaign.restaurantId,
+            customerId: currentCustomer.id,
+            channel: campaign.channel,
+            now,
+          },
+          dependencies.db,
+        ).catch((releaseError) => {
+          log.warn(
+            { campaignId: campaign.id, messageId: message.id, err: safeErrorCode(releaseError) },
+            'marketing frequency slot not released',
+          );
+        });
       const beforeProvider = await dependencies.db.marketingCampaign.findFirst({
         where: { id: campaign.id, restaurantId: campaign.restaurantId },
         select: { status: true },
@@ -705,6 +864,7 @@ export async function processMarketingCampaignJob(
         await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
           errorCode: 'CAMPAIGN_CANCELLED',
         });
+        await releaseSlot();
         continue;
       }
       if (
@@ -715,7 +875,17 @@ export async function processMarketingCampaignJob(
         await markMessage(dependencies, message.id, MarketingMessageStatus.PENDING, {
           errorCode: null,
         });
+        await releaseSlot();
         continue;
+      }
+      // Dernier contrôle, au plus près de l'appel fournisseur. Un appel déjà parti n'est pas rappelé.
+      if (await haltIfDue()) {
+        await markMessage(dependencies, message.id, MarketingMessageStatus.PENDING, {
+          errorCode: null,
+        });
+        processed--;
+        await releaseSlot();
+        break;
       }
       try {
         const sent = await sendOne(dependencies, campaign, message, now);
@@ -754,32 +924,10 @@ export async function processMarketingCampaignJob(
           },
         );
         if (transitioned) {
-          await dependencies.db.marketingCampaign.update({
-            where: { id: campaign.id },
-            data: { lastErrorCode: errorCode },
-          });
+          await noteCampaignError(dependencies, campaign, errorCode);
           await markCampaignCounter(dependencies, campaign.id, 'failedCount');
           failed++;
-          if (messageWasNotSent(errorCode)) {
-            await releaseMarketingFrequencySlot(
-              {
-                restaurantId: campaign.restaurantId,
-                customerId: currentCustomer.id,
-                channel: campaign.channel,
-                now,
-              },
-              dependencies.db,
-            ).catch((releaseError) => {
-              log.warn(
-                {
-                  campaignId: campaign.id,
-                  messageId: message.id,
-                  err: safeErrorCode(releaseError),
-                },
-                'marketing frequency slot not released',
-              );
-            });
-          }
+          if (messageWasNotSent(errorCode)) await releaseSlot();
         }
         log.warn(
           { campaignId: campaign.id, messageId: message.id, errorCode },
@@ -798,8 +946,13 @@ export async function processMarketingCampaignJob(
     }),
   ]);
   if (pending === 0 && sending === 0) {
-    await dependencies.db.marketingCampaign.update({
-      where: { id: campaign.id },
+    // Seule une campagne encore en envoi se termine : annulation et pause restent.
+    await dependencies.db.marketingCampaign.updateMany({
+      where: {
+        id: campaign.id,
+        restaurantId: campaign.restaurantId,
+        status: MarketingCampaignStatus.SENDING,
+      },
       data: {
         status: failed > 0 ? MarketingCampaignStatus.FAILED : MarketingCampaignStatus.SENT,
         completedAt: now,
@@ -809,10 +962,39 @@ export async function processMarketingCampaignJob(
   return { processed, accepted, failed };
 }
 
+/**
+ * Plus aucune tentative ne viendra (lecture en panne, tâche bloquée) : une invitation visant un
+ * service ne reste pas « Envoi en cours ». Une annulation est gardée et rien n'est renvoyé.
+ */
+export async function closeAbandonedCampaign(
+  job: Pick<Job<MarketingCampaignJobData>, 'data' | 'finishedOn'> | undefined,
+  database: Pick<CampaignWorkerDb, 'marketingCampaign'> = db,
+): Promise<void> {
+  if (!job?.finishedOn) return;
+  await database.marketingCampaign.updateMany({
+    where: {
+      id: job.data.campaignId,
+      restaurantId: job.data.restaurantId,
+      targetServiceStart: { not: null },
+      status: { in: [MarketingCampaignStatus.SCHEDULED, MarketingCampaignStatus.SENDING] },
+    },
+    data: {
+      status: MarketingCampaignStatus.PAUSED,
+      lastErrorCode: TARGET_SERVICE_SEND_INTERRUPTED,
+    },
+  });
+}
+
 export const marketingCampaignWorker = new Worker(
   'marketing-campaign',
-  (job) => processMarketingCampaignJob(job as Job<MarketingCampaignJobData>),
+  (job, token) =>
+    processMarketingCampaignJob(job as Job<MarketingCampaignJobData>, undefined, token),
   { connection: redisQueue, concurrency: 2 },
 );
 
 setupWorkerListeners(marketingCampaignWorker);
+marketingCampaignWorker.on('failed', (job) => {
+  closeAbandonedCampaign(job as Job<MarketingCampaignJobData> | undefined).catch((err) => {
+    logger.error({ err, campaignId: job?.data.campaignId }, 'abandoned campaign left in sending');
+  });
+});

@@ -3,7 +3,7 @@ import { MarketingCampaignStatus, MarketingMessageStatus } from '@prisma/client'
 import { UnrecoverableError, type Job } from 'bullmq';
 import type { PrismaClient } from '@prisma/client';
 import { marketingOptOutHash } from '../marketing-opt-out.service';
-import { isTargetServiceFull } from '../fill-service.service';
+import { targetServiceTableStop } from '../fill-service.service';
 import { marketingRecipientAllowlist } from '../marketing-campaign.service';
 import {
   processMarketingCampaignJob,
@@ -11,7 +11,7 @@ import {
 } from '../marketing-campaign.worker';
 
 vi.mock('../fill-service.service', () => ({
-  isTargetServiceFull: vi.fn().mockResolvedValue(false),
+  targetServiceTableStop: vi.fn().mockResolvedValue(null),
 }));
 
 function makeJob(): Job<{ campaignId: string; restaurantId: string }> {
@@ -44,6 +44,7 @@ function makeDependencies() {
       Promise.resolve({ count: args.where?.updatedAt ? 0 : 1 }),
     );
   const db = {
+    restaurant: { findUnique: vi.fn().mockResolvedValue(null) },
     marketingCampaign: {
       findFirst: vi.fn().mockResolvedValue({
         id: 'campaign-1',
@@ -418,7 +419,7 @@ describe('marketing campaign worker', () => {
       targetServiceEnd: new Date('2026-11-04T15:00:00.000Z'),
     } as never);
     vi.mocked(db.campaignMessage.count).mockResolvedValueOnce(1);
-    vi.mocked(isTargetServiceFull).mockResolvedValueOnce(true);
+    vi.mocked(targetServiceTableStop).mockResolvedValueOnce('TARGET_SERVICE_FULL');
 
     await expect(processMarketingCampaignJob(makeJob(), deps)).resolves.toEqual({
       processed: 0,
@@ -489,6 +490,59 @@ describe('marketing campaign worker', () => {
     );
   });
 
+  it('joint la photo de l’annonce à l’e-mail et la cite dans le message', async () => {
+    const { db, deps } = makeDependencies();
+    mockEmailCampaign(db, 'manager@chez-suppernote.test');
+    const campaign = await db.marketingCampaign.findFirst();
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+      ...campaign,
+      visual: { photoDataUrl: 'data:image/jpeg;base64,QUJD', house: null },
+    } as never);
+    const sendEmail = vi.fn().mockResolvedValue(ACCEPTED_EMAIL);
+    deps.sendEmail = sendEmail as never;
+
+    await processMarketingCampaignJob(makeJob(), deps);
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        html: expect.stringMatching(/^<img src="cid:photo"/),
+        attachments: [expect.objectContaining({ content: 'QUJD', contentId: 'photo' })],
+      }),
+    );
+  });
+
+  it('habille l’e-mail aux couleurs de la maison et joint son logo', async () => {
+    const { db, deps } = makeDependencies();
+    mockEmailCampaign(db, 'manager@chez-suppernote.test');
+    const campaign = await db.marketingCampaign.findFirst();
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+      ...campaign,
+      visual: {
+        photoDataUrl: null,
+        house: {
+          shape: 'enseigne',
+          accent: '#be3d28',
+          paper: '#fbf3e7',
+          name: 'Carmelo',
+          signature: '',
+          headline: 'Tagliolini',
+          day: 'jeudi',
+          logo: 'data:image/png;base64,TE9HTw==',
+        },
+      },
+    } as never);
+    const sendEmail = vi.fn().mockResolvedValue(ACCEPTED_EMAIL);
+    deps.sendEmail = sendEmail as never;
+
+    await processMarketingCampaignJob(makeJob(), deps);
+    const [{ html, attachments }] = sendEmail.mock.calls[0];
+    expect(html).toContain('bgcolor="#be3d28"');
+    expect(html).toContain('src="cid:logo"');
+    expect(html).toContain('>Se désinscrire</a>');
+    expect(attachments).toEqual([
+      { content: 'TE9HTw==', contentType: 'image/png', contentId: 'logo', filename: 'logo.png' },
+    ]);
+  });
+
   it('n’ajoute aucun Reply-To quand le restaurant n’a pas d’adresse valide', async () => {
     const { db, deps } = makeDependencies();
     mockEmailCampaign(db, 'pas une adresse');
@@ -499,11 +553,13 @@ describe('marketing campaign worker', () => {
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ replyTo: null }));
   });
 
-  it('une programmation partie avant sa date repasse le contrôle pour le jour réel d’envoi', async () => {
+  // Partie « avant sa date » jusqu'au 2026-12-23 ; une tâche en avance est désormais repoussée
+  // (voir expired-service-send.test.ts). Le contrôle du jour réel reste vrai pour un envoi en retard.
+  it('une programmation partie après sa date repasse le contrôle pour le jour réel d’envoi', async () => {
     const { db, deps } = makeDependencies();
     mockEmailCampaign(db, 'manager@chez-suppernote.test', {
       status: MarketingCampaignStatus.SCHEDULED,
-      scheduledAt: new Date('2030-01-15T09:00:00.000Z'),
+      scheduledAt: new Date('2030-01-08T09:00:00.000Z'),
       audienceCount: 30,
     });
     // Le 10, 20 e-mails sont déjà acceptés : il ne reste que 20 sur 30 demandés.

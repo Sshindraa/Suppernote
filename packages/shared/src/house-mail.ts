@@ -1,0 +1,125 @@
+/**
+ * E-mail d'annonce aux couleurs de la maison. La même fonction sert l'envoi et l'aperçu.
+ * Styles en ligne et tableaux : les messageries ignorent le reste, et les polices du site.
+ */
+import type { ConnectDesign } from './connect-site';
+
+export type HouseMail = {
+  /** Deux formes tirées des directions approuvées : la feuille du jour et l'enseigne. */
+  shape: 'feuille' | 'enseigne';
+  accent: string;
+  paper: string;
+  name: string;
+  signature: string;
+  /** Le plat annoncé. */
+  headline: string;
+  /** « jeudi » : le grand mot de la feuille. */
+  day: string;
+};
+
+export function houseMail(design: ConnectDesign, headline: string, day: string): HouseMail {
+  return {
+    shape: design.font === 'Moderne' ? 'enseigne' : 'feuille',
+    accent: design.accent,
+    paper: design.paper,
+    name: design.title.trim(),
+    signature: design.signature.trim(),
+    headline,
+    day,
+  };
+}
+
+export function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+/** `linkLabels` remplace le texte affiché de ces adresses : leurs jetons sont illisibles. */
+export function toMarketingHtml(text: string, linkLabels: Record<string, string> = {}): string {
+  const labels = new Map(
+    Object.entries(linkLabels).map(([url, label]) => [escapeHtml(url), escapeHtml(label)]),
+  );
+  const escaped = escapeHtml(text);
+  // Les adresses deviennent des liens cliquables : le lien de désinscription et celui de réservation
+  // doivent fonctionner même dans un client de messagerie qui ne détecte pas les URL.
+  const linked = escaped.replaceAll(/https?:\/\/[^\s<]+/g, (match) => {
+    const trailing = /(?:[.,;:!?)]|&quot;|&#39;)+$/.exec(match)?.[0] ?? '';
+    const url = trailing ? match.slice(0, -trailing.length) : match;
+    return `<a href="${url}">${labels.get(url) ?? url}</a>${trailing}`;
+  });
+  return linked.replaceAll(/\r?\n/g, '<br>');
+}
+
+export function houseMailHtml(
+  mail: HouseMail,
+  content: {
+    /** Message déjà personnalisé, avec ses adresses. */
+    text: string;
+    reservationUrl: string;
+    unsubscribeUrl: string;
+    photoSrc?: string;
+    logoSrc?: string;
+  },
+): string {
+  // La publication du site garantit le contraste entre ces deux couleurs : rien d'autre n'est écrit.
+  const { accent, paper } = mail;
+  const sheet = mail.shape === 'feuille';
+  const font = sheet ? "Georgia,'Times New Roman',serif" : 'Arial,Helvetica,sans-serif';
+  const name = escapeHtml(mail.name);
+  const logo = content.logoSrc
+    ? `<img src="${escapeHtml(content.logoSrc)}" alt="${name}" style="display:inline-block;max-width:200px;max-height:96px">`
+    : '';
+  const photo = content.photoSrc
+    ? `<img src="${escapeHtml(content.photoSrc)}" alt="Photo du plat" width="600" style="display:block;width:100%;height:auto">`
+    : '';
+  const button = `<a href="${escapeHtml(content.reservationUrl)}" style="display:inline-block;background:${accent};color:${paper};padding:16px 28px;font-weight:bold;text-decoration:none">`;
+  const body = toMarketingHtml(content.text, {
+    [content.reservationUrl]: 'Réserver une table',
+    [content.unsubscribeUrl]: 'Se désinscrire',
+  })
+    .replaceAll(`<a href="${escapeHtml(content.reservationUrl)}">`, () => button)
+    .replaceAll(
+      `<a href="${escapeHtml(content.unsubscribeUrl)}">`,
+      () => `<a href="${escapeHtml(content.unsubscribeUrl)}" style="color:${accent}">`,
+    );
+
+  const row = (inner: string, style = '') =>
+    inner ? `<tr><td style="padding:0 32px;${style}">${inner}</td></tr>` : '';
+  const headline = escapeHtml(mail.headline);
+  const signature = escapeHtml(mail.signature);
+  const head = sheet
+    ? row(
+        (logo || `<em style="font-size:28px;font-weight:bold">${name}</em>`) +
+          (signature ? `<div style="font-size:14px;margin-top:4px">${signature}</div>` : ''),
+        `padding-top:28px;padding-bottom:16px;border-bottom:2px solid ${accent}`,
+      ) +
+      row(
+        mail.day &&
+          `<div style="font-size:${mail.day.length > 5 ? 54 : 72}px;font-style:italic;line-height:1;padding-top:28px">${escapeHtml(mail.day)}</div>`,
+      ) +
+      row(
+        `<div style="font-size:36px;font-weight:bold;line-height:1.1;padding:16px 0 24px">${headline}</div>`,
+      )
+    : row(logo, 'padding-top:24px;padding-bottom:16px;text-align:center') +
+      `<tr><td align="center" bgcolor="${accent}" style="background:${accent};color:${paper};padding:28px 32px">` +
+      (logo ? '' : `<div style="font-size:20px;font-weight:bold">${name}</div>`) +
+      `<div style="font-size:40px;font-weight:bold;line-height:1.05;margin-top:8px">${headline}</div>` +
+      (signature ? `<div style="font-size:14px;margin-top:10px">${signature}</div>` : '') +
+      '</td></tr>';
+
+  return (
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${paper}" style="background:${paper}"><tr><td align="center">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;text-align:left;color:${accent};font-family:${font}">` +
+    head +
+    (photo ? `<tr><td>${photo}</td></tr>` : '') +
+    row(
+      `<div style="font-size:17px;line-height:1.55;overflow-wrap:anywhere">${body}</div>`,
+      'padding-top:24px;padding-bottom:32px',
+    ) +
+    '</table></td></tr></table>'
+  );
+}

@@ -15,9 +15,9 @@ import {
   startMarketingCampaign,
   previewMarketingAudience,
   previewMarketingCampaign,
-  toMarketingHtml,
   updateMarketingCampaign,
 } from '../marketing-campaign.service';
+import { toMarketingHtml } from '@suppernote/shared';
 
 vi.mock('../../../shared/db/client', () => ({
   db: {

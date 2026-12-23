@@ -26,6 +26,7 @@ import {
   unscheduleMarketingCampaign,
   updateMarketingCampaign,
 } from './marketing-campaign.service';
+import { resumeStoppedCampaign } from './campaign-resume.service';
 import {
   listMarketingAutomations,
   MARKETING_AUTOMATION_TYPES,
@@ -67,6 +68,7 @@ import {
   marketingCampaignReportToCsv,
 } from './marketing-report.service';
 import { getMarketingProviderReadiness } from './marketing-provider.service';
+import { serviceWindow } from './fill-forecast';
 import { createServiceFillDraft, previewServiceFill } from './fill-service.service';
 import {
   dismissFillSuggestion,
@@ -122,6 +124,7 @@ const AudiencePreviewSchema = z
     path: ['segmentId'],
   });
 
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
 const CampaignCreateSchema = z.object({
   name: z.string().trim().min(1).max(100),
   objective: z.string().trim().min(1).max(120),
@@ -131,6 +134,30 @@ const CampaignCreateSchema = z.object({
   bodyTemplate: z.string().trim().min(1).max(10_000),
   scheduledAt: z.coerce.date().nullable().optional(),
   timezone: z.string().trim().min(1).max(80).optional(),
+  /// Service annoncé : sa fenêtre arrête l'envoi une fois le service complet ou passé.
+  targetService: z.object({ date: z.iso.date(), service: z.enum(['midi', 'soir']) }).optional(),
+  photo: z
+    .string()
+    .max(400_000)
+    .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/)
+    .optional(),
+  /** Identité de la maison, telle que relue à l'écran. */
+  house: z
+    .object({
+      shape: z.enum(['feuille', 'enseigne']),
+      accent: hexColor,
+      paper: hexColor,
+      name: z.string().max(120),
+      signature: z.string().max(120),
+      headline: z.string().max(120),
+      day: z.string().max(10),
+      logo: z
+        .string()
+        .max(200_000)
+        .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/)
+        .optional(),
+    })
+    .optional(),
 });
 const CampaignUpdateSchema = z
   .object({
@@ -185,6 +212,11 @@ const FILL_SERVICE_CONFLICTS: Record<string, { error: string; message: string }>
       'Aucun client joignable pour ce service : consentement, opposition ou réservation le jour même.',
   },
 };
+
+const CampaignResumeSchema = z.object({
+  subject: z.string().trim().min(1).max(200).nullable().optional(),
+  bodyTemplate: z.string().trim().min(1).max(10_000).optional(),
+});
 
 const CampaignIdParamsSchema = z.object({
   id: z.string().trim().min(1).max(128),
@@ -264,6 +296,7 @@ const CAMPAIGN_CONFLICT_MESSAGES: Record<string, string> = {
   AUDIENCE_EMPTY: 'Aucun destinataire n’a donné son consentement : il n’y a rien à envoyer.',
   CAMPAIGN_NOT_DRAFT: 'Cette campagne n’est plus un brouillon.',
   CAMPAIGN_NOT_CANCELLABLE: 'Cette campagne ne peut plus être annulée.',
+  CAMPAIGN_NOT_RESUMABLE: 'Cette campagne ne peut plus être reprise en brouillon.',
   CAMPAIGN_NOT_READY: 'Cette campagne n’est pas encore prête à partir.',
   CAMPAIGN_ALREADY_RUNNING: 'Cette campagne est déjà en cours d’envoi.',
   CAMPAIGN_NOT_DUE: 'Cette campagne n’est pas encore à l’heure de son envoi.',
@@ -516,6 +549,19 @@ export async function marketingRoutes(app: FastifyInstance) {
     { preHandler: requireMarketingCampaigns },
     async (request, reply) => {
       const body = CampaignCreateSchema.parse(request.body);
+      const target =
+        body.targetService && serviceWindow(body.targetService.date, body.targetService.service);
+      if (target && target.end <= new Date()) {
+        return reply
+          .status(400)
+          .send({ error: 'INVALID_CAMPAIGN', message: 'Ce service est passé.' });
+      }
+      if ((body.photo || body.house) && body.channel !== 'EMAIL') {
+        return reply.status(400).send({
+          error: 'INVALID_CAMPAIGN',
+          message: 'La photo et l’habillage partent par e-mail uniquement.',
+        });
+      }
       try {
         const campaign = await createMarketingCampaign({
           restaurantId: request.restaurantId!,
@@ -527,6 +573,10 @@ export async function marketingRoutes(app: FastifyInstance) {
           bodyTemplate: body.bodyTemplate,
           scheduledAt: body.scheduledAt,
           timezone: body.timezone,
+          targetServiceStart: target?.start,
+          targetServiceEnd: target?.end,
+          photo: body.photo,
+          house: body.house,
           createdBy: request.userId ?? undefined,
         });
         return reply.status(201).send({ data: campaign });
@@ -834,6 +884,41 @@ export async function marketingRoutes(app: FastifyInstance) {
         if (status === 404) return reply.status(status).send({ error: 'CAMPAIGN_NOT_FOUND' });
         const conflict = campaignConflict(error);
         if (conflict) return reply.status(409).send(conflict);
+        throw error;
+      }
+    },
+  );
+
+  // Invitation arrêtée pour son service : un brouillon à relire, rien n'est envoyé ni programmé.
+  app.post(
+    '/marketing/campaigns/:id/resume',
+    { preHandler: requireMarketingCampaigns },
+    async (request, reply) => {
+      const { id } = CampaignIdParamsSchema.parse(request.params);
+      const body = CampaignResumeSchema.parse(request.body ?? {});
+      try {
+        const campaign = await resumeStoppedCampaign({
+          restaurantId: request.restaurantId!,
+          campaignId: id,
+          subject: body.subject,
+          bodyTemplate: body.bodyTemplate,
+          createdBy: request.userId ?? undefined,
+        });
+        return reply.status(201).send({ data: campaign });
+      } catch (error) {
+        if (error instanceof Error && error.message === 'CAMPAIGN_NOT_FOUND') {
+          return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });
+        }
+        const conflict =
+          error instanceof Error && error.message === 'AUDIENCE_EMPTY'
+            ? {
+                error: 'AUDIENCE_EMPTY',
+                message: 'Tout le monde a déjà reçu ou a peut-être reçu cette invitation.',
+              }
+            : campaignConflict(error);
+        if (conflict) return reply.status(409).send(conflict);
+        const problem = marketingContentProblem(error);
+        if (problem) return reply.status(400).send({ error: 'INVALID_CAMPAIGN', message: problem });
         throw error;
       }
     },

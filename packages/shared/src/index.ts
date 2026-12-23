@@ -37,3 +37,4 @@ export * from './card-guarantee';
 export * from './gift-card-redaction';
 
 export * from './connect-site';
+export * from './house-mail';

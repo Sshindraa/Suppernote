@@ -13,6 +13,7 @@ import {
   invalidateFillSuggestions,
   listFillSuggestions,
 } from '../fill-suggestions.service';
+import { resumeStoppedCampaign } from '../campaign-resume.service';
 
 vi.mock('../fill-service.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../fill-service.service')>()),
@@ -30,6 +31,8 @@ vi.mock('../fill-suggestions.service', () => ({
   dismissFillSuggestion: vi.fn(),
   invalidateFillSuggestions: vi.fn(),
 }));
+
+vi.mock('../campaign-resume.service', () => ({ resumeStoppedCampaign: vi.fn() }));
 
 const AUTH = { authorization: 'Bearer test' };
 const NOW = new Date('2026-09-14T10:00:00.000Z');
@@ -304,6 +307,46 @@ describe('marketing control plane routes', () => {
     expect(db.campaignAudienceMember.createMany).toHaveBeenCalledWith({
       data: [expect.objectContaining({ campaignId: 'campaign-1', customerId: 'customer-1' })],
     });
+  });
+
+  it('retient la fenêtre du service annoncé et refuse un service passé', async () => {
+    const app = await getApp();
+    vi.mocked(db.customerSegment.findFirst).mockResolvedValue({
+      id: 'segment-1',
+      definition: DEFINITION,
+    } as never);
+    vi.mocked(db.customer.findMany).mockResolvedValue([] as never);
+    vi.mocked(db.marketingCampaign.create).mockResolvedValue({ id: 'campaign-1' } as never);
+    const announce = (date: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/marketing/campaigns',
+        headers: AUTH,
+        payload: {
+          name: 'Annonce',
+          objective: 'Annoncer un plat',
+          channel: 'EMAIL',
+          segmentId: 'segment-1',
+          subject: 'Jeudi midi',
+          bodyTemplate: 'Bonjour {{unsubscribeUrl}}',
+          targetService: { date, service: 'midi' },
+          photo: 'data:image/jpeg;base64,QUJD',
+        },
+      });
+
+    expect((await announce('2026-09-17')).statusCode).toBe(201);
+    expect(db.marketingCampaign.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        targetServiceStart: new Date('2026-09-16T22:00:00.000Z'),
+        targetServiceEnd: new Date('2026-09-17T14:00:00.000Z'),
+        visual: {
+          create: { photoDataUrl: 'data:image/jpeg;base64,QUJD', house: undefined },
+        },
+      }),
+    });
+    const past = await announce('2026-09-13');
+    expect(past.statusCode).toBe(400);
+    expect(db.marketingCampaign.create).toHaveBeenCalledTimes(1);
   });
 
   it('expose et configure les trois automations derrière la capability Pro', async () => {
@@ -841,6 +884,37 @@ describe('marketing control plane routes', () => {
       expect(response.json()).toMatchObject({ error: 'CAMPAIGN_TEST_FAILED' });
     });
   });
+
+  it.each(['schedule', 'send'])(
+    '%s : retire la tâche terminée du même nom avant d’ajouter la nouvelle',
+    async (action) => {
+      process.env.MARKETING_SENDS_ENABLED = 'true';
+      const app = await getApp();
+      vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+        id: 'campaign-1',
+        restaurantId: 'test-rest-1',
+        status: MarketingCampaignStatus.READY,
+        scheduledAt: null,
+      } as never);
+      vi.mocked(db.marketingCampaign.updateMany).mockResolvedValue({ count: 1 } as never);
+      vi.mocked(db.marketingCampaign.update).mockResolvedValue({ id: 'campaign-1' } as never);
+      const response = await app.inject({
+        method: 'POST',
+        url: `/marketing/campaigns/campaign-1/${action}`,
+        headers: AUTH,
+        ...(action === 'schedule'
+          ? { payload: { scheduledAt: new Date(Date.now() + 60_000).toISOString() } }
+          : {}),
+      });
+      expect(response.statusCode).toBe(200);
+      // BullMQ ignore un ajout dont l'identifiant existe déjà, même terminé.
+      const remove = vi.mocked(queues.marketingCampaign.remove);
+      expect(remove).toHaveBeenCalledWith('marketing-campaign-campaign-1');
+      expect(remove.mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(queues.marketingCampaign.add).mock.invocationCallOrder.at(-1)!,
+      );
+    },
+  );
 
   it('marque la campagne en échec si l enqueue Redis est ambigu', async () => {
     process.env.MARKETING_SENDS_ENABLED = 'true';
@@ -1422,5 +1496,38 @@ describe('remplissage de service (routes)', () => {
       expect(response.statusCode).toBe(201);
       expect(invalidateFillSuggestions).toHaveBeenCalledWith('test-rest-1');
     });
+  });
+
+  it.each([
+    ['CAMPAIGN_NOT_RESUMABLE', 409],
+    ['AUDIENCE_EMPTY', 409],
+    ['CAMPAIGN_NOT_FOUND', 404],
+  ])('reprise en brouillon refusée (%s) : %i', async (message, status) => {
+    vi.mocked(resumeStoppedCampaign).mockRejectedValue(new Error(message));
+    const app = await getApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/marketing/campaigns/campaign-1/resume',
+      headers: AUTH,
+      payload: {},
+    });
+    expect(response.statusCode).toBe(status);
+    expect(response.json()).toMatchObject({ error: message });
+  });
+
+  it('reprise en brouillon : rend le brouillon, sans rien mettre en file', async () => {
+    vi.mocked(resumeStoppedCampaign).mockResolvedValue({ id: 'draft', status: 'DRAFT' } as never);
+    const app = await getApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/marketing/campaigns/campaign-1/resume',
+      headers: AUTH,
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toEqual({ data: { id: 'draft', status: 'DRAFT' } });
+    expect(resumeStoppedCampaign).toHaveBeenCalledWith(
+      expect.objectContaining({ restaurantId: 'test-rest-1', campaignId: 'campaign-1' }),
+    );
+    expect(queues.marketingCampaign.add).not.toHaveBeenCalled();
   });
 });

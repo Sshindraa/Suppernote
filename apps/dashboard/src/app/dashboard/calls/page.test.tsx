@@ -413,6 +413,11 @@ describe('Page Appels V2 — espace unique', () => {
     expect(screen.getByText(/Recherche locale : les indicateurs/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Effacer la recherche' }));
+    // La liste se recharge quand la temporisation vide la recherche : attendre avant d'agir sur ses
+    // boutons, sinon le clic peut tomber sur un bouton déjà retiré de la page.
+    await waitFor(() =>
+      expect(historyCalls().at(-1)?.options?.headers?.['x-calls-query']).toBeUndefined(),
+    );
     await user.selectOptions(screen.getByLabelText('Filtrer par motif'), 'CANCEL');
     await waitFor(() => expect(mocks.params.get('motif')).toBe('CANCEL'));
     expect(await screen.findByRole('button', { name: 'Réinitialiser' })).toBeInTheDocument();
@@ -433,6 +438,10 @@ describe('Page Appels V2 — espace unique', () => {
         .find((button) => button.getAttribute('aria-haspopup') !== 'dialog')?.textContent,
     ).toContain('(2)');
 
+    const reset = screen.getByRole('button', { name: 'Réinitialiser' });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    // eslint-disable-next-line no-console
+    console.log('DBG encore dans la page', reset.isConnected);
     await user.click(screen.getByRole('button', { name: 'Réinitialiser' }));
     await waitFor(() => {
       expect(mocks.params.get('motif')).toBeNull();

@@ -54,3 +54,4 @@ import '../modules/gift-cards/workers/gift-card-reminder.worker';
 import '../modules/gift-cards/workers/gift-card-finance.worker';
 import '../shared/queue/workers/rgpd-anonymization.worker';
 import '../shared/queue/workers/voice-semantic-auto-eval.worker';
+import '../modules/service-book-memory/service-book-memory.worker';

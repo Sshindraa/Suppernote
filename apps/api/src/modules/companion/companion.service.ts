@@ -92,24 +92,31 @@ const completionSchema = z.object({
     .optional(),
 });
 
-const dayFormatter = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Europe/Paris',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
+const longDateFormatters = new Map<string, Intl.DateTimeFormat>();
 
-const longDateFormatter = new Intl.DateTimeFormat('fr-FR', {
-  timeZone: 'Europe/Paris',
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
+function longDateFormatterFor(timeZone: string): Intl.DateTimeFormat {
+  let formatter = longDateFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('fr-FR', {
+      timeZone,
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    longDateFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
 
-/** Jour AAAA-MM-JJ à Paris : clé du plafond quotidien et date injectée au modèle. */
-export function companionDayKey(now: Date): string {
-  return dayFormatter.format(now);
+/** Jour AAAA-MM-JJ dans le fuseau du restaurant : clé du plafond quotidien et date injectée au modèle. */
+export function companionDayKey(now: Date, timeZone: string = 'Europe/Paris'): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
 }
 
 /** Consignes fixes, mises en cache : sans date, pour que le cache tienne d'un jour à l'autre. */
@@ -142,8 +149,8 @@ export function companionSystemPrompt(): string {
 }
 
 /** Date du jour, hors du cache : elle change chaque jour, les consignes non. */
-export function companionDatePrompt(now: Date): string {
-  return `Aujourd'hui, nous sommes le ${longDateFormatter.format(now)} (${companionDayKey(now)}, fuseau Europe/Paris).`;
+export function companionDatePrompt(now: Date, timeZone: string = 'Europe/Paris'): string {
+  return `Aujourd'hui, nous sommes le ${longDateFormatterFor(timeZone).format(now)} (${companionDayKey(now, timeZone)}, fuseau ${timeZone}).`;
 }
 
 type AssistantMessage = z.infer<typeof completionSchema>['choices'][number]['message'];
@@ -285,8 +292,11 @@ export async function answerCompanion(input: {
   reasoningEffort?: CompanionModelChoice['reasoningEffort'];
   /** Horloge de la réponse : l'heure courante en production, une date de référence pour le banc. */
   now?: Date;
+  /** Fuseau du restaurant pour la date injectée au modèle. */
+  timeZone?: string;
 }): Promise<CompanionAnswer> {
   const now = input.now ?? new Date();
+  const timeZone = input.timeZone ?? 'Europe/Paris';
   const started = performance.now();
   const responseId = randomUUID();
   const fetcher = input.fetcher ?? fetch;
@@ -312,7 +322,7 @@ export async function answerCompanion(input: {
         { type: 'text', text: companionSystemPrompt(), cache_control: { type: 'ephemeral' } },
       ],
     },
-    { role: 'system', content: companionDatePrompt(now) },
+    { role: 'system', content: companionDatePrompt(now, timeZone) },
     ...input.messages,
   ];
   let outcome = 'ok';

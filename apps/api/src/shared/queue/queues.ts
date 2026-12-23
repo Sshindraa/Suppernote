@@ -228,4 +228,15 @@ export const queues = {
       removeOnFail: 100,
     },
   }),
+  // Mémoire 01 — collecte des instantanés du carnet (désactivée tant que
+  // SERVICE_BOOK_MEMORY_ENABLED n'est pas activé ; le worker no-op sinon).
+  serviceBookMemory: new Queue('service-book-memory', {
+    connection: redisQueue,
+    defaultJobOptions: {
+      attempts: 2,
+      backoff: { type: 'fixed', delay: 10_000 },
+      removeOnComplete: 100,
+      removeOnFail: 200,
+    },
+  }),
 };

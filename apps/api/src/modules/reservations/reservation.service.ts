@@ -23,6 +23,7 @@ import {
 } from '../floor-plan/table-allocation.service';
 import { resolveServiceDurationMinutes } from '../floor-plan/floor-plan.types';
 import { isSlotStartPast } from '../../shared/timezone/restaurant-time';
+import { restaurantDayRange } from '../../shared/timezone/restaurant-day';
 import {
   observeReservationMutation,
   type ReservationNotificationObservation,
@@ -36,7 +37,14 @@ import {
   recordMarketingConversion,
   recordMarketingHonoredConversions,
 } from '../marketing/marketing-attribution.service';
-import { ReservationLifecycleService } from './reservation-lifecycle.service.js';
+import {
+  ReservationLifecycleService,
+  type ConfirmationPrecondition,
+} from './reservation-lifecycle.service.js';
+import {
+  confirmationRequirementsOf,
+  loadConfirmationConditionsForReservations,
+} from './reservation-confirmation-conditions';
 import { createCardGuaranteePaymentInTransaction } from '../reservation-payments/reservation-payment.service';
 import {
   ACTIVE_RESERVATION_STATES,
@@ -507,6 +515,7 @@ export class ReservationService {
     restaurantId: string,
     data: Prisma.ReservationUpdateInput,
     actor = 'legacy:reservation-update',
+    expected?: ConfirmationPrecondition,
   ) {
     const reservation = await db.reservation.findUniqueOrThrow({
       where: { id, restaurantId },
@@ -689,6 +698,7 @@ export class ReservationService {
         observationSource: 'legacy_service',
         allowAlreadyInTarget: true,
         snapshot: reservation,
+        expected,
       });
       updated = result.reservation;
       stateChanged = result.fromState !== result.toState;
@@ -997,9 +1007,14 @@ export class ReservationService {
     date?: string,
     pagination?: { limit: number; offset: number },
     client: Prisma.TransactionClient = db,
+    /** Remplace le filtre `date` : bornes sur le créneau effectif (`startsAt ?? reservedAt`). */
+    slot?: { gte: Date; lt: Date },
   ) {
     const where: Prisma.ReservationWhereInput = { restaurantId };
-    if (date) {
+    if (slot) {
+      // Les anciennes lignes n'ont pas de `startsAt` : leur créneau reste `reservedAt`.
+      where.OR = [{ startsAt: slot }, { startsAt: null, reservedAt: slot }];
+    } else if (date) {
       const start = new Date(date);
       start.setHours(0, 0, 0, 0);
       const end = new Date(date);
@@ -1026,30 +1041,60 @@ export class ReservationService {
         },
       },
     });
-    return reservations.map(({ auditLog, customer, ...reservation }) => ({
-      ...reservation,
-      overbooked: auditLog.length > 0,
-      isVip: customer?.isVip ?? false,
-    }));
+    const conditions = await loadConfirmationConditionsForReservations(client, {
+      restaurantId,
+      reservationIds: reservations.map((reservation) => reservation.id),
+    });
+    return reservations.map(({ auditLog, customer, ...reservation }) => {
+      const resolved = conditions.get(reservation.id);
+      return {
+        ...reservation,
+        overbooked: auditLog.length > 0,
+        isVip: customer?.isVip ?? false,
+        confirmationRequirements: resolved
+          ? confirmationRequirementsOf(resolved)
+          : {
+              requiresManualValidation: false,
+              requiresCardGuarantee: false,
+              guaranteeState: 'NONE',
+            },
+      };
+    });
   }
 
+  /**
+   * Carnet d'un jour : journée civile du restaurant [début, lendemain[, sur le créneau effectif.
+   * Une table déplacée après minuit passe au lendemain ; aucune ligne n'est réécrite.
+   */
   static async findDaySnapshot(restaurantId: string, date: string) {
     const rows = await db.$transaction(
       async (tx) => {
+        const restaurant = await tx.restaurant.findUnique({
+          where: { id: restaurantId },
+          select: { timezone: true },
+        });
+        const slot = restaurantDayRange(date, restaurant?.timezone ?? undefined);
         const rows: Awaited<ReturnType<typeof ReservationService.findByRestaurant>> = [];
         let page: typeof rows;
         do {
           page = await ReservationService.findByRestaurant(
             restaurantId,
-            date,
+            undefined,
             { limit: 50, offset: rows.length },
             tx,
+            slot,
           );
           rows.push(...page);
         } while (page.length === 50);
         return rows;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    // Prisma ne trie pas sur `startsAt ?? reservedAt` : le tri final se fait ici.
+    rows.sort(
+      (a, b) =>
+        (a.startsAt ?? a.reservedAt).getTime() - (b.startsAt ?? b.reservedAt).getTime() ||
+        a.id.localeCompare(b.id),
     );
     const delays = await reportedDelaysFor(db, rows);
     return rows.map((row) => ({ ...row, reportedDelay: delays.get(row.id) ?? null }));

@@ -14,6 +14,10 @@
 import { env } from '../../../../env';
 import { utcToZonedParts } from '../../../../shared/timezone/restaurant-time';
 import { findCardGuaranteeTerms } from '../../../reservation-payments/reservation-guarantee.public';
+import {
+  loadConfirmationConditions,
+  publicCustomerStatus,
+} from '../../../reservations/reservation-confirmation-conditions';
 import type { PrismaClient } from '@prisma/client';
 import { canonicalDemoSlug } from '@suppernote/shared';
 import { logger } from '../../../../shared/logger/pino';
@@ -1019,7 +1023,14 @@ export class McpToolRegistry {
         customerPhone: _customerPhone,
         ...publicReservation
       } = reservation;
-      return ok(publicReservation);
+      const conditions = await loadConfirmationConditions(this.prisma, {
+        reservationId: reservation.id,
+        restaurantId: reservation.restaurantId,
+      });
+      return ok({
+        ...publicReservation,
+        customerStatus: publicCustomerStatus(reservation.state, conditions),
+      });
     } catch (err: unknown) {
       logger.error({ err, clientId: ctx.clientId }, 'get_reservation_status failed');
       return toolError('Internal error', 'INTERNAL');

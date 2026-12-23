@@ -1,3 +1,4 @@
+import { compareBySlot } from '@/lib/day-reservations';
 import type { Reservation, ServiceCard } from '@/types/api';
 
 /** Réservations encore à servir ou en salle : annulées, absences et passées ne comptent pas. */
@@ -22,7 +23,7 @@ export interface BriefingSummary {
 export function upcomingReservations(reservations: Reservation[]): Reservation[] {
   return reservations
     .filter((reservation) => UPCOMING_STATES.has(reservation.state ?? reservation.status))
-    .sort((a, b) => new Date(a.reservedAt).getTime() - new Date(b.reservedAt).getTime());
+    .sort(compareBySlot);
 }
 
 /** Chiffres du haut de page : un signal compte une fois par réservation. */

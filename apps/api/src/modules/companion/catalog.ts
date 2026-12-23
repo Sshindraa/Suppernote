@@ -85,6 +85,8 @@ export interface ReadArgs {
   states: readonly string[];
   /** Horaires d'ouverture bruts, seulement si la requête en a besoin. */
   openingHours?: unknown;
+  /** Fuseau du restaurant pour les calculs d'heure locale. */
+  timeZone?: string;
 }
 
 export interface Source {
@@ -243,7 +245,7 @@ export const SOURCES = {
         requiresHours: true,
       },
     },
-    read: async ({ restaurantId, range, openingHours }) => {
+    read: async ({ restaurantId, range, openingHours, timeZone }) => {
       const rows = await db.call.findMany({
         where: { restaurantId, createdAt: range },
         select: CALL_SELECT,
@@ -255,7 +257,9 @@ export const SOURCES = {
           outcome: row.outcome,
           durationSec: row.durationSec,
           afterHours:
-            openingHours === undefined ? null : !isWithinOpeningHours(row.createdAt, openingHours),
+            openingHours === undefined
+              ? null
+              : !isWithinOpeningHours(row.createdAt, openingHours, timeZone),
         },
       }));
     },

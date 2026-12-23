@@ -133,6 +133,33 @@ describe('conditions d’empreinte d’une table', () => {
     expect(publicCardGuaranteeStatus(ReservationPaymentStatus.CANCELLED, null, NOW)).toBe(
       'cancelled',
     );
+    expect(
+      publicCardGuaranteeStatus(ReservationPaymentStatus.AUTHORIZED, null, NOW, {
+        state: 'PENDING',
+        requiresManualValidation: true,
+      }),
+    ).toBe('awaiting_validation');
+    expect(
+      publicCardGuaranteeStatus(ReservationPaymentStatus.AUTHORIZED, null, NOW, {
+        state: 'CONFIRMED',
+      }),
+    ).toBe('confirmed');
+    expect(
+      publicCardGuaranteeStatus(ReservationPaymentStatus.AUTHORIZED, null, NOW, {
+        state: 'CANCELLED',
+      }),
+    ).toBe('cancelled');
+    expect(
+      publicCardGuaranteeStatus(ReservationPaymentStatus.AUTHORIZED, null, NOW, {
+        state: 'EXPIRED',
+      }),
+    ).toBe('expired');
+    expect(
+      publicCardGuaranteeStatus(ReservationPaymentStatus.REQUIRES_PAYMENT_METHOD, null, NOW, {
+        state: 'PENDING',
+        requiresManualValidation: true,
+      }),
+    ).toBe('awaiting_card');
   });
 });
 

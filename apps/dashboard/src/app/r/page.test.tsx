@@ -486,4 +486,42 @@ describe('Ma reservation', () => {
     expect(await screen.findByText(label)).toBeInTheDocument();
     expect(screen.queryByText('Réservation confirmée')).not.toBeInTheDocument();
   });
+  it('distingue l’attente d’empreinte de l’attente de validation restaurant', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        Response.json({
+          ...data,
+          state: 'PENDING',
+          customerStatus: 'AWAITING_CARD_GUARANTEE',
+        }),
+      ),
+    );
+    render(<Page />);
+    expect(await screen.findByText('Empreinte bancaire attendue')).toBeInTheDocument();
+    expect(
+      screen.getByText('L’empreinte bancaire est attendue pour confirmer votre réservation.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Confirmée')).not.toBeInTheDocument();
+    cleanup();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          ...data,
+          state: 'PENDING',
+          customerStatus: 'AWAITING_RESTAURANT_VALIDATION',
+        }),
+      ),
+    );
+    render(<Page />);
+    expect(
+      await screen.findByText('En attente de validation par le restaurant'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Votre demande est en attente de validation par le restaurant.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Confirmée')).not.toBeInTheDocument();
+  });
 });

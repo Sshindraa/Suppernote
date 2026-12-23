@@ -261,9 +261,10 @@ describe('empreinte bancaire dans le tunnel public', () => {
     const token = () => cardGuaranteeToken({ id: PAYMENT_ID, restaurantId: RESTAURANT_ID })!;
 
     beforeEach(() => {
-      vi.mocked(db.reservationPayment.findFirst).mockResolvedValue({
+      const payment = {
         id: PAYMENT_ID,
         restaurantId: RESTAURANT_ID,
+        reservationId: 'reservation-1',
         status: ReservationPaymentStatus.REQUIRES_PAYMENT_METHOD,
         amount: new Prisma.Decimal('120.00'),
         expiresAt: new Date('2026-06-25T12:00:00.000Z'),
@@ -272,8 +273,12 @@ describe('empreinte bancaire dans le tunnel public', () => {
           partySize: 6,
           startsAt: new Date('2026-06-29T19:00:00.000Z'),
           reservedAt: new Date('2026-06-29T19:00:00.000Z'),
+          state: 'PENDING',
         },
-      } as never);
+      };
+      vi.mocked(db.reservationPayment.findFirst).mockResolvedValue(payment as never);
+      vi.mocked(db.reservationPayment.findMany).mockResolvedValue([payment] as never);
+      vi.mocked(db.reservationAuditLog.findFirst).mockResolvedValue(null as never);
     });
 
     it('montre l’état sans nom ni téléphone', async () => {
@@ -284,6 +289,7 @@ describe('empreinte bancaire dans le tunnel public', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({
         status: 'awaiting_card',
+        customerStatus: 'AWAITING_CARD_GUARANTEE',
         restaurantName: 'Bistrot Garanti',
         date: '2026-06-29',
         time: '19:00',
@@ -293,6 +299,40 @@ describe('empreinte bancaire dans le tunnel public', () => {
         cancellationHours: 24,
         freeCancellationUntil: '2026-06-28T19:00:00.000Z',
         expiresAt: '2026-06-25T12:00:00.000Z',
+      });
+    });
+
+    it('après carte enregistrée avec validation humaine requise : attente de validation, jamais confirmée', async () => {
+      const payment = {
+        id: PAYMENT_ID,
+        restaurantId: RESTAURANT_ID,
+        reservationId: 'reservation-1',
+        status: ReservationPaymentStatus.AUTHORIZED,
+        amount: new Prisma.Decimal('120.00'),
+        expiresAt: new Date('2026-06-25T12:00:00.000Z'),
+        policySnapshot: { type: 'CARD_GUARANTEE', cancellationHours: 24 },
+        reservation: {
+          partySize: 6,
+          startsAt: new Date('2026-06-29T19:00:00.000Z'),
+          reservedAt: new Date('2026-06-29T19:00:00.000Z'),
+          state: 'PENDING',
+        },
+      };
+      vi.mocked(db.reservationPayment.findFirst).mockResolvedValue(payment as never);
+      vi.mocked(db.reservationPayment.findMany).mockResolvedValue([payment] as never);
+      vi.mocked(db.reservationAuditLog.findFirst).mockResolvedValue({
+        metadata: { requiresManualValidation: true, awaitingCardGuarantee: true },
+      } as never);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/public/r/${SLUG}/card-guarantee/${token()}`,
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({
+        status: 'awaiting_validation',
+        customerStatus: 'AWAITING_RESTAURANT_VALIDATION',
       });
     });
 

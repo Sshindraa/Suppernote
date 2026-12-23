@@ -25,6 +25,10 @@ export function forwardedHeaders(req: NextRequest) {
     '';
   const range = req.headers.get('range') || '';
   // Un jeton RGPD personnel ne doit jamais transiter par le dashboard.
+  // Recherche Appels : le nom ou le téléphone circule dans un en-tête encodé,
+  // jamais dans l'URL partageable ni dans les logs d'accès du dashboard.
+  const callsQuery = req.headers.get('x-calls-query') || '';
+
   const headers: Record<string, string> = {};
   if (cookie) headers.Cookie = cookie;
   if (authorization) headers.Authorization = authorization;
@@ -33,6 +37,7 @@ export function forwardedHeaders(req: NextRequest) {
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   if (siteId) headers['X-Suppernote-Site-ID'] = siteId;
   if (range) headers.Range = range;
+  if (callsQuery) headers['X-Calls-Query'] = callsQuery;
   return headers;
 }
 

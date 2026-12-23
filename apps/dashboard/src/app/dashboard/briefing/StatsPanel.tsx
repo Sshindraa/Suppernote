@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { addMinutes, format, isWithinInterval, parseISO, startOfDay } from 'date-fns';
-import { fr } from 'date-fns/locale';
+import { addMinutes, isWithinInterval, parseISO } from 'date-fns';
 import { AlertTriangle, CircleCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { FloorPlanTable, PlanningReservation } from '@/types/api';
 import type { TableStatus } from '../floor-plan/_components/table-status';
+import { useRestaurantTimeZone } from '@/lib/use-restaurant-time';
+import { zonedClock, zonedDayKey, zonedInstants } from '@/lib/zoned-time';
 
 type StatsPanelProps = {
   reservations: PlanningReservation[];
@@ -16,6 +17,8 @@ type StatsPanelProps = {
 
 export function StatsPanel({ reservations, allTables, tableStatuses, liveDate }: StatsPanelProps) {
   const now = new Date();
+  // Créneaux et libellés à l'heure du restaurant ; sans fuseau, aucune courbe horaire.
+  const timeZone = useRestaurantTimeZone();
   const stats = useMemo(() => {
     const activeTables = allTables.filter((t) => t.isActive);
     const inactiveTables = allTables.filter((t) => !t.isActive);
@@ -51,8 +54,14 @@ export function StatsPanel({ reservations, allTables, tableStatuses, liveDate }:
   }, [allTables, reservations, tableStatuses]);
 
   const forecast = useMemo(() => {
-    const dayStart = startOfDay(parseISO(liveDate));
-    const slots = Array.from({ length: 48 }, (_, i) => addMinutes(dayStart, i * 30));
+    if (!timeZone) return [];
+    // Tous les demi-heures réelles de la journée, y compris celle doublée en automne.
+    const dayStart = zonedInstants(`${liveDate}T00:00`, timeZone)[0];
+    const slots = dayStart
+      ? Array.from({ length: 50 }, (_, i) => addMinutes(dayStart, i * 30)).filter(
+          (slot) => zonedDayKey(slot, timeZone) === liveDate,
+        )
+      : [];
     return slots
       .map((slot) => {
         const covers = reservations.reduce((sum, r) => {
@@ -69,12 +78,12 @@ export function StatsPanel({ reservations, allTables, tableStatuses, liveDate }:
         const newArrivals = reservations.filter((r) => {
           if (!r.startsAt || r.state === 'CANCELLED' || r.state === 'NO_SHOW') return false;
           const start = parseISO(r.startsAt);
-          return format(start, 'HH:mm') === format(slot, 'HH:mm');
+          return start.getTime() === slot.getTime();
         }).length;
-        return { time: format(slot, 'HH:mm'), covers, newArrivals };
+        return { time: zonedClock(slot, timeZone), covers, newArrivals };
       })
       .filter((s) => s.covers > 0 || s.newArrivals > 0);
-  }, [reservations, liveDate]);
+  }, [reservations, liveDate, timeZone]);
 
   const maxSlotCovers = Math.max(1, ...forecast.map((s) => s.covers));
 
@@ -85,12 +94,12 @@ export function StatsPanel({ reservations, allTables, tableStatuses, liveDate }:
       legacyUnseatedCount: matches.length,
       legacyUnseatedExamples: matches.slice(0, 3).map((r) => ({
         id: r.id,
-        time: r.startsAt ? format(parseISO(r.startsAt), 'HH:mm', { locale: fr }) : '--:--',
+        time: r.startsAt && timeZone ? zonedClock(parseISO(r.startsAt), timeZone) : '--:--',
         customerName: r.customerName,
         partySize: r.partySize,
       })),
     };
-  }, [reservations]);
+  }, [reservations, timeZone]);
 
   const overCapacitySlots = useMemo(
     () => forecast.filter((slot) => slot.covers > stats.totalCapacity),

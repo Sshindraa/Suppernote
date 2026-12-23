@@ -29,11 +29,86 @@ import {
   cleanUpCancelledCardGuarantee,
   releaseCardGuaranteeOnCancel,
 } from '../reservation-payments/reservation-guarantee.release';
+import { loadConfirmationConditions } from './reservation-confirmation-conditions';
 
 export class ReservationNotFoundError extends Error {
   constructor(public readonly id: string) {
     super(`Reservation not found: id=${id}`);
     this.name = 'ReservationNotFoundError';
+  }
+}
+
+export type ReservationConfirmationBlockedReason =
+  | 'AWAITING_CARD_GUARANTEE'
+  | 'AWAITING_MANUAL_VALIDATION';
+
+/** Confirmation manuelle refusée tant qu'une empreinte obligatoire est attendue (HTTP 409). */
+export class ReservationConfirmationBlockedError extends Error {
+  readonly code = 'GUARANTEE_PENDING' as const;
+  readonly statusCode = 409;
+  readonly reason: ReservationConfirmationBlockedReason;
+
+  constructor(reason: ReservationConfirmationBlockedReason = 'AWAITING_CARD_GUARANTEE') {
+    super(
+      "Empreinte bancaire attendue : la réservation pourra être confirmée une fois l'empreinte enregistrée.",
+    );
+    this.name = 'ReservationConfirmationBlockedError';
+    this.reason = reason;
+  }
+}
+
+/**
+ * Les faits lus par la personne qui agit, comparés sous le verrou de ligne : heure effective exacte,
+ * et taille du groupe (confirmation) ou état affiché (absence).
+ */
+export type ConfirmationPrecondition = {
+  startsAt: Date;
+  partySize?: number;
+  state?: 'CONFIRMED' | 'SEATED';
+};
+
+const STALE_CONFIRMATION_MESSAGES = {
+  RESERVATION_CHANGED:
+    'Cette demande a changé. Vérifiez le nouvel horaire et le nombre de personnes avant de confirmer.',
+  RESERVATION_ALREADY_PROCESSED: 'Cette demande a déjà été traitée. Rien n’a été confirmé.',
+  RESERVATION_TIME_PASSED: 'L’heure demandée est passée. Rien n’a été confirmé.',
+} as const;
+
+export class StaleConfirmationError extends Error {
+  readonly statusCode = 409;
+
+  constructor(
+    readonly code: keyof typeof STALE_CONFIRMATION_MESSAGES,
+    message: string = STALE_CONFIRMATION_MESSAGES[code],
+  ) {
+    super(message);
+    this.name = 'StaleConfirmationError';
+  }
+}
+
+/** À appeler sur la ligne relue sous verrou. Une demande déjà confirmée à l'identique passe. */
+function assertStillAsRead(current: Reservation, expected: ConfirmationPrecondition): void {
+  const startsAt = current.startsAt ?? current.reservedAt;
+  if (expected.state) {
+    if (current.state !== expected.state || startsAt.getTime() !== expected.startsAt.getTime()) {
+      throw new StaleConfirmationError(
+        'RESERVATION_CHANGED',
+        'La réservation a changé entre-temps. Rien n’a été modifié.',
+      );
+    }
+    return;
+  }
+  if (current.state !== 'PENDING' && current.state !== 'CONFIRMED') {
+    throw new StaleConfirmationError('RESERVATION_ALREADY_PROCESSED');
+  }
+  if (
+    startsAt.getTime() !== expected.startsAt.getTime() ||
+    current.partySize !== expected.partySize
+  ) {
+    throw new StaleConfirmationError('RESERVATION_CHANGED');
+  }
+  if (current.state === 'PENDING' && startsAt.getTime() <= Date.now()) {
+    throw new StaleConfirmationError('RESERVATION_TIME_PASSED');
   }
 }
 
@@ -44,6 +119,8 @@ export type ReservationLifecycleResult = {
   toState: ReservationState;
   capacity: ReservationCapacityObservation;
   mutated: boolean;
+  /** Renseigné quand la transition vers CONFIRMED a été neutralisée par une condition obligatoire. */
+  confirmationBlocked?: ReservationConfirmationBlockedReason;
 };
 
 export type ReservationLifecycleTransitionInput = {
@@ -67,8 +144,15 @@ export type ReservationLifecycleTransitionInput = {
   onlyIfFromState?: ReservationState;
   /** Keep the historical hold consumption proof when cancelling. */
   auditConsumedHoldRelease?: boolean;
+  /**
+   * Autorité de la confirmation : `manual` (défaut : dashboard/API/équipe), `payment`
+   * (webhook fournisseur, jamais prioritaire sur une validation humaine), `system`.
+   */
+  confirmationAuthority?: 'manual' | 'payment' | 'system';
   /** Snapshot already loaded by a compatibility adapter. */
   snapshot?: Reservation;
+  /** Refuse la confirmation si la ligne verrouillée ne correspond plus à ce qui a été lu. */
+  expected?: ConfirmationPrecondition;
 };
 
 /**
@@ -141,6 +225,7 @@ export class ReservationLifecycleService {
         : undefined;
     const previous = queried === undefined ? args.snapshot : queried;
     if (!previous) throw new ReservationNotFoundError(args.reservationId);
+    if (args.expected) assertStillAsRead(previous, args.expected);
 
     const fromState = previous.state as ReservationState;
     if (args.onlyIfFromState && fromState !== args.onlyIfFromState) {
@@ -153,6 +238,42 @@ export class ReservationLifecycleService {
         mutated: false,
       };
     }
+
+    // Garde-fou métier : une réservation ne devient CONFIRMED que lorsque toutes ses conditions
+    // obligatoires sont satisfaites (validation humaine + empreinte CARD_GUARANTEE).
+    if (args.toState === 'CONFIRMED' && fromState === 'PENDING') {
+      const conditions = await loadConfirmationConditions(tx, {
+        reservationId: args.reservationId,
+        restaurantId: args.restaurantId,
+      });
+      const authority = args.confirmationAuthority ?? 'manual';
+      if (conditions.awaitingGuarantee) {
+        if (authority === 'payment') {
+          return {
+            previous,
+            reservation: previous,
+            fromState,
+            toState: args.toState,
+            capacity: 'unchanged' as const,
+            mutated: false,
+            confirmationBlocked: 'AWAITING_CARD_GUARANTEE' as const,
+          };
+        }
+        throw new ReservationConfirmationBlockedError('AWAITING_CARD_GUARANTEE');
+      }
+      if (authority === 'payment' && conditions.requiresManualValidation) {
+        return {
+          previous,
+          reservation: previous,
+          fromState,
+          toState: args.toState,
+          capacity: 'unchanged' as const,
+          mutated: false,
+          confirmationBlocked: 'AWAITING_MANUAL_VALIDATION' as const,
+        };
+      }
+    }
+
     const sameState = fromState === args.toState;
     if (!sameState || !args.allowAlreadyInTarget) {
       if (sameState) {

@@ -9,10 +9,13 @@ import { Fragment, useEffect, useState, useCallback, useRef, type CSSProperties 
 import { toast } from 'sonner';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { isValidE164Phone, normalizePhone } from '@suppernote/shared';
-import { addDays, format, isSameDay, parseISO } from 'date-fns';
+import { addDays, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useApi } from '../../../lib/api';
-import { getDayReservations } from '@/lib/day-reservations';
+import { RestaurantTimeNotice } from '@/components/RestaurantTimeNotice';
+import { useNowAtSlots, useRestaurantTimeZone } from '@/lib/use-restaurant-time';
+import { zonedClock, zonedDayKey, slotInstant } from '@/lib/zoned-time';
+import { compareBySlot, getDayReservations, slotMs } from '@/lib/day-reservations';
 import {
   getErrorMessage,
   type ServiceCardBadge,
@@ -61,6 +64,15 @@ import {
   useCustomerChanges,
 } from '@/components/reservation/customer-changes';
 import {
+  confirmationFacts,
+  confirmReservation,
+  factsNotice,
+  rereadMessage,
+  reservationTime,
+  staleConfirmationMessage,
+  type ConfirmationFacts,
+} from '@/lib/reservation-confirmation';
+import {
   ServiceBadgeList,
   ServiceCardBadges,
   useServiceCards,
@@ -80,24 +92,26 @@ const isActiveForTable = (state: ReservationState | string) =>
 
 type ReservationAction = 'confirm' | 'allocate' | 'seat' | 'honor' | 'cancel' | 'no-show';
 
-function actionsForReservation(reservation: Reservation): {
+function actionsForReservation(
+  reservation: Reservation,
+  now: number,
+): {
   primary: ReservationAction | null;
   secondary: ReservationAction[];
 } {
   const state = reservationState(reservation);
+  // Règle du serveur : terminée ou absente seulement à partir du créneau (`startsAt ?? reservedAt`).
+  const started = slotMs(reservation) <= now;
+  const noShow: ReservationAction[] = started ? ['no-show'] : [];
   if (state === 'PENDING') return { primary: 'confirm', secondary: ['cancel'] };
   if (state === 'CONFIRMED') {
     return {
       primary: reservation.tableId ? 'seat' : 'allocate',
-      secondary: [
-        'cancel',
-        ...(new Date(reservation.reservedAt) <= new Date() ? ['no-show' as const] : []),
-      ],
+      secondary: ['cancel', ...noShow],
     };
   }
-  if (state === 'SEATED') {
-    return { primary: 'honor', secondary: ['no-show'] };
-  }
+  // Correction « installé puis absent » : exceptionnelle, confirmée dans un dialogue.
+  if (state === 'SEATED' && started) return { primary: 'honor', secondary: noShow };
   return { primary: null, secondary: [] };
 }
 
@@ -109,6 +123,36 @@ const actionLabels: Record<ReservationAction, string> = {
   cancel: 'Annuler',
   'no-show': 'Marquer absent',
 };
+
+/**
+ * Explication d'une confirmation indisponible ou à valider. Le serveur reste l'autorité :
+ * ceci n'est qu'un reflet des conditions exposées (empreinte / validation humaine).
+ */
+function pendingConfirmation(
+  reservation: Reservation,
+): { label: string; disabled: boolean; detail: string } | null {
+  if (reservationState(reservation) !== 'PENDING') return null;
+  const req = reservation.confirmationRequirements;
+  if (!req) return null;
+  if (req.requiresCardGuarantee && req.guaranteeState !== 'SATISFIED') {
+    return {
+      label: 'Empreinte attendue',
+      disabled: true,
+      detail: 'Confirmation possible une fois l’empreinte enregistrée.',
+    };
+  }
+  if (req.requiresCardGuarantee) {
+    return {
+      label: 'À valider',
+      disabled: false,
+      detail: 'Empreinte enregistrée, validation humaine attendue.',
+    };
+  }
+  if (req.requiresManualValidation) {
+    return { label: 'À valider', disabled: false, detail: 'Validation humaine attendue.' };
+  }
+  return null;
+}
 
 const dateTheme = {
   '--reservation-wash': 'var(--background)',
@@ -131,6 +175,7 @@ const channelLabel = (channel?: string | null) =>
 
 /** Arrivée dans 15 minutes ou déjà passée : « Installer » reprend l'aplat d'action principale. */
 const SEAT_SOON_MS = 15 * 60_000;
+const REREAD_LABEL = 'Actualiser la demande';
 
 function ReservationNote({ note }: { note: string }) {
   return (
@@ -179,11 +224,13 @@ function mapWaitingListEntries(data: unknown[]): WaitingListEntry[] {
 }
 
 /** Jour demandé par l'URL, AAAA-MM-JJ ; null si absent ou inexistant. */
-function requestedDay(value: string | null): Date | null {
+function requestedDay(value: string | null): string | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const day = parseISO(value);
-  return Number.isNaN(day.getTime()) ? null : day;
+  return Number.isNaN(parseISO(value).getTime()) ? null : value;
 }
+
+/** « 20 h 30 » depuis « 20:30 ». */
+const spokenClock = (clock: string) => clock.replace(':', ' h ');
 
 /** Plafond des groupes saisis par l'équipe, miroir de MAX_PARTY_SIZE_HARD_LIMIT côté API. */
 const TEAM_MAX_PARTY_SIZE = 50;
@@ -205,9 +252,12 @@ function matchesDaySearch(term: string, name: string, phone: string | null | und
 
 export default function ReservationsPage() {
   const { get, post, patch, del, orgId } = useApi();
-  const { activeSite } = useSiteSelection();
-  const readOnly = activeSite?.role === 'READ_ONLY';
   const isMobile = useIsMobile();
+  // Aucune commande d'écriture tant que le rôle n'est pas connu, ni en lecture seule. Le serveur
+  // reste l'autorité ; l'équipe de service garde ses gestes.
+  const { activeSite, status: rightsStatus } = useSiteSelection();
+  const readOnly = activeSite?.role === 'READ_ONLY';
+  const canWrite = rightsStatus === 'ready' && !readOnly;
 
   const [creating, setCreating] = useState(false);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -235,13 +285,36 @@ export default function ReservationsPage() {
   const searchParams = useSearchParams();
   const urlDate = searchParams.get('date');
   const [appliedUrlDate, setAppliedUrlDate] = useState(urlDate);
-  const [selectedDate, setSelectedDate] = useState<Date>(() => requestedDay(urlDate) ?? new Date());
+  // Sans choix explicite, c'est aujourd'hui au restaurant : jamais le jour de l'appareil.
+  const timeZone = useRestaurantTimeZone();
+  const todayKey = timeZone ? zonedDayKey(new Date(), timeZone) : '';
+  const [chosenDay, setChosenDay] = useState<string | null>(() => requestedDay(urlDate));
   if (urlDate !== appliedUrlDate) {
     setAppliedUrlDate(urlDate);
     const day = requestedDay(urlDate);
-    if (day) setSelectedDate(day);
+    if (day) setChosenDay(day);
   }
-  const dateParam = format(selectedDate, 'yyyy-MM-dd');
+  /** Vide tant que ni l'URL ni le fuseau du restaurant ne donnent un jour. */
+  const dateParam = chosenDay ?? todayKey;
+  const selectedDate = dateParam ? parseISO(dateParam) : null;
+
+  /** Un jour choisi à l'écran est gardé dans l'URL. */
+  function selectDay(day: string) {
+    setChosenDay(day);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('date', day);
+    params.delete('reservation');
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }
+  const shiftDay = (days: number) =>
+    selectedDate && selectDay(format(addDays(selectedDate, days), 'yyyy-MM-dd'));
+
+  // Établissement et jour affichés : une réponse partie d'ailleurs ne touche pas à l'écran courant.
+  const scope = `${orgId}|${dateParam}`;
+  const scopeRef = useRef(scope);
+  useEffect(() => {
+    scopeRef.current = scope;
+  }, [scope]);
 
   // Réservation demandée par l'URL (`?reservation=`) : elle s'ouvre dès que la liste du jour est chargée.
   const requestedReservationId = searchParams.get('reservation');
@@ -253,10 +326,9 @@ export default function ReservationsPage() {
   function closeReservation() {
     setSelectedReservation(null);
     if (!requestedReservationId) return;
-    // Sans ces paramètres, un nouveau clic sur la même carte ne rouvrirait rien, ni le bon jour.
+    // Sans ce paramètre, un nouveau clic sur la même carte ne rouvrirait rien. Le jour reste.
     const params = new URLSearchParams(searchParams.toString());
     params.delete('reservation');
-    params.delete('date');
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
@@ -309,39 +381,60 @@ export default function ReservationsPage() {
     (reservation) => reservation.estimatedRevenue != null,
   );
   const searchTerm = daySearch.trim();
+  const daySorted = [...reservations].sort(compareBySlot);
   const allDatesActive = searchAllDates && searchTerm.length > 0;
   const visibleReservations = searchTerm
     ? (allDatesActive
-        ? [...allDateReservations].sort(
-            (a, b) => new Date(b.reservedAt).getTime() - new Date(a.reservedAt).getTime(),
-          )
-        : reservations
+        ? [...allDateReservations].sort((a, b) => slotMs(b) - slotMs(a) || a.id.localeCompare(b.id))
+        : daySorted
       ).filter((reservation) =>
         matchesDaySearch(searchTerm, reservation.customerName, reservation.customerPhone),
       )
-    : reservations;
+    : daySorted;
+  const now = useNowAtSlots(visibleReservations.map(slotMs));
+  const actionsFor = (reservation: Reservation) =>
+    canWrite ? actionsForReservation(reservation, now) : { primary: null, secondary: [] };
   const listLoading = allDatesActive ? allDateLoading : reservationsLoading;
-  const timeFormat = allDatesActive ? 'dd/MM/yyyy · HH:mm' : 'HH:mm';
   // Repères midi / soir seulement sur une journée qui a les deux services.
   const showServiceHeaders =
     !allDatesActive &&
-    new Set(visibleReservations.map((reservation) => serviceOf(reservation.reservedAt))).size > 1;
+    new Set(
+      visibleReservations.map((reservation) => serviceOf(reservationTime(reservation), timeZone)),
+    ).size > 1;
   const startsService = (index: number) =>
     showServiceHeaders &&
     (index === 0 ||
-      serviceOf(visibleReservations[index - 1].reservedAt) !==
-        serviceOf(visibleReservations[index].reservedAt));
+      serviceOf(reservationTime(visibleReservations[index - 1]), timeZone) !==
+        serviceOf(reservationTime(visibleReservations[index]), timeZone));
   const serviceReservations = (reservation: Reservation) =>
     visibleReservations.filter(
-      (other) => serviceOf(other.reservedAt) === serviceOf(reservation.reservedAt),
+      (other) =>
+        serviceOf(reservationTime(other), timeZone) ===
+        serviceOf(reservationTime(reservation), timeZone),
     );
+  /** Heure au restaurant, précédée de la date pour la recherche sur toutes les dates. */
+  function slotLabel(value: string): string {
+    if (!timeZone) return '—';
+    const instant = new Date(value);
+    const clock = zonedClock(instant, timeZone);
+    if (!allDatesActive) return clock;
+    return `${format(parseISO(zonedDayKey(instant, timeZone)), 'dd/MM/yyyy')} · ${clock}`;
+  }
+  /** Table installée avant l'heure : dit pourquoi « Terminer » n'est pas encore proposé. */
+  function endHint(reservation: Reservation): string | null {
+    if (!canWrite || !timeZone || reservationState(reservation) !== 'SEATED') return null;
+    if (slotMs(reservation) <= now) return null;
+    return `Fin possible à ${spokenClock(zonedClock(new Date(slotMs(reservation)), timeZone))}`;
+  }
 
   async function loadAllDateReservations() {
+    const startedScope = scopeRef.current;
     setAllDateLoading(true);
     setAllDateError('');
     try {
       const rows = await get<Reservation[]>('reservations');
       if (!Array.isArray(rows)) throw new Error('Réponse de réservations invalide.');
+      if (scopeRef.current !== startedScope) return;
       setAllDateReservations(rows);
     } catch (err: unknown) {
       setAllDateError(getErrorMessage(err, 'Impossible de chercher les réservations.'));
@@ -367,7 +460,7 @@ export default function ReservationsPage() {
   // reste affichée). Un onglet caché ne relit pas et se recharge au retour. Une action qui démarre
   // relance l'effet : une réponse partie avant est alors ignorée, elle ne remet pas un ancien statut.
   useEffect(() => {
-    if (!orgId) return;
+    if (!orgId || !dateParam) return;
     let current = true;
     const refresh = () => {
       getDayReservations(get, dateParam)
@@ -415,14 +508,18 @@ export default function ReservationsPage() {
 
   const fetchReservations = useCallback(async () => {
     if (!orgId) return;
+    if (!dateParam) return setInitialLoading(false);
+    const startedScope = `${orgId}|${dateParam}`;
     setReservationsLoading(true);
     setError('');
     try {
       // Sans `date`, l'API renvoie tout l'historique du compte, du plus ancien au plus récent : le service
       // de ce soir finissait sous des centaines de lignes passées.
       const data = await getDayReservations(get, dateParam);
+      if (scopeRef.current !== startedScope) return;
       setReservations(Array.isArray(data) ? data : []);
     } catch (err: unknown) {
+      if (scopeRef.current !== startedScope) return;
       setError(getErrorMessage(err, 'Impossible de charger les réservations'));
     } finally {
       setServiceCardRevision((revision) => revision + 1);
@@ -436,13 +533,16 @@ export default function ReservationsPage() {
   }, [fetchReservations]);
 
   const loadWaitingList = useCallback(async () => {
-    if (!orgId) return;
+    if (!orgId || !dateParam) return;
+    const startedScope = `${orgId}|${dateParam}`;
     setWaitingListLoading(true);
     setError('');
     try {
       const data = await get<unknown[]>(`restaurants/${orgId}/waiting-list?date=${dateParam}`);
+      if (scopeRef.current !== startedScope) return;
       setWaitingList(mapWaitingListEntries(Array.isArray(data) ? data : []));
     } catch (err: unknown) {
+      if (scopeRef.current !== startedScope) return;
       setError(getErrorMessage(err, "Impossible de charger la file d'attente"));
     } finally {
       setWaitingListLoading(false);
@@ -453,16 +553,173 @@ export default function ReservationsPage() {
     loadWaitingList();
   }, [loadWaitingList]);
 
-  async function updateStatus(id: string, newStatus: Reservation['status']) {
-    if (pendingActionId) return;
+  // Faits lus par la personne pour chaque demande en attente, et messages qui imposent une relecture.
+  const [readFacts, setReadFacts] = useState<Record<string, ConfirmationFacts>>({});
+  const [rereadNotices, setRereadNotices] = useState<Record<string, string>>({});
+  const confirmingRef = useRef(false);
+  const noShowRef = useRef(false);
+  const [noShowAsked, setNoShowAsked] = useState<Reservation | null>(null);
+  // Changement d'établissement : rien de la maison précédente ne reste à l'écran.
+  const [siteShown, setSiteShown] = useState(orgId);
+  if (siteShown !== orgId) {
+    setSiteShown(orgId);
+    setReservations([]);
+    setAllDateReservations([]);
+    setWaitingList([]);
+    setSearchAllDates(false);
+    setSelectedReservation(null);
+    setCreating(false);
+    setInitialLoading(true);
+    setReadFacts({});
+    setRereadNotices({});
+    setNoShowAsked(null);
+  }
+  // Ajusté pendant le rendu : la première valeur affichée est aussi la première retenue.
+  const unread = [...reservations, ...allDateReservations].flatMap((reservation) => {
+    if (reservationState(reservation) !== 'PENDING' || reservation.id in readFacts) return [];
+    const facts = confirmationFacts(reservation);
+    return facts ? [[reservation.id, facts] as const] : [];
+  });
+  if (unread.length > 0) {
+    setReadFacts((previous) => ({ ...Object.fromEntries(unread), ...previous }));
+  }
+
+  function rereadNotice(reservation: Reservation): string | null {
+    // Sans droit d'écriture il n'y a rien à confirmer, donc rien à relire avant d'agir.
+    if (!canWrite) return null;
+    if (reservationState(reservation) !== 'PENDING') {
+      // Après une réponse incertaine, la demande peut être confirmée : on le signale jusqu'à relecture.
+      return rereadNotices[reservation.id] ?? null;
+    }
+    return (
+      rereadNotices[reservation.id] ??
+      factsNotice(readFacts[reservation.id], confirmationFacts(reservation))
+    );
+  }
+
+  async function rereadReservation(id: string) {
+    if (confirmingRef.current || pendingActionId) return;
+    confirmingRef.current = true;
     setPendingActionId(id);
+    const startedScope = scopeRef.current;
+    try {
+      const day = await getDayReservations(get, dateParam);
+      const all = allDatesActive ? await get<Reservation[]>('reservations') : null;
+      if (scopeRef.current !== startedScope) return;
+      setReservations(day);
+      if (all) setAllDateReservations(all);
+      const fresh = (all ?? day).find((reservation) => reservation.id === id);
+      const facts = fresh ? confirmationFacts(fresh) : null;
+      setReadFacts((previous) => {
+        const next = { ...previous };
+        if (facts) next[id] = facts;
+        else delete next[id];
+        return next;
+      });
+      setRereadNotices(({ [id]: _read, ...others }) => others);
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Impossible d’actualiser la demande.'));
+    } finally {
+      confirmingRef.current = false;
+      setPendingActionId(null);
+    }
+  }
+
+  async function confirmPending(reservation: Reservation) {
+    const facts = confirmationFacts(reservation);
+    if (!facts || rereadNotice(reservation) || confirmingRef.current || pendingActionId) return;
+    const { id, customerName } = reservation;
+    confirmingRef.current = true;
+    setPendingActionId(id);
+    const startedScope = scopeRef.current;
     try {
       setError('');
-      const updated = await patch<Reservation>(`reservations/${id}`, { status: newStatus });
-      setReservations((prev) => prev.map((r) => (r.id === id ? { ...r, ...updated } : r)));
+      const updated = await confirmReservation<Reservation>(post, id, facts);
+      const apply = (rows: Reservation[]) =>
+        rows.map((r) => (r.id === id ? { ...r, ...updated } : r));
+      setReservations(apply);
+      setAllDateReservations(apply);
     } catch (err: unknown) {
-      toast.error(getErrorMessage(err, 'Impossible de mettre à jour le statut'));
+      if (scopeRef.current !== startedScope) return;
+      // La liste relue montre « Empreinte attendue », bouton bloqué : rien d'autre à acquitter.
+      const guarantee = err instanceof ApiError && err.code === 'GUARANTEE_PENDING';
+      const notice = guarantee ? null : rereadMessage(err);
+      if (guarantee) toast.error(err.message);
+      else {
+        const message = notice ?? getErrorMessage(err, 'La réservation n’a pas pu être confirmée.');
+        toast.error(`${customerName} : ${message}`);
+      }
+      if (notice) setRereadNotices((previous) => ({ ...previous, [id]: notice }));
+      // La demande a bougé : on la relit pour montrer ses nouvelles valeurs. Rien n'est renvoyé.
+      if (guarantee || staleConfirmationMessage(err)) await reloadShown(startedScope);
     } finally {
+      confirmingRef.current = false;
+      setPendingActionId(null);
+    }
+  }
+
+  /** Relit ce qui est affiché après un refus. Ne renvoie jamais l'écriture. */
+  async function reloadShown(startedScope: string): Promise<Reservation[] | null> {
+    try {
+      const day = await getDayReservations(get, dateParam);
+      const all = allDatesActive ? await get<Reservation[]>('reservations') : null;
+      if (scopeRef.current !== startedScope) return null;
+      setReservations(day);
+      if (all) setAllDateReservations(all);
+      return all ?? day;
+    } catch {
+      /* le message du refus suffit ; « Actualiser » reste disponible */
+      return null;
+    }
+  }
+
+  /** L'état et le créneau lus partent avec la demande : le serveur refuse s'ils ont changé. */
+  async function markNoShow(reservation: Reservation) {
+    if (noShowRef.current || pendingActionId) return;
+    noShowRef.current = true;
+    const { id, customerName } = reservation;
+    const expected = {
+      state: reservationState(reservation),
+      startsAt: reservationTime(reservation),
+    };
+    setPendingActionId(id);
+    const startedScope = scopeRef.current;
+    try {
+      setError('');
+      const updated = await post<Reservation>(`reservations/${id}/no-show`, { expected });
+      const apply = (rows: Reservation[]) =>
+        rows.map((r) => (r.id === id ? { ...r, ...updated } : r));
+      setReservations(apply);
+      setAllDateReservations(apply);
+    } catch (err: unknown) {
+      if (scopeRef.current !== startedScope) return;
+      const conflict = err instanceof ApiError && err.kind === 'conflict';
+      // Route absente (serveur restauré) ou réservation introuvable : aucun repli vers le PATCH.
+      const missing = err instanceof ApiError && (err.status === 404 || err.status === 405);
+      const unsure = err instanceof TypeError || (err instanceof ApiError && err.status >= 500);
+      const fresh =
+        conflict || missing || unsure
+          ? (await reloadShown(startedScope))?.find((row) => row.id === id)
+          : undefined;
+      let message = getErrorMessage(err, 'Impossible de mettre à jour le statut');
+      if (conflict) {
+        const moved = fresh && Date.parse(reservationTime(fresh)) !== Date.parse(expected.startsAt);
+        const change = !fresh
+          ? 'Elle n’est plus dans ce carnet.'
+          : moved && timeZone
+            ? `Son créneau est maintenant ${spokenClock(zonedClock(new Date(reservationTime(fresh)), timeZone))}.`
+            : reservationState(fresh) !== expected.state
+              ? 'Son statut a changé.'
+              : 'Vérifiez la ligne avant de recommencer.';
+        message = `La réservation a changé, elle n’a pas été marquée absente. ${change}`;
+      } else if (missing) {
+        message = '« Marquer absent » est indisponible. Rien n’a été modifié.';
+      } else if (unsure) {
+        message = 'Nous ne savons pas si l’absence a été enregistrée. Vérifiez le carnet.';
+      }
+      toast.error(`${customerName} : ${message}`);
+    } finally {
+      noShowRef.current = false;
       setPendingActionId(null);
     }
   }
@@ -471,6 +728,7 @@ export default function ReservationsPage() {
     if (pendingActionId || !orgId) return;
     setPendingActionId(id);
     setError('');
+    const startedScope = scopeRef.current;
     try {
       await patch<void>(`restaurants/${orgId}/floor-plan/reservations/${id}/state`, { state });
       setReservations((prev) =>
@@ -482,6 +740,7 @@ export default function ReservationsPage() {
       );
       try {
         const data = await getDayReservations(get, dateParam);
+        if (scopeRef.current !== startedScope) return;
         setReservations(Array.isArray(data) ? data : []);
       } catch {
         toast.error('Statut mis à jour, mais la liste n’a pas pu être actualisée.');
@@ -494,6 +753,7 @@ export default function ReservationsPage() {
         );
         try {
           const data = await getDayReservations(get, dateParam);
+          if (scopeRef.current !== startedScope) return;
           setReservations(Array.isArray(data) ? data : []);
         } catch {
           /* le message ci-dessus suffit ; « Actualiser » reste disponible */
@@ -507,8 +767,11 @@ export default function ReservationsPage() {
   }
 
   function runReservationAction(reservation: Reservation, action: ReservationAction) {
-    if (pendingActionId) return;
-    if (action === 'confirm') return void updateStatus(reservation.id, 'CONFIRMED');
+    if (pendingActionId || !canWrite) return;
+    if (action === 'confirm') {
+      if (pendingConfirmation(reservation)?.disabled) return;
+      return void confirmPending(reservation);
+    }
     if (action === 'allocate') return void allocateTable(reservation.id);
     if (action === 'seat') return void transitionState(reservation.id, 'SEATED');
     if (action === 'honor') return void transitionState(reservation.id, 'HONORED');
@@ -517,7 +780,11 @@ export default function ReservationsPage() {
       setConfirmOpen(true);
       return;
     }
-    if (action === 'no-show') return void updateStatus(reservation.id, 'NO_SHOW');
+    if (action === 'no-show') {
+      // Table installée : geste exceptionnel et définitif, confirmé à part.
+      if (reservationState(reservation) === 'SEATED') return setNoShowAsked(reservation);
+      return void markNoShow(reservation);
+    }
   }
 
   async function confirmCancelReservation() {
@@ -607,7 +874,7 @@ export default function ReservationsPage() {
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-3">
           <h1 className="text-xl md:text-2xl font-semibold tracking-tight">Réservations</h1>
-          {!readOnly && <Button onClick={() => setCreating(true)}>+ Réservation</Button>}
+          {canWrite && timeZone && <Button onClick={() => setCreating(true)}>+ Réservation</Button>}
         </div>
         {activeTab === 'reservations' && (
           <span className="text-sm text-muted-foreground">
@@ -640,30 +907,42 @@ export default function ReservationsPage() {
         </Tabs>
       </div>
 
+      {!timeZone && <RestaurantTimeNotice />}
+
+      {readOnly && (
+        <p className="text-sm text-muted-foreground">
+          Lecture seule : vous pouvez consulter les réservations, sans les modifier.
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           variant="outline"
           size="icon"
           aria-label="Jour précédent"
-          onClick={() => setSelectedDate((current) => addDays(current, -1))}
+          disabled={!selectedDate}
+          onClick={() => shiftDay(-1)}
           className="transition-all duration-200"
         >
           <ChevronLeft size={16} />
         </Button>
-        <ReservationDatePicker
-          value={dateParam}
-          min="1900-01-01"
-          max="2100-12-31"
-          theme={dateTheme}
-          onChange={(value) => setSelectedDate(parseISO(value))}
-        />
+        {dateParam && (
+          <ReservationDatePicker
+            value={dateParam}
+            min="1900-01-01"
+            max="2100-12-31"
+            theme={dateTheme}
+            onChange={selectDay}
+          />
+        )}
         <Button
           type="button"
           variant="outline"
           size="icon"
           aria-label="Jour suivant"
-          onClick={() => setSelectedDate((current) => addDays(current, 1))}
+          disabled={!selectedDate}
+          onClick={() => shiftDay(1)}
           className="transition-all duration-200"
         >
           <ChevronRight size={16} />
@@ -672,8 +951,8 @@ export default function ReservationsPage() {
           type="button"
           variant="ghost"
           size="sm"
-          disabled={isSameDay(selectedDate, new Date())}
-          onClick={() => setSelectedDate(new Date())}
+          disabled={!todayKey || dateParam === todayKey}
+          onClick={() => selectDay(todayKey)}
           className="transition-all duration-200"
         >
           Aujourd’hui
@@ -727,7 +1006,7 @@ export default function ReservationsPage() {
         />
       )}
 
-      {activeTab === 'reservations' && (
+      {activeTab === 'reservations' && selectedDate && (
         <>
           <CustomerChangesBanner changes={customerChanges} />
           {listLoading ? (
@@ -766,15 +1045,15 @@ export default function ReservationsPage() {
               {visibleReservations.map((res, index) =>
                 (() => {
                   const state = reservationState(res);
-                  const available = readOnly
-                    ? { primary: null, secondary: [] }
-                    : actionsForReservation(res);
+                  const available = actionsFor(res);
+                  const pendingInfo = pendingConfirmation(res);
+                  const notice = rereadNotice(res);
                   return (
                     <Fragment key={res.id}>
                       {startsService(index) && (
                         <p className="px-1 pt-2 text-xs text-muted-foreground">
                           <ServiceSummary
-                            label={serviceOf(res.reservedAt)}
+                            label={serviceOf(reservationTime(res), timeZone)}
                             reservations={serviceReservations(res)}
                           />
                         </p>
@@ -794,21 +1073,33 @@ export default function ReservationsPage() {
                             {state !== 'CONFIRMED' && <StatusBadge status={state} />}
                             {res.overbooked && <StatusPill level="action">Surbooking</StatusPill>}
                             <VipBadge isVip={res.isVip} />
-                            <ReportedDelayBadge delay={res.reportedDelay} />
+                            <ReportedDelayBadge delay={res.reportedDelay} timeZone={timeZone} />
                             <CustomerChangeBadge change={customerChangeById.get(res.id)} />
+                            {endHint(res) && (
+                              <span className="text-xs text-muted-foreground">{endHint(res)}</span>
+                            )}
                           </div>
                         }
                         primaryAction={
-                          available.primary
+                          notice
                             ? {
-                                label:
-                                  pendingActionId === res.id
-                                    ? 'En cours…'
-                                    : actionLabels[available.primary],
+                                label: REREAD_LABEL,
+                                className: 'min-h-[44px]',
                                 disabled: pendingActionId !== null,
-                                onClick: () => runReservationAction(res, available.primary!),
+                                onClick: () => void rereadReservation(res.id),
                               }
-                            : undefined
+                            : available.primary
+                              ? {
+                                  label: pendingInfo
+                                    ? pendingInfo.label
+                                    : pendingActionId === res.id
+                                      ? 'En cours…'
+                                      : actionLabels[available.primary],
+                                  disabled:
+                                    pendingActionId !== null || pendingInfo?.disabled === true,
+                                  onClick: () => runReservationAction(res, available.primary!),
+                                }
+                              : undefined
                         }
                         actions={available.secondary.map((action) => ({
                           label: actionLabels[action],
@@ -816,11 +1107,23 @@ export default function ReservationsPage() {
                           onClick: () => runReservationAction(res, action),
                         }))}
                         details={[
+                          ...(notice
+                            ? [
+                                {
+                                  label: 'À relire',
+                                  value: (
+                                    <span role="alert" className="whitespace-normal text-warning">
+                                      {notice}
+                                    </span>
+                                  ),
+                                },
+                              ]
+                            : []),
                           {
                             label: allDatesActive ? 'Date et heure' : 'Heure',
                             value: (
                               <span className="font-semibold tabular-nums text-foreground">
-                                {format(new Date(res.reservedAt), timeFormat)}
+                                {slotLabel(reservationTime(res))}
                               </span>
                             ),
                           },
@@ -913,7 +1216,7 @@ export default function ReservationsPage() {
                               className="py-2 text-xs text-muted-foreground"
                             >
                               <ServiceSummary
-                                label={serviceOf(res.reservedAt)}
+                                label={serviceOf(reservationTime(res), timeZone)}
                                 reservations={serviceReservations(res)}
                               />
                             </TableCell>
@@ -939,10 +1242,10 @@ export default function ReservationsPage() {
                               <>
                                 <TableCell className="py-3">
                                   <time
-                                    dateTime={res.reservedAt}
+                                    dateTime={reservationTime(res)}
                                     className="text-sm font-semibold tabular-nums text-foreground"
                                   >
-                                    {format(new Date(res.reservedAt), timeFormat)}
+                                    {slotLabel(reservationTime(res))}
                                   </time>
                                 </TableCell>
                                 <TableCell className="max-w-[220px] py-3">
@@ -967,6 +1270,11 @@ export default function ReservationsPage() {
                                     {res.specialRequests && (
                                       <ReservationNote note={res.specialRequests} />
                                     )}
+                                    {rereadNotice(res) && (
+                                      <p role="alert" className="mt-1 text-xs text-warning">
+                                        {rereadNotice(res)}
+                                      </p>
+                                    )}
                                     <ServiceCardBadges
                                       reservationId={res.id}
                                       state={serviceCards}
@@ -987,6 +1295,10 @@ export default function ReservationsPage() {
                                 <TableCell className="py-3">
                                   <div className="flex flex-wrap gap-1">
                                     {state !== 'CONFIRMED' && <StatusBadge status={state} />}
+                                    <ReportedDelayBadge
+                                      delay={res.reportedDelay}
+                                      timeZone={timeZone}
+                                    />
                                     <CustomerChangeBadge change={customerChangeById.get(res.id)} />
                                   </div>
                                 </TableCell>
@@ -1007,31 +1319,52 @@ export default function ReservationsPage() {
                                   onKeyDown={(event) => event.stopPropagation()}
                                 >
                                   {(() => {
-                                    const available = readOnly
-                                      ? { primary: null, secondary: [] }
-                                      : actionsForReservation(res);
+                                    const available = actionsFor(res);
+                                    const pendingInfo = pendingConfirmation(res);
                                     return (
                                       <div className="flex items-center justify-end gap-1">
-                                        {available.primary && (
+                                        {rereadNotice(res) ? (
                                           <Button
                                             size="sm"
-                                            variant={
-                                              available.primary !== 'seat' ||
-                                              new Date(res.reservedAt).getTime() - Date.now() <=
-                                                SEAT_SOON_MS
-                                                ? 'default'
-                                                : 'outline'
-                                            }
+                                            variant="outline"
                                             disabled={pendingActionId !== null}
-                                            onClick={() =>
-                                              runReservationAction(res, available.primary!)
-                                            }
-                                            className="h-8 whitespace-nowrap px-3 text-xs transition-all duration-200"
+                                            onClick={() => void rereadReservation(res.id)}
+                                            className="min-h-[44px] whitespace-nowrap px-3 text-xs transition-all duration-200"
                                           >
-                                            {pendingActionId === res.id
-                                              ? 'En cours…'
-                                              : actionLabels[available.primary]}
+                                            {REREAD_LABEL}
                                           </Button>
+                                        ) : (
+                                          available.primary && (
+                                            <Button
+                                              size="sm"
+                                              variant={
+                                                available.primary !== 'seat' ||
+                                                slotMs(res) - now <= SEAT_SOON_MS
+                                                  ? 'default'
+                                                  : 'outline'
+                                              }
+                                              disabled={
+                                                pendingActionId !== null ||
+                                                pendingInfo?.disabled === true
+                                              }
+                                              title={pendingInfo?.detail}
+                                              onClick={() =>
+                                                runReservationAction(res, available.primary!)
+                                              }
+                                              className="h-8 whitespace-nowrap px-3 text-xs transition-all duration-200"
+                                            >
+                                              {pendingInfo
+                                                ? pendingInfo.label
+                                                : pendingActionId === res.id
+                                                  ? 'En cours…'
+                                                  : actionLabels[available.primary]}
+                                            </Button>
+                                          )
+                                        )}
+                                        {endHint(res) && (
+                                          <span className="text-xs text-muted-foreground">
+                                            {endHint(res)}
+                                          </span>
                                         )}
                                         {available.secondary.length > 0 && (
                                           <DropdownMenu>
@@ -1076,7 +1409,7 @@ export default function ReservationsPage() {
         </>
       )}
 
-      {activeTab === 'waiting-list' && (
+      {activeTab === 'waiting-list' && selectedDate && (
         <div className="space-y-4">
           {waitingListLoading ? (
             <div className="space-y-2">
@@ -1114,12 +1447,12 @@ export default function ReservationsPage() {
                       { label: 'Couverts', value: entry.partySize },
                       {
                         label: 'Heure',
-                        value: format(new Date(entry.slotStart), 'HH:mm'),
+                        value: timeZone ? zonedClock(new Date(entry.slotStart), timeZone) : '—',
                       },
                       { label: 'Section', value: entry.preferredSectionName || '—' },
                     ]}
                     primaryAction={
-                      !readOnly && entry.status === 'PENDING'
+                      canWrite && entry.status === 'PENDING'
                         ? {
                             label:
                               promotingId === entry.id
@@ -1131,15 +1464,15 @@ export default function ReservationsPage() {
                         : undefined
                     }
                     actions={
-                      readOnly
-                        ? []
-                        : [
+                      canWrite
+                        ? [
                             {
                               label: 'Retirer',
                               colorClass: 'bg-secondary text-secondary-foreground',
                               onClick: () => setEntryToRemove(entry),
                             },
                           ]
+                        : []
                     }
                   />
                 </div>
@@ -1158,7 +1491,7 @@ export default function ReservationsPage() {
                       <TableHead>Heure</TableHead>
                       <TableHead className="hidden xl:table-cell">Section</TableHead>
                       <TableHead>Statut</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      {canWrite && <TableHead className="text-right">Actions</TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1180,47 +1513,51 @@ export default function ReservationsPage() {
                           {entry.customerPhone ? formatPhone(entry.customerPhone) : '—'}
                         </TableCell>
                         <TableCell>{entry.partySize}</TableCell>
-                        <TableCell>{format(new Date(entry.slotStart), 'HH:mm')}</TableCell>
+                        <TableCell>
+                          {timeZone ? zonedClock(new Date(entry.slotStart), timeZone) : '—'}
+                        </TableCell>
                         <TableCell className="hidden text-muted-foreground xl:table-cell">
                           {entry.preferredSectionName || <span className="opacity-50">—</span>}
                         </TableCell>
                         <TableCell>
                           <WaitingListStatusBadge status={entry.status} />
                         </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            {!readOnly && entry.status === 'PENDING' && (
-                              <Button
-                                size="sm"
-                                className="h-8 whitespace-nowrap px-3 text-xs"
-                                disabled={promotingId === entry.id}
-                                onClick={() => promoteEntry(entry)}
-                              >
-                                {promotingId === entry.id
-                                  ? 'Confirmation…'
-                                  : 'Confirmer la réservation'}
-                              </Button>
-                            )}
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
+                        {canWrite && (
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              {entry.status === 'PENDING' && (
                                 <Button
-                                  size="icon"
-                                  variant="outline"
-                                  className="h-8 w-8 shrink-0 transition-all duration-200"
-                                  disabled={readOnly || removingId === entry.id}
-                                  aria-label={`Autres actions pour ${`${entry.customerFirstName} ${entry.customerLastName ?? ''}`.trim()}`}
+                                  size="sm"
+                                  className="h-8 whitespace-nowrap px-3 text-xs"
+                                  disabled={promotingId === entry.id}
+                                  onClick={() => promoteEntry(entry)}
                                 >
-                                  <MoreHorizontal className="h-4 w-4" />
+                                  {promotingId === entry.id
+                                    ? 'Confirmation…'
+                                    : 'Confirmer la réservation'}
                                 </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={() => setEntryToRemove(entry)}>
-                                  Retirer
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
-                        </TableCell>
+                              )}
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    size="icon"
+                                    variant="outline"
+                                    className="h-8 w-8 shrink-0 transition-all duration-200"
+                                    disabled={removingId === entry.id}
+                                    aria-label={`Autres actions pour ${`${entry.customerFirstName} ${entry.customerLastName ?? ''}`.trim()}`}
+                                  >
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem onSelect={() => setEntryToRemove(entry)}>
+                                    Retirer
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -1231,8 +1568,9 @@ export default function ReservationsPage() {
         </div>
       )}
 
-      {creating && !readOnly && (
+      {creating && canWrite && timeZone && (
         <CreateReservation
+          timeZone={timeZone}
           initialDate={dateParam}
           restaurantId={orgId!}
           get={get}
@@ -1242,21 +1580,25 @@ export default function ReservationsPage() {
             setCreating(false);
             setHighlightedId(id);
             if (date === dateParam) await fetchReservations();
-            else setSelectedDate(parseISO(date));
+            else selectDay(date);
           }}
         />
       )}
 
       {drawerReservation && (
         <ReservationDetails
+          timeZone={timeZone}
           reservation={drawerReservation}
           serviceCards={serviceCards}
           onClose={closeReservation}
           onSaved={async () => {
+            const editedId = drawerReservation.id;
+            setReadFacts(({ [editedId]: _edited, ...others }) => others);
             closeReservation();
             await fetchReservations();
           }}
           post={post}
+          readOnly={!canWrite}
         />
       )}
 
@@ -1270,6 +1612,23 @@ export default function ReservationsPage() {
         title="Retirer de la file d'attente ?"
         description="Cette demande sera retirée de la file d'attente."
         confirmLabel="Confirmer le retrait"
+        variant="destructive"
+      />
+      <ConfirmDialog
+        open={noShowAsked !== null}
+        onConfirm={() => {
+          if (noShowAsked) void markNoShow(noShowAsked);
+          setNoShowAsked(null);
+        }}
+        onCancel={() => setNoShowAsked(null)}
+        title="Marquer absent ?"
+        description={
+          noShowAsked
+            ? `Cette table est indiquée comme installée. Confirmez-vous que les clients ne sont pas venus ?\n${noShowAsked.customerName} · ${noShowAsked.partySize} personne${noShowAsked.partySize > 1 ? 's' : ''} · ${slotLabel(reservationTime(noShowAsked))}`
+            : ''
+        }
+        confirmLabel="Marquer absent"
+        cancelLabel="Annuler"
         variant="destructive"
       />
       <ConfirmDialog
@@ -1296,7 +1655,9 @@ function CreateReservation({
   post,
   onClose,
   onSaved,
+  timeZone,
 }: {
+  timeZone: string;
   initialDate: string;
   restaurantId: string;
   get: ReturnType<typeof useApi>['get'];
@@ -1309,7 +1670,6 @@ function CreateReservation({
   const [date, setDate] = useState(initialDate);
   const [slot, setSlot] = useState<{ time: string; available: boolean } | null>(null);
   const [slots, setSlots] = useState<{ time: string; available: boolean; past: boolean }[]>([]);
-  const [timezone, setTimezone] = useState('');
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slotsError, setSlotsError] = useState('');
   const [reloadSlots, setReloadSlots] = useState(0);
@@ -1337,7 +1697,6 @@ function CreateReservation({
   const valid =
     validSize &&
     !!slot &&
-    !!timezone &&
     validPhone &&
     name.trim().length > 0 &&
     name.trim().length <= 200 &&
@@ -1353,17 +1712,11 @@ function CreateReservation({
     setSlotsLoading(true);
     setSlotsError('');
     setSlots([]);
-    Promise.all([
-      get<{ slots: { time: string; available: boolean; past: boolean }[] }>(
-        `reservations/staff-availability?date=${date}&partySize=${size}`,
-      ),
-      get<{ timezone: string }>(`restaurants/${restaurantId}`),
-    ])
-      .then(([result, restaurant]) => {
-        if (current) {
-          setSlots(result.slots);
-          setTimezone(restaurant.timezone || 'Europe/Paris');
-        }
+    get<{ slots: { time: string; available: boolean; past: boolean }[] }>(
+      `reservations/staff-availability?date=${date}&partySize=${size}`,
+    )
+      .then((result) => {
+        if (current) setSlots(result.slots);
       })
       .catch((err) => {
         if (current) setSlotsError(getErrorMessage(err, 'Impossible de charger les créneaux.'));
@@ -1374,7 +1727,7 @@ function CreateReservation({
     return () => {
       current = false;
     };
-  }, [get, date, size, validSize, reloadSlots, restaurantId]);
+  }, [get, date, size, validSize, reloadSlots]);
 
   useEffect(() => {
     const term = search.trim();
@@ -1412,35 +1765,19 @@ function CreateReservation({
       inFlight.current ||
       !validSize ||
       !selected ||
-      !timezone ||
       !validPhone ||
       !name.trim() ||
       name.trim().length > 200 ||
       !validEmail
     )
       return;
-    const naive = new Date(`${date}T${selected.time}:00Z`);
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    }).formatToParts(naive);
-    const part = (type: Intl.DateTimeFormatPartTypes) =>
-      Number(parts.find((item) => item.type === type)?.value);
-    const offset =
-      Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute')) -
-      naive.getTime();
-    const instant = new Date(naive.getTime() - offset);
-    if (Number.isNaN(instant.getTime())) {
-      setError('Date ou heure invalide.');
+    const resolved = slotInstant(date, selected.time, timeZone);
+    if (typeof resolved === 'string') {
+      setError(resolved);
       return;
     }
     const fields = {
-      startsAt: instant.toISOString(),
+      startsAt: resolved.toISOString(),
       partySize: size,
       customerName: name.trim(),
       customerPhone: normalizedPhone,
@@ -1471,6 +1808,8 @@ function CreateReservation({
     }
   }
   const visibleSlots = slots.filter((item) => !item.past);
+  const todayKey = zonedDayKey(new Date(), timeZone);
+  const tomorrowKey = format(addDays(parseISO(todayKey), 1), 'yyyy-MM-dd');
   const suggestions = (customers.length > 0 || searchError) && (
     <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-48 overflow-y-auto rounded-md border border-border bg-popover p-2 text-popover-foreground shadow-md">
       {customers.map((customer) => (
@@ -1573,18 +1912,16 @@ function CreateReservation({
               <Button
                 type="button"
                 size="sm"
-                variant={date === format(new Date(), 'yyyy-MM-dd') ? 'default' : 'outline'}
-                onClick={() => changeDate(format(new Date(), 'yyyy-MM-dd'))}
+                variant={date === todayKey ? 'default' : 'outline'}
+                onClick={() => changeDate(todayKey)}
               >
                 Aujourd’hui
               </Button>
               <Button
                 type="button"
                 size="sm"
-                variant={
-                  date === format(addDays(new Date(), 1), 'yyyy-MM-dd') ? 'default' : 'outline'
-                }
-                onClick={() => changeDate(format(addDays(new Date(), 1), 'yyyy-MM-dd'))}
+                variant={date === tomorrowKey ? 'default' : 'outline'}
+                onClick={() => changeDate(tomorrowKey)}
               >
                 Demain
               </Button>
@@ -1762,17 +2099,27 @@ function ReservationDetails({
   onClose,
   onSaved,
   post,
+  readOnly,
+  timeZone,
 }: {
   serviceCards: ReturnType<typeof useServiceCards>;
+  timeZone?: string;
   reservation: Reservation;
   onClose: () => void;
   onSaved: () => Promise<void>;
   post: ReturnType<typeof useApi>['post'];
+  /** Rôle en lecture seule, ou droits pas encore connus : aucune commande d'écriture. */
+  readOnly: boolean;
 }) {
-  const originalDate = new Date(reservation.reservedAt);
+  // Jour et heure au restaurant ; vides sans fuseau, et le créneau ne se modifie alors pas.
+  const original = new Date(reservationTime(reservation));
+  const originalDay = timeZone ? zonedDayKey(original, timeZone) : '';
+  const originalTime = timeZone ? zonedClock(original, timeZone) : '';
+  const originalShown = originalDay ? format(parseISO(originalDay), 'dd/MM/yyyy') : '';
   const [editing, setEditing] = useState(false);
-  const [date, setDate] = useState(format(originalDate, 'yyyy-MM-dd'));
-  const [time, setTime] = useState(format(originalDate, 'HH:mm'));
+  if (editing && readOnly) setEditing(false);
+  const [date, setDate] = useState(originalDay);
+  const [time, setTime] = useState(originalTime);
   const [partySize, setPartySize] = useState(reservation.partySize);
   const [name, setName] = useState(reservation.customerName);
   const [notes, setNotes] = useState(reservation.specialRequests ?? '');
@@ -1784,12 +2131,11 @@ function ReservationDetails({
   const addition = useReservationAddition(reservation.id, canSeeAddition);
   const validPartySize =
     Number.isInteger(partySize) && partySize >= 1 && partySize <= TEAM_MAX_PARTY_SIZE;
-  const dateChanged =
-    date !== format(originalDate, 'yyyy-MM-dd') || time !== format(originalDate, 'HH:mm');
+  const dateChanged = date !== originalDay || time !== originalTime;
   const changes = [
     ...(dateChanged
       ? [
-          `Date et heure : ${format(originalDate, 'dd/MM/yyyy HH:mm')} → ${date.split('-').reverse().join('/')} ${time}`,
+          `Date et heure : ${originalShown} ${originalTime} → ${date.split('-').reverse().join('/')} ${time}`,
         ]
       : []),
     ...(validPartySize && partySize !== reservation.partySize
@@ -1803,16 +2149,20 @@ function ReservationDetails({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!changes.length || saving || !validPartySize) return;
-    const startsAt = new Date(`${date}T${time}:00`);
-    if (dateChanged && Number.isNaN(startsAt.getTime())) {
-      setError('Veuillez saisir une date et une heure valides.');
-      return;
+    let startsAt: Date | undefined;
+    if (dateChanged && timeZone) {
+      const resolved = slotInstant(date, time, timeZone);
+      if (typeof resolved === 'string') {
+        setError(resolved);
+        return;
+      }
+      startsAt = resolved;
     }
     setSaving(true);
     setError('');
     try {
       await post(`reservations/${reservation.id}/staff-modification`, {
-        ...(dateChanged ? { startsAt: startsAt.toISOString() } : {}),
+        ...(startsAt ? { startsAt: startsAt.toISOString() } : {}),
         ...(partySize !== reservation.partySize ? { partySize } : {}),
         ...(name !== reservation.customerName ? { customerName: name } : {}),
         ...(notes !== (reservation.specialRequests ?? '')
@@ -1821,7 +2171,7 @@ function ReservationDetails({
       });
       toast.success(
         dateChanged
-          ? `Réservation déplacée au ${format(startsAt, 'dd/MM')} à ${format(startsAt, 'HH:mm')}`
+          ? `Réservation déplacée au ${date.split('-').reverse().slice(0, 2).join('/')} à ${time}`
           : 'Réservation modifiée.',
       );
       await onSaved();
@@ -1831,6 +2181,7 @@ function ReservationDetails({
       setSaving(false);
     }
   }
+  const pendingDetails = pendingConfirmation(reservation);
   return (
     <Dialog
       open
@@ -1853,7 +2204,11 @@ function ReservationDetails({
             <dl className="grid grid-cols-2 gap-4">
               <div>
                 <dt className="text-muted-foreground">Date et heure</dt>
-                <dd>{format(originalDate, 'dd MMMM yyyy · HH:mm', { locale: fr })}</dd>
+                <dd>
+                  {originalDay
+                    ? `${format(parseISO(originalDay), 'dd MMMM yyyy', { locale: fr })} · ${originalTime}`
+                    : '—'}
+                </dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Couverts</dt>
@@ -1881,6 +2236,15 @@ function ReservationDetails({
                   <StatusBadge status={reservationState(reservation)} />
                 </dd>
               </div>
+              {pendingDetails && (
+                <div>
+                  <dt className="text-muted-foreground">Confirmation</dt>
+                  <dd>
+                    <span className="font-medium">{pendingDetails.label}</span> ·{' '}
+                    <span className="text-muted-foreground">{pendingDetails.detail}</span>
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt className="text-muted-foreground">Revenu estimé</dt>
                 <dd>
@@ -1933,8 +2297,9 @@ function ReservationDetails({
               Heure
               <Input
                 type="time"
-                step={time === format(originalDate, 'HH:mm') ? 'any' : 900}
+                step={time === originalTime ? 'any' : 900}
                 required
+                disabled={!timeZone}
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
               />

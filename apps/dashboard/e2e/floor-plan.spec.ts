@@ -292,47 +292,60 @@ test.describe('/dashboard/floor-plan — navigation et données demo', () => {
       const isSimulation =
         requestMethod === 'POST' && pathname.includes('/service-copilot/simulate');
       const isTablePatch = requestMethod === 'PATCH' && pathname.includes('/floor-plan/tables/');
-      const response = pathname.endsWith('/entitlements')
+      const demoSiteId = process.env.NEXT_PUBLIC_DEMO_RESTAURANT_ID || 'e2e-demo-restaurant';
+      // Le service en direct reste suspendu tant que le fuseau du restaurant n'est pas connu.
+      const response = pathname.endsWith('/restaurants/sites')
         ? {
-            restaurantId:
-              route.request().headers()['x-sokar-site-id'] ||
-              process.env.NEXT_PUBLIC_DEMO_RESTAURANT_ID ||
-              'e2e-demo-restaurant',
-            capabilities: { 'floorPlan.copilot': true },
+            activeSiteId: demoSiteId,
+            sites: [
+              {
+                id: demoSiteId,
+                name: 'Salle démo',
+                siteStatus: 'ACTIVE',
+                isPrimary: true,
+                role: 'OWNER',
+                timezone: 'Europe/Paris',
+              },
+            ],
           }
-        : isSimulation
-          ? simulationResponse(route.request().postDataJSON() as SimulationRequest)
-          : isTablePatch
-            ? patchedTableResponse(
-                currentFloorPlan,
-                pathname,
-                route.request().postDataJSON() as Record<string, unknown>,
-              )
-            : pathname.endsWith('/floor-plans')
-              ? demoFloorPlans
-              : pathname.includes(`/floor-plans/${demoFloorPlan.id}`)
-                ? currentFloorPlan
-                : pathname.includes('/floor-plan/reservations')
-                  ? []
-                  : pathname.includes('/waiting-list')
+        : pathname.endsWith('/entitlements')
+          ? {
+              restaurantId: route.request().headers()['x-sokar-site-id'] || demoSiteId,
+              capabilities: { 'floorPlan.copilot': true },
+            }
+          : isSimulation
+            ? simulationResponse(route.request().postDataJSON() as SimulationRequest)
+            : isTablePatch
+              ? patchedTableResponse(
+                  currentFloorPlan,
+                  pathname,
+                  route.request().postDataJSON() as Record<string, unknown>,
+                )
+              : pathname.endsWith('/floor-plans')
+                ? demoFloorPlans
+                : pathname.includes(`/floor-plans/${demoFloorPlan.id}`)
+                  ? currentFloorPlan
+                  : pathname.includes('/floor-plan/reservations')
                     ? []
-                    : pathname.includes('/service-copilot/delay-recoveries')
-                      ? { recoveries: [] }
-                      : pathname.includes('/service-copilot/pulse')
-                        ? demoServicePulse
-                        : // Carte « Ce soir » du Companion, montée même panneau fermé.
-                          pathname.endsWith('/companion/tonight')
-                          ? {
-                              service: 'soir',
-                              date: '2026-10-30',
-                              covers: 0,
-                              usualCovers: null,
-                              specialRequestsCount: 0,
-                              waitlistCount: 0,
-                              watch: [],
-                              attention: [],
-                            }
-                          : null;
+                    : pathname.includes('/waiting-list')
+                      ? []
+                      : pathname.includes('/service-copilot/delay-recoveries')
+                        ? { recoveries: [] }
+                        : pathname.includes('/service-copilot/pulse')
+                          ? demoServicePulse
+                          : // Carte « Ce soir » du Companion, montée même panneau fermé.
+                            pathname.endsWith('/companion/tonight')
+                            ? {
+                                service: 'soir',
+                                date: '2026-10-30',
+                                covers: 0,
+                                usualCovers: null,
+                                specialRequestsCount: 0,
+                                waitlistCount: 0,
+                                watch: [],
+                                attention: [],
+                              }
+                            : null;
 
       await route.fulfill({
         status: response ? 200 : 404,

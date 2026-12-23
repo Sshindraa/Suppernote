@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
+import { mockPilotageApi } from './support/pilotage-fixtures';
 
 /**
- * Garde-fou non-régression du dashboard Suppernote.
+ * Garde-fou non-régression du dashboard Suppernote — Pilotage V2.
  *
  * Contexte : deux incidents client-visibles ont eu lieu en juillet 2026 :
  *  1. Un header analytics chevauchait les widgets à cause d'une règle CSS
@@ -9,90 +10,116 @@ import { test, expect, type Page } from '@playwright/test';
  *  2. Le dashboard affichait un état Error car toutes les requêtes API étaient
  *     rate-limitées comme venant de 127.0.0.1 (proxy Next.js).
  *
- * Ce test vérifie sur 3 viewports (iPhone 14, iPad Mini, desktop 1440px) que :
- *  - le header analytics ne chevauche pas les widgets (pas de position fixed) ;
- *  - aucun bandeau Error n'est visible ;
- *  - les KPIs et les graphiques s'affichent.
+ * Depuis Pilotage V2, la page `/dashboard` est alimentée par les endpoints réels
+ * (`/dashboard/service-context`, `/decisions*`, `/calls/performance`, `/dashboard/stats`,
+ * `/dashboard/analytics`, `/dashboard/recent-activity`) et n'affiche plus de données
+ * fictives en dur. Les tests interceptent `/api/proxy/**` avec les fixtures isolées
+ * du Lot E (`preuves/lot-e/fixtures/scenarios.json`, aucune PII) : aucune API n'est
+ * requise, aucune écriture n'est possible.
  *
- * En dev sans clé Clerk (middleware bypass), le dashboard utilise les données
- * de démo — aucune API n'est appelée, donc pas de risque de rate-limit 429.
+ * Vérifié sur 3 viewports (iPhone 13, iPad Mini, desktop 1440px) :
+ *  - le header Pilotage ne chevauche pas la première dimension (pas de position fixed) ;
+ *  - les quatre dimensions s'affichent avec les données réelles du scénario, sans erreur ;
+ *  - la frise ouvre/ferme son détail au clic et au clavier, sans écriture ;
+ *  - la simulation « Voir l'impact » reste locale (zéro écriture) et se referme par Retour ;
+ *  - les définitions s'ouvrent au clavier et rendent le focus ;
+ *  - l'approfondissement analytique réutilise les graphiques et les canaux existants.
  */
 
-async function loadDashboard(page: Page) {
-  await page.goto('/dashboard', { waitUntil: 'networkidle' });
-  // Le skeleton de chargement disparaît quand les données de démo sont prêtes.
+async function openDashboard(page: Page, scenarioId = 'pendant-diner') {
+  const mock = await mockPilotageApi(page, scenarioId);
+  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Pilotage' })).toBeVisible();
+  const firstDimension = page.getByRole('region', { name: 'Mon restaurant aujourd’hui' });
+  await expect(firstDimension).toBeVisible();
+  await expect(firstDimension).toContainText('couverts encore attendus');
+  return mock;
 }
 
-test.describe('Dashboard /dashboard — stabilité visuelle', () => {
+test.describe('Dashboard /dashboard — Pilotage V2, stabilité et non-régression', () => {
+  let writes: string[] = [];
+
   test.beforeEach(async ({ page }) => {
-    await loadDashboard(page);
+    const mock = await openDashboard(page);
+    writes = mock.writes;
   });
 
-  test('le header analytics ne chevauche pas les widgets', async ({ page }) => {
-    // Le <header> de la page dashboard contient le titre "Pilotage".
-    // L'incident venait d'une règle `header { position: fixed }` qui
-    // le sortait du flux et le superposait aux KPIs.
+  test('le header Pilotage ne chevauche pas la première dimension', async ({ page }) => {
     const header = page.locator('header', { hasText: 'Pilotage' });
     await expect(header).toBeVisible();
-
-    // Le header ne doit PAS être en position fixed/absolute (sinon chevauchement).
     const position = await header.evaluate((el) => window.getComputedStyle(el).position);
     expect(position).not.toBe('fixed');
     expect(position).not.toBe('absolute');
 
-    // La première carte KPI doit commencer sous le bas du header.
     const headerBox = await header.boundingBox();
     expect(headerBox).not.toBeNull();
-
-    const firstWidget = page.getByRole('article', { name: 'Indicateur Réservations', exact: true });
-    await expect(firstWidget).toBeVisible();
-    const widgetBox = await firstWidget.boundingBox();
-    expect(widgetBox).not.toBeNull();
-
-    // Le haut du widget doit être >= au bas du header (pas de chevauchement).
-    expect(widgetBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
+    const firstDimension = page.getByRole('region', { name: 'Mon restaurant aujourd’hui' });
+    const dimensionBox = await firstDimension.boundingBox();
+    expect(dimensionBox).not.toBeNull();
+    expect(dimensionBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
   });
 
-  test("aucun bandeau Error n'est visible", async ({ page }) => {
-    // L'ErrorState affiche un bouton "Réessayer" et un message d'erreur.
-    // En mode démo (sans Clerk), aucune requête API n'échoue → pas d'erreur.
-    await expect(page.getByRole('button', { name: 'Réessayer' })).toHaveCount(0);
-    await expect(page.getByText(/Impossible de charger les analytics/)).toHaveCount(0);
+  test('les quatre dimensions s’affichent avec les données du scénario, sans état d’erreur', async ({
+    page,
+  }) => {
+    const today = page.getByRole('region', { name: 'Mon restaurant aujourd’hui' });
+    await expect(today).toContainText('couverts encore attendus');
+    await expect(today).toContainText('Arrivées par demi-heure');
+
+    const decisions = page.getByRole('region', { name: 'Ce qui mérite mon attention' });
+    await expect(decisions).toContainText(/4 personnes à/);
+    await expect(decisions.getByRole('button', { name: 'Voir l’impact' })).toBeVisible();
+
+    await expect(page.getByRole('region', { name: 'Avec Suppernote' })).toContainText(
+      'appels reçus depuis minuit',
+    );
+
+    const health = page.getByRole('region', { name: 'La santé de mon restaurant' });
+    await expect(health).toContainText('Réservations prises');
+    await expect(health).toContainText('102');
+
+    await expect(page.getByRole('button', { name: /Réessayer/ })).toHaveCount(0);
+    await expect(page.getByText('Indicateurs indisponibles pour le moment')).toHaveCount(0);
+    // Aucun sélecteur de date/heure de démonstration, aucune duplication de région santé.
+    expect(
+      await page
+        .locator('input[type="date"], input[type="time"], input[type="datetime-local"]')
+        .count(),
+    ).toBe(0);
+    await expect(page.getByRole('region', { name: 'La santé de mon restaurant' })).toHaveCount(1);
   });
 
-  test("les KPIs et graphiques s'affichent", async ({ page }) => {
-    // KPIs — labels des cartes KpiCard (exact pour éviter les matches multiples
-    // avec d'autres textes comme "des appels reçus").
-    await expect(
-      page.getByRole('article', { name: 'Indicateur Réservations', exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('article', { name: 'Indicateur Couverts', exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('article', { name: 'Indicateur CA estimé', exact: true }),
-    ).toBeVisible();
+  test('la frise ouvre le détail au clic et le referme au clavier sans perdre le focus', async ({
+    page,
+  }) => {
+    const slot = page.getByRole('button', { name: /^19 h · 9 couverts/ });
+    await slot.click();
+    const detail = page.getByRole('region', { name: 'Détail du créneau de 19 h' });
+    await expect(detail).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(detail).toHaveCount(0);
+    await expect(slot).toBeFocused();
+  });
 
-    const phoneReservations = page.getByRole('article', {
-      name: 'Indicateur Réservations téléphone',
-      exact: true,
-    });
-    await expect(phoneReservations).toBeVisible();
-    // Valeurs de l'aperçu local ; le staging affiche les vrais chiffres du restaurant de démo.
-    if (!process.env.PLAYWRIGHT_BASE_URL) {
-      await expect(phoneReservations).toContainText('50');
-      await expect(phoneReservations).toContainText('140 appels reçus');
-    }
-    await expect(page.getByText('Conversion appels', { exact: true })).toHaveCount(0);
-
-    // Graphiques — DashboardCharts (dynamic import recharts).
-    // Les titres des cartes graphique sont rendus une fois recharts hydraté.
-    await expect(page.getByRole('heading', { name: 'Réservations et couverts' })).toBeVisible();
-
-    // recharts rend un <svg class="recharts-surface"> — preuve que le graphique
-    // est effectivement dessiné (pas juste le conteneur vide).
-    await expect(page.locator('.recharts-surface').first()).toBeVisible();
+  test('la simulation « Voir l’impact » reste locale (zéro écriture) et Carnet actuel restaure le focus', async ({
+    page,
+  }) => {
+    const impact = page.getByRole('button', { name: /Voir l’impact/ });
+    await impact.click();
+    const sheet = page.getByRole('group', { name: 'Examen de la demande' });
+    await expect(sheet).toBeVisible();
+    const confirm = page.getByRole('button', { name: /^Confirmer à/ });
+    await expect(confirm).toBeVisible();
+    await page
+      .getByRole('button', { name: /^Comparer à/ })
+      .first()
+      .click();
+    await expect(confirm).toHaveCount(0);
+    expect(writes).toEqual([]);
+    await page.getByRole('button', { name: 'Carnet actuel' }).click();
+    await expect(impact).toBeVisible();
+    await expect(impact).toBeFocused();
+    expect(writes).toEqual([]);
   });
 
   test('les définitions s’ouvrent depuis le chiffre concerné au clavier', async ({ page }) => {
@@ -107,30 +134,25 @@ test.describe('Dashboard /dashboard — stabilité visuelle', () => {
     await expect(help).toBeFocused();
   });
 
-  test('la période ne présente qu’une seule synthèse chiffrée', async ({ page }) => {
-    test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL), 'Valeurs de démonstration locale.');
-    await expect(
-      page.getByRole('region', { name: 'Indicateurs clés' }).getByRole('article'),
-    ).toHaveCount(4);
+  test('la période ne présente qu’une seule synthèse chiffrée et l’approfondissement réutilise les graphiques', async ({
+    page,
+  }) => {
+    await expect(page.getByRole('region', { name: 'Indicateurs clés' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Activité Suppernote' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Analyser l’impact' })).toHaveCount(0);
-    if (page.viewportSize()!.width < 640) {
-      await page.getByRole('combobox', { name: 'Période d’analyse' }).selectOption('30d');
-    } else {
-      await page.getByRole('button', { name: '30 jours', exact: true }).click();
-    }
-    await expect(
-      page.getByRole('article', { name: 'Indicateur Réservations', exact: true }),
-    ).toContainText('301');
-  });
-
-  test('le graphique est dominant et précède les canaux sur petit écran', async ({ page }) => {
+    // Les graphiques restent disponibles, chargés à la demande dans l'approfondissement.
+    await expect(page.getByRole('heading', { name: 'Réservations et couverts' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Approfondir' }).click();
+    await expect(page.getByRole('heading', { name: 'Réservations et couverts' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator('.recharts-surface').first()).toBeVisible();
     const chart = page
       .getByRole('heading', { name: 'Réservations et couverts' })
       .locator('..')
       .locator('..');
     const channels = page.getByRole('region', { name: 'Réservations par canal', exact: true });
-    await expect(chart).toBeVisible();
+    await expect(channels).toBeVisible();
     const chartBox = (await chart.boundingBox())!;
     const channelBox = (await channels.boundingBox())!;
     if (page.viewportSize()!.width >= 1280) {

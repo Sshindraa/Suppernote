@@ -9,6 +9,7 @@ import {
   type PlanningReservation,
 } from '@/types/api';
 import { getTableStatus } from '../floor-plan/_components/table-status';
+import { useRestaurantTimeZone } from '@/lib/use-restaurant-time';
 import { StatsPanel } from './StatsPanel';
 
 export function RoomStatistics({ today, revision }: { today: string; revision: number }) {
@@ -75,8 +76,9 @@ export function RoomStatistics({ today, revision }: { today: string; revision: n
   const reservations =
     data?.reservations.filter((r) => !r.tableId || tableIds.has(r.tableId)) ?? [];
   const now = new Date();
+  const timeZone = useRestaurantTimeZone();
   const statuses = new Map(
-    tables.map((table) => [table.id, getTableStatus(table, reservations, now)]),
+    tables.map((table) => [table.id, getTableStatus(table, reservations, now, timeZone)]),
   );
 
   return (

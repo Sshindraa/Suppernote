@@ -21,6 +21,8 @@ import {
   ReservationNotFoundError,
   ReservationSlotUnavailableError,
 } from '../../agentic-reservations/core/reservation.service';
+import { ReservationConfirmationBlockedError } from '../reservation-lifecycle.service';
+import { InvalidStateTransitionError } from '../../../shared/reservations/reservation-state-machine.js';
 import { CapacityAwareAvailabilityService } from '../../floor-plan/availability-capacity-aware.service';
 
 describe('reservation.routes', () => {
@@ -943,6 +945,44 @@ describe('reservation.routes', () => {
         partySize: 6,
         customerName: 'Alice Updated',
       });
+    });
+
+    it('retourne 409 GUARANTEE_PENDING après autorisation quand l’empreinte reste attendue', async () => {
+      const app = await getApp();
+      vi.spyOn(ReservationService, 'update').mockRejectedValue(
+        new ReservationConfirmationBlockedError('AWAITING_CARD_GUARANTEE'),
+      );
+
+      const res = await app.inject({
+        method: 'PATCH',
+        url: '/reservations/res-1',
+        headers: { authorization: 'Bearer test' },
+        payload: { status: 'CONFIRMED' },
+      });
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({
+        code: 'GUARANTEE_PENDING',
+        error: expect.stringContaining('Empreinte bancaire attendue'),
+      });
+      expect(res.body).not.toMatch(/pm_|pi_|seti_|last4|Stripe/i);
+    });
+
+    it('retourne 409 explicite (jamais 500) pour une tentative de confirmation d’une réservation EXPIRED', async () => {
+      const app = await getApp();
+      vi.spyOn(ReservationService, 'update').mockRejectedValue(
+        new InvalidStateTransitionError('EXPIRED', 'CONFIRMED'),
+      );
+
+      const res = await app.inject({
+        method: 'PATCH',
+        url: '/reservations/res-1',
+        headers: { authorization: 'Bearer test' },
+        payload: { status: 'CONFIRMED' },
+      });
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: 'Invalid state transition: EXPIRED → CONFIRMED' });
     });
 
     it('retourne 401 sans en-tête Authorization', async () => {

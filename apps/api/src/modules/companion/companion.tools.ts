@@ -24,7 +24,7 @@ export const COMPANION_TOOLS = [
     function: {
       name: 'reservation_stats',
       description:
-        'Réservations PRISES pendant la période (date de création), appels, couverts, CA estimé. 7d = 7 derniers jours, aujourd’hui compris ; 30d = 30 derniers jours, aujourd’hui compris. conversion_rate = taux de conversion affiché au tableau de bord (réservations encore valables liées à un appel / appels). C’est la source pour toute question de taux de conversion. by_channel = réservations et couverts par canal d’arrivée : phone (téléphone), website (site du restaurant), google, ai (assistants IA : ChatGPT, Perplexity…), team (saisie par l’équipe). C’est la source pour « par où / par quel moyen arrivent les clients ».',
+        'Réservations PRISES pendant la période (date de création), appels, couverts, CA estimé. 7d = 7 derniers jours, aujourd’hui compris ; 30d = 30 derniers jours, aujourd’hui compris. conversion_rate = taux de conversion affiché au tableau de bord : appels de la période dont la réservation liée est réelle et encore valable (confirmée, installée ou honorée) / appels reçus de la période ; les réservations de test sont exclues. C’est la source pour toute question de taux de conversion. by_channel = réservations et couverts par canal d’arrivée : phone (téléphone), website (site du restaurant), google, ai (assistants IA : ChatGPT, Perplexity…), team (saisie par l’équipe). C’est la source pour « par où / par quel moyen arrivent les clients ».',
       parameters: {
         type: 'object',
         properties: {
@@ -32,7 +32,7 @@ export const COMPANION_TOOLS = [
             type: 'string',
             enum: ['today', '7d', '30d'],
             description:
-              'today : depuis minuit. 7d : 7 derniers jours (défaut). 30d : 30 derniers jours.',
+              'today : depuis minuit dans le fuseau du restaurant. 7d : 7 derniers jours (défaut). 30d : 30 derniers jours.',
           },
         },
         additionalProperties: false,
@@ -52,7 +52,7 @@ export const COMPANION_TOOLS = [
             type: 'string',
             enum: ['today', '7d', '30d'],
             description:
-              'today : depuis minuit. 7d : 7 derniers jours (défaut). 30d : 30 derniers jours.',
+              'today : depuis minuit dans le fuseau du restaurant. 7d : 7 derniers jours (défaut). 30d : 30 derniers jours.',
           },
         },
         additionalProperties: false,

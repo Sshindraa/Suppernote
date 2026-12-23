@@ -1,0 +1,46 @@
+Pilotage V2 — Lot E (t_0bc705ec) — vérifications réelles du 2026-12-21 (run #528)
+
+Commandes et sorties (cwd = /Users/hamza/Projects/Suppernote) :
+
+1) pnpm --filter @suppernote/dashboard typecheck
+   > tsc --noEmit -p tsconfig.typecheck.json
+   TYPECHECK_EXIT=0
+
+2) cd apps/dashboard && pnpm exec eslint src/app/dashboard/page.tsx src/app/dashboard/page.test.tsx src/app/dashboard/_pilotage
+   ESLINT_EXIT=0 (0 problème)
+
+3) cd apps/dashboard && pnpm exec vitest run src/app/dashboard/_pilotage/__tests__ src/app/dashboard/page.test.tsx src/app/dashboard/__tests__/DashboardJourneys.test.tsx
+   Test Files  14 passed (14)
+        Tests  213 passed (213)
+   Duration 10.94s — VITEST_EXIT=0
+
+4) cd apps/dashboard && pnpm exec vitest run src/app/dashboard/calls/page.test.tsx
+   Test Files  1 passed (1)
+        Tests  38 passed (38)
+   Duration 7.09s — VITEST_CALLS_EXIT=0
+
+5) cd apps/dashboard && pnpm exec vitest run   (suite dashboard complète)
+   Test Files  173 passed (173)
+        Tests  1785 passed (1785)
+   Duration 85.70s — exit_code=0
+
+6) pnpm lint:css
+   stylelint --config packages/config/.stylelintrc.json "apps/*/src/**/*.css"
+   LINT_CSS_EXIT=0
+
+7) pnpm verify:precommit
+   precommit-review: no staged files
+   PRECOMMIT_EXIT=0
+
+8) Contrôles statiques
+   - imports de fixtures/tests dans les fichiers de production _pilotage : 0 (grep __fixtures__|__tests__|scenario hors __tests__/ et __fixtures__/).
+   - références à __fixtures__/export-scenarios dans apps/dashboard/src hors fixtures/tests : 0.
+   - plages horaires codées en dur dans _pilotage (production) : 0 (seuls des commentaires/docstrings mentionnent « 20:00 » ou « 18:15 » comme exemples de format).
+   - contrôles input[type=time|date|datetime-local] dans _pilotage : 0 (et 0 dans le DOM des 32 captures, checks.timeControls = 0).
+   - fixtures exportées : preuves/lot-e/fixtures/scenarios.json → 26 scénarios (ids conformes à PILOTAGE_SCENARIO_IDS).
+
+9) Preuve navigateur (run #527, même working tree, aucune source modifiée après 19:16 ; captures du 19:31)
+   - preuves/lot-e/capture-log-lote.json : 32 captures, browser Chromium headless Playwright 1.61.1, url http://localhost:3000/dashboard.
+   - checks : writes=0, totalProxyRequests=745, overflow=[], timeControls=0, fixtureTextLeak=[], slowSkeleton={busyCount:7, spinnerCount:1 (icône), timeControls:0}.
+   - preuves/lot-e/captures-dimensions.txt : 32 PNG aux dimensions attendues (1440x900, 820x1180, 390x844).
+   - Vérification visuelle (vision) de 61, 65, 72, 86, 87, 89, 92 : aucune erreur de rendu, aucun débordement, bandeau/posture/chiffre conformes, READ_ONLY calme, squelette stable.

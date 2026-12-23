@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Banc d’essai · Salle V2</title>
+    <style>
+      body {
+        margin: 0;
+        background: #2b2a28;
+        color: #f2f0ea;
+        font:
+          13px/1.4 system-ui,
+          sans-serif;
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        padding: 8px 12px;
+        background: #1d1c1a;
+        align-items: center;
+      }
+      button,
+      select {
+        font: inherit;
+        min-height: 30px;
+      }
+      main {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+      }
+      iframe {
+        border: 8px solid #000;
+        border-radius: 22px;
+        background: #000;
+        transform-origin: center;
+      }
+      a {
+        color: inherit;
+      }
+      #hint {
+        padding: 4px 12px;
+        background: #1d1c1a;
+        color: #c9c4b8;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>Banc (hors écran du restaurateur, tout est simulé)</b>
+      <a href="index.html">Index</a>
+      <span id="scenes">
+        <button data-scene="1">1 · Avant le service</button>
+        <button data-scene="2">2 · 19 h 45, 4 sans résa</button>
+        <button data-scene="3">3 · En avance</button>
+        <button data-scene="4">4 · Deux appareils</button>
+        <button data-scene="5">5 · Plein service</button>
+        <button data-scene="6">6 · Fin de repas</button>
+      </span>
+      <button data-cmd="server">Un serveur installe sur cette table</button>
+      <button data-cmd="time" data-value="-5">− 5 min</button>
+      <button data-cmd="time" data-value="5">+ 5 min</button>
+      <button data-cmd="reset">Recommencer la scène</button>
+      <label
+        >Appareil
+        <select id="device">
+          <option value="820x1180">iPad portrait</option>
+          <option value="1180x820">iPad paysage</option>
+          <option value="375x812">Téléphone 375</option>
+          <option value="390x844">Téléphone 390</option>
+          <option value="1280x800">Ordinateur 1280</option>
+          <option value="1440x900">Ordinateur 1440</option>
+        </select></label
+      >
+      <label
+        >Rôle
+        <select data-cmd="role">
+          <option value="MANAGER">Responsable</option>
+          <option value="STAFF">Équipe de salle</option>
+          <option value="READ_ONLY">Lecture seule</option>
+          <option value="LOADING">Droits en chargement</option>
+        </select></label
+      >
+      <label
+        >Carnet
+        <select data-cmd="data">
+          <option value="ready">Service en cours</option>
+          <option value="empty">Vide</option>
+          <option value="error">Chargement en échec</option>
+        </select></label
+      >
+      <label
+        >Repas entrant
+        <select data-cmd="duration">
+          <option value="120">120 min</option>
+          <option value="90">90 min</option>
+        </select></label
+      >
+      <label
+        >Serveur
+        <select data-cmd="blocked">
+          <option value="0">Sans blocage</option>
+          <option value="1">Refus global</option>
+        </select></label
+      >
+      <button data-cmd="time" data-value="1">+ 1 s</button>
+      <button data-cmd="lag">Écriture 1 s après l’affichage</button>
+      <label
+        >Salle
+        <select data-cmd="plan">
+          <option value="17">17 tables, 70 places</option>
+          <option value="2">2 tables</option>
+          <option value="40">40 tables</option>
+        </select></label
+      >
+      <label
+        >Thème
+        <select data-cmd="theme">
+          <option value="dark">Sombre</option>
+          <option value="light">Clair</option>
+        </select></label
+      >
+    </header>
+    <div id="hint">
+      Scène 2 : « 4 », T14, installez. Conflit : choisissez T14, « Un serveur installe », puis
+      installez. 90 min : T19 convient à 19 h 45 pile, plus une seconde après.
+    </div>
+    <main><iframe title="Écran de salle" src="prototype.html?scene=2"></iframe></main>
+    <script>
+      const frame = document.querySelector('iframe');
+      const main = document.querySelector('main');
+      const device = document.getElementById('device');
+      const send = (cmd, value) => frame.contentWindow.postMessage({ cmd, value }, '*');
+      function fit() {
+        const [w, h] = device.value.split('x').map(Number);
+        frame.style.width = `${w}px`;
+        frame.style.height = `${h}px`;
+        const k = Math.min(
+          1,
+          (main.clientWidth - 24) / (w + 16),
+          (main.clientHeight - 24) / (h + 16),
+        );
+        frame.style.transform = `scale(${k})`;
+        /* La mise à l'échelle ne doit pas réserver la taille d'origine. */
+        frame.style.margin = `${(-h * (1 - k)) / 2}px ${(-w * (1 - k)) / 2}px`;
+      }
+      device.onchange = fit;
+      addEventListener('resize', fit);
+      fit();
+      document.querySelector('header').addEventListener('click', (event) => {
+        const { scene, cmd, value } = event.target.dataset;
+        if (scene) {
+          document.querySelector('[data-cmd="blocked"]').value = '0';
+          send('scene', Number(scene));
+        } else if (cmd && event.target.tagName === 'BUTTON') send(cmd, Number(value));
+      });
+      document.querySelectorAll('select[data-cmd]').forEach((select) => {
+        select.onchange = () =>
+          send(
+            select.dataset.cmd,
+            ['plan', 'duration', 'blocked'].includes(select.dataset.cmd)
+              ? Number(select.value)
+              : select.value,
+          );
+      });
+    </script>
+  </body>
+</html>

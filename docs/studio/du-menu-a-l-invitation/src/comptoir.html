@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{nom}}</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+body{margin:0;background:#dfe6ee}.mail{max-width:600px;margin:0 auto;background:#fffae8;color:#124e85;font:16px/1.5 Karla,Arial,sans-serif;text-align:left;overflow-wrap:break-word}
+header{padding:28px 26px 18px;border-top:12px solid #124e85}h1{margin:0;font:400 34px/1.15 Gloock,Georgia,serif}
+.corps{padding:4px 26px 26px;border-top:2px solid #124e85;margin:0 26px;padding-left:0;padding-right:0}.quand{margin:18px 0 6px;font-weight:700}
+h2{margin:0;font:400 30px/1.25 Gloock,Georgia,serif}.prix{margin:12px 0 0;font-size:22px;font-weight:700}
+.bouton{display:inline-block;margin-top:22px;background:#124e85;color:#fffae8;padding:14px 30px;font-weight:700;text-decoration:none}
+footer{background:#124e85;color:#fffae8;padding:18px 26px;font-size:13px}footer p{margin:0 0 6px}footer a{color:#fffae8}
+</style></head><body><div class="mail">
+<header><h1>{{nom}}</h1></header>
+<div class="corps"><p class="quand">{{jour}} {{jour_num}} {{mois}}, {{heures}}</p><h2 class="plat">{{plat}}</h2>
+<div data-si="prix"><p class="prix">{{prix}}&nbsp;{{unite}}</p></div>
+<div data-si="reservation"><a class="bouton" href="#">Réserver ma table</a></div></div>
+<footer><p>{{nom}} · {{adresse}}</p><p>Vous recevez cet e-mail parce que vous avez accepté les messages de {{nom}}.</p><p><a href="#">Se désinscrire</a></p><p>Exemple de démonstration : rien n’a été envoyé.</p></footer>
+</div></body></html>

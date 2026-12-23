@@ -1,0 +1,984 @@
+{
+  "generatedAt": "2026-12-21T20:12:29.113Z",
+  "browser": "Chromium headless Playwright 1.61.1",
+  "viewports": {
+    "390x844-dark-touch": {
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "bodyHeight": 2184,
+      "targetsCount": 24,
+      "undersizedCount": 0,
+      "undersized": [],
+      "timeline": {
+        "scrollWidth": 592,
+        "clientWidth": 324,
+        "scrollLeft": 232,
+        "touchAction": "auto",
+        "overscrollBehaviorX": "contain",
+        "visibleSlots": ["19:00", "19:30", "20:00", "20:30", "21:00", "21:30"]
+      },
+      "amounts": [
+        {
+          "text": "122 € / réservation",
+          "x": 33,
+          "y": 1913,
+          "w": 224,
+          "h": 17,
+          "bottom": 1929,
+          "right": 257,
+          "whiteSpace": "normal",
+          "clipped": false,
+          "euroSameLine": true
+        },
+        {
+          "text": "3 060 €",
+          "x": 273,
+          "y": 1877,
+          "w": 84,
+          "h": 28,
+          "bottom": 1905,
+          "right": 357,
+          "whiteSpace": "nowrap",
+          "clipped": false,
+          "euroSameLine": true
+        }
+      ],
+      "tabs": 0,
+      "tables": 0,
+      "excludedHits": {
+        "floorPlan": false,
+        "chat": false,
+        "notifications": false,
+        "callsTable": false
+      },
+      "healthText": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 25 | Couverts réservés | des réservations prises · 4,1 / réservation | 102 | CA estimé | 122 € / réservation | 3 060 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "bottom": {
+        "fixed": [
+          {
+            "tag": "nav",
+            "text": "Pilotage Résas Briefing Clients Plus",
+            "top": 778,
+            "h": 66
+          }
+        ],
+        "nav": {
+          "tag": "nav",
+          "text": "Pilotage Résas Briefing Clients Plus",
+          "top": 778,
+          "h": 66
+        },
+        "lastSectionBottom": 724,
+        "mainBottom": 724,
+        "overlap": false
+      },
+      "writes": 0,
+      "touch": {
+        "tapOpensDetail": true,
+        "detailClosedByTap": true,
+        "horizontalGesture": {
+          "beforeX": 232,
+          "afterX": 268,
+          "deltaX": 36
+        },
+        "verticalGesture": {
+          "beforeY": 16,
+          "afterY": 219,
+          "deltaY": 203
+        }
+      }
+    },
+    "390x844-light": {
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "bodyHeight": 2184,
+      "targetsCount": 24,
+      "undersizedCount": 0,
+      "undersized": [],
+      "timeline": {
+        "scrollWidth": 592,
+        "clientWidth": 324,
+        "scrollLeft": 232,
+        "touchAction": "auto",
+        "overscrollBehaviorX": "contain",
+        "visibleSlots": ["19:00", "19:30", "20:00", "20:30", "21:00", "21:30"]
+      },
+      "amounts": [
+        {
+          "text": "122 € / réservation",
+          "x": 33,
+          "y": 1913,
+          "w": 224,
+          "h": 17,
+          "bottom": 1929,
+          "right": 257,
+          "whiteSpace": "normal",
+          "clipped": false,
+          "euroSameLine": true
+        },
+        {
+          "text": "3 060 €",
+          "x": 273,
+          "y": 1877,
+          "w": 84,
+          "h": 28,
+          "bottom": 1905,
+          "right": 357,
+          "whiteSpace": "nowrap",
+          "clipped": false,
+          "euroSameLine": true
+        }
+      ],
+      "tabs": 0,
+      "tables": 0,
+      "excludedHits": {
+        "floorPlan": false,
+        "chat": false,
+        "notifications": false,
+        "callsTable": false
+      },
+      "healthText": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 25 | Couverts réservés | des réservations prises · 4,1 / réservation | 102 | CA estimé | 122 € / réservation | 3 060 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "bottom": {
+        "fixed": [
+          {
+            "tag": "nav",
+            "text": "Pilotage Résas Briefing Clients Plus",
+            "top": 778,
+            "h": 66
+          }
+        ],
+        "nav": {
+          "tag": "nav",
+          "text": "Pilotage Résas Briefing Clients Plus",
+          "top": 778,
+          "h": 66
+        },
+        "lastSectionBottom": 724,
+        "mainBottom": 724,
+        "overlap": false
+      },
+      "writes": 0
+    },
+    "375x812-dark-touch": {
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "bodyHeight": 2200,
+      "targetsCount": 24,
+      "undersizedCount": 0,
+      "undersized": [],
+      "timeline": {
+        "scrollWidth": 592,
+        "clientWidth": 309,
+        "scrollLeft": 232,
+        "touchAction": "auto",
+        "overscrollBehaviorX": "contain",
+        "visibleSlots": ["19:00", "19:30", "20:00", "20:30", "21:00", "21:30"]
+      },
+      "amounts": [
+        {
+          "text": "122 € / réservation",
+          "x": 33,
+          "y": 1929,
+          "w": 209,
+          "h": 17,
+          "bottom": 1945,
+          "right": 242,
+          "whiteSpace": "normal",
+          "clipped": false,
+          "euroSameLine": true
+        },
+        {
+          "text": "3 060 €",
+          "x": 258,
+          "y": 1893,
+          "w": 84,
+          "h": 28,
+          "bottom": 1921,
+          "right": 342,
+          "whiteSpace": "nowrap",
+          "clipped": false,
+          "euroSameLine": true
+        }
+      ],
+      "tabs": 0,
+      "tables": 0,
+      "excludedHits": {
+        "floorPlan": false,
+        "chat": false,
+        "notifications": false,
+        "callsTable": false
+      },
+      "healthText": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 25 | Couverts réservés | des réservations prises · 4,1 / réservation | 102 | CA estimé | 122 € / réservation | 3 060 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "bottom": {
+        "fixed": [
+          {
+            "tag": "nav",
+            "text": "Pilotage Résas Briefing Clients Plus",
+            "top": 746,
+            "h": 66
+          }
+        ],
+        "nav": {
+          "tag": "nav",
+          "text": "Pilotage Résas Briefing Clients Plus",
+          "top": 746,
+          "h": 66
+        },
+        "lastSectionBottom": 692,
+        "mainBottom": 692,
+        "overlap": false
+      },
+      "writes": 0,
+      "touch": {
+        "tapOpensDetail": true,
+        "detailClosedByTap": true,
+        "horizontalGesture": {
+          "beforeX": 232,
+          "afterX": 283,
+          "deltaX": 51
+        },
+        "verticalGesture": {
+          "beforeY": 32,
+          "afterY": 225,
+          "deltaY": 193
+        }
+      }
+    },
+    "375x812-light": {
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "bodyHeight": 2200,
+      "targetsCount": 24,
+      "undersizedCount": 0,
+      "undersized": [],
+      "timeline": {
+        "scrollWidth": 592,
+        "clientWidth": 309,
+        "scrollLeft": 232,
+        "touchAction": "auto",
+        "overscrollBehaviorX": "contain",
+        "visibleSlots": ["19:00", "19:30", "20:00", "20:30", "21:00", "21:30"]
+      },
+      "amounts": [
+        {
+          "text": "122 € / réservation",
+          "x": 33,
+          "y": 1929,
+          "w": 209,
+          "h": 17,
+          "bottom": 1945,
+          "right": 242,
+          "whiteSpace": "normal",
+          "clipped": false,
+          "euroSameLine": true
+        },
+        {
+          "text": "3 060 €",
+          "x": 258,
+          "y": 1893,
+          "w": 84,
+          "h": 28,
+          "bottom": 1921,
+          "right": 342,
+          "whiteSpace": "nowrap",
+          "clipped": false,
+          "euroSameLine": true
+        }
+      ],
+      "tabs": 0,
+      "tables": 0,
+      "excludedHits": {
+        "floorPlan": false,
+        "chat": false,
+        "notifications": false,
+        "callsTable": false
+      },
+      "healthText": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 25 | Couverts réservés | des réservations prises · 4,1 / réservation | 102 | CA estimé | 122 € / réservation | 3 060 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "bottom": {
+        "fixed": [
+          {
+            "tag": "nav",
+            "text": "Pilotage Résas Briefing Clients Plus",
+            "top": 746,
+            "h": 66
+          }
+        ],
+        "nav": {
+          "tag": "nav",
+          "text": "Pilotage Résas Briefing Clients Plus",
+          "top": 746,
+          "h": 66
+        },
+        "lastSectionBottom": 692,
+        "mainBottom": 692,
+        "overlap": false
+      },
+      "writes": 0
+    },
+    "820x1180-dark-touch": {
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "bodyHeight": 1981,
+      "targetsCount": 26,
+      "undersizedCount": 10,
+      "undersized": [
+        "a:Voir les appels (96×40) [header]",
+        "a:Réservations (133×40) [header]",
+        "button:Voir l’impact (131×36)",
+        "a:Ouvrir la réservation (160×36)",
+        "button:Voir l’autre intervention (176×36)",
+        "button:Comprendre la synthèse Avec Suppernote (36×36)",
+        "button:Comprendre la santé de mon restaurant (36×36)",
+        "button:Comprendre Réservations prises (32×32)",
+        "button:Comprendre Couverts réservés (32×32)",
+        "button:Comprendre CA estimé (32×32)"
+      ],
+      "timeline": null,
+      "amounts": [
+        {
+          "text": "122 € / réservation",
+          "x": 49,
+          "y": 1698,
+          "w": 622,
+          "h": 17,
+          "bottom": 1714,
+          "right": 671,
+          "whiteSpace": "normal",
+          "clipped": false,
+          "euroSameLine": true
+        },
+        {
+          "text": "3 060 €",
+          "x": 687,
+          "y": 1668,
+          "w": 84,
+          "h": 28,
+          "bottom": 1696,
+          "right": 771,
+          "whiteSpace": "nowrap",
+          "clipped": false,
+          "euroSameLine": true
+        }
+      ],
+      "tabs": 0,
+      "tables": 0,
+      "excludedHits": {
+        "floorPlan": false,
+        "chat": false,
+        "notifications": false,
+        "callsTable": false
+      },
+      "healthText": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 25 | Couverts réservés | des réservations prises · 4,1 / réservation | 102 | CA estimé | 122 € / réservation | 3 060 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "bottom": {
+        "fixed": [
+          {
+            "tag": "nav",
+            "text": "Pilotage Réservations Briefing Clients Plus",
+            "top": 1098,
+            "h": 82
+          }
+        ],
+        "nav": {
+          "tag": "nav",
+          "text": "Pilotage Réservations Briefing Clients Plus",
+          "top": 1098,
+          "h": 82
+        },
+        "lastSectionBottom": 1056,
+        "mainBottom": 1056,
+        "overlap": false
+      },
+      "writes": 0,
+      "touch": {
+        "tapOpensDetail": true,
+        "detailClosedByTap": true
+      }
+    },
+    "820x1180-light": {
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "bodyHeight": 1981,
+      "targetsCount": 26,
+      "undersizedCount": 10,
+      "undersized": [
+        "a:Voir les appels (96×40) [header]",
+        "a:Réservations (133×40) [header]",
+        "button:Voir l’impact (131×36)",
+        "a:Ouvrir la réservation (160×36)",
+        "button:Voir l’autre intervention (176×36)",
+        "button:Comprendre la synthèse Avec Suppernote (36×36)",
+        "button:Comprendre la santé de mon restaurant (36×36)",
+        "button:Comprendre Réservations prises (32×32)",
+        "button:Comprendre Couverts réservés (32×32)",
+        "button:Comprendre CA estimé (32×32)"
+      ],
+      "timeline": null,
+      "amounts": [
+        {
+          "text": "122 € / réservation",
+          "x": 49,
+          "y": 1698,
+          "w": 622,
+          "h": 17,
+          "bottom": 1714,
+          "right": 671,
+          "whiteSpace": "normal",
+          "clipped": false,
+          "euroSameLine": true
+        },
+        {
+          "text": "3 060 €",
+          "x": 687,
+          "y": 1668,
+          "w": 84,
+          "h": 28,
+          "bottom": 1696,
+          "right": 771,
+          "whiteSpace": "nowrap",
+          "clipped": false,
+          "euroSameLine": true
+        }
+      ],
+      "tabs": 0,
+      "tables": 0,
+      "excludedHits": {
+        "floorPlan": false,
+        "chat": false,
+        "notifications": false,
+        "callsTable": false
+      },
+      "healthText": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 25 | Couverts réservés | des réservations prises · 4,1 / réservation | 102 | CA estimé | 122 € / réservation | 3 060 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "bottom": {
+        "fixed": [
+          {
+            "tag": "nav",
+            "text": "Pilotage Réservations Briefing Clients Plus",
+            "top": 1098,
+            "h": 82
+          }
+        ],
+        "nav": {
+          "tag": "nav",
+          "text": "Pilotage Réservations Briefing Clients Plus",
+          "top": 1098,
+          "h": 82
+        },
+        "lastSectionBottom": 1056,
+        "mainBottom": 1056,
+        "overlap": false
+      },
+      "writes": 0
+    }
+  },
+  "reducedMotion": {
+    "1440x900": {
+      "maxAnimationDurationMs": 0.01,
+      "maxTransitionDurationMs": 0.01,
+      "infiniteAnimations": 0,
+      "over50": []
+    },
+    "390x844": {
+      "maxAnimationDurationMs": 0.01,
+      "maxTransitionDurationMs": 0.01,
+      "infiniteAnimations": 0,
+      "over50": []
+    }
+  },
+  "contrasts": {
+    "pendant-diner-1440x900-dark": {
+      "checkedTextElements": 93,
+      "failures": 0,
+      "worst": [
+        {
+          "text": "Action requise",
+          "ratio": 6.56,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 600,
+          "color": "rgb(17, 17, 17)",
+          "bg": "rgb(161, 151, 135)",
+          "cls": "inline-flex items-center whitespace-nowrap rounded"
+        },
+        {
+          "text": "Service en cours",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "Service de 19:00 – 23:00.",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "couverts encore attendus",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 18,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": "text-base text-muted-foreground sm:text-lg"
+        },
+        {
+          "text": "Prochaine arrivée à 21:00 · 2 couverts.",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "4 couverts en attente de validation humaine.",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "par créneau de 30 min",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": "font-normal text-muted-foreground"
+        },
+        {
+          "text": "12:00 – 14:30",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": "mb-1.5 text-xs tabular-nums leading-none text-mute"
+        }
+      ],
+      "failuresList": []
+    },
+    "pendant-diner-1440x900-light": {
+      "checkedTextElements": 93,
+      "failures": 0,
+      "worst": [
+        {
+          "text": "Réservations · Priorité haute · Échéance : mardi 22 décembre",
+          "ratio": 4.6,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(243, 243, 239)",
+          "cls": "text-xs text-muted-foreground"
+        },
+        {
+          "text": "couverts réservés pour le service de 19:00 – 23:00",
+          "ratio": 4.6,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(243, 243, 239)",
+          "cls": "text-xs tabular-nums text-muted-foreground"
+        },
+        {
+          "text": "Empreinte enregistrée, validation humaine attendue.",
+          "ratio": 4.6,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(243, 243, 239)",
+          "cls": "mt-1.5 text-sm leading-relaxed text-muted-foregrou"
+        },
+        {
+          "text": "Voir l’autre intervention",
+          "ratio": 4.6,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 500,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(243, 243, 239)",
+          "cls": "inline-flex min-h-11 items-center gap-1.5 rounded-"
+        },
+        {
+          "text": "mardi 22 décembre",
+          "ratio": 4.69,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(245, 245, 242)",
+          "cls": "mt-1 text-sm text-muted-foreground first-letter:up"
+        },
+        {
+          "text": "depuis minuit",
+          "ratio": 4.69,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(245, 245, 242)",
+          "cls": "text-xs text-muted-foreground"
+        },
+        {
+          "text": "sur les appels du jour",
+          "ratio": 4.69,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(245, 245, 242)",
+          "cls": "text-xs text-muted-foreground"
+        },
+        {
+          "text": "enregistrés par l’assistant vocal",
+          "ratio": 4.69,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(245, 245, 242)",
+          "cls": "text-xs text-muted-foreground"
+        }
+      ],
+      "failuresList": []
+    },
+    "pendant-diner-390x844-dark": {
+      "checkedTextElements": 87,
+      "failures": 0,
+      "worst": [
+        {
+          "text": "Action requise",
+          "ratio": 6.56,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 600,
+          "color": "rgb(17, 17, 17)",
+          "bg": "rgb(161, 151, 135)",
+          "cls": "inline-flex items-center whitespace-nowrap rounded"
+        },
+        {
+          "text": "Service en cours",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "Service de 19:00 – 23:00.",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "couverts encore attendus",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 16,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": "text-base text-muted-foreground sm:text-lg"
+        },
+        {
+          "text": "Prochaine arrivée à 21:00 · 2 couverts.",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "4 couverts en attente de validation humaine.",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "par créneau de 30 min",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": "font-normal text-muted-foreground"
+        },
+        {
+          "text": "12:00 – 14:30",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": "mb-1.5 text-xs tabular-nums leading-none text-mute"
+        }
+      ],
+      "failuresList": []
+    },
+    "pendant-diner-390x844-light": {
+      "checkedTextElements": 87,
+      "failures": 0,
+      "worst": [
+        {
+          "text": "Réservations · Priorité haute · Échéance : mardi 22 décembre",
+          "ratio": 4.6,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(243, 243, 239)",
+          "cls": "text-xs text-muted-foreground"
+        },
+        {
+          "text": "couverts réservés pour le service de 19:00 – 23:00",
+          "ratio": 4.6,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(243, 243, 239)",
+          "cls": "text-xs tabular-nums text-muted-foreground"
+        },
+        {
+          "text": "Empreinte enregistrée, validation humaine attendue.",
+          "ratio": 4.6,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(243, 243, 239)",
+          "cls": "mt-1.5 text-sm leading-relaxed text-muted-foregrou"
+        },
+        {
+          "text": "Voir l’autre intervention",
+          "ratio": 4.6,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 500,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(243, 243, 239)",
+          "cls": "inline-flex min-h-11 items-center gap-1.5 rounded-"
+        },
+        {
+          "text": "mardi 22 décembre",
+          "ratio": 4.69,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(245, 245, 242)",
+          "cls": "mt-1 text-sm text-muted-foreground first-letter:up"
+        },
+        {
+          "text": "depuis minuit",
+          "ratio": 4.69,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(245, 245, 242)",
+          "cls": "text-xs text-muted-foreground"
+        },
+        {
+          "text": "sur les appels du jour",
+          "ratio": 4.69,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(245, 245, 242)",
+          "cls": "text-xs text-muted-foreground"
+        },
+        {
+          "text": "enregistrés par l’assistant vocal",
+          "ratio": 4.69,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(115, 109, 99)",
+          "bg": "rgb(245, 245, 242)",
+          "cls": "text-xs text-muted-foreground"
+        }
+      ],
+      "failuresList": []
+    },
+    "tres-charge-1440x900-dark": {
+      "checkedTextElements": 90,
+      "failures": 0,
+      "worst": [
+        {
+          "text": "Service en cours",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "Service de 19:00 – 23:00.",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "couverts encore attendus",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 18,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": "text-base text-muted-foreground sm:text-lg"
+        },
+        {
+          "text": "Prochaine arrivée à 20:30 · 30 couverts.",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "12 couverts en attente de validation humaine · 8 couverts en",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": ""
+        },
+        {
+          "text": "par créneau de 30 min",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 14,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": "font-normal text-muted-foreground"
+        },
+        {
+          "text": "12:00 – 14:30",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": "mb-1.5 text-xs tabular-nums leading-none text-mute"
+        },
+        {
+          "text": "12:00",
+          "ratio": 8.57,
+          "threshold": 4.5,
+          "size": 12,
+          "weight": 400,
+          "color": "rgb(180, 176, 168)",
+          "bg": "rgb(19, 19, 19)",
+          "cls": "flex h-5 w-full items-start justify-center border-"
+        }
+      ],
+      "failuresList": []
+    }
+  },
+  "scope": {
+    "navLinksCount": 11,
+    "hasFloorPlanLinkInMain": false,
+    "hasNewTabRole": 0,
+    "buttonsTop": ["Voir les appels", "Réservations"],
+    "headings": [
+      "Pilotage",
+      "Ce qui mérite mon attention",
+      "Avec Suppernote",
+      "La santé de mon restaurant"
+    ],
+    "routeLinksInMain": [
+      "/dashboard/calls",
+      "/dashboard/reservations",
+      "/dashboard/reservations?reservation=res-1&date=2026-12-21"
+    ]
+  },
+  "checks": {
+    "overflowViewports": [],
+    "viewportsMeasured": 6,
+    "contrastFailures": [
+      {
+        "key": "pendant-diner-1440x900-dark",
+        "failures": 0,
+        "checked": 93
+      },
+      {
+        "key": "pendant-diner-1440x900-light",
+        "failures": 0,
+        "checked": 93
+      },
+      {
+        "key": "pendant-diner-390x844-dark",
+        "failures": 0,
+        "checked": 87
+      },
+      {
+        "key": "pendant-diner-390x844-light",
+        "failures": 0,
+        "checked": 87
+      },
+      {
+        "key": "tres-charge-1440x900-dark",
+        "failures": 0,
+        "checked": 90
+      }
+    ],
+    "reducedMotionMaxOver50": [
+      {
+        "key": "1440x900",
+        "over50": 0,
+        "infinite": 0
+      },
+      {
+        "key": "390x844",
+        "over50": 0,
+        "infinite": 0
+      }
+    ],
+    "totalWrites": 0
+  }
+}

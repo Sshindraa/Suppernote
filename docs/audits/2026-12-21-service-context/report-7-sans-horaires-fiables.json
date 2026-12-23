@@ -1,0 +1,42 @@
+{
+  "generatedAt": "2026-12-22T18:00:00.000Z",
+  "timeZone": "Europe/Paris",
+  "civilDate": "2026-12-22",
+  "civilTime": "19:00",
+  "weekday": 2,
+  "operatingDate": "2026-12-22",
+  "consultedDate": "2026-12-22",
+  "operationalContext": "HOURS_UNKNOWN",
+  "hoursStatus": "MISSING",
+  "services": [],
+  "currentService": null,
+  "nextService": null,
+  "previousService": null,
+  "nextTransition": null,
+  "selection": {
+    "mode": "AUTO",
+    "reason": "NO_SERVICE",
+    "serviceId": null
+  },
+  "service": null,
+  "unassigned": {
+    "date": "2026-12-22",
+    "reason": "HOURS_UNKNOWN",
+    "reservations": 2,
+    "covers": 6,
+    "pending": {
+      "reservations": 1,
+      "covers": 4
+    }
+  },
+  "reliability": {
+    "level": "UNKNOWN",
+    "issues": [
+      {
+        "code": "OPENING_HOURS_MISSING",
+        "message": "Horaires d’ouverture non configurés : les services ne peuvent pas être déterminés."
+      }
+    ],
+    "seatingTracking": "MANUAL_NOT_LIVE"
+  }
+}

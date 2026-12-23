@@ -377,3 +377,42 @@ agentic. Les workflows de paiement et de récupération de retard gardent leur
 propre transaction englobante, mais délèguent désormais leur transition d'état
 à la primitive transactionnelle du writer. La création n'est donc pas
 artificiellement aplatie tant que ces contrats produit ne sont pas identiques.
+
+## Amendement 2026-12-21 — conditions de confirmation (validation humaine × empreinte)
+
+Une réservation ne devient `CONFIRMED` que lorsque toutes ses conditions
+obligatoires sont satisfaites. Les conditions sont résolues dans
+`reservation-confirmation-conditions.ts` depuis l'audit `reservation_created`
+(`requiresManualValidation`, `awaitingCardGuarantee`, politique à la création)
+et les lignes `ReservationPayment` `CARD_GUARANTEE` (jamais la politique
+actuelle du restaurant). Seules les lignes `AUTHORIZED`/`CAPTURED` satisfont
+l'empreinte ; `REQUIRES_PAYMENT_METHOD`, `REQUIRES_ACTION`, `FAILED`,
+`CANCELLED`, `EXPIRED` ne la satisfont jamais.
+
+`ReservationLifecycleService.transitionInTransaction` porte le garde-fou sous
+le verrou existant pour toute transition `PENDING → CONFIRMED` :
+
+- option `confirmationAuthority` : `manual` (défaut : dashboard/API/équipe),
+  `payment` (webhook fournisseur), `system`.
+- si une empreinte `CARD_GUARANTEE` est obligatoire et non satisfaite
+  (`requiresCardGuarantee && !guaranteeSatisfied`, y compris ligne `FAILED`/`EXPIRED`/`CANCELLED`
+  sans clé d'audit) : `payment` → no-op non muté (`confirmationBlocked:
+AWAITING_CARD_GUARANTEE`, aucune notification) ; `manual`/`system` → erreur
+  `ReservationConfirmationBlockedError` (`code: GUARANTEE_PENDING`, HTTP 409),
+  aucune écriture. `PATCH /reservations/:id` mappe aussi `InvalidStateTransitionError` /
+  `InvalidStateInvariantError` en 409 explicite (ex. `EXPIRED → CONFIRMED`, jamais 500).
+- sinon si `requiresManualValidation` et `payment` → no-op non muté
+  (`AWAITING_MANUAL_VALIDATION`) : un paiement ne contourne jamais la validation
+  humaine, quel que soit le type de paiement (empreinte, acompte, prépaiement).
+- sinon transition normale ; `finalizeTransition` (notifications/outbox) n'est
+  appelé que si `mutated === true`, une seule fois.
+
+Les états terminaux (`CANCELLED`, `EXPIRED`, `FAILED`) restent non
+réactivables par un événement tardif ; le webhook acquitte en 2xx un événement
+dupliqué, obsolète ou dont la transition de paiement est invalide. La règle B
+(409) ne s'applique qu'à l'empreinte `CARD_GUARANTEE` attendue : les acomptes et
+prépaiements gardent leur confirmation manuelle existante. `PENDING` continue
+de bloquer la capacité (`ACTIVE_RESERVATION_STATES`) pendant l'attente
+d'empreinte puis de validation humaine ; aucun délai de refus automatique de la
+validation humaine n'est inventé. Détail complet, matrice et limites :
+`docs/architecture/reservation-confirmation-conditions.md`.

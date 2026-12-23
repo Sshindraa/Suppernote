@@ -1,0 +1,162 @@
+[
+  {
+    "name": "390x844 salle : refus expliqué",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "390x844 salle : reprise ≥ 44 px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "390x844-salle-refus : sans débordement horizontal",
+    "ok": true,
+    "detail": "0px"
+  },
+  {
+    "name": "390x844 salle : relecture sans écriture",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "390x844-salle-relue : sans débordement horizontal",
+    "ok": true,
+    "detail": "0px"
+  },
+  {
+    "name": "390x844 salle : confirmée malgré les tables",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "390x844-salle-tables-en-echec : sans débordement horizontal",
+    "ok": true,
+    "detail": "0px"
+  },
+  {
+    "name": "390x844 salle : deux POST exacts",
+    "ok": true,
+    "detail": "[\"POST reservations/res-1/confirm {\\\"expected\\\":{\\\"startsAt\\\":\\\"H\\\",\\\"partySize\\\":4}}\",\"POST reservations/res-1/confirm {\\\"expected\\\":{\\\"startsAt\\\":\\\"H\\\",\\\"partySize\\\":6}}\"]"
+  },
+  {
+    "name": "390x844 réservations ancienne : message",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "390x844 réservations ancienne : reprise touchable",
+    "ok": true,
+    "detail": "36px"
+  },
+  {
+    "name": "390x844-reservations-ancienne : sans débordement horizontal",
+    "ok": true,
+    "detail": "0px"
+  },
+  {
+    "name": "390x844 réservations ancienne : un seul POST",
+    "ok": true,
+    "detail": "[\"POST reservations/res-1/confirm {\\\"expected\\\":{\\\"startsAt\\\":\\\"H\\\",\\\"partySize\\\":4}}\"]"
+  },
+  {
+    "name": "390x844 réservations perdue : message",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "390x844 réservations perdue : reprise touchable",
+    "ok": true,
+    "detail": "36px"
+  },
+  {
+    "name": "390x844-reservations-perdue : sans débordement horizontal",
+    "ok": true,
+    "detail": "0px"
+  },
+  {
+    "name": "390x844 réservations perdue : un seul POST",
+    "ok": true,
+    "detail": "[\"POST reservations/res-1/confirm {\\\"expected\\\":{\\\"startsAt\\\":\\\"H\\\",\\\"partySize\\\":4}}\"]"
+  },
+  {
+    "name": "820x1180 salle : refus expliqué",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "820x1180 salle : reprise ≥ 44 px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "820x1180-salle-refus : sans débordement horizontal",
+    "ok": true,
+    "detail": "0px"
+  },
+  {
+    "name": "820x1180 salle : relecture sans écriture",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "820x1180-salle-relue : sans débordement horizontal",
+    "ok": true,
+    "detail": "0px"
+  },
+  {
+    "name": "820x1180 salle : confirmée malgré les tables",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "820x1180-salle-tables-en-echec : sans débordement horizontal",
+    "ok": true,
+    "detail": "0px"
+  },
+  {
+    "name": "820x1180 salle : deux POST exacts",
+    "ok": true,
+    "detail": "[\"POST reservations/res-1/confirm {\\\"expected\\\":{\\\"startsAt\\\":\\\"H\\\",\\\"partySize\\\":4}}\",\"POST reservations/res-1/confirm {\\\"expected\\\":{\\\"startsAt\\\":\\\"H\\\",\\\"partySize\\\":6}}\"]"
+  },
+  {
+    "name": "820x1180 réservations ancienne : message",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "820x1180 réservations ancienne : reprise touchable",
+    "ok": true,
+    "detail": "44px"
+  },
+  {
+    "name": "820x1180-reservations-ancienne : sans débordement horizontal",
+    "ok": true,
+    "detail": "0px"
+  },
+  {
+    "name": "820x1180 réservations ancienne : un seul POST",
+    "ok": true,
+    "detail": "[\"POST reservations/res-1/confirm {\\\"expected\\\":{\\\"startsAt\\\":\\\"H\\\",\\\"partySize\\\":4}}\"]"
+  },
+  {
+    "name": "820x1180 réservations perdue : message",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "820x1180 réservations perdue : reprise touchable",
+    "ok": true,
+    "detail": "44px"
+  },
+  {
+    "name": "820x1180-reservations-perdue : sans débordement horizontal",
+    "ok": true,
+    "detail": "0px"
+  },
+  {
+    "name": "820x1180 réservations perdue : un seul POST",
+    "ok": true,
+    "detail": "[\"POST reservations/res-1/confirm {\\\"expected\\\":{\\\"startsAt\\\":\\\"H\\\",\\\"partySize\\\":4}}\"]"
+  }
+]

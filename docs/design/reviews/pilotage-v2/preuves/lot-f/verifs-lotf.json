@@ -1,0 +1,243 @@
+{
+  "barClearance": [
+    {
+      "viewport": "820x1180",
+      "theme": "dark",
+      "lastSectionLabel": "pilotage-health-title",
+      "navTop": 1098,
+      "lastBottom": 1056,
+      "clearance": 42,
+      "atBottom": true,
+      "scrollWidth": 820,
+      "innerWidth": 820
+    },
+    {
+      "viewport": "820x1180",
+      "theme": "light",
+      "lastSectionLabel": "pilotage-health-title",
+      "navTop": 1098,
+      "lastBottom": 1056,
+      "clearance": 42,
+      "atBottom": true,
+      "scrollWidth": 820,
+      "innerWidth": 820
+    },
+    {
+      "viewport": "390x844",
+      "theme": "dark",
+      "lastSectionLabel": "pilotage-health-title",
+      "navTop": 778,
+      "lastBottom": 724,
+      "clearance": 54,
+      "atBottom": true,
+      "scrollWidth": 390,
+      "innerWidth": 390
+    },
+    {
+      "viewport": "390x844",
+      "theme": "light",
+      "lastSectionLabel": "pilotage-health-title",
+      "navTop": 778,
+      "lastBottom": 724,
+      "clearance": 54,
+      "atBottom": true,
+      "scrollWidth": 390,
+      "innerWidth": 390
+    },
+    {
+      "viewport": "375x812",
+      "theme": "dark",
+      "lastSectionLabel": "pilotage-health-title",
+      "navTop": 746,
+      "lastBottom": 692,
+      "clearance": 54,
+      "atBottom": true,
+      "scrollWidth": 375,
+      "innerWidth": 375
+    },
+    {
+      "viewport": "375x812",
+      "theme": "light",
+      "lastSectionLabel": "pilotage-health-title",
+      "navTop": 746,
+      "lastBottom": 692,
+      "clearance": 54,
+      "atBottom": true,
+      "scrollWidth": 375,
+      "innerWidth": 375
+    }
+  ],
+  "keyboard": {
+    "tabOrder": {
+      "totalStops": 68,
+      "mainStops": 40,
+      "withoutVisibleFocusRing": 0,
+      "labels": [
+        "Voir les appels",
+        "Réservations",
+        "12:00 · 6 couverts · 2 réservations",
+        "Service 12:00 – 14:30Terminé16couverts réservés",
+        "Service 19:00 – 23:00En cours23couverts réservés",
+        "Voir l’impact",
+        "Ouvrir la réservation",
+        "Voir l’autre intervention",
+        "Comprendre la synthèse Avec Suppernote",
+        "Journal",
+        "Comprendre la santé de mon restaurant",
+        "Aujourd’hui",
+        "7 jours",
+        "30 jours",
+        "Comprendre Réservations prises",
+        "Comprendre Couverts réservés",
+        "Comprendre CA estimé",
+        "Approfondir",
+        "Voir les appels",
+        "Réservations",
+        "12:00 · 6 couverts · 2 réservations",
+        "Service 12:00 – 14:30Terminé16couverts réservés",
+        "Service 19:00 – 23:00En cours23couverts réservés",
+        "Voir l’impact",
+        "Ouvrir la réservation",
+        "Voir l’autre intervention",
+        "Comprendre la synthèse Avec Suppernote",
+        "Journal",
+        "Comprendre la santé de mon restaurant",
+        "Aujourd’hui"
+      ]
+    },
+    "timeline": {
+      "firstLabel": "12:00 · 6 couverts · 2 réservations",
+      "secondLabel": "12:30 · 4 couverts · 1 réservation",
+      "detailOpen": 1,
+      "detailClosed": 0,
+      "focusBack": "12:30 · 4 couverts · 1 réservation"
+    },
+    "period": {
+      "pressed": "true",
+      "focusVisible": true,
+      "boxShadow": "rgb(255, 255, 255) 0px 0px 0px 0px, rgb(142, 135, 123) 0px 0px 0px 2px, rgba(0, 0, 0, 0.05) 0px 1px 2px 0px"
+    },
+    "periodRings": [
+      {
+        "label": "Aujourd’hui",
+        "focusVisible": true,
+        "boxShadow": "rgb(255, 255, 255) 0px 0px 0px 0px, rgb(142, 135, 123) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+        "height": 32
+      },
+      {
+        "label": "7 jours",
+        "focusVisible": true,
+        "boxShadow": "rgb(255, 255, 255) 0px 0px 0px 0px, rgb(142, 135, 123) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+        "height": 32
+      },
+      {
+        "label": "30 jours",
+        "focusVisible": true,
+        "boxShadow": "rgb(255, 255, 255) 0px 0px 0px 0px, rgb(142, 135, 123) 0px 0px 0px 2px, rgba(0, 0, 0, 0.05) 0px 1px 2px 0px",
+        "height": 32
+      }
+    ]
+  },
+  "stress": [
+    {
+      "viewport": "375x812",
+      "theme": "dark",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "amounts": [
+        {
+          "text": "100 € / réservation",
+          "right": 193,
+          "cardRight": 359,
+          "clipped": false,
+          "lines": 1,
+          "height": 17
+        },
+        {
+          "text": "1 234 567 €",
+          "right": 342,
+          "cardRight": 359,
+          "clipped": false,
+          "lines": 1,
+          "height": 28
+        }
+      ],
+      "headerSiteOverflow": false
+    },
+    {
+      "viewport": "375x812",
+      "theme": "light",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "amounts": [
+        {
+          "text": "100 € / réservation",
+          "right": 193,
+          "cardRight": 359,
+          "clipped": false,
+          "lines": 1,
+          "height": 17
+        },
+        {
+          "text": "1 234 567 €",
+          "right": 342,
+          "cardRight": 359,
+          "clipped": false,
+          "lines": 1,
+          "height": 28
+        }
+      ],
+      "headerSiteOverflow": false
+    },
+    {
+      "viewport": "1440x900",
+      "theme": "dark",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "amounts": [
+        {
+          "text": "100 € / réservation",
+          "right": 1192,
+          "cardRight": 1408,
+          "clipped": false,
+          "lines": 1,
+          "height": 17
+        },
+        {
+          "text": "1 234 567 €",
+          "right": 1375,
+          "cardRight": 1408,
+          "clipped": false,
+          "lines": 1,
+          "height": 35
+        }
+      ],
+      "headerSiteOverflow": false
+    },
+    {
+      "viewport": "1440x900",
+      "theme": "light",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "amounts": [
+        {
+          "text": "100 € / réservation",
+          "right": 1192,
+          "cardRight": 1408,
+          "clipped": false,
+          "lines": 1,
+          "height": 17
+        },
+        {
+          "text": "1 234 567 €",
+          "right": 1375,
+          "cardRight": 1408,
+          "clipped": false,
+          "lines": 1,
+          "height": 35
+        }
+      ],
+      "headerSiteOverflow": false
+    }
+  ]
+}

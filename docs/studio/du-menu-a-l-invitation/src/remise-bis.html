@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{nom}}</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+  body{margin:0;padding:24px 0;background:#e9e2d4;color:#22201c;font-family:'Karla',Arial,sans-serif;-webkit-text-size-adjust:100%}
+  .mail{box-sizing:border-box;width:100%;max-width:600px;margin:0 auto;background:#21453a;overflow-wrap:break-word}
+  .mail *{box-sizing:border-box}
+  .mail p,.mail h1,.mail h2{margin:0}
+
+  .linteau{padding:16px 24px 14px;text-align:center;color:#f6f0e4}
+  .nom{font-family:'Young Serif',Georgia,serif;font-weight:400;font-size:32px;line-height:1.1;text-wrap:balance}
+  .accroche{margin-top:12px!important;font-size:18px;line-height:1.4;color:#e8c886}
+
+  .porte{position:relative;padding:0 38px;background-color:#2b5546;
+    background-image:repeating-linear-gradient(90deg,#2b5546 0,#2b5546 17px,#1b382f 17px,#1b382f 19px)}
+  .penture{position:absolute;width:28px;height:8px;background:#151310}
+  .penture:after{content:"";position:absolute;top:-3px;width:14px;height:14px;border-radius:50%;background:#151310}
+  .g{left:0}
+  .g:after{right:-7px}
+  .d{right:0}
+  .d:after{left:-7px}
+  .haut{top:70px}
+  .bas{bottom:64px}
+
+  .baie{background:#f8f3e8;border-radius:50% 50% 0 0 / 44px 44px 0 0;padding:26px 26px 30px;text-align:center}
+
+  .jour,.mois{font-size:17px;font-weight:700;line-height:1.3;color:#21453a}
+  .num{font-family:'Young Serif',Georgia,serif;font-size:88px;line-height:1.05;color:#a03f27}
+
+  .filet{width:44px;height:2px;margin:24px auto;background:#21453a}
+
+  .plat{margin-top:12px!important;font-family:'Young Serif',Georgia,serif;font-weight:400;font-size:32px;line-height:1.25;text-wrap:balance;-webkit-hyphens:auto;hyphens:auto}
+  .service{margin-top:14px!important;font-size:17px;line-height:1.5}
+  .service:first-letter{text-transform:uppercase}
+  .prix{margin-top:10px!important}
+  .prix span{display:inline-block;padding:6px 18px;border:2px solid #21453a;border-radius:40px;font-family:'Young Serif',Georgia,serif;font-size:23px;line-height:1.3;color:#21453a}
+
+  .mot{max-width:360px;margin:28px auto 0!important;font-size:17px;line-height:1.55}
+  .reserver{margin-top:22px}
+  .reserver a{display:inline-block;max-width:100%;padding:16px 30px;border-radius:4px;background:#a03f27;color:#ffffff;font-size:17px;font-weight:700;line-height:1.3;text-decoration:none}
+  .reserver a:focus-visible{outline:3px solid #22201c;outline-offset:3px}
+  .reserver p{margin-top:10px;font-size:14px;color:#55504a}
+
+  .quand{font-family:'Young Serif',Georgia,serif;font-size:19px;line-height:1.3;color:#21453a;text-wrap:balance;max-width:250px;margin:0 auto!important}
+  .quand::first-letter{text-transform:uppercase}
+  .heures{margin-top:18px!important;font-size:15px}
+  .seuil{height:12px;background:#c9bca2;border-bottom:4px solid #9d9079}
+
+  .pied{padding:26px 24px 30px;text-align:center;color:#f6f0e4;font-size:12px;line-height:1.7}
+  .pied .adresse{margin-bottom:14px;font-size:15px;line-height:1.5}
+  .pied a{color:#f6f0e4;text-decoration:underline}
+
+  @media (max-width:480px){
+    body{padding:0}
+    .linteau{padding:14px 18px 10px}
+    .nom{font-size:30px}
+    .porte{padding:0 18px}
+    .penture{width:11px;height:6px}
+    .penture:after{top:-2px;width:10px;height:10px}
+    .g:after{right:-5px}
+    .d:after{left:-5px}
+    .baie{padding:22px 18px 28px;border-radius:50% 50% 0 0 / 34px 34px 0 0}
+    .num{font-size:74px}
+    .plat{font-size:27px}
+    .reserver a{display:block;padding:16px 14px}
+  }
+</style>
+</head>
+<body>
+<div class="mail">
+
+  <div class="linteau">
+    <h1 class="nom">{{nom}}</h1>
+  </div>
+
+  <div class="porte">
+    <span class="penture g haut" aria-hidden="true"></span>
+    <span class="penture g bas" aria-hidden="true"></span>
+    <span class="penture d haut" aria-hidden="true"></span>
+    <span class="penture d bas" aria-hidden="true"></span>
+
+    <div class="baie">
+      <p class="quand">{{date}} {{moment}}</p>
+
+      <h2 class="plat">{{plat}}</h2>
+
+      <div data-si="prix"><p class="prix"><span>{{prix}}&nbsp;{{unite}}</span></p></div>
+
+      <p class="mot">Nous serions heureux de vous recevoir.</p>
+
+      <div class="reserver" data-si="reservation">
+        <a href="#">Réserver ma table</a>
+        <p>Réservation en ligne</p>
+      </div>
+      <p class="heures">Horaires : {{heures}}</p>
+    </div>
+  </div>
+
+  <div class="seuil"></div>
+
+  <div class="pied">
+    <p class="adresse">{{nom}}<br>{{adresse}}</p>
+    <p>Vous recevez cet e-mail parce que vous avez accepté les messages de {{nom}}.<br>
+    <a href="#">Se désinscrire</a></p>
+    <p>Exemple de démonstration : rien n’a été envoyé.</p>
+  </div>
+
+</div>
+</body>
+</html>

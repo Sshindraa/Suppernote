@@ -1,0 +1,517 @@
+[
+  {
+    "index": 1,
+    "name": "01-pilotage-dim1-pendant-diner-1440x900-dark.png",
+    "viewport": "1440x900",
+    "theme": "dark",
+    "metrics": {
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1269,
+      "theme": "dark",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "47\ncouverts encore attendus\n\nProchaine arrivée à 20:15 · 3 couverts.\nPic à 20:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\n20:15\nServices\nService 11:45 – 14:00\nTerminé\n58\ncouverts réservés\nService 18:15 – 22:45\nEn cours\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 1246,
+        "clientWidth": 1246,
+        "canScrollX": false
+      },
+      "nav": {
+        "top": 0,
+        "bottom": 0,
+        "display": "none",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1236.5,
+      "windowCount": 9
+    },
+    "keyboard": {
+      "before": "11:30 · 6 couverts · 2 réservations",
+      "afterArrow": "12:00 · 17 couverts · 5 réservations",
+      "detailOpen": 1,
+      "detailAfterEscape": 0,
+      "detailText": "Créneau 12:00 – 12:30\n\n17 couverts réservés · 5 réservations · Pic du service\n\nService 11:45 – 14:00\n\nVoir les réservations"
+    },
+    "bottom": {
+      "mainBottom": 867.5,
+      "navTop": null,
+      "navVisible": false,
+      "overlap": false
+    },
+    "errors": []
+  },
+  {
+    "index": 2,
+    "name": "02-pilotage-dim1-pendant-diner-1440x900-light.png",
+    "viewport": "1440x900",
+    "theme": "light",
+    "metrics": {
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1269,
+      "theme": "light",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "47\ncouverts encore attendus\n\nProchaine arrivée à 20:15 · 3 couverts.\nPic à 20:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\n20:15\nServices\nService 11:45 – 14:00\nTerminé\n58\ncouverts réservés\nService 18:15 – 22:45\nEn cours\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 1246,
+        "clientWidth": 1246,
+        "canScrollX": false
+      },
+      "nav": {
+        "top": 0,
+        "bottom": 0,
+        "display": "none",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1236.5,
+      "windowCount": 9
+    },
+    "keyboard": {
+      "before": "11:30 · 6 couverts · 2 réservations",
+      "afterArrow": "12:00 · 17 couverts · 5 réservations",
+      "detailOpen": 1,
+      "detailAfterEscape": 0,
+      "detailText": "Créneau 12:00 – 12:30\n\n17 couverts réservés · 5 réservations · Pic du service\n\nService 11:45 – 14:00\n\nVoir les réservations"
+    },
+    "bottom": {
+      "mainBottom": 867.5,
+      "navTop": null,
+      "navVisible": false,
+      "overlap": false
+    },
+    "errors": []
+  },
+  {
+    "index": 3,
+    "name": "03-pilotage-dim1-pendant-diner-1280x800-dark.png",
+    "viewport": "1280x800",
+    "theme": "dark",
+    "metrics": {
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "bodyHeight": 1269,
+      "theme": "dark",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "47\ncouverts encore attendus\n\nProchaine arrivée à 20:15 · 3 couverts.\nPic à 20:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\n20:15\nServices\nService 11:45 – 14:00\nTerminé\n58\ncouverts réservés\nService 18:15 – 22:45\nEn cours\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 1086,
+        "clientWidth": 1086,
+        "canScrollX": false
+      },
+      "nav": {
+        "top": 0,
+        "bottom": 0,
+        "display": "none",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1236.5,
+      "windowCount": 9
+    },
+    "keyboard": {
+      "before": "11:30 · 6 couverts · 2 réservations",
+      "afterArrow": "12:00 · 17 couverts · 5 réservations",
+      "detailOpen": 1,
+      "detailAfterEscape": 0,
+      "detailText": "Créneau 12:00 – 12:30\n\n17 couverts réservés · 5 réservations · Pic du service\n\nService 11:45 – 14:00\n\nVoir les réservations"
+    },
+    "bottom": {
+      "mainBottom": 767.5,
+      "navTop": null,
+      "navVisible": false,
+      "overlap": false
+    },
+    "errors": []
+  },
+  {
+    "index": 4,
+    "name": "04-pilotage-dim1-pendant-diner-1280x800-light.png",
+    "viewport": "1280x800",
+    "theme": "light",
+    "metrics": {
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "bodyHeight": 1269,
+      "theme": "light",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "47\ncouverts encore attendus\n\nProchaine arrivée à 20:15 · 3 couverts.\nPic à 20:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\n20:15\nServices\nService 11:45 – 14:00\nTerminé\n58\ncouverts réservés\nService 18:15 – 22:45\nEn cours\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 1086,
+        "clientWidth": 1086,
+        "canScrollX": false
+      },
+      "nav": {
+        "top": 0,
+        "bottom": 0,
+        "display": "none",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1236.5,
+      "windowCount": 9
+    },
+    "keyboard": {
+      "before": "11:30 · 6 couverts · 2 réservations",
+      "afterArrow": "12:00 · 17 couverts · 5 réservations",
+      "detailOpen": 1,
+      "detailAfterEscape": 0,
+      "detailText": "Créneau 12:00 – 12:30\n\n17 couverts réservés · 5 réservations · Pic du service\n\nService 11:45 – 14:00\n\nVoir les réservations"
+    },
+    "bottom": {
+      "mainBottom": 767.5,
+      "navTop": null,
+      "navVisible": false,
+      "overlap": false
+    },
+    "errors": []
+  },
+  {
+    "index": 5,
+    "name": "05-pilotage-dim1-pendant-diner-820x1180-dark.png",
+    "viewport": "820x1180",
+    "theme": "dark",
+    "metrics": {
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "bodyHeight": 1616,
+      "theme": "dark",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "47\ncouverts encore attendus\n\nProchaine arrivée à 20:15 · 3 couverts.\nPic à 20:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\n20:15\nServices\nService 11:45 – 14:00\nTerminé\n58\ncouverts réservés\nService 18:15 – 22:45\nEn cours\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 722,
+        "clientWidth": 722,
+        "canScrollX": false
+      },
+      "nav": {
+        "top": 1097.609375,
+        "bottom": 1180,
+        "display": "flex",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1491.5,
+      "windowCount": 9
+    },
+    "keyboard": {
+      "before": "11:30 · 6 couverts · 2 réservations",
+      "afterArrow": "12:00 · 17 couverts · 5 réservations",
+      "detailOpen": 1,
+      "detailAfterEscape": 0,
+      "detailText": "Créneau 12:00 – 12:30\n\n17 couverts réservés · 5 réservations · Pic du service\n\nService 11:45 – 14:00\n\nVoir les réservations"
+    },
+    "bottom": {
+      "mainBottom": 1055.5,
+      "navTop": 1097.609375,
+      "navVisible": true,
+      "overlap": false
+    },
+    "errors": []
+  },
+  {
+    "index": 6,
+    "name": "06-pilotage-dim1-pendant-diner-820x1180-light.png",
+    "viewport": "820x1180",
+    "theme": "light",
+    "metrics": {
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "bodyHeight": 1616,
+      "theme": "light",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "47\ncouverts encore attendus\n\nProchaine arrivée à 20:15 · 3 couverts.\nPic à 20:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\n20:15\nServices\nService 11:45 – 14:00\nTerminé\n58\ncouverts réservés\nService 18:15 – 22:45\nEn cours\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 722,
+        "clientWidth": 722,
+        "canScrollX": false
+      },
+      "nav": {
+        "top": 1097.609375,
+        "bottom": 1180,
+        "display": "flex",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1491.5,
+      "windowCount": 9
+    },
+    "keyboard": {
+      "before": "11:30 · 6 couverts · 2 réservations",
+      "afterArrow": "12:00 · 17 couverts · 5 réservations",
+      "detailOpen": 1,
+      "detailAfterEscape": 0,
+      "detailText": "Créneau 12:00 – 12:30\n\n17 couverts réservés · 5 réservations · Pic du service\n\nService 11:45 – 14:00\n\nVoir les réservations"
+    },
+    "bottom": {
+      "mainBottom": 1055.5,
+      "navTop": 1097.609375,
+      "navVisible": true,
+      "overlap": false
+    },
+    "errors": []
+  },
+  {
+    "index": 7,
+    "name": "07-pilotage-dim1-pendant-diner-390x844-dark.png",
+    "viewport": "390x844",
+    "theme": "dark",
+    "metrics": {
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "bodyHeight": 1771,
+      "theme": "dark",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "47\ncouverts encore attendus\n\nProchaine arrivée à 20:15 · 3 couverts.\nPic à 20:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\n20:15\nServices\nService 11:45 – 14:00\nTerminé\n58\ncouverts réservés\nService 18:15 – 22:45\nEn cours\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 680,
+        "clientWidth": 324,
+        "canScrollX": true
+      },
+      "nav": {
+        "top": 777.609375,
+        "bottom": 844,
+        "display": "flex",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1651,
+      "windowCount": 9
+    },
+    "keyboard": {
+      "before": "11:30 · 6 couverts · 2 réservations",
+      "afterArrow": "12:00 · 17 couverts · 5 réservations",
+      "detailOpen": 1,
+      "detailAfterEscape": 0,
+      "detailText": "Créneau 12:00 – 12:30\n\n17 couverts réservés · 5 réservations · Pic du service\n\nService 11:45 – 14:00\n\nVoir les réservations"
+    },
+    "bottom": {
+      "mainBottom": 724,
+      "navTop": 777.609375,
+      "navVisible": true,
+      "overlap": false
+    },
+    "errors": []
+  },
+  {
+    "index": 8,
+    "name": "08-pilotage-dim1-pendant-diner-390x844-light.png",
+    "viewport": "390x844",
+    "theme": "light",
+    "metrics": {
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "bodyHeight": 1771,
+      "theme": "light",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "47\ncouverts encore attendus\n\nProchaine arrivée à 20:15 · 3 couverts.\nPic à 20:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\n20:15\nServices\nService 11:45 – 14:00\nTerminé\n58\ncouverts réservés\nService 18:15 – 22:45\nEn cours\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 680,
+        "clientWidth": 324,
+        "canScrollX": true
+      },
+      "nav": {
+        "top": 777.609375,
+        "bottom": 844,
+        "display": "flex",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1651,
+      "windowCount": 9
+    },
+    "keyboard": {
+      "before": "11:30 · 6 couverts · 2 réservations",
+      "afterArrow": "12:00 · 17 couverts · 5 réservations",
+      "detailOpen": 1,
+      "detailAfterEscape": 0,
+      "detailText": "Créneau 12:00 – 12:30\n\n17 couverts réservés · 5 réservations · Pic du service\n\nService 11:45 – 14:00\n\nVoir les réservations"
+    },
+    "bottom": {
+      "mainBottom": 724,
+      "navTop": 777.609375,
+      "navVisible": true,
+      "overlap": false
+    },
+    "errors": []
+  },
+  {
+    "index": 9,
+    "name": "09-pilotage-dim1-pendant-diner-375x812-dark.png",
+    "viewport": "375x812",
+    "theme": "dark",
+    "metrics": {
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "bodyHeight": 1771,
+      "theme": "dark",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "47\ncouverts encore attendus\n\nProchaine arrivée à 20:15 · 3 couverts.\nPic à 20:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\n20:15\nServices\nService 11:45 – 14:00\nTerminé\n58\ncouverts réservés\nService 18:15 – 22:45\nEn cours\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 680,
+        "clientWidth": 309,
+        "canScrollX": true
+      },
+      "nav": {
+        "top": 745.609375,
+        "bottom": 812,
+        "display": "flex",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1651,
+      "windowCount": 9
+    },
+    "keyboard": {
+      "before": "11:30 · 6 couverts · 2 réservations",
+      "afterArrow": "12:00 · 17 couverts · 5 réservations",
+      "detailOpen": 1,
+      "detailAfterEscape": 0,
+      "detailText": "Créneau 12:00 – 12:30\n\n17 couverts réservés · 5 réservations · Pic du service\n\nService 11:45 – 14:00\n\nVoir les réservations"
+    },
+    "bottom": {
+      "mainBottom": 692,
+      "navTop": 745.609375,
+      "navVisible": true,
+      "overlap": false
+    },
+    "errors": []
+  },
+  {
+    "index": 10,
+    "name": "10-pilotage-dim1-pendant-diner-375x812-light.png",
+    "viewport": "375x812",
+    "theme": "light",
+    "metrics": {
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "bodyHeight": 1771,
+      "theme": "light",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "47\ncouverts encore attendus\n\nProchaine arrivée à 20:15 · 3 couverts.\nPic à 20:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\n20:15\nServices\nService 11:45 – 14:00\nTerminé\n58\ncouverts réservés\nService 18:15 – 22:45\nEn cours\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 680,
+        "clientWidth": 309,
+        "canScrollX": true
+      },
+      "nav": {
+        "top": 745.609375,
+        "bottom": 812,
+        "display": "flex",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1651,
+      "windowCount": 9
+    },
+    "keyboard": {
+      "before": "11:30 · 6 couverts · 2 réservations",
+      "afterArrow": "12:00 · 17 couverts · 5 réservations",
+      "detailOpen": 1,
+      "detailAfterEscape": 0,
+      "detailText": "Créneau 12:00 – 12:30\n\n17 couverts réservés · 5 réservations · Pic du service\n\nService 11:45 – 14:00\n\nVoir les réservations"
+    },
+    "bottom": {
+      "mainBottom": 692,
+      "navTop": 745.609375,
+      "navVisible": true,
+      "overlap": false
+    },
+    "errors": []
+  },
+  {
+    "name": "11-pilotage-dim1-avant-ouverture-1440x900-dark.png",
+    "viewport": "1440x900",
+    "theme": "dark",
+    "metrics": {
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1267,
+      "theme": "dark",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "105\ncouverts réservés aujourd’hui\n\nPremière arrivée à 11:30 · 6 couverts.\nPics prévus à 12:00 et 13:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n09:00\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\nServices\nService 11:45 – 14:00\nÀ venir\n58\ncouverts réservés\nService 18:15 – 22:45\nÀ venir\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 1246,
+        "clientWidth": 1246,
+        "canScrollX": false
+      },
+      "nav": {
+        "top": 0,
+        "bottom": 0,
+        "display": "none",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1234.5,
+      "windowCount": 9
+    },
+    "errors": []
+  },
+  {
+    "name": "12-pilotage-dim1-avant-diner-1440x900-light.png",
+    "viewport": "1440x900",
+    "theme": "light",
+    "metrics": {
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1267,
+      "theme": "light",
+      "headerDate": "vendredi 13 novembre",
+      "sectionText": "47\ncouverts réservés pour le service de 18:15 – 22:45\n\nPremière arrivée à 19:00 · 6 couverts.\nPic prévu à 20:00 · 17 couverts.\n\n12 couverts réservés hors des horaires d’ouverture (3 réservations).\n\nArrivées par créneau de 30 min\n\n11:45 – 14:00\n\n6\n11:30\n17\n+5\n12:00\n9\n12:30\n17\n+5\n13:00\n13\n+1\n13:30\n16:00\n\n18:15 – 22:45\n\n18:00\n6\n19:00\n12\n17\n+5\n20:00\n10\n2\n21:00\n22:00\nServices\nService 11:45 – 14:00\nTerminé\n58\ncouverts réservés\nService 18:15 – 22:45\nÀ venir\n47\ncouverts réservés",
+      "timeline": {
+        "scrollWidth": 1246,
+        "clientWidth": 1246,
+        "canScrollX": false
+      },
+      "nav": {
+        "top": 0,
+        "bottom": 0,
+        "display": "none",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1234.5,
+      "windowCount": 9
+    },
+    "errors": []
+  },
+  {
+    "name": "13-pilotage-dim1-journee-vide-live-1440x900-dark.png",
+    "viewport": "1440x900",
+    "theme": "dark",
+    "metrics": {
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 927,
+      "theme": "dark",
+      "headerDate": "lundi 21 décembre",
+      "sectionText": "0\ncouvert réservé pour le service de 18:15 – 22:15\n\nAucune arrivée prévue pour ce service.\nServices\nService 11:45 – 14:00\nTerminé\n0\ncouvert réservé\nService 18:15 – 22:15\nÀ venir\n0\ncouvert réservé",
+      "timeline": null,
+      "nav": {
+        "top": 0,
+        "bottom": 0,
+        "display": "none",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 894.5,
+      "windowCount": 0
+    },
+    "errors": []
+  },
+  {
+    "name": "14-pilotage-dim1-journee-vide-live-390x844-dark.png",
+    "viewport": "390x844",
+    "theme": "dark",
+    "metrics": {
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "bodyHeight": 1464,
+      "theme": "dark",
+      "headerDate": "lundi 21 décembre",
+      "sectionText": "0\ncouvert réservé pour le service de 18:15 – 22:15\n\nAucune arrivée prévue pour ce service.\nServices\nService 11:45 – 14:00\nTerminé\n0\ncouvert réservé\nService 18:15 – 22:15\nÀ venir\n0\ncouvert réservé",
+      "timeline": null,
+      "nav": {
+        "top": 777.609375,
+        "bottom": 844,
+        "display": "flex",
+        "position": "fixed"
+      },
+      "mainBottomAtTop": 1344,
+      "windowCount": 0
+    },
+    "errors": []
+  },
+  {
+    "name": "15-pilotage-dim1-detail-creneau-1440x900-dark.png",
+    "detailText": "Créneau 20:00 – 20:30\n\n17 couverts réservés · 4 réservations · Pic du service\n\nService 18:15 – 22:45\n\nVoir les réservations",
+    "errors": []
+  }
+]

@@ -1,0 +1,10 @@
+{
+  "w": 390,
+  "cards": 100,
+  "scrollY": 11808,
+  "scrollH": 12652,
+  "lastCard": { "top": 556, "bottom": 668 },
+  "nav": { "top": 777.609375, "bottom": 844, "h": 66.390625, "label": "Navigation principale" },
+  "lastVisible": true,
+  "mainPB": "120px"
+}

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Essai photo · à l’aveugle</title>
+<style>
+  :root{--bg:#090909;--card:#131313;--ivory:#f5f5f2;--muted:#9b968c;--line:#262626}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ivory);font:15px/1.5 Inter,system-ui,sans-serif}
+  main{max-width:1180px;margin:auto;padding:24px 16px 80px}
+  h1{font:500 28px/1.2 Fraunces,Georgia,serif;margin:0 0 6px}h2{font:500 20px/1.3 Fraunces,Georgia,serif;margin:36px 0 4px}
+  p{color:var(--muted);margin:4px 0 12px;max-width:70ch}a{color:var(--ivory)}
+  nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+  button{font:inherit;background:transparent;color:var(--ivory);border:1px solid var(--line);border-radius:999px;padding:8px 16px;min-height:44px;cursor:pointer}
+  button[aria-pressed=true]{background:#f3f1ec;color:#111;border-color:#f3f1ec}
+  .row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .four{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .two{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  @media(max-width:700px){.row,.two{grid-template-columns:1fr}.four{grid-template-columns:repeat(2,1fr)}}
+  figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}
+  figure canvas,figure img{width:100%;height:auto;display:block;border-radius:6px}
+  .square{aspect-ratio:4/5;object-fit:contain;background:#000}
+  figcaption{color:var(--muted);font-size:13px;padding:8px 2px 0}
+  .pick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.pick button{padding:6px 12px;font-size:13px}
+  .typo{aspect-ratio:4/5;background:#f3efe6;color:#14213d;border-radius:6px;padding:8%;display:flex;flex-direction:column;justify-content:space-between}
+  .typo b{font:600 clamp(26px,4vw,44px)/1.02 Fraunces,Georgia,serif;letter-spacing:-.01em;overflow-wrap:anywhere}
+  .typo span{font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+  .hidden{display:none}textarea{width:100%;min-height:120px;background:var(--card);color:var(--ivory);border:1px solid var(--line);border-radius:8px;padding:10px}
+  .flag{display:inline-block;border:1px solid #5a4a2a;color:#e0c48a;border-radius:999px;padding:1px 10px;margin:2px;font-size:12px}
+</style>
+<main>
+  <h1>Que donne envie, et qu’est-ce qui est vrai ?</h1>
+  <p>Matière d’essai libre, prise dans d’autres lieux : aucune photo ne montre les maisons citées. Il faut une connexion, les images viennent de Wikimedia Commons. Répondez <em>avant</em> d’ouvrir l’atelier.</p>
+  <nav>
+    <button data-tab="aveugle" aria-pressed="true">1. À l’aveugle</button>
+    <button data-tab="vrai">2. Photo ou fabriquée ?</button>
+    <button data-tab="atelier" aria-pressed="false">3. Atelier (révèle tout)</button>
+  </nav>
+  <section id="aveugle"></section>
+  <section id="vrai" class="hidden"></section>
+  <section id="atelier" class="hidden"></section>
+  <h2>Vos réponses</h2>
+  <p>Rien n’est envoyé. Copiez ce texte pour le garder ou le transmettre.</p>
+  <textarea id="out" readonly></textarea>
+</main>
+<script src="../../prototypes/photo-core.js"></script>
+<script src="cases.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const answers = JSON.parse(localStorage.getItem('e6-answers') || '{}');
+const save = () => { localStorage.setItem('e6-answers', JSON.stringify(answers)); $('#out').value = JSON.stringify(answers, null, 1); };
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const load = (src) => new Promise((res, rej) => { const i = new Image(); if (src.startsWith('http')) i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('image indisponible')); i.src = src; });
+// Ordre pseudo-aléatoire stable par cas, pour que l'aveugle survive au rechargement.
+const order = (id) => { let h = [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7); const k = ['A', 'B', 'E']; for (let i = 2; i > 0; i--) { h = (h * 1103515245 + 12345) >>> 0; const j = h % (i + 1); [k[i], k[j]] = [k[j], k[i]]; } return k; };
+
+function choice(key, values) {
+  const box = el('div', { className: 'pick' });
+  values.forEach(([v, label]) => {
+    const b = el('button', { textContent: label, type: 'button' });
+    b.setAttribute('aria-pressed', answers[key] === v);
+    b.onclick = () => { answers[key] = v; box.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); save(); };
+    box.append(b);
+  });
+  return box;
+}
+
+const typo = (c) => el('div', { className: 'typo' }, el('span', { textContent: c.when }), el('b', { textContent: c.dish }), el('span', { textContent: c.house }));
+
+async function build() {
+  const workshop = $('#atelier');
+  for (const c of CASES) {
+    const blind = $('#aveugle');
+    blind.append(el('h2', { textContent: `${c.dish} · ${c.when}` }), el('p', { textContent: 'Trois propositions pour la même annonce.' }));
+    const row = el('div', { className: 'row' }); blind.append(row);
+    try {
+      const img = await load(c.src);
+      const m = PhotoCore.measure(img);
+      const fixed = PhotoCore.correct(img, m, 1600, { ambiance: c.ambiance });
+      const tiles = {
+        A: () => PhotoCore.crop(img, 4 / 5, c.focus, 640),
+        B: () => PhotoCore.crop(fixed, 4 / 5, c.focus, 640),
+        E: () => typo(c),
+      };
+      order(c.id).forEach((kind, i) => row.append(el('figure', {}, tiles[kind](), el('figcaption', { textContent: `Proposition ${i + 1}` }))));
+      const ids = order(c.id).map((k, i) => [k, `${i + 1}`]);
+      blind.append(el('p', { textContent: 'Laquelle donne le plus envie ?' }), choice(`${c.id}.envie`, ids));
+      blind.append(el('p', { textContent: 'Laquelle vous semble la plus fidèle à ce qui serait servi ?' }), choice(`${c.id}.fidele`, ids));
+      blind.append(el('p', { textContent: 'Enverriez-vous l’une d’elles à vos clients ?' }), choice(`${c.id}.envoi`, [['oui', 'Oui'], ['non', 'Aucune']]));
+
+      workshop.append(el('h2', { textContent: `${c.dish} · ${c.profile}` }));
+      if (c.note) workshop.append(el('p', { textContent: c.note }));
+      const link = el('a', { href: c.page, textContent: c.credit, target: '_blank', rel: 'noreferrer' });
+      const two = el('div', { className: 'two' },
+        el('figure', {}, PhotoCore.crop(img, 3 / 2, c.focus, 700), el('figcaption', { textContent: 'A · original' })),
+        el('figure', {}, PhotoCore.crop(fixed, 3 / 2, c.focus, 700), el('figcaption', { textContent: `B · corrigé en ${fixed.dataset.ms} ms · ${fixed.dataset.ops}` })));
+      const flags = PhotoCore.diagnose(m);
+      const diag = el('p', {}, ...(flags.length ? flags.map((f) => el('span', { className: 'flag', textContent: f.text })) : [el('span', { className: 'flag', textContent: 'Aucun défaut détecté' })]));
+      const meta = el('p', { textContent: `Netteté ${m.sharpness} · clarté moyenne ${m.meanLuma} · brûlé ${(m.clippedHigh * 100).toFixed(1)} % · dominante ${m.warmCast} · mesure ${m.ms} ms · ` }); meta.append(link);
+      const formats = el('div', { className: 'four' }, ...[['E-mail 3:2', 3 / 2], ['Publication 4:5', 4 / 5], ['Carré', 1], ['Story 9:16', 9 / 16]].map(([label, r]) => {
+        const cv = PhotoCore.crop(fixed, r, c.focus, 360);
+        return el('figure', {}, cv, el('figcaption', { textContent: `${label} · ${cv.dataset.kept} % de l’image conservée` }));
+      }));
+      workshop.append(two, diag, meta, formats);
+    } catch (e) {
+      row.append(el('p', { textContent: `${c.dish} : ${e.message}` }));
+    }
+  }
+  const real = $('#vrai');
+  real.append(el('p', { textContent: 'Certaines images viennent d’un appareil photo, d’autres d’un modèle génératif. Jugez vite, comme dans une boîte de réception.' }));
+  const grid = el('div', { className: 'row' }); real.append(grid);
+  REAL_OR_MADE.forEach((r, i) => {
+    const img = el('img', { src: r.src, alt: `Image ${i + 1}`, className: 'square' });
+    grid.append(el('figure', {}, img, choice(`vrai.${i + 1}`, [['photo', 'Photo'], ['fabriquee', 'Fabriquée'], ['doute', 'Je ne sais pas']]), el('figcaption', { id: `tell${i}`, className: 'hidden', textContent: `${r.made ? 'Fabriquée' : 'Photo'} · ${r.credit}${r.tell ? ' · ' + r.tell : ''}` })));
+  });
+  real.append(el('p', {}), el('button', { textContent: 'Révéler', onclick: () => REAL_OR_MADE.forEach((_, i) => $(`#tell${i}`).classList.remove('hidden')) }));
+  save();
+}
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  ['aveugle', 'vrai', 'atelier'].forEach((id) => $('#' + id).classList.toggle('hidden', id !== b.dataset.tab));
+});
+build();
+</script>
+</html>

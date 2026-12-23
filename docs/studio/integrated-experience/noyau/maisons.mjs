@@ -1,0 +1,70 @@
+// Les deux maisons de la simulation. Tout est fictif, sauf les directions artistiques reprises des études.
+export const HOUSES = {
+  cantine: {
+    key: 'cantine',
+    name: 'La Cantine du Coin',
+    identity: 'feuille',
+    identityName: 'La Feuille du jour',
+    period: 'midi',
+    start: '12:00',
+    end: '14:00',
+    openDays: [1, 2, 3, 4, 5],
+    sendHour: '10:00',
+    leadMinutes: 120,
+    capacity: 36,
+    cta: 'Réserver une table',
+    footer: ['Le midi en semaine, de 12 h à 14 h', '36 couverts, réservation en ligne'],
+    priceLabel: 'La formule',
+    dishes: {
+      veloute: { id: 'veloute', version: 1, name: 'Velouté de potimarron' },
+      soupe: { id: 'soupe', version: 1, name: 'Soupe de légumes' },
+      blanquette: { id: 'blanquette', version: 1, name: 'Blanquette de volaille' },
+      lentilles: { id: 'lentilles', version: 1, name: 'Lentilles et saucisse fumée' },
+      dinde: { id: 'dinde', version: 1, name: 'Sauté de dinde au citron' },
+    },
+    // Contacts autorisés ; les habitués d'un jour sont ceux qu'on a déjà vus ce jour-là.
+    contacts: 28,
+    regulars: { default: [0, 17] },
+  },
+  carmelo: {
+    key: 'carmelo',
+    name: 'Carmelo',
+    identity: 'rue-neuve',
+    identityName: 'Rue Neuve',
+    period: 'soir',
+    start: '19:00',
+    end: '23:00',
+    openDays: [2, 3, 4, 5, 6],
+    sendHour: '17:00',
+    leadMinutes: 120,
+    capacity: 60,
+    cta: 'Voir les disponibilités',
+    address: 'Carmelo, 7 rue Neuve, 69001 Lyon.',
+    footer: ['Carmelo, 7 rue Neuve, 69001 Lyon.'],
+    priceLabel: null,
+    dishes: {
+      risotto: { id: 'risotto', version: 1, name: 'Risotto au safran' },
+      tagliolini: {
+        id: 'tagliolini',
+        version: 1,
+        name: 'Tagliolini à la truffe blanche',
+        mot: 'Les tagliolini attendent votre fourchette.',
+      },
+      mezzelune: {
+        id: 'mezzelune',
+        version: 1,
+        name: 'Mezzelune à la courge rôtie, beurre de sauge et amaretti',
+        mot: 'À dire d’une traite, à manger sans se presser.',
+      },
+      raviolis: { id: 'raviolis', version: 1, name: 'Raviolis à la ricotta' },
+    },
+    contacts: 40,
+    regulars: { default: [0, 30], 5: [30, 34] },
+  },
+};
+
+export const SUPPORTS = {
+  email: ['E-mail', '3:2'],
+  instagram_post: ['Publication', '4:5'],
+  story: ['Story', '9:16'],
+};

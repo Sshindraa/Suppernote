@@ -1,0 +1,452 @@
+frames: 79
+checks: {
+ "bottomBar": [
+  {
+   "viewport": "820x1180",
+   "navTop": 1098,
+   "lastSectionBottom": 1056,
+   "mainBottom": 1180,
+   "clearance": 42,
+   "scrollY": 801,
+   "maxScroll": 801
+  },
+  {
+   "viewport": "390x844",
+   "navTop": 778,
+   "lastSectionBottom": 724,
+   "mainBottom": 844,
+   "clearance": 54,
+   "scrollY": 1340,
+   "maxScroll": 1340
+  },
+  {
+   "viewport": "375x812",
+   "navTop": 746,
+   "lastSectionBottom": 692,
+   "mainBottom": 812,
+   "clearance": 54,
+   "scrollY": 1388,
+   "maxScroll": 1388
+  }
+ ],
+ "reducedMotion": {
+  "significantCount": 0,
+  "sample": [],
+  "runningAnimations": 0
+ },
+ "forbiddenDom": [],
+ "totalFrames": 79,
+ "overflow": [],
+ "timeControls": 0,
+ "fixtureTextLeak": [],
+ "lowContrastFrames": [],
+ "euroIssues": [],
+ "smallTargetsMobile": [
+  {
+   "file": "282-pilotage-lotf-apres-mobile-390x844-dark.png",
+   "count": 4,
+   "items": [
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Copilot"
+    },
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Salle"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 101,
+     "h": 40,
+     "text": "Companion"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 36,
+     "h": 36,
+     "text": "Compte"
+    }
+   ]
+  },
+  {
+   "file": "283-pilotage-lotf-apres-mobile-390x844-dark.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "284-pilotage-lotf-apres-mobile-390x844-dark.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "285-pilotage-lotf-apres-mobile-390x844-dark.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "286-pilotage-lotf-apres-mobile-390x844-light.png",
+   "count": 4,
+   "items": [
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Copilot"
+    },
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Salle"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 101,
+     "h": 40,
+     "text": "Companion"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 36,
+     "h": 36,
+     "text": "Compte"
+    }
+   ]
+  },
+  {
+   "file": "287-pilotage-lotf-apres-mobile-390x844-light.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "288-pilotage-lotf-apres-mobile-390x844-light.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "289-pilotage-lotf-apres-mobile-390x844-light.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "290-pilotage-lotf-apres-petit-mobile-375x812-dark.png",
+   "count": 4,
+   "items": [
+    {
+     "tag": "A",
+     "w": 96,
+     "h": 40,
+     "text": "Copilot"
+    },
+    {
+     "tag": "A",
+     "w": 96,
+     "h": 40,
+     "text": "Salle"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 96,
+     "h": 40,
+     "text": "Companion"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 36,
+     "h": 36,
+     "text": "Compte"
+    }
+   ]
+  },
+  {
+   "file": "291-pilotage-lotf-apres-petit-mobile-375x812-dark.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "292-pilotage-lotf-apres-petit-mobile-375x812-dark.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "293-pilotage-lotf-apres-petit-mobile-375x812-dark.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "294-pilotage-lotf-apres-petit-mobile-375x812-light.png",
+   "count": 4,
+   "items": [
+    {
+     "tag": "A",
+     "w": 96,
+     "h": 40,
+     "text": "Copilot"
+    },
+    {
+     "tag": "A",
+     "w": 96,
+     "h": 40,
+     "text": "Salle"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 96,
+     "h": 40,
+     "text": "Companion"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 36,
+     "h": 36,
+     "text": "Compte"
+    }
+   ]
+  },
+  {
+   "file": "295-pilotage-lotf-apres-petit-mobile-375x812-light.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "296-pilotage-lotf-apres-petit-mobile-375x812-light.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "297-pilotage-lotf-apres-petit-mobile-375x812-light.png",
+   "count": 0,
+   "items": []
+  },
+  {
+   "file": "299-pilotage-lotf-apres-matin-390x844-dark.png",
+   "count": 4,
+   "items": [
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Copilot"
+    },
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Salle"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 101,
+     "h": 40,
+     "text": "Companion"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 36,
+     "h": 36,
+     "text": "Compte"
+    }
+   ]
+  },
+  {
+   "file": "301-pilotage-lotf-apres-prepa-diner-390x844-dark.png",
+   "count": 4,
+   "items": [
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Copilot"
+    },
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Salle"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 101,
+     "h": 40,
+     "text": "Companion"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 36,
+     "h": 36,
+     "text": "Compte"
+    }
+   ]
+  },
+  {
+   "file": "303-pilotage-lotf-apres-fermeture-390x844-dark.png",
+   "count": 4,
+   "items": [
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Copilot"
+    },
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Salle"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 101,
+     "h": 40,
+     "text": "Companion"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 36,
+     "h": 36,
+     "text": "Compte"
+    }
+   ]
+  },
+  {
+   "file": "305-pilotage-lotf-apres-tres-charge-390x844-dark.png",
+   "count": 4,
+   "items": [
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Copilot"
+    },
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Salle"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 101,
+     "h": 40,
+     "text": "Companion"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 36,
+     "h": 36,
+     "text": "Compte"
+    }
+   ]
+  },
+  {
+   "file": "307-pilotage-lotf-apres-sans-activite-390x844-dark.png",
+   "count": 4,
+   "items": [
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Copilot"
+    },
+    {
+     "tag": "A",
+     "w": 101,
+     "h": 40,
+     "text": "Salle"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 101,
+     "h": 40,
+     "text": "Companion"
+    },
+    {
+     "tag": "BUTTON",
+     "w": 36,
+     "h": 36,
+     "text": "Com
+
+--- frames ---
+260-pilotage-lotf-apres-desktop-1440x900-dark.png | y=0/1932 | small=10  
+261-pilotage-lotf-apres-desktop-1440x900-dark.png | y=766/1932 | small=18  
+262-pilotage-lotf-apres-desktop-1440x900-dark.png | y=1032/1932 | small=19  
+263-pilotage-lotf-apres-desktop-1440x900-dark.png | y=1032/1932 | small=19  
+264-pilotage-lotf-apres-desktop-1440x900-light.png | y=0/1932 | small=10  
+265-pilotage-lotf-apres-desktop-1440x900-light.png | y=766/1932 | small=18  
+266-pilotage-lotf-apres-desktop-1440x900-light.png | y=1032/1932 | small=19  
+267-pilotage-lotf-apres-desktop-1440x900-light.png | y=1032/1932 | small=19  
+268-pilotage-lotf-apres-laptop-1280x800-dark.png | y=0/1932 | small=10  
+269-pilotage-lotf-apres-laptop-1280x800-dark.png | y=766/1932 | small=17  
+270-pilotage-lotf-apres-laptop-1280x800-dark.png | y=1132/1932 | small=17  
+271-pilotage-lotf-apres-laptop-1280x800-dark.png | y=1132/1932 | small=17  
+272-pilotage-lotf-apres-laptop-1280x800-light.png | y=0/1932 | small=10  
+273-pilotage-lotf-apres-laptop-1280x800-light.png | y=766/1932 | small=17  
+274-pilotage-lotf-apres-laptop-1280x800-light.png | y=1132/1932 | small=17  
+275-pilotage-lotf-apres-laptop-1280x800-light.png | y=1132/1932 | small=17  
+276-pilotage-lotf-apres-tablette-820x1180-dark.png | y=0/1981 | small=5  
+277-pilotage-lotf-apres-tablette-820x1180-dark.png | y=755/1981 | small=8  
+278-pilotage-lotf-apres-tablette-820x1180-dark.png | y=801/1981 | small=8  
+279-pilotage-lotf-apres-tablette-820x1180-light.png | y=0/1981 | small=5  
+280-pilotage-lotf-apres-tablette-820x1180-light.png | y=755/1981 | small=8  
+281-pilotage-lotf-apres-tablette-820x1180-light.png | y=801/1981 | small=8  
+282-pilotage-lotf-apres-mobile-390x844-dark.png | y=0/2184 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+283-pilotage-lotf-apres-mobile-390x844-dark.png | y=737/2184 | small=0 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+284-pilotage-lotf-apres-mobile-390x844-dark.png | y=1158/2184 | small=0 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+285-pilotage-lotf-apres-mobile-390x844-dark.png | y=1340/2184 | small=0 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+286-pilotage-lotf-apres-mobile-390x844-light.png | y=0/2184 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+287-pilotage-lotf-apres-mobile-390x844-light.png | y=737/2184 | small=0 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+288-pilotage-lotf-apres-mobile-390x844-light.png | y=1158/2184 | small=0 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+289-pilotage-lotf-apres-mobile-390x844-light.png | y=1340/2184 | small=0 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+290-pilotage-lotf-apres-petit-mobile-375x812-dark.png | y=0/2200 | small=4 bar={"navTop":746,"navHeight":66,"mainPaddingBottom":"120px"} 
+291-pilotage-lotf-apres-petit-mobile-375x812-dark.png | y=737/2200 | small=0 bar={"navTop":746,"navHeight":66,"mainPaddingBottom":"120px"} 
+292-pilotage-lotf-apres-petit-mobile-375x812-dark.png | y=1174/2200 | small=0 bar={"navTop":746,"navHeight":66,"mainPaddingBottom":"120px"} 
+293-pilotage-lotf-apres-petit-mobile-375x812-dark.png | y=1388/2200 | small=0 bar={"navTop":746,"navHeight":66,"mainPaddingBottom":"120px"} 
+294-pilotage-lotf-apres-petit-mobile-375x812-light.png | y=0/2200 | small=4 bar={"navTop":746,"navHeight":66,"mainPaddingBottom":"120px"} 
+295-pilotage-lotf-apres-petit-mobile-375x812-light.png | y=737/2200 | small=0 bar={"navTop":746,"navHeight":66,"mainPaddingBottom":"120px"} 
+296-pilotage-lotf-apres-petit-mobile-375x812-light.png | y=1174/2200 | small=0 bar={"navTop":746,"navHeight":66,"mainPaddingBottom":"120px"} 
+297-pilotage-lotf-apres-petit-mobile-375x812-light.png | y=1388/2200 | small=0 bar={"navTop":746,"navHeight":66,"mainPaddingBottom":"120px"} 
+298-pilotage-lotf-apres-matin-1440x900-dark.png | y=0/1580 | small=11  
+299-pilotage-lotf-apres-matin-390x844-dark.png | y=0/1811 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+300-pilotage-lotf-apres-prepa-diner-1440x900-dark.png | y=0/1580 | small=11  
+301-pilotage-lotf-apres-prepa-diner-390x844-dark.png | y=0/1902 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+302-pilotage-lotf-apres-fermeture-1440x900-dark.png | y=0/1076 | small=18  
+303-pilotage-lotf-apres-fermeture-390x844-dark.png | y=0/1286 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+304-pilotage-lotf-apres-tres-charge-1440x900-dark.png | y=0/1554 | small=11  
+305-pilotage-lotf-apres-tres-charge-390x844-dark.png | y=0/1791 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+306-pilotage-lotf-apres-sans-activite-1440x900-dark.png | y=0/1145 | small=17  
+307-pilotage-lotf-apres-sans-activite-390x844-dark.png | y=0/1282 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+308-pilotage-lotf-apres-erreur-decisions-1440x900-dark.png | y=0/1688 | small=11  console=1
+309-pilotage-lotf-apres-erreur-decisions-390x844-dark.png | y=0/1965 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} console=1
+310-pilotage-lotf-apres-lecture-seule-1440x900-dark.png | y=0/1128 | small=16  console=2
+311-pilotage-lotf-apres-lecture-seule-390x844-dark.png | y=0/1334 | small=3 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} console=2
+312-pilotage-lotf-apres-intervention-1440x900-dark.png | y=0/1867 | small=10  
+313-pilotage-lotf-apres-intervention-390x844-dark.png | y=0/2111 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+314-pilotage-lotf-apres-matin-1440x900-light.png | y=0/1580 | small=11  
+315-pilotage-lotf-apres-matin-1440x900-light.png | y=680/1580 | small=16  
+316-pilotage-lotf-apres-fermeture-1440x900-light.png | y=0/1076 | small=18  
+317-pilotage-lotf-apres-simulation-1440x900-dark.png | y=0/1998 | small=10  
+318-pilotage-lotf-apres-simulation-1440x900-dark.png | y=766/1998 | small=16  
+319-pilotage-lotf-apres-simulation-1440x900-light.png | y=766/1998 | small=16  
+320-pilotage-lotf-apres-detail-service-1440x900-dark.png | y=958/2124 | small=18  
+321-pilotage-lotf-apres-detail-service-1440x900-dark.png | y=0/2124 | small=11  
+322-pilotage-lotf-apres-detail-creneau-1440x900-dark.png | y=874/2040 | small=18  
+323-pilotage-lotf-apres-detail-creneau-1440x900-dark.png | y=120/2040 | small=10  
+324-pilotage-lotf-apres-journal-1440x900-dark.png | y=0/1932 | small=10  
+325-pilotage-lotf-apres-journal-1440x900-light.png | y=0/1932 | small=10  
+326-pilotage-lotf-apres-approfondissement-1440x900-dark.png | y=1368/2869 | small=16  
+327-pilotage-lotf-apres-approfondissement-1440x900-dark.png | y=1844/2869 | small=13  
+328-pilotage-lotf-apres-approfondissement-1440x900-dark.png | y=1844/2869 | small=13  
+329-pilotage-lotf-apres-panneau-interventions-1440x900-dark.png | y=766/2176 | small=13  
+330-pilotage-lotf-apres-simulation-390x844-dark.png | y=737/2341 | small=0 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+331-pilotage-lotf-apres-simulation-390x844-dark.png | y=0/2360 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+332-pilotage-lotf-apres-detail-creneau-390x844-dark.png | y=930/2377 | small=0 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+333-pilotage-lotf-apres-detail-creneau-390x844-dark.png | y=0/2377 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+334-pilotage-lotf-apres-journal-390x844-dark.png | y=0/2184 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+335-pilotage-lotf-apres-approfondissement-390x844-dark.png | y=1505/3489 | small=0 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+336-pilotage-lotf-apres-approfondissement-390x844-dark.png | y=2008/3489 | small=1 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+337-pilotage-lotf-apres-detail-service-390x844-dark.png | y=937/2384 | small=0 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 
+338-pilotage-lotf-apres-detail-service-390x844-dark.png | y=0/2384 | small=4 bar={"navTop":778,"navHeight":66,"mainPaddingBottom":"120px"} 

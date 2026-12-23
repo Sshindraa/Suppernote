@@ -1,0 +1,782 @@
+{
+  "startedAt": "2026-12-22T11:54:09.293Z",
+  "actions": [],
+  "networkWrites": [
+    "POST /reservations/res-1/confirm",
+    "POST /reservations/res-1/confirm",
+    "POST /reservations/res-1/confirm",
+    "POST /reservations/res-1/confirm",
+    "POST /reservations/res-1/confirm",
+    "POST /reservations/res-1/confirm",
+    "POST /reservations/res-1/confirm",
+    "POST /reservations/res-1/confirm",
+    "POST /reservations/res-1/confirm"
+  ],
+  "captures": [
+    "820x1180-dark-1-carnet.png",
+    "1440x900-dark-1-carnet.png",
+    "1440x900-light-1-carnet.png",
+    "820x1180-light-1-carnet.png",
+    "820x1180-dark-2-demande-20h.png",
+    "820x1180-light-2-demande-20h.png",
+    "1440x900-dark-2-demande-20h.png",
+    "1440x900-light-2-demande-20h.png",
+    "820x1180-dark-3-essai-20h30.png",
+    "820x1180-light-3-essai-20h30.png",
+    "1440x900-light-3-essai-20h30.png",
+    "1440x900-dark-3-essai-20h30.png",
+    "820x1180-dark-4-retour-demande.png",
+    "1440x900-light-4-retour-demande.png",
+    "820x1180-light-4-retour-demande.png",
+    "1440x900-dark-4-retour-demande.png",
+    "820x1180-dark-5-retour-carnet.png",
+    "820x1180-light-5-retour-carnet.png",
+    "1440x900-light-5-retour-carnet.png",
+    "1440x900-dark-5-retour-carnet.png",
+    "390x844-dark-1-carnet.png",
+    "375x812-dark-1-carnet.png",
+    "390x844-light-1-carnet.png",
+    "375x812-light-1-carnet.png",
+    "390x844-dark-2-demande-20h.png",
+    "375x812-dark-2-demande-20h.png",
+    "390x844-light-2-demande-20h.png",
+    "375x812-light-2-demande-20h.png",
+    "390x844-dark-3-essai-20h30.png",
+    "375x812-dark-3-essai-20h30.png",
+    "390x844-light-3-essai-20h30.png",
+    "375x812-light-3-essai-20h30.png",
+    "390x844-dark-4-retour-demande.png",
+    "390x844-light-4-retour-demande.png",
+    "375x812-dark-4-retour-demande.png",
+    "375x812-light-4-retour-demande.png",
+    "390x844-dark-5-retour-carnet.png",
+    "390x844-light-5-retour-carnet.png",
+    "375x812-dark-5-retour-carnet.png",
+    "375x812-light-5-retour-carnet.png",
+    "1440x900-dark-lisibilite-distincts.png",
+    "375x812-dark-lisibilite-distincts.png",
+    "375x812-light-lisibilite-distincts.png",
+    "1440x900-dark-lisibilite-confondus.png",
+    "375x812-dark-lisibilite-confondus.png",
+    "375x812-light-lisibilite-confondus.png",
+    "1440x900-dark-lisibilite-debut.png",
+    "375x812-dark-lisibilite-debut.png",
+    "375x812-light-lisibilite-debut.png",
+    "1440x900-dark-lisibilite-fin.png",
+    "375x812-dark-lisibilite-fin.png",
+    "375x812-light-lisibilite-fin.png",
+    "1440x900-dark-lisibilite-horsDemiHeure.png",
+    "375x812-dark-lisibilite-horsDemiHeure.png",
+    "375x812-light-lisibilite-horsDemiHeure.png",
+    "1440x900-dark-lisibilite-nomLong.png",
+    "375x812-dark-lisibilite-nomLong.png",
+    "375x812-light-lisibilite-nomLong.png",
+    "1440x900-dark-lisibilite-nomTresLong.png",
+    "375x812-dark-lisibilite-nomTresLong.png",
+    "375x812-light-lisibilite-nomTresLong.png",
+    "390x844-conflit.png",
+    "390x844-confirmee.png",
+    "390x844-conflit-heure.png",
+    "390x844-serveur-restaurée.png",
+    "390x844-demande-20h05.png",
+    "1440x900-conflit.png",
+    "390x844-serveur-perdue.png",
+    "1440x900-conflit-heure.png",
+    "1440x900-serveur-restaurée.png",
+    "1440x900-demande-20h05.png",
+    "390x844-traitee-ailleurs.png",
+    "1440x900-serveur-perdue.png",
+    "1440x900-clavier.png",
+    "390x844-depuis-attention.png",
+    "390x844-etat-emptyNoRequest.png",
+    "390x844-etat-empty.png",
+    "390x844-etat-empty-ouvert.png",
+    "390x844-etat-calm.png",
+    "390x844-etat-calm-detail.png",
+    "390x844-etat-busy.png",
+    "390x844-etat-partial.png",
+    "390x844-etat-busy-ouvert.png",
+    "390x844-etat-partial-ouvert.png",
+    "390x844-etat-detailError.png",
+    "390x844-etat-detailError-ouvert.png",
+    "390x844-etat-readOnly.png",
+    "390x844-etat-readOnly-ouvert.png",
+    "390x844-etat-finished.png",
+    "1440x900-etat-emptyNoRequest.png",
+    "1440x900-etat-empty.png",
+    "1440x900-etat-calm.png",
+    "1440x900-etat-empty-ouvert.png",
+    "1440x900-etat-calm-detail.png",
+    "1440x900-etat-busy.png",
+    "1440x900-etat-partial.png",
+    "1440x900-etat-busy-ouvert.png",
+    "1440x900-etat-partial-ouvert.png",
+    "1440x900-etat-detailError.png",
+    "1440x900-etat-readOnly.png",
+    "1440x900-etat-detailError-ouvert.png",
+    "1440x900-etat-readOnly-ouvert.png",
+    "1440x900-etat-finished.png"
+  ],
+  "measurements": {
+    "820x1180-dark": {
+      "steps": [
+        {
+          "label": "carnet",
+          "scrollY": 0
+        },
+        {
+          "label": "demande-20h",
+          "scrollY": 0
+        },
+        {
+          "label": "essai-20h30",
+          "scrollY": 0
+        },
+        {
+          "label": "retour-demande",
+          "scrollY": 0
+        },
+        {
+          "label": "retour-carnet",
+          "scrollY": 0
+        }
+      ],
+      "overflow": false,
+      "narrowestColumn": 90,
+      "focus": {
+        "ouverture": "Heure demandée, créneau de 20 h",
+        "essai": "Comparer à 20 h 30",
+        "retour": "Heure demandée, créneau de 20 h",
+        "carnet": "Examiner la demande de Sarah Benali, 8 personnes à 20 h"
+      },
+      "writes": []
+    },
+    "820x1180-light": {
+      "steps": [
+        {
+          "label": "carnet",
+          "scrollY": 0
+        },
+        {
+          "label": "demande-20h",
+          "scrollY": 0
+        },
+        {
+          "label": "essai-20h30",
+          "scrollY": 0
+        },
+        {
+          "label": "retour-demande",
+          "scrollY": 0
+        },
+        {
+          "label": "retour-carnet",
+          "scrollY": 0
+        }
+      ],
+      "overflow": false,
+      "narrowestColumn": 90,
+      "focus": {
+        "ouverture": "Heure demandée, créneau de 20 h",
+        "essai": "Comparer à 20 h 30",
+        "retour": "Heure demandée, créneau de 20 h",
+        "carnet": "Examiner la demande de Sarah Benali, 8 personnes à 20 h"
+      },
+      "writes": []
+    },
+    "1440x900-light": {
+      "steps": [
+        {
+          "label": "carnet",
+          "scrollY": 0
+        },
+        {
+          "label": "demande-20h",
+          "scrollY": 0
+        },
+        {
+          "label": "essai-20h30",
+          "scrollY": 0
+        },
+        {
+          "label": "retour-demande",
+          "scrollY": 0
+        },
+        {
+          "label": "retour-carnet",
+          "scrollY": 0
+        }
+      ],
+      "overflow": false,
+      "narrowestColumn": 156,
+      "focus": {
+        "ouverture": "Heure demandée, créneau de 20 h",
+        "essai": "Comparer à 20 h 30",
+        "retour": "Heure demandée, créneau de 20 h",
+        "carnet": "Examiner la demande de Sarah Benali, 8 personnes à 20 h"
+      },
+      "writes": []
+    },
+    "1440x900-dark": {
+      "steps": [
+        {
+          "label": "carnet",
+          "scrollY": 0
+        },
+        {
+          "label": "demande-20h",
+          "scrollY": 0
+        },
+        {
+          "label": "essai-20h30",
+          "scrollY": 0
+        },
+        {
+          "label": "retour-demande",
+          "scrollY": 0
+        },
+        {
+          "label": "retour-carnet",
+          "scrollY": 0
+        }
+      ],
+      "overflow": false,
+      "narrowestColumn": 156,
+      "focus": {
+        "ouverture": "Heure demandée, créneau de 20 h",
+        "essai": "Comparer à 20 h 30",
+        "retour": "Heure demandée, créneau de 20 h",
+        "carnet": "Examiner la demande de Sarah Benali, 8 personnes à 20 h"
+      },
+      "writes": []
+    },
+    "390x844-dark": {
+      "steps": [
+        {
+          "label": "carnet",
+          "scrollY": 0
+        },
+        {
+          "label": "demande-20h",
+          "scrollY": 119
+        },
+        {
+          "label": "essai-20h30",
+          "scrollY": 119
+        },
+        {
+          "label": "retour-demande",
+          "scrollY": 119
+        },
+        {
+          "label": "retour-carnet",
+          "scrollY": 0
+        }
+      ],
+      "overflow": false,
+      "narrowestColumn": 43,
+      "focus": {
+        "ouverture": "Heure demandée, créneau de 20 h",
+        "essai": "Comparer à 20 h 30",
+        "retour": "Heure demandée, créneau de 20 h",
+        "carnet": "Examiner la demande de Sarah Benali, 8 personnes à 20 h"
+      },
+      "writes": []
+    },
+    "390x844-light": {
+      "steps": [
+        {
+          "label": "carnet",
+          "scrollY": 0
+        },
+        {
+          "label": "demande-20h",
+          "scrollY": 119
+        },
+        {
+          "label": "essai-20h30",
+          "scrollY": 119
+        },
+        {
+          "label": "retour-demande",
+          "scrollY": 119
+        },
+        {
+          "label": "retour-carnet",
+          "scrollY": 0
+        }
+      ],
+      "overflow": false,
+      "narrowestColumn": 43,
+      "focus": {
+        "ouverture": "Heure demandée, créneau de 20 h",
+        "essai": "Comparer à 20 h 30",
+        "retour": "Heure demandée, créneau de 20 h",
+        "carnet": "Examiner la demande de Sarah Benali, 8 personnes à 20 h"
+      },
+      "writes": []
+    },
+    "375x812-dark": {
+      "steps": [
+        {
+          "label": "carnet",
+          "scrollY": 0
+        },
+        {
+          "label": "demande-20h",
+          "scrollY": 119
+        },
+        {
+          "label": "essai-20h30",
+          "scrollY": 119
+        },
+        {
+          "label": "retour-demande",
+          "scrollY": 119
+        },
+        {
+          "label": "retour-carnet",
+          "scrollY": 0
+        }
+      ],
+      "overflow": false,
+      "narrowestColumn": 41,
+      "focus": {
+        "ouverture": "Heure demandée, créneau de 20 h",
+        "essai": "Comparer à 20 h 30",
+        "retour": "Heure demandée, créneau de 20 h",
+        "carnet": "Examiner la demande de Sarah Benali, 8 personnes à 20 h"
+      },
+      "writes": []
+    },
+    "375x812-light": {
+      "steps": [
+        {
+          "label": "carnet",
+          "scrollY": 0
+        },
+        {
+          "label": "demande-20h",
+          "scrollY": 119
+        },
+        {
+          "label": "essai-20h30",
+          "scrollY": 119
+        },
+        {
+          "label": "retour-demande",
+          "scrollY": 119
+        },
+        {
+          "label": "retour-carnet",
+          "scrollY": 0
+        }
+      ],
+      "overflow": false,
+      "narrowestColumn": 41,
+      "focus": {
+        "ouverture": "Heure demandée, créneau de 20 h",
+        "essai": "Comparer à 20 h 30",
+        "retour": "Heure demandée, créneau de 20 h",
+        "carnet": "Examiner la demande de Sarah Benali, 8 personnes à 20 h"
+      },
+      "writes": []
+    },
+    "lisibilité distincts 1440x900 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité distincts 1440x900 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité distincts 820x1180 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité distincts 820x1180 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité distincts 390x844 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité distincts 390x844 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité distincts 375x812 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité distincts 375x812 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité confondus 1440x900 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité confondus 1440x900 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité confondus 820x1180 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité confondus 820x1180 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité confondus 390x844 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité confondus 390x844 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité confondus 375x812 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité confondus 375x812 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité debut 1440x900 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité debut 1440x900 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité debut 820x1180 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité debut 820x1180 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité debut 390x844 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité debut 390x844 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité debut 375x812 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité debut 375x812 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité fin 1440x900 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité fin 1440x900 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité fin 820x1180 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité fin 820x1180 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité fin 390x844 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité fin 390x844 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité fin 375x812 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité fin 375x812 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité horsDemiHeure 1440x900 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité horsDemiHeure 1440x900 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité horsDemiHeure 820x1180 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité horsDemiHeure 820x1180 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité horsDemiHeure 390x844 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité horsDemiHeure 390x844 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité horsDemiHeure 375x812 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité horsDemiHeure 375x812 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": false
+    },
+    "lisibilité nomLong 1440x900 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomLong 1440x900 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomLong 820x1180 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomLong 820x1180 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomLong 390x844 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomLong 390x844 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomLong 375x812 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomLong 375x812 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomTresLong 1440x900 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomTresLong 1440x900 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomTresLong 820x1180 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomTresLong 820x1180 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomTresLong 390x844 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomTresLong 390x844 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomTresLong 375x812 dark": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "lisibilité nomTresLong 375x812 light": {
+      "inside": true,
+      "coversNow": 0,
+      "essentialFits": true,
+      "truncated": true
+    },
+    "confirmation unique": {
+      "writes": [
+        "POST /reservations/res-1/confirm {\"expected\":{\"startsAt\":\"2026-12-21T19:00:00.000Z\",\"partySize\":8}}"
+      ]
+    },
+    "conflit 390": {
+      "writes": [
+        "POST /reservations/res-1/confirm {\"expected\":{\"startsAt\":\"2026-12-21T19:00:00.000Z\",\"partySize\":8}}"
+      ],
+      "focus": "Examiner la demande de Sarah Benali, 6 personnes à 20 h"
+    },
+    "conflit heure 390": {
+      "writes": [
+        "POST /reservations/res-1/confirm {\"expected\":{\"startsAt\":\"2026-12-21T19:00:00.000Z\",\"partySize\":8}}"
+      ],
+      "focus": "Examiner la demande de Sarah Benali, 8 personnes à 20 h 30"
+    },
+    "serveur restaurée 390": {
+      "writes": [
+        "POST /reservations/res-1/confirm {\"expected\":{\"startsAt\":\"2026-12-21T19:00:00.000Z\",\"partySize\":8}}"
+      ],
+      "focus": "Examiner la demande de Sarah Benali, 8 personnes à 20 h",
+      "after": "Action requiseRéservationsSarah Benali, 8 personnes à 20 hEmpreinte enregistrée,"
+    },
+    "serveur perdue 390": {
+      "writes": [
+        "POST /reservations/res-1/confirm {\"expected\":{\"startsAt\":\"2026-12-21T19:00:00.000Z\",\"partySize\":8}}"
+      ],
+      "focus": "Examiner la demande de Sarah Benali, 8 personnes à 20 h",
+      "after": "Action requiseRéservationsSarah Benali, 8 personnes à 20 hEmpreinte enregistrée,"
+    },
+    "conflit 1440": {
+      "writes": [
+        "POST /reservations/res-1/confirm {\"expected\":{\"startsAt\":\"2026-12-21T19:00:00.000Z\",\"partySize\":8}}"
+      ],
+      "focus": "Examiner la demande de Sarah Benali, 6 personnes à 20 h"
+    },
+    "conflit heure 1440": {
+      "writes": [
+        "POST /reservations/res-1/confirm {\"expected\":{\"startsAt\":\"2026-12-21T19:00:00.000Z\",\"partySize\":8}}"
+      ],
+      "focus": "Examiner la demande de Sarah Benali, 8 personnes à 20 h 30"
+    },
+    "serveur restaurée 1440": {
+      "writes": [
+        "POST /reservations/res-1/confirm {\"expected\":{\"startsAt\":\"2026-12-21T19:00:00.000Z\",\"partySize\":8}}"
+      ],
+      "focus": "Examiner la demande de Sarah Benali, 8 personnes à 20 h",
+      "after": "Action requiseRéservationsSarah Benali, 8 personnes à 20 hEmpreinte enregistrée,"
+    },
+    "serveur perdue 1440": {
+      "writes": [
+        "POST /reservations/res-1/confirm {\"expected\":{\"startsAt\":\"2026-12-21T19:00:00.000Z\",\"partySize\":8}}"
+      ],
+      "focus": "Examiner la demande de Sarah Benali, 8 personnes à 20 h",
+      "after": "Action requiseRéservationsSarah Benali, 8 personnes à 20 hEmpreinte enregistrée,"
+    }
+  },
+  "limits": [],
+  "filter": null,
+  "failures": []
+}

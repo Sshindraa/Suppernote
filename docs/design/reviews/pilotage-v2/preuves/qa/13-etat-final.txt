@@ -1,0 +1,282 @@
+=== DATE FIN QA ===
+2026-12-21 21:22:42 CET
+
+=== BRANCHE / HEAD ===
+wip/connect-19-12
+d0146610958ee6c1d3394e6fe13ec257e49327b2
+
+=== git status --short (complet) ===
+ M AGENTS.md
+ M apps/api/.env.example
+ M apps/api/src/env.ts
+ M apps/api/src/main.ts
+ M apps/api/src/modules/agentic-reservations/core/reservation.service.ts
+ M apps/api/src/modules/agentic-reservations/mcp/tools/registry.ts
+ M apps/api/src/modules/agentic-reservations/mcp/tools/schemas.ts
+ M apps/api/src/modules/analytics/__tests__/analytics.routes.test.ts
+ M apps/api/src/modules/analytics/__tests__/roi.service.test.ts
+ M apps/api/src/modules/analytics/analytics.routes.ts
+ M apps/api/src/modules/analytics/roi.service.ts
+ M apps/api/src/modules/calls/call-stats.ts
+ M apps/api/src/modules/calls/call.routes.ts
+ M apps/api/src/modules/companion/__tests__/tonight.test.ts
+ M apps/api/src/modules/companion/catalog.ts
+ M apps/api/src/modules/companion/companion.routes.ts
+ M apps/api/src/modules/companion/companion.service.ts
+ M apps/api/src/modules/companion/companion.tools.ts
+ M apps/api/src/modules/companion/explain-change.ts
+ M apps/api/src/modules/companion/query-data.ts
+ M apps/api/src/modules/companion/tonight.ts
+ M apps/api/src/modules/connect/__tests__/card-guarantee.routes.test.ts
+ M apps/api/src/modules/connect/connect.routes.ts
+ M apps/api/src/modules/dashboard/__tests__/dashboard.routes.test.ts
+ M apps/api/src/modules/dashboard/dashboard.routes.ts
+ M apps/api/src/modules/floor-plan/__tests__/floor-plan.service.test.ts
+ M apps/api/src/modules/floor-plan/floor-plan.service.ts
+ M apps/api/src/modules/floor-plan/service-copilot.service.ts
+ M apps/api/src/modules/reservation-payments/__tests__/reservation-guarantee.public.test.ts
+ M apps/api/src/modules/reservation-payments/__tests__/reservation-guarantee.webhook.test.ts
+ M apps/api/src/modules/reservation-payments/__tests__/reservation-payment.service.test.ts
+ M apps/api/src/modules/reservation-payments/reservation-guarantee.public.ts
+ M apps/api/src/modules/reservation-payments/reservation-payment.service.ts
+ M apps/api/src/modules/reservations/__tests__/findByRestaurant.test.ts
+ M apps/api/src/modules/reservations/__tests__/reservation-lifecycle.service.test.ts
+ M apps/api/src/modules/reservations/__tests__/reservation.routes.test.ts
+ M apps/api/src/modules/reservations/__tests__/reservation.service.test.ts
+ M apps/api/src/modules/reservations/reservation-lifecycle.service.ts
+ M apps/api/src/modules/reservations/reservation-management.routes.ts
+ M apps/api/src/modules/reservations/reservation.routes.ts
+ M apps/api/src/modules/reservations/reservation.service.ts
+ M apps/api/src/modules/restaurants/role-policy.ts
+ M apps/api/src/shared/logger/__tests__/pino.test.ts
+ M apps/api/src/shared/observability/metrics.ts
+ M apps/api/src/shared/queue/queues.ts
+ M apps/api/src/shared/queue/schedulers.ts
+ M apps/api/src/shared/queue/workers/__tests__/evening-report.worker.test.ts
+ M apps/api/src/shared/queue/workers/evening-report.worker.ts
+ M apps/api/src/test/setup.ts
+ M apps/api/src/workers/index.ts
+ M apps/dashboard/e2e/dashboard-viewport.spec.ts
+ M apps/dashboard/e2e/dashboard.spec.ts
+ M apps/dashboard/next-env.d.ts
+ M apps/dashboard/src/app/api/proxy/forwarded-headers.ts
+ D apps/dashboard/src/app/dashboard/ServiceToday.test.tsx
+ D apps/dashboard/src/app/dashboard/ServiceToday.tsx
+ M apps/dashboard/src/app/dashboard/__tests__/DashboardJourneys.test.tsx
+ M apps/dashboard/src/app/dashboard/calls/page.test.tsx
+ M apps/dashboard/src/app/dashboard/calls/page.tsx
+ M apps/dashboard/src/app/dashboard/floor-plan/_components/FloorPlanCanvas.tsx
+ M apps/dashboard/src/app/dashboard/page.test.tsx
+ M apps/dashboard/src/app/dashboard/page.tsx
+ M apps/dashboard/src/app/dashboard/reservations/page.test.tsx
+ M apps/dashboard/src/app/dashboard/reservations/page.tsx
+ M apps/dashboard/src/app/garantie/card-guarantee-view.test.tsx
+ M apps/dashboard/src/app/garantie/card-guarantee-view.tsx
+ M apps/dashboard/src/app/r/page.test.tsx
+ M apps/dashboard/src/app/r/reservation-view.tsx
+ M apps/dashboard/src/components/reservation/reservation-widget.tsx
+ M apps/dashboard/src/features/card-guarantee/card-guarantee.test.tsx
+ M apps/dashboard/src/features/card-guarantee/reservation-card-guarantee.tsx
+ M apps/dashboard/src/lib/api-error.ts
+ M apps/dashboard/src/lib/api.ts
+ M apps/dashboard/src/test/proxy.test.ts
+ M apps/dashboard/src/types/api.ts
+ M apps/widget/next-env.d.ts
+ M apps/widget/src/components/reservation-widget.tsx
+ M docs/architecture/dashboard.md
+ M docs/architecture/reservation-state-semantics.md
+ M docs/obsidian/Journal.md
+ M packages/database/prisma/schema.prisma
+?? .audit-tmp/
+?? apps/api/src/modules/calls/__tests__/call-insights.routes.test.ts
+?? apps/api/src/modules/calls/__tests__/call-insights.test.ts
+?? apps/api/src/modules/calls/__tests__/call-period.test.ts
+?? apps/api/src/modules/calls/__tests__/fixtures.ts
+?? apps/api/src/modules/calls/call-insights.ts
+?? apps/api/src/modules/calls/call-period.ts
+?? apps/api/src/modules/dashboard/__tests__/indicator-reliability.test.ts
+?? apps/api/src/modules/decisions/
+?? apps/api/src/modules/floor-plan/__tests__/service-copilot-actionable.test.ts
+?? apps/api/src/modules/reservations/__tests__/reservation-confirmation-conditions.test.ts
+?? apps/api/src/modules/reservations/reservation-confirmation-conditions.ts
+?? apps/api/src/modules/service-book-memory/
+?? apps/api/src/modules/service-context/
+?? apps/api/src/shared/timezone/__tests__/restaurant-day.test.ts
+?? apps/api/src/shared/timezone/restaurant-day.ts
+?? apps/dashboard/.next-qa-build-lotg/
+?? apps/dashboard/.next-qa-build-qa/
+?? apps/dashboard/.next-qa-build/
+?? apps/dashboard/.next-qa-build2/
+?? apps/dashboard/.next-qa-build3/
+?? apps/dashboard/e2e/support/pilotage-fixtures.ts
+?? apps/dashboard/src/app/dashboard/_pilotage/
+?? apps/dashboard/src/app/dashboard/calls/CallDetailPanel.tsx
+?? apps/dashboard/src/app/dashboard/calls/CallsHeatmap.tsx
+?? apps/dashboard/src/app/dashboard/calls/CallsKpiBand.tsx
+?? apps/dashboard/src/app/dashboard/calls/DoneMessagesDialog.tsx
+?? apps/dashboard/src/app/dashboard/calls/HistoryTab.tsx
+?? apps/dashboard/src/app/dashboard/calls/PerformanceSection.tsx
+?? apps/dashboard/src/app/dashboard/calls/PeriodMenu.tsx
+?? apps/dashboard/src/app/dashboard/calls/RequestsPanel.tsx
+?? apps/dashboard/src/app/dashboard/calls/__tests__/
+?? apps/dashboard/src/app/dashboard/calls/call-format.ts
+?? apps/dashboard/src/app/dashboard/calls/types.ts
+?? docs/architecture/decision-center.md
+?? docs/architecture/indicator-dictionary.md
+?? docs/architecture/outbox-crm-topic-diagnosis.md
+?? docs/architecture/reservation-confirmation-conditions.md
+?? docs/architecture/service-book-memory.md
+?? docs/architecture/service-context.md
+?? docs/audits/2026-12-21-service-context/
+?? docs/design/
+?? docs/intelligence-audit/
+?? docs/restaurant-memory-audit/
+?? mailbox.json
+?? packages/database/prisma/migrations/20261221163000_service_book_snapshots/
+?? resp.json
+
+=== git diff --stat (complet) ===
+ AGENTS.md                                          |    3 +-
+ apps/api/.env.example                              |    5 +
+ apps/api/src/env.ts                                |    5 +
+ apps/api/src/main.ts                               |    4 +
+ .../core/reservation.service.ts                    |    1 +
+ .../agentic-reservations/mcp/tools/registry.ts     |   13 +-
+ .../agentic-reservations/mcp/tools/schemas.ts      |    1 +
+ .../analytics/__tests__/analytics.routes.test.ts   |    7 +-
+ .../analytics/__tests__/roi.service.test.ts        |    3 +-
+ apps/api/src/modules/analytics/analytics.routes.ts |   42 +-
+ apps/api/src/modules/analytics/roi.service.ts      |   41 +-
+ apps/api/src/modules/calls/call-stats.ts           |   71 +-
+ apps/api/src/modules/calls/call.routes.ts          |  169 ++
+ .../modules/companion/__tests__/tonight.test.ts    |    1 +
+ apps/api/src/modules/companion/catalog.ts          |    8 +-
+ apps/api/src/modules/companion/companion.routes.ts |   17 +-
+ .../api/src/modules/companion/companion.service.ts |   48 +-
+ apps/api/src/modules/companion/companion.tools.ts  |    6 +-
+ apps/api/src/modules/companion/explain-change.ts   |   10 +-
+ apps/api/src/modules/companion/query-data.ts       |  118 +-
+ apps/api/src/modules/companion/tonight.ts          |   58 +-
+ .../__tests__/card-guarantee.routes.test.ts        |   44 +-
+ apps/api/src/modules/connect/connect.routes.ts     |   57 +-
+ .../dashboard/__tests__/dashboard.routes.test.ts   |   34 +-
+ apps/api/src/modules/dashboard/dashboard.routes.ts |  300 ++--
+ .../__tests__/floor-plan.service.test.ts           |   40 +
+ .../src/modules/floor-plan/floor-plan.service.ts   |   15 +
+ .../modules/floor-plan/service-copilot.service.ts  |  109 +-
+ .../__tests__/reservation-guarantee.public.test.ts |   27 +
+ .../reservation-guarantee.webhook.test.ts          |   19 +
+ .../__tests__/reservation-payment.service.test.ts  |  147 ++
+ .../reservation-guarantee.public.ts                |   32 +-
+ .../reservation-payment.service.ts                 |    8 +-
+ .../__tests__/findByRestaurant.test.ts             |   44 +
+ .../reservation-lifecycle.service.test.ts          |  261 ++-
+ .../__tests__/reservation.routes.test.ts           |   40 +
+ .../__tests__/reservation.service.test.ts          |   20 +-
+ .../reservations/reservation-lifecycle.service.ts  |   63 +
+ .../reservations/reservation-management.routes.ts  |    9 +
+ .../src/modules/reservations/reservation.routes.ts |   19 +-
+ .../modules/reservations/reservation.service.ts    |   28 +-
+ apps/api/src/modules/restaurants/role-policy.ts    |    4 +
+ apps/api/src/shared/logger/__tests__/pino.test.ts  |   22 +
+ apps/api/src/shared/observability/metrics.ts       |   29 +
+ apps/api/src/shared/queue/queues.ts                |   11 +
+ apps/api/src/shared/queue/schedulers.ts            |   10 +
+ .../__tests__/evening-report.worker.test.ts        |    8 +-
+ .../shared/queue/workers/evening-report.worker.ts  |  113 +-
+ apps/api/src/test/setup.ts                         |    6 +
+ apps/api/src/workers/index.ts                      |    1 +
+ apps/dashboard/e2e/dashboard-viewport.spec.ts      |   24 +-
+ apps/dashboard/e2e/dashboard.spec.ts               |  168 +-
+ apps/dashboard/next-env.d.ts                       |    4 +-
+ .../src/app/api/proxy/forwarded-headers.ts         |    4 +
+ .../src/app/dashboard/ServiceToday.test.tsx        |   62 -
+ apps/dashboard/src/app/dashboard/ServiceToday.tsx  |  309 ----
+ .../dashboard/__tests__/DashboardJourneys.test.tsx |  217 ++-
+ .../src/app/dashboard/calls/page.test.tsx          | 1675 ++++++++++++++++++--
+ apps/dashboard/src/app/dashboard/calls/page.tsx    |  814 ++++------
+ .../floor-plan/_components/FloorPlanCanvas.tsx     |   69 +-
+ apps/dashboard/src/app/dashboard/page.test.tsx     |  406 ++++-
+ apps/dashboard/src/app/dashboard/page.tsx          |  590 +------
+ .../src/app/dashboard/reservations/page.test.tsx   |   75 +
+ .../src/app/dashboard/reservations/page.tsx        |   80 +-
+ .../src/app/garantie/card-guarantee-view.test.tsx  |   21 +
+ .../src/app/garantie/card-guarantee-view.tsx       |   11 +-
+ apps/dashboard/src/app/r/page.test.tsx             |   38 +
+ apps/dashboard/src/app/r/reservation-view.tsx      |   21 +-
+ .../components/reservation/reservation-widget.tsx  |   24 +-
+ .../card-guarantee/card-guarantee.test.tsx         |   25 +
+ .../card-guarantee/reservation-card-guarantee.tsx  |    5 +-
+ apps/dashboard/src/lib/api-error.ts                |    2 +
+ apps/dashboard/src/lib/api.ts                      |    2 +-
+ apps/dashboard/src/test/proxy.test.ts              |    8 +
+ apps/dashboard/src/types/api.ts                    |   18 +
+ apps/widget/next-env.d.ts                          |    4 +-
+ apps/widget/src/components/reservation-widget.tsx  |   26 +-
+ docs/architecture/dashboard.md                     |   15 +-
+ docs/architecture/reservation-state-semantics.md   |   39 +
+ docs/obsidian/Journal.md                           |   21 +
+ packages/database/prisma/schema.prisma             |   34 +
+ 81 files changed, 4841 insertions(+), 2121 deletions(-)
+
+=== git status --short (périmètre Pilotage V2) ===
+ M apps/dashboard/e2e/dashboard-viewport.spec.ts
+ M apps/dashboard/e2e/dashboard.spec.ts
+ M apps/dashboard/src/app/dashboard/__tests__/DashboardJourneys.test.tsx
+ M apps/dashboard/src/app/dashboard/page.test.tsx
+ M apps/dashboard/src/app/dashboard/page.tsx
+?? apps/api/src/modules/decisions/
+?? apps/api/src/modules/service-context/
+?? apps/dashboard/e2e/support/pilotage-fixtures.ts
+?? apps/dashboard/src/app/dashboard/_pilotage/
+?? docs/design/reviews/pilotage-v2/
+
+=== Aucun commit créé par la QA : log -1 ===
+d0146610958ee6c1d3394e6fe13ec257e49327b2 2026-12-19 19:57:40 +0100 wip(19-12): sauvegarde avant intégration — Connect, widget/QR, campagnes, VIP, dashboard
+
+=== Fichiers suivis modifiés par la QA ? (diff-tree vs baseline ignored) ===
+      73
+(nombre de fichiers suivis modifiés — travail préexistant/parallèle, aucun ajout QA)
+
+=== Dépendances : git diff package.json / lock ===
+(vide = aucune modification)
+
+=== Codes HTTP finaux ===
+dashboard /dashboard : 200
+dashboard /dashboard/calls : 200
+api /health : 200
+api /dashboard/service-context : 200
+proxy /api/proxy/dashboard/service-context : 200
+api 4100 (isolée QA, doit être arrêtée) : 000
+
+=== Ports ===
+COMMAND   PID  USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+node    76353 hamza   13u  IPv6 0xb343a040b180d935      0t0  TCP *:3000 (LISTEN)
+COMMAND   PID  USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+node    55618 hamza   35u  IPv4 0x841dae42b0d7b572      0t0  TCP *:4000 (LISTEN)
+
+=== Livrables QA ===
+     160
+-rw-r--r--@ 1 hamza  staff    45743 Dec 21 21:22 docs/design/reviews/pilotage-v2/04-QA-REPORT.md
+-rw-r--r--@ 1 hamza  staff  2023558 Dec 21 21:19 docs/design/reviews/pilotage-v2/captures/planche-contact.png
+
+=== Preuves QA ===
+total 1184
+drwxr-xr-x@ 18 hamza  staff     576 Dec 21 21:20 .
+drwxr-xr-x@ 17 hamza  staff     544 Dec 21 20:53 ..
+-rw-r--r--@  1 hamza  staff   17442 Dec 21 20:53 00-baseline.txt
+-rw-r--r--@  1 hamza  staff    6773 Dec 21 20:53 00-git-status-start.txt
+-rw-r--r--@  1 hamza  staff  194945 Dec 21 20:57 01-verifications.txt
+-rw-r--r--@  1 hamza  staff    4417 Dec 21 20:58 02-e2e-qa.txt
+-rw-r--r--@  1 hamza  staff     162 Dec 21 21:07 03-capture-full.log
+-rw-r--r--@  1 hamza  staff  151503 Dec 21 21:09 04-states-1440.json
+-rw-r--r--@  1 hamza  staff   20117 Dec 21 21:15 05-interactions.json
+-rw-r--r--@  1 hamza  staff   28562 Dec 21 21:13 06-mobile-a11y.json
+-rw-r--r--@  1 hamza  staff   10949 Dec 21 21:19 07-captures-inventory.txt
+-rw-r--r--@  1 hamza  staff   26846 Dec 21 21:05 07-situation-7-log.json
+-rw-r--r--@  1 hamza  staff   27026 Dec 21 20:57 08-situation-8-log.json
+-rw-r--r--@  1 hamza  staff    3899 Dec 21 21:13 09-grosses-valeurs.json
+-rw-r--r--@  1 hamza  staff    4758 Dec 21 21:15 10-live-sans-fixtures.json
+-rw-r--r--@  1 hamza  staff   18236 Dec 21 21:18 11-situation-14-log.json
+-rw-r--r--@  1 hamza  staff   10351 Dec 21 21:19 12-frise-geometrie.json
+-rw-r--r--@  1 hamza  staff   13900 Dec 21 21:22 13-etat-final.txt

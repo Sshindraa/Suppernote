@@ -8,7 +8,12 @@ vi.mock('@clerk/fastify', () => ({
   }),
 }));
 
-import { publicReadMax, rateLimitBucket, registerRateLimit } from '../rate-limit';
+import {
+  publicReadMax,
+  rateLimitBucket,
+  registerRateLimit,
+  shouldReportErrorToSentry,
+} from '../rate-limit';
 import {
   RATE_LIMIT_GLOBAL_MAX,
   RATE_LIMIT_USER_READ_MAX,
@@ -113,6 +118,29 @@ describe('publicReadMax — rendu serveur de Connect', () => {
       await call('198.51.100.9'),
       await call('198.51.100.9'),
     ]).toEqual([200, 200, 429]);
+    await app.close();
+  });
+});
+
+describe('rate-limit — quota Sentry', () => {
+  it('un refus du limiteur ne part pas vers Sentry, une panne si', async () => {
+    const app = Fastify();
+    await registerRateLimit(app);
+    const reported: string[] = [];
+    app.addHook('onError', async (req, reply, error) => {
+      if (shouldReportErrorToSentry(error, req, reply)) reported.push(error.message);
+    });
+    app.get('/strict', { config: { rateLimit: { max: 1 } } }, async () => ({ ok: true }));
+    app.get('/boom', async () => {
+      throw new Error('boom');
+    });
+    await app.ready();
+
+    await app.inject('/strict');
+    expect((await app.inject('/strict')).statusCode).toBe(429);
+    expect((await app.inject('/boom')).statusCode).toBe(500);
+
+    expect(reported).toEqual(['boom']);
     await app.close();
   });
 });

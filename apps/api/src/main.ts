@@ -81,7 +81,7 @@ import { experienceRoutes } from './modules/experiences/experience.routes';
 import { eventRoutes } from './modules/events/event.routes';
 import { distributionRoutes } from './modules/distribution/distribution.routes';
 import { registerCors } from './plugins/cors';
-import { registerRateLimit } from './plugins/rate-limit';
+import { registerRateLimit, shouldReportErrorToSentry } from './plugins/rate-limit';
 import { registerClerk } from './plugins/clerk';
 import fastifyWebsocket from '@fastify/websocket';
 import { registerMediaStreamRoutes } from './modules/voice/stream/handler';
@@ -244,7 +244,7 @@ export async function buildApp() {
 
   // Install the Sentry Fastify error handler *after* our custom handler so it
   // wraps and augments it. Sentry will send 500s to its own backend as well.
-  setupFastifyErrorHandler(app);
+  setupFastifyErrorHandler(app, { shouldHandleError: shouldReportErrorToSentry });
 
   await registerCors(app);
   await registerRateLimit(app);

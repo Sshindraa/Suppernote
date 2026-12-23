@@ -185,6 +185,7 @@
     "costUnknown": "Tarifa no conciliada",
     "capacityUnknown": "No hay plano de sala: la capacidad de este servicio es desconocida, así que no se propone nada.",
     "full": "Este servicio está completo: no queda ningún hueco para 2 personas.",
+    "over": "Las reservas para este servicio están cerradas.",
     "noCandidate": "Ningún cliente localizable para este servicio.",
     "noCandidateReasons": "Sin consentimiento: {noConsent} · Dados de baja: {optedOut} · Ya reservados ese día: {sameDay} · Reserva cercana: {nearby} · Límite de frecuencia: {frequency} · Baja probabilidad: {lowProbability}",
     "noEmptyPlaces": "Ninguna plaza libre probable: este servicio debería llenarse sin mensaje.",

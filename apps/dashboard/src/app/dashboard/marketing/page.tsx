@@ -154,7 +154,7 @@ function emptyDraft(type: AutomationType): Draft {
     channel: 'EMAIL',
     bodyTemplate:
       type === 'AFTER_FIRST_HONORED'
-        ? 'Merci {{customer.firstName}} pour votre visite chez {{restaurant.name}}. {{unsubscribeUrl}}'
+        ? 'Merci {{customer.firstName}} pour votre visite. À bientôt, {{restaurant.name}}. {{unsubscribeUrl}}'
         : type === 'DORMANT'
           ? 'Bonjour {{customer.firstName}}, vous nous manquez. {{unsubscribeUrl}}'
           : 'Joyeux anniversaire {{customer.firstName}} ! {{unsubscribeUrl}}',

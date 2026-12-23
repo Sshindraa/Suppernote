@@ -1,0 +1,40 @@
+Revalidation post-correctif — Hermes — 2026-12-21 ~02:10 CET
+Carte de correction : t_22f2b8c3 (suppernote-dev), parent QA t_8439accf
+Environnement : dashboard local http://localhost:3000, API locale http://127.0.0.1:4000, base démo locale, Chromium piloté.
+
+1) Consultation successive (desktop 1440×900, ?periode=all)
+- Clic ligne réservation Nathan Durand (f0a43ec1-…)
+  URL = ?periode=all&appel=f0a43ec1-273c-4525-911c-09150e9a14f4
+  panneau = Nathan Durand / Réservation confirmée / Consulter la réservation visible
+- Clic ligne message Vincent Fournier (22967717-…)
+  URL = ?periode=all&appel=22967717-417b-4d65-adcb-614e23e2cfb0
+  panneau = Vincent Fournier / Message laissé visible
+  history.length = 3 avant et après (aucune entrée supplémentaire)
+  L'ancien contenu (Nathan Durand) n'est plus dans le panneau.
+
+2) Appel suivant (desktop 1440×900)
+- URL avant = ?periode=all&appel=f0a43ec1-… ; h2 panneau = « Nathan Durand » ; history.length = 7
+- Clic « Appel suivant »
+- URL après = ?periode=all&appel=195c342a-8895-46d7-a679-0d7184d9cc9e
+- h2 panneau = « Quentin Garnier » ; Réservation absente du résultat ; history.length = 7 (inchangé)
+
+3) Fermeture depuis URL directe (desktop 1440×900)
+- URL directe ?periode=all&appel=f0a43ec1-…
+- Clic bouton « Fermer le détail de l’appel » 
+- URL = ?periode=all ; panneau disparu ; tableau présent.
+
+4) Fermeture depuis URL directe (mobile 390×844)
+- URL directe ?periode=all&appel=f0a43ec1-…
+- Panneau plein écran « Retour / Nathan Durand »
+- Clic « Retour »
+- URL = ?periode=all ; aucun dialogue Appels ouvert ; contenu de réservation absent.
+
+5) Correctif vérifié dans le code
+- apps/dashboard/src/app/dashboard/calls/page.tsx : 4 appels passent de
+  window.history.replaceState(window.history.state, '', url)
+  à window.history.replaceState(null, '', url)
+  (canonisation tab, openDetail, navigateDetail, closeDetail).
+- Tests Vitest dashboard : 38/38 après correctif (13 échecs avant correctif selon le worker dev).
+
+Services finaux : dashboard 200, API 200.
+Aucun commit/stage/reset/stash effectué pendant cette revalidation.

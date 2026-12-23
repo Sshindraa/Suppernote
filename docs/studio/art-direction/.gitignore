@@ -1,0 +1,9 @@
+# Références privées et exports qui les contiennent : droits non acquis
+exports/direction-a/email*
+exports/direction-c/email*
+exports/direction-c/instagram-*
+exports/direction-a/masque/email*
+exports/direction-c/masque/email*
+exports/direction-c/masque/instagram-*
+exports/comparison/
+exports/presentation-carmelo.pdf

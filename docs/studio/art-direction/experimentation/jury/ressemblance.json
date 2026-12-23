@@ -1,0 +1,37 @@
+{
+  "A": {
+    "trio_couleur": [0.0, 0.0, 0.0],
+    "trio_caracteres": [1.0, 1.0, 1.0],
+    "bistrots_D04_D05": [23.1, 1.0],
+    "mediane_toutes_paires": 26.5,
+    "paires_confondables": [
+      "D01/D02",
+      "D01/D03",
+      "D01/D08",
+      "D01/D11",
+      "D02/D03",
+      "D02/D08",
+      "D02/D11",
+      "D03/D08",
+      "D03/D11",
+      "D08/D11"
+    ],
+    "familles_utilisees": 7
+  },
+  "B": {
+    "trio_couleur": [26.0, 16.4, 17.4],
+    "trio_caracteres": [1.0, 0.33, 0.33],
+    "bistrots_D04_D05": [9.6, 0.25],
+    "mediane_toutes_paires": 24.4,
+    "paires_confondables": ["D04/D05", "D04/D09", "D05/D09", "D05/D11"],
+    "familles_utilisees": 8
+  },
+  "C": {
+    "trio_couleur": [2.4, 21.4, 20.0],
+    "trio_caracteres": [1.0, 0.0, 0.0],
+    "bistrots_D04_D05": [15.2, 0.0],
+    "mediane_toutes_paires": 21.4,
+    "paires_confondables": ["D01/D02", "D01/D05", "D01/D06", "D02/D05", "D02/D06", "D09/D10"],
+    "familles_utilisees": 10
+  }
+}

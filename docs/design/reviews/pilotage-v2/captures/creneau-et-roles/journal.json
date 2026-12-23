@@ -1,0 +1,621 @@
+{
+  "results": [
+    {
+      "name": "1440x900 carnet : ordre",
+      "ok": true,
+      "detail": "20:15 Bob 20:30 Alice 21:00 Camille"
+    },
+    {
+      "name": "1440x900 carnet : 20:30, plus de 20:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 carnet 20 h 10 : Alice sans « Marquer absent »",
+      "ok": true,
+      "detail": "Annuler"
+    },
+    {
+      "name": "1440x900 carnet 20 h 10 : Bob sans « Marquer absent »",
+      "ok": true,
+      "detail": "Annuler"
+    },
+    {
+      "name": "1440x900-carnet-20h10 : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 carnet 20 h 30 : « Marquer absent » apparaît",
+      "ok": true,
+      "detail": "Annuler,Marquer absent"
+    },
+    {
+      "name": "1440x900 carnet : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 briefing : créneaux",
+      "ok": true,
+      "detail": "20:15 Bob 20:30 Alice 21:00 Camille"
+    },
+    {
+      "name": "1440x900-briefing : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 briefing : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 salle : Bob à 20:15",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 salle : 20:30 pour Alice, pas 20:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 salle : aucune commande « absent »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 salle : installation selon le rôle",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "1440x900-salle : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 salle : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900-pilotage-20h : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 pilotage 20 h : Bob à 20 h 15 seul",
+      "ok": true,
+      "detail": "20 h – 20 h 304 couverts, 1 réservation 20 h 15 4 personnes Bob Lambert Voir les réservations"
+    },
+    {
+      "name": "1440x900 pilotage 20 h 30 : Alice seule",
+      "ok": true,
+      "detail": "20 h 30 – 21 h2 couverts, 1 réservation 20 h 30 2 personnes Alice Martin Voir les réservations"
+    },
+    {
+      "name": "1440x900-pilotage-20h30 : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 pilotage : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 carnet lecture seule : aucune commande",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "1440x900-carnet-lecture : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 carnet-lecture : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 salle : Bob à 20:15",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 salle : 20:30 pour Alice, pas 20:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 salle : aucune commande « absent »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 salle : installation selon le rôle",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "1440x900-salle-lecture : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 salle-lecture : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 carnet : « Actualiser la demande » ≥ 44 px",
+      "ok": true,
+      "detail": "44px"
+    },
+    {
+      "name": "1440x900-carnet-actualiser : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 salle : « Actualiser la demande » ≥ 44 px",
+      "ok": true,
+      "detail": "44px"
+    },
+    {
+      "name": "1440x900-salle-actualiser : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 actualiser : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 retard annoncé : badge visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 retard annoncé : créneau inchangé",
+      "ok": true,
+      "detail": "20:00 Alice"
+    },
+    {
+      "name": "1440x900-carnet-retard-annonce : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 retard-annonce : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 carnet : ordre",
+      "ok": true,
+      "detail": "Bob 20:15 Alice 20:30 Camille 21:00"
+    },
+    {
+      "name": "390x844 carnet : 20:30, plus de 20:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 carnet 20 h 10 : Alice sans « Marquer absent »",
+      "ok": true,
+      "detail": "Annuler"
+    },
+    {
+      "name": "390x844 carnet 20 h 10 : Bob sans « Marquer absent »",
+      "ok": true,
+      "detail": "Annuler"
+    },
+    {
+      "name": "390x844-carnet-20h10 : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 carnet 20 h 30 : « Marquer absent » apparaît",
+      "ok": true,
+      "detail": "Annuler,Marquer absent"
+    },
+    {
+      "name": "390x844 carnet : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 briefing : créneaux",
+      "ok": true,
+      "detail": "20:15 Bob 20:30 Alice 21:00 Camille"
+    },
+    {
+      "name": "390x844-briefing : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 briefing : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 salle : Bob à 20:15",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 salle : 20:30 pour Alice, pas 20:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 salle : aucune commande « absent »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 salle : installation selon le rôle",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "390x844-salle : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 salle : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844-pilotage-20h : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 pilotage 20 h : Bob à 20 h 15 seul",
+      "ok": true,
+      "detail": "20 h – 20 h 30 4 couverts, 1 réservation 20 h 15 4 personnes Bob Lambert Voir les réservations"
+    },
+    {
+      "name": "390x844 pilotage 20 h 30 : Alice seule",
+      "ok": true,
+      "detail": "20 h 30 – 21 h 2 couverts, 1 réservation 20 h 30 2 personnes Alice Martin Voir les réservations"
+    },
+    {
+      "name": "390x844-pilotage-20h30 : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 pilotage : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 carnet lecture seule : aucune commande",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "390x844-carnet-lecture : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 carnet-lecture : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 salle : Bob à 20:15",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 salle : 20:30 pour Alice, pas 20:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 salle : aucune commande « absent »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 salle : installation selon le rôle",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "390x844-salle-lecture : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 salle-lecture : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 carnet : « Actualiser la demande » ≥ 44 px",
+      "ok": true,
+      "detail": "44px"
+    },
+    {
+      "name": "390x844-carnet-actualiser : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 salle : « Actualiser la demande » ≥ 44 px",
+      "ok": true,
+      "detail": "44px"
+    },
+    {
+      "name": "390x844-salle-actualiser : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 actualiser : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 retard annoncé : badge visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 retard annoncé : créneau inchangé",
+      "ok": true,
+      "detail": "Alice 20:00"
+    },
+    {
+      "name": "390x844-carnet-retard-annonce : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 retard-annonce : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 carnet : ordre",
+      "ok": true,
+      "detail": "20:15 Bob 20:30 Alice 21:00 Camille"
+    },
+    {
+      "name": "820x1180 carnet : 20:30, plus de 20:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 carnet 20 h 10 : Alice sans « Marquer absent »",
+      "ok": true,
+      "detail": "Annuler"
+    },
+    {
+      "name": "820x1180 carnet 20 h 10 : Bob sans « Marquer absent »",
+      "ok": true,
+      "detail": "Annuler"
+    },
+    {
+      "name": "820x1180-carnet-20h10 : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 carnet 20 h 30 : « Marquer absent » apparaît",
+      "ok": true,
+      "detail": "Annuler,Marquer absent"
+    },
+    {
+      "name": "820x1180 carnet : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 briefing : créneaux",
+      "ok": true,
+      "detail": "20:15 Bob 20:30 Alice 21:00 Camille"
+    },
+    {
+      "name": "820x1180-briefing : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 briefing : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 salle : Bob à 20:15",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 salle : 20:30 pour Alice, pas 20:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 salle : aucune commande « absent »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 salle : installation selon le rôle",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "820x1180-salle : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 salle : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180-pilotage-20h : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 pilotage 20 h : Bob à 20 h 15 seul",
+      "ok": true,
+      "detail": "20 h – 20 h 304 couverts, 1 réservation 20 h 15 4 personnes Bob Lambert Voir les réservations"
+    },
+    {
+      "name": "820x1180 pilotage 20 h 30 : Alice seule",
+      "ok": true,
+      "detail": "20 h 30 – 21 h2 couverts, 1 réservation 20 h 30 2 personnes Alice Martin Voir les réservations"
+    },
+    {
+      "name": "820x1180-pilotage-20h30 : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 pilotage : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 carnet lecture seule : aucune commande",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "820x1180-carnet-lecture : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 carnet-lecture : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 salle : Bob à 20:15",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 salle : 20:30 pour Alice, pas 20:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 salle : aucune commande « absent »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 salle : installation selon le rôle",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "820x1180-salle-lecture : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 salle-lecture : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 carnet : « Actualiser la demande » ≥ 44 px",
+      "ok": true,
+      "detail": "44px"
+    },
+    {
+      "name": "820x1180-carnet-actualiser : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 salle : « Actualiser la demande » ≥ 44 px",
+      "ok": true,
+      "detail": "44px"
+    },
+    {
+      "name": "820x1180-salle-actualiser : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 actualiser : aucune écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 retard annoncé : badge visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 retard annoncé : créneau inchangé",
+      "ok": true,
+      "detail": "20:00 Alice"
+    },
+    {
+      "name": "820x1180-carnet-retard-annonce : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 retard-annonce : aucune écriture",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "observed": {
+    "1440x900": {
+      "carnet": "20:15 Bob 20:30 Alice 21:00 Camille | 20 h 10 : Annuler | 20 h 30 : Annuler, Marquer absent",
+      "briefing": "20:15 Bob 20:30 Alice 21:00 Camille",
+      "salle": "20:30 | aucune commande",
+      "pilotage": "20 h – 20 h 304 couverts, 1 réservation 20 h 15 4 personnes Bob Lambert Voir les réservations / 20 h 30 – 21 h2 couverts, 1 réservation 20 h 30 2 personnes Alice Martin Voir les réservations",
+      "carnetLecture": "0 commande(s)",
+      "actualiser-carnet": "44px",
+      "actualiser-salle": "44px",
+      "retard": "20:00 Alice | badge « vers 20 h 20 »"
+    },
+    "390x844": {
+      "carnet": "Bob 20:15 Alice 20:30 Camille 21:00 | 20 h 10 : Annuler | 20 h 30 : Annuler, Marquer absent",
+      "briefing": "20:15 Bob 20:30 Alice 21:00 Camille",
+      "salle": "20:30 | aucune commande",
+      "pilotage": "20 h – 20 h 30 4 couverts, 1 réservation 20 h 15 4 personnes Bob Lambert Voir les réservations / 20 h 30 – 21 h 2 couverts, 1 réservation 20 h 30 2 personnes Alice Martin Voir les réservations",
+      "carnetLecture": "0 commande(s)",
+      "actualiser-carnet": "44px",
+      "actualiser-salle": "44px",
+      "retard": "Alice 20:00 | badge « vers 20 h 20 »"
+    },
+    "820x1180": {
+      "carnet": "20:15 Bob 20:30 Alice 21:00 Camille | 20 h 10 : Annuler | 20 h 30 : Annuler, Marquer absent",
+      "briefing": "20:15 Bob 20:30 Alice 21:00 Camille",
+      "salle": "20:30 | aucune commande",
+      "pilotage": "20 h – 20 h 304 couverts, 1 réservation 20 h 15 4 personnes Bob Lambert Voir les réservations / 20 h 30 – 21 h2 couverts, 1 réservation 20 h 30 2 personnes Alice Martin Voir les réservations",
+      "carnetLecture": "0 commande(s)",
+      "actualiser-carnet": "44px",
+      "actualiser-salle": "44px",
+      "retard": "20:00 Alice | badge « vers 20 h 20 »"
+    }
+  }
+}

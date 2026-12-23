@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{nom}}</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+  body{margin:0;padding:0;background:#E9EEEA}
+  .mail{max-width:600px;margin:0 auto;background:#BCD8CC;color:#14362D;font-family:Karla,Arial,sans-serif;font-size:16px;line-height:1.5;overflow-wrap:break-word}
+  .tete{padding:36px 24px 28px}
+  h1{margin:0;font-family:Gloock,Georgia,serif;font-weight:400;font-size:52px;line-height:1.05}
+  .adresse{margin:8px 0 0;font-size:15px}
+
+  .poids{padding:0 24px;white-space:nowrap;font-size:0;line-height:0}
+  .etalon,.petit{display:inline-block;vertical-align:bottom;margin-right:8px}
+  .etalon{width:122px;white-space:normal;text-align:center;color:#14241E}
+  .bouton-poids{width:44px;height:14px;margin:0 auto;background:#B8944F;border-radius:5px 5px 2px 2px}
+  .col{width:22px;height:9px;margin:0 auto;background:#9C7A39}
+  .corps-poids{background:#B8944F;border-radius:9px 9px 0 0;border-top:4px solid #D8BC7C;padding:10px 4px 12px}
+  .corps-poids span{display:block;font-size:15px;line-height:1.2}
+  .corps-poids .num{font-family:Gloock,Georgia,serif;font-size:58px;line-height:1.05}
+  .petit{fill:#B8944F}
+  .comptoir{height:8px;background:#14362D}
+
+  .carte{background:#FBF8EF;padding:32px 24px 36px}
+  .quand{margin:0 0 14px;font-size:17px}
+  .quand span{display:inline-block}
+  .quand span::first-letter{text-transform:uppercase}
+  h2{margin:0;font-family:Gloock,Georgia,serif;font-weight:400;font-size:36px;line-height:1.18}
+  h2::first-letter{text-transform:uppercase}
+  .prix{margin-top:14px;font-family:Gloock,Georgia,serif;font-size:28px;color:#6F541C}
+  .heures{margin:22px 0 0;padding-top:16px;border-top:1px solid #B8944F}
+  .action{margin-top:26px}
+  .action a{display:inline-block;background:#14362D;color:#FBF8EF;text-decoration:none;font-weight:700;font-size:17px;padding:15px 28px;border-radius:4px}
+  .mot{margin:26px 0 0}
+
+  .pied{padding:22px 24px 28px;font-size:12px;line-height:1.6}
+  .pied p{margin:0 0 6px}
+  .pied a{color:#14362D}
+</style>
+</head>
+<body>
+<div class="mail">
+
+  <div class="tete">
+    <h1>{{nom}}</h1>
+    <p class="adresse">{{adresse}}</p>
+  </div>
+
+  <div class="poids">
+    <div class="etalon">
+      <div class="bouton-poids"></div>
+      <div class="col"></div>
+      <div class="corps-poids">
+        <span>{{jour}}</span>
+        <span class="num">{{jour_num}}</span>
+        <span>{{mois}}</span>
+      </div>
+    </div>
+    <svg class="petit" width="56" height="70" viewBox="0 0 80 100" aria-hidden="true"><path d="M26 0h28v13H46v9h28q6 0 6 6v72H0V28q0-6 6-6h28v-9h-8z"/></svg>
+    <svg class="petit" width="42" height="52" viewBox="0 0 80 100" aria-hidden="true"><path d="M26 0h28v13H46v9h28q6 0 6 6v72H0V28q0-6 6-6h28v-9h-8z"/></svg>
+    <svg class="petit" width="31" height="39" viewBox="0 0 80 100" aria-hidden="true"><path d="M26 0h28v13H46v9h28q6 0 6 6v72H0V28q0-6 6-6h28v-9h-8z"/></svg>
+    <svg class="petit" width="22" height="28" viewBox="0 0 80 100" aria-hidden="true"><path d="M26 0h28v13H46v9h28q6 0 6 6v72H0V28q0-6 6-6h28v-9h-8z"/></svg>
+  </div>
+  <div class="comptoir"></div>
+
+  <div class="carte">
+    <p class="quand"><span>le {{date}}, {{moment}}</span></p>
+    <h2>{{plat}}</h2>
+    <div data-si="prix">
+      <div class="prix">{{prix}}&nbsp;{{unite}}</div>
+    </div>
+    <p class="heures">Horaires : {{heures}}</p>
+    <div class="action" data-si="reservation">
+      <a href="#">Réserver votre table</a>
+    </div>
+    <p class="mot">Au plaisir de vous accueillir.</p>
+  </div>
+
+  <div class="pied">
+    <p>{{nom}}, {{adresse}}</p>
+    <p>Vous recevez cet e-mail parce que vous avez accepté nos messages. <a href="#">Se désinscrire</a></p>
+    <p>Exemple de démonstration : rien n’a été envoyé.</p>
+  </div>
+
+</div>
+</body>
+</html>

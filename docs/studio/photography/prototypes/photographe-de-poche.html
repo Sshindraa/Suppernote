@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Photographe de poche · prototype</title>
+<style>
+  :root{--bg:#090909;--card:#131313;--ivory:#f5f5f2;--muted:#9b968c;--line:#262626;--cta:#f3f1ec}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ivory);font:16px/1.45 Inter,system-ui,sans-serif}
+  main{max-width:430px;margin:auto;min-height:100dvh;display:flex;flex-direction:column;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+  h1{font:500 24px/1.2 Fraunces,Georgia,serif;margin:8px 0 6px}
+  p{margin:4px 0;color:var(--muted)}.kicker{font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+  .grow{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px}
+  .actions{display:flex;flex-direction:column;gap:8px;padding-top:16px}
+  button,label.btn{font:inherit;display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ivory);cursor:pointer;text-align:center}
+  .primary{background:var(--cta);color:#111;border-color:var(--cta);font-weight:600}
+  .quiet{border:0;color:var(--muted);min-height:44px}
+  canvas{width:100%;height:auto;border-radius:12px;display:block;touch-action:manipulation}
+  input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+  label.btn:focus-within,button:focus-visible{outline:2px solid #8e877b;outline-offset:2px}
+  .note{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px;font-size:14px}
+  .check{display:flex;gap:10px;align-items:flex-start;font-size:14px}.check input{width:22px;height:22px;flex:none}
+  [hidden]{display:none!important}
+</style>
+<main>
+  <!-- 1. La demande : une raison, un geste -->
+  <section id="ask" class="grow">
+    <div class="grow">
+      <p class="kicker">Jeudi midi · Blanquette</p>
+      <h1>Une photo de l’assiette, près de la fenêtre.</h1>
+      <p>Elle accompagnera l’invitation de jeudi. Vous n’avez rien d’autre à régler.</p>
+    </div>
+    <div class="actions">
+      <label class="btn primary">Prendre la photo<input id="shot" type="file" accept="image/*" capture="environment"></label>
+      <label class="btn">Choisir plusieurs photos<input id="many" type="file" accept="image/*" multiple></label>
+      <button class="quiet" id="none">Sans photo</button>
+    </div>
+  </section>
+
+  <!-- 2. Le résultat : une image, au plus un conseil -->
+  <section id="review" class="grow" hidden>
+    <p class="kicker" id="which"></p>
+    <h1 id="verdict"></h1>
+    <div id="view"></div>
+    <p id="hint">Maintenez l’image pour voir l’original.</p>
+    <p id="advice" class="note" hidden></p>
+    <label class="check"><input type="checkbox" id="rights"> <span>C’est bien le plat servi et j’ai le droit d’utiliser cette photo pour mes e-mails et mes réseaux.</span></label>
+    <div class="actions">
+      <button class="primary" id="keep">Garder cette photo</button>
+      <button id="original">Utiliser la version originale</button>
+      <label class="btn quiet">Reprendre<input id="again" type="file" accept="image/*" capture="environment"></label>
+    </div>
+  </section>
+
+  <section id="done" class="grow" hidden>
+    <div class="grow"><h1 id="doneTitle"></h1><p id="doneText"></p></div>
+    <div class="actions"><button onclick="location.reload()">Recommencer l’essai</button></div>
+  </section>
+  <p class="kicker">Prototype local : vos photos restent dans ce navigateur, rien n’est envoyé ni enregistré.</p>
+</main>
+<script src="photo-core.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const show = (id) => ['ask', 'review', 'done'].forEach((s) => ($('#' + s).hidden = s !== id));
+const read = (file) => new Promise((res, rej) => { const url = URL.createObjectURL(file); const i = new Image(); i.onload = () => { URL.revokeObjectURL(url); res(i); }; i.onerror = () => { URL.revokeObjectURL(url); rej(new Error('illisible')); }; i.src = url; });
+
+// Un seul conseil à la fois, le plus utile, formulé comme un geste.
+const ADVICE = {
+  floue: 'La photo est floue. Essuyez l’objectif, touchez le plat à l’écran, puis reprenez.',
+  doute: 'Regardez le détail : si le plat n’est pas net, reprenez en posant les coudes.',
+  reflet: 'Un reflet a effacé une partie de l’assiette. Tournez-la d’un quart de tour.',
+  sombre: 'Approchez-vous de la fenêtre pour la prochaine.',
+  petite: 'Cette image est trop petite pour une publication.',
+};
+
+let original, fixed, info;
+async function handle(files) {
+  if (!files.length) return;
+  const candidates = [];
+  for (const f of [...files].slice(0, 6)) {
+    try { const img = await read(f); candidates.push({ img, m: PhotoCore.measure(img) }); } catch { /* fichier ignoré */ }
+  }
+  if (!candidates.length) { alertInline('Ce fichier ne peut pas être lu. Essayez une autre photo.'); return; }
+  // Meilleure image : d'abord celles sans défaut irrécupérable, puis la plus nette.
+  const bad = (c) => (c.m.sharpness < 25) + (c.m.clippedHigh > 0.06);
+  candidates.sort((a, b) => bad(a) - bad(b) || b.m.sharpness - a.m.sharpness);
+  const best = candidates[0];
+  info = best.m;
+  original = PhotoCore.crop(best.img, 4 / 5, [0.5, 0.5], 1000);
+  fixed = PhotoCore.crop(PhotoCore.correct(best.img, best.m), 4 / 5, [0.5, 0.5], 1000);
+  const flags = PhotoCore.diagnose(best.m);
+  const blocking = best.m.sharpness < 25 || best.m.clippedHigh > 0.06;
+  $('#which').textContent = candidates.length > 1 ? `La plus nette de vos ${candidates.length} photos` : 'Votre photo';
+  $('#verdict').textContent = blocking ? 'Il vaut mieux la reprendre.' : 'Lumière et cadrage ajustés.';
+  $('#advice').hidden = !flags.length;
+  if (flags.length) $('#advice').textContent = ADVICE[flags[0].code] || flags[0].text;
+  $('#keep').classList.toggle('primary', !blocking);
+  $('#view').replaceChildren(fixed);
+  const hold = (on) => $('#view').replaceChildren(on ? original : fixed);
+  $('#view').onpointerdown = () => hold(true);
+  $('#view').onpointerup = $('#view').onpointerleave = $('#view').onpointercancel = () => hold(false);
+  show('review');
+}
+function alertInline(text) { $('#ask p:last-of-type').textContent = text; }
+function finish(title, text) { $('#doneTitle').textContent = title; $('#doneText').textContent = text; show('done'); }
+function keep(version) {
+  if (!$('#rights').checked) { $('#rights').focus(); $('#rights').parentElement.classList.add('note'); return; }
+  finish('Rangée avec la blanquette.', `${version} · prise le ${new Date().toLocaleDateString('fr-FR')} · e-mail et réseaux. Netteté mesurée ${info.sharpness}. Dans ce prototype, rien n’est réellement enregistré.`);
+}
+['shot', 'many', 'again'].forEach((id) => ($('#' + id).onchange = (e) => handle(e.target.files)));
+$('#keep').onclick = () => keep('Version ajustée, original conservé');
+$('#original').onclick = () => keep('Version originale');
+$('#none').onclick = () => finish('Invitation sans photo.', 'Le nom du plat et la date suffisent. Studio ne redemandera pas de photo pour ce service.');
+</script>
+</html>

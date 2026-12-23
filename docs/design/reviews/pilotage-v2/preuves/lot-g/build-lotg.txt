@@ -1,0 +1,110 @@
+
+> @suppernote/dashboard@0.0.1 build /Users/hamza/Projects/Suppernote/apps/dashboard
+> bash ../../scripts/build/guard-next-build.sh 3000 dashboard && next build --webpack
+
+▲ Next.js 16.4.6 (webpack)
+- Environments: .env.local, .env
+✓ Running next.config.js took 445ms
+- Experiments (use with caution):
+  ⨯ webpackBuildWorker
+
+  Creating an optimized production build ...
+⚠ Compiled with warnings in 15.9s
+
+../../node_modules/.pnpm/require-in-the-middle@8.0.1/node_modules/require-in-the-middle/index.js
+Critical dependency: require function is used in a way in which dependencies cannot be statically extracted
+
+Import trace for requested module:
+../../node_modules/.pnpm/require-in-the-middle@8.0.1/node_modules/require-in-the-middle/index.js
+../../node_modules/.pnpm/@opentelemetry+instrumentation@0.220.0_@opentelemetry+api@1.9.1/node_modules/@opentelemetry/instrumentation/build/esm/platform/node/instrumentation.js
+../../node_modules/.pnpm/@opentelemetry+instrumentation@0.220.0_@opentelemetry+api@1.9.1/node_modules/@opentelemetry/instrumentation/build/esm/platform/node/index.js
+../../node_modules/.pnpm/@opentelemetry+instrumentation@0.220.0_@opentelemetry+api@1.9.1/node_modules/@opentelemetry/instrumentation/build/esm/platform/index.js
+../../node_modules/.pnpm/@opentelemetry+instrumentation@0.220.0_@opentelemetry+api@1.9.1/node_modules/@opentelemetry/instrumentation/build/esm/index.js
+../../node_modules/.pnpm/@sentry+node@10.78.0_@opentelemetry+core@2.8.0_@opentelemetry+api@1.9.1_/node_modules/@sentry/node/build/cjs/integrations/tracing/express.js
+../../node_modules/.pnpm/@sentry+node@10.78.0_@opentelemetry+core@2.8.0_@opentelemetry+api@1.9.1_/node_modules/@sentry/node/build/cjs/index.js
+../../node_modules/.pnpm/@sentry+nextjs@10.78.0_@opentelemetry+core@2.8.0_@opentelemetry+api@1.9.1__@opentelemet_2684d9b3393582937463af5fbbb3a902/node_modules/@sentry/nextjs/build/cjs/index.server.js
+
+  Running TypeScript ...
+  Finished TypeScript in 3.7s ...
+  Collecting page data using 9 workers ...
+  Generating static pages using 9 workers (0/16) ...
+  Generating static pages using 9 workers (4/16) 
+  Generating static pages using 9 workers (8/16) 
+  Generating static pages using 9 workers (12/16) 
+✓ Generating static pages using 9 workers (16/16) in 479ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /admin
+├ ƒ /admin/capacity
+├ ƒ /admin/demo-requests
+├ ƒ /admin/health
+├ ƒ /admin/margin
+├ ƒ /admin/onboarding
+├ ƒ /admin/provisioning
+├ ƒ /api/auth/sync
+├ ƒ /api/proxy/[...path]
+├ ƒ /api/reservation-management
+├ ƒ /assistants-ia
+├ ƒ /dashboard
+├ ƒ /dashboard/admin/capacity
+├ ƒ /dashboard/admin/demo-requests
+├ ƒ /dashboard/admin/health
+├ ƒ /dashboard/admin/margin
+├ ƒ /dashboard/admin/onboarding
+├ ƒ /dashboard/admin/provisioning
+├ ƒ /dashboard/agentic
+├ ƒ /dashboard/billing
+├ ƒ /dashboard/briefing
+├ ƒ /dashboard/caisse
+├ ƒ /dashboard/calls
+├ ƒ /dashboard/connect
+├ ƒ /dashboard/connect/pilot
+├ ƒ /dashboard/copilot/quality
+├ ƒ /dashboard/customers
+├ ƒ /dashboard/customers/crm
+├ ƒ /dashboard/customers/crm/[id]
+├ ƒ /dashboard/customers/crm/duplicates
+├ ƒ /dashboard/customers/crm/groups
+├ ƒ /dashboard/distribution
+├ ƒ /dashboard/events
+├ ƒ /dashboard/experiences
+├ ƒ /dashboard/floor-plan
+├ ƒ /dashboard/gift-card-packs
+├ ƒ /dashboard/gift-cards
+├ ƒ /dashboard/loyalty
+├ ƒ /dashboard/marketing
+├ ƒ /dashboard/marketing/campaigns/new
+├ ƒ /dashboard/marketing/fill-service
+├ ƒ /dashboard/marketing/segments
+├ ƒ /dashboard/offers
+├ ƒ /dashboard/reactivation
+├ ƒ /dashboard/reputation
+├ ƒ /dashboard/reservations
+├ ƒ /dashboard/settings
+├ ƒ /dashboard/usage
+├ ƒ /dashboard/widget
+├ ƒ /demo
+├ ƒ /garantie
+├ ƒ /legal
+├ ƒ /login/[[...slug]]
+├ ƒ /mcp
+├ ƒ /onboarding
+├ ƒ /onboarding/[step]
+├ ƒ /pricing
+├ ƒ /privacy
+├ ƒ /r
+├ ƒ /r/[code]
+├ ƒ /r/demo
+├ ƒ /register/[[...slug]]
+├ ƒ /solutions/assistant-telephonique-restaurant
+└ ƒ /widget/[restaurantId]
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+

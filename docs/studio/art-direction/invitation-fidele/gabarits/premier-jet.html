@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{nom}}</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+  body{margin:0;padding:0;background:#e4dccb;}
+  .mail{max-width:600px;margin:0 auto;background:#f6f0e3;color:#22201c;font-family:'Karla',Arial,sans-serif;font-size:16px;line-height:1.5;text-align:center;overflow-wrap:break-word;}
+  .linteau{background:#1f3d35;color:#f6f0e3;padding:30px 20px 22px;border-bottom:8px solid #b4532f;}
+  .nom{margin:0;font-family:'Young Serif',Georgia,serif;font-weight:400;font-size:42px;line-height:1.12;}
+  .porte{width:100%;border-collapse:collapse;table-layout:fixed;}
+  .porte td{padding:0;vertical-align:middle;}
+  .porte .vantail{width:16%;vertical-align:top;}
+  .vantail svg{display:block;width:100%;height:210px;}
+  .jour,.mois{margin:0;font-size:17px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#1f3d35;}
+  .num{margin:2px 0;font-family:'Young Serif',Georgia,serif;font-size:92px;line-height:1;color:#b4532f;}
+  .carte{padding:26px 28px 8px;}
+  .accroche{margin:0 0 26px;font-size:18px;}
+  .rubrique{margin:0 0 10px;font-size:14px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8d3e21;}
+  .plat{margin:0;font-family:'Young Serif',Georgia,serif;font-weight:400;font-size:31px;line-height:1.25;hyphens:auto;overflow-wrap:anywhere;}
+  .prix{margin:14px 0 0;font-family:'Young Serif',Georgia,serif;font-size:24px;color:#1f3d35;}
+  .action{padding:24px 28px 4px;}
+  .bouton{display:inline-block;background:#1f3d35;color:#f6f0e3;text-decoration:none;font-weight:700;font-size:17px;padding:15px 34px;border-radius:3px;}
+  .infos{margin:28px 28px 0;padding:20px 0 26px;border-top:1px solid #bfb29a;font-size:15px;}
+  .infos p{margin:0 0 4px;}
+  .pied{background:#1f3d35;color:#f6f0e3;padding:18px 20px 20px;font-size:12px;}
+  .pied p{margin:0 0 6px;}
+  .pied a{color:#f6f0e3;}
+</style>
+</head>
+<body>
+<div class="mail">
+
+  <div class="linteau">
+    <h1 class="nom">{{nom}}</h1>
+  </div>
+
+  <table class="porte" role="presentation">
+    <tr>
+      <td class="vantail">
+        <svg viewBox="0 0 96 210" preserveAspectRatio="none" aria-hidden="true">
+          <polygon points="0,0 96,18 96,192 0,210" fill="#2d554a"/>
+          <g stroke="#1f3d35" stroke-width="3" fill="none">
+            <path d="M32 6V204M64 12V198"/>
+          </g>
+          <g stroke="#173029" stroke-width="10" fill="none">
+            <path d="M0 34L96 46M0 176L96 164M0 176L96 46"/>
+          </g>
+        </svg>
+      </td>
+      <td>
+        <p class="jour">{{jour}}</p>
+        <p class="num">{{jour_num}}</p>
+        <p class="mois">{{mois}}</p>
+      </td>
+      <td class="vantail">
+        <svg viewBox="0 0 96 210" preserveAspectRatio="none" aria-hidden="true">
+          <polygon points="96,0 0,18 0,192 96,210" fill="#2d554a"/>
+          <g stroke="#1f3d35" stroke-width="3" fill="none">
+            <path d="M64 6V204M32 12V198"/>
+          </g>
+          <g stroke="#173029" stroke-width="10" fill="none">
+            <path d="M96 34L0 46M96 176L0 164M96 176L0 46"/>
+          </g>
+        </svg>
+      </td>
+    </tr>
+  </table>
+
+  <div class="carte">
+    <p class="accroche">La porte vous est ouverte {{moment}}.</p>
+    <p class="rubrique">Au menu</p>
+    <h2 class="plat">{{plat}}</h2>
+    <div data-si="prix">
+      <p class="prix">{{prix}}&nbsp;{{unite}}</p>
+    </div>
+  </div>
+
+  <div class="action" data-si="reservation">
+    <a class="bouton" href="#reservation">Réserver ma table</a>
+  </div>
+
+  <div class="infos">
+    <p><strong>{{date}}</strong>, {{heures}}</p>
+    <p>{{adresse}}</p>
+  </div>
+
+  <div class="pied">
+    <p>{{nom}} · {{adresse}}</p>
+    <p><a href="#desinscription">Se désinscrire</a></p>
+    <p>Exemple de démonstration : rien n’a été envoyé.</p>
+  </div>
+
+</div>
+</body>
+</html>

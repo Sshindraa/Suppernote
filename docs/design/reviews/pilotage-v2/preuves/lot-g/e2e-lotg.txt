@@ -1,0 +1,27 @@
+
+Running 21 tests using 1 worker
+
+  -   1 [iphone-13] › e2e/dashboard-viewport.spec.ts:4:5 › la synthèse du jour tient dans la fenêtre d’un Mac
+  ✓   2 [iphone-13] › e2e/dashboard.spec.ts:47:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › le header Pilotage ne chevauche pas la première dimension (2.8s)
+  ✓   3 [iphone-13] › e2e/dashboard.spec.ts:62:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › les quatre dimensions s’affichent avec les données du scénario, sans état d’erreur (2.6s)
+  ✓   4 [iphone-13] › e2e/dashboard.spec.ts:90:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › la frise ouvre le détail au clic et le referme au clavier sans perdre le focus (2.6s)
+  ✓   5 [iphone-13] › e2e/dashboard.spec.ts:102:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › la simulation « Voir l’impact » reste locale (zéro écriture) et Retour restaure le focus (2.4s)
+  ✓   6 [iphone-13] › e2e/dashboard.spec.ts:115:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › les définitions s’ouvrent depuis le chiffre concerné au clavier (2.6s)
+  ✓   7 [iphone-13] › e2e/dashboard.spec.ts:127:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › la période ne présente qu’une seule synthèse chiffrée et l’approfondissement réutilise les graphiques (3.5s)
+  -   8 [ipad-mini] › e2e/dashboard-viewport.spec.ts:4:5 › la synthèse du jour tient dans la fenêtre d’un Mac
+  ✓   9 [ipad-mini] › e2e/dashboard.spec.ts:47:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › le header Pilotage ne chevauche pas la première dimension (2.4s)
+  ✓  10 [ipad-mini] › e2e/dashboard.spec.ts:62:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › les quatre dimensions s’affichent avec les données du scénario, sans état d’erreur (2.4s)
+  ✓  11 [ipad-mini] › e2e/dashboard.spec.ts:90:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › la frise ouvre le détail au clic et le referme au clavier sans perdre le focus (2.5s)
+  ✓  12 [ipad-mini] › e2e/dashboard.spec.ts:102:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › la simulation « Voir l’impact » reste locale (zéro écriture) et Retour restaure le focus (2.7s)
+  ✓  13 [ipad-mini] › e2e/dashboard.spec.ts:115:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › les définitions s’ouvrent depuis le chiffre concerné au clavier (2.8s)
+  ✓  14 [ipad-mini] › e2e/dashboard.spec.ts:127:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › la période ne présente qu’une seule synthèse chiffrée et l’approfondissement réutilise les graphiques (3.3s)
+  ✓  15 [desktop-1440] › e2e/dashboard-viewport.spec.ts:4:5 › la synthèse du jour tient dans la fenêtre d’un Mac (1.9s)
+  ✓  16 [desktop-1440] › e2e/dashboard.spec.ts:47:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › le header Pilotage ne chevauche pas la première dimension (1.9s)
+  ✓  17 [desktop-1440] › e2e/dashboard.spec.ts:62:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › les quatre dimensions s’affichent avec les données du scénario, sans état d’erreur (1.8s)
+  ✓  18 [desktop-1440] › e2e/dashboard.spec.ts:90:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › la frise ouvre le détail au clic et le referme au clavier sans perdre le focus (1.9s)
+  ✓  19 [desktop-1440] › e2e/dashboard.spec.ts:102:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › la simulation « Voir l’impact » reste locale (zéro écriture) et Retour restaure le focus (1.9s)
+  ✓  20 [desktop-1440] › e2e/dashboard.spec.ts:115:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › les définitions s’ouvrent depuis le chiffre concerné au clavier (2.5s)
+  ✓  21 [desktop-1440] › e2e/dashboard.spec.ts:127:7 › Dashboard /dashboard — Pilotage V2, stabilité et non-régression › la période ne présente qu’une seule synthèse chiffrée et l’approfondissement réutilise les graphiques (2.7s)
+
+  2 skipped
+  19 passed (48.9s)

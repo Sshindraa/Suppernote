@@ -10,6 +10,7 @@
 
 ### À finir
 
+- [ ] Pilotage V2 : livré et validé localement (`t_1ed737c4`, working tree `wip/connect-19-12`, aucun commit/push). Livrables `docs/design/reviews/pilotage-v2/` (5 docs, 160 captures après, 10 avant, planche contact). Reste : décision Hamza commit/PR + validation du champ additif `services[].indicators/arrivals` de `GET /dashboard/service-context` ; test utilisateur (compréhension < 5 s) ; arbitrage R1 (cibles 32–40 px à 820×1180 uniquement) ; réserves R2–R4 (fixtures/traçabilité/cosmétique). Confirmation depuis Pilotage, Salle et Réservations (22/12) : `POST /reservations/:id/confirm` (précondition obligatoire ; API puis dashboard, 404 sans écriture sinon). À traiter à part : `.latest-hash` non réécrit au rollback.
 - [ ] Appel réel Chez Suppernote : valider compréhension et épellation (« A, deux S, A, M »), délai de relecture, prosodie et répétitions, confirmations, FAQ (terrasse, parking, animaux, inconnu → gérant), anti-bruit (#580, #586–#588). Lire le premier rapport (`voice_call_audio.py report <id>`, statut `linked`), puis décider du style par restaurant pour tous. Renseigner la FAQ pratique de Chez Suppernote, puis étendre à Connect, widget et MCP. Voir `voice-conversation-continuity.md` (#595).
 - [ ] Renommage sokar→suppernote : palier 1 TERMINÉ (staging 24/11, prod 24/11, prod déployée 25/11). Reste : cleanup-compat (≥ 30/11, conditions §3.9 du runbook `docs/runbooks/rename-suppernote-vps.md`), correctif signal du script publié le 10/12 (#799 ; script lancé à la main, jamais par le déploiement). #796 fermée : Deploy Production fonctionne sur le groupe `deploy-prod`. Palier 2 en attente de décision Hamza.
 - [ ] Suppernote : suivre `migration-suppernote.md` (webhooks, monogramme, paquets et démo).
@@ -27,6 +28,7 @@
 - [ ] Croissance : ICP-01/METRIC-01 prêts localement (§10.23), essais exclus. France entière ; présélection publique, contacts et envois autorisés par Hamza. Entretiens et SEO en parallèle ; deux pilotes, recette avant activation.
 - [ ] Évals de contenu : variante « une action par message » **non retenue** (M4 +16,7 pts < +25 ; W2 −13 ; 0/5 bloqueurs ; held-out 4/15 inchangé ; `t_ea81110c`, QA GO `t_4ece0b57`). Prochaine piste P1 : validateur mécanique avant envoi (`docs/TECHNICAL_BACKLOG.md`, EVAL-001). Prompt de production **inchangé** ; toute adoption attend un GO Hamza.
 - [ ] Tracking d'ouverture e-mail — SUSPENDU le 07/12 00:46 (hors chemin critique, volume insuffisant pour une lecture statistique ; priorité `t_018bce98`). WIP local non poussé : `feat/email-open-tracking` (commit `9b1db645`, `EmailOpenEvent` + `GET /api/internal/marketing/email-open-rate`, sans tests ni doc) et `t_f06bb5c0` (bascule séquentielle de l'objet J-3, worktree scratch). En l'état le webhook marketing convertit `email.opened` en `DELIVERED` : aucun taux calculable. Ne rien activer sans décision explicite de Hamza.
+- [ ] Créneau et rôles (local, non commité) : faire valider à Hamza « absent » gardé sur table installée et les commandes STAFF masquées.
 
 ### En attente (externe)
 

@@ -1,0 +1,445 @@
+TAP version 13
+# Subtest: A — belle photo autorisée : conservée telle quelle
+ok 1 - A — belle photo autorisée : conservée telle quelle
+  ---
+  duration_ms: 1.00754
+  type: 'test'
+  ...
+# Subtest: A — autre format : recadrage seulement si le sujet tient
+ok 2 - A — autre format : recadrage seulement si le sujet tient
+  ---
+  duration_ms: 0.42364
+  type: 'test'
+  ...
+# Subtest: B — photo de téléphone sombre : correction réversible
+ok 3 - B — photo de téléphone sombre : correction réversible
+  ---
+  duration_ms: 0.171231
+  type: 'test'
+  ...
+# Subtest: C — vrai plat flou : pas de reconstruction, on redemande
+ok 4 - C — vrai plat flou : pas de reconstruction, on redemande
+  ---
+  duration_ms: 0.152377
+  type: 'test'
+  ...
+# Subtest: D — salle disponible, pas le plat : la salle pour « venir », sans la légender comme le plat
+ok 5 - D — salle disponible, pas le plat : la salle pour « venir », sans la légender comme le plat
+  ---
+  duration_ms: 0.191909
+  type: 'test'
+  ...
+# Subtest: E — rien : typographie, jamais une image inventée
+ok 6 - E — rien : typographie, jamais une image inventée
+  ---
+  duration_ms: 0.068845
+  type: 'test'
+  ...
+# Subtest: F — pas de sollicitation en plein service ni deux fois en quinze jours
+ok 7 - F — pas de sollicitation en plein service ni deux fois en quinze jours
+  ---
+  duration_ms: 0.157434
+  type: 'test'
+  ...
+# Subtest: droit par support : une photo autorisée par e-mail ne sert pas en story
+ok 8 - droit par support : une photo autorisée par e-mail ne sert pas en story
+  ---
+  duration_ms: 0.076561
+  type: 'test'
+  ...
+# Subtest: nouvelle version du plat : l’ancienne photo n’est plus proposée
+ok 9 - nouvelle version du plat : l’ancienne photo n’est plus proposée
+  ---
+  duration_ms: 0.154202
+  type: 'test'
+  ...
+# Subtest: image générée ou refusée : jamais retenue comme photo du plat
+ok 10 - image générée ou refusée : jamais retenue comme photo du plat
+  ---
+  duration_ms: 0.209364
+  type: 'test'
+  ...
+# Subtest: récemment utilisée : une autre passe devant
+ok 11 - récemment utilisée : une autre passe devant
+  ---
+  duration_ms: 0.186041
+  type: 'test'
+  ...
+# Subtest: information de service : aucun plat
+ok 12 - information de service : aucun plat
+  ---
+  duration_ms: 0.057989
+  type: 'test'
+  ...
+# Subtest: déterministe : même entrée, même sortie
+ok 13 - déterministe : même entrée, même sortie
+  ---
+  duration_ms: 0.435032
+  type: 'test'
+  ...
+# Subtest: E8.1 maison — la photo de B (même plat, même version, droits ok) n’est jamais choisie pour A
+not ok 14 - E8.1 maison — la photo de B (même plat, même version, droits ok) n’est jamais choisie pour A
+  ---
+  duration_ms: 1.43952
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:76:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'conserver'
+    - 'typographie'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'typographie'
+  actual: 'conserver'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:78:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E8.1 maison — toutes les branches : façade, salle, équipe, geste, illustration
+not ok 15 - E8.1 maison — toutes les branches : façade, salle, équipe, geste, illustration
+  ---
+  duration_ms: 0.243465
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:81:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    information
+    
+    'x' !== undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual: 'x'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:84:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E8.1 maison — identifiant absent ou provenance inconnue : pas une validation
+not ok 16 - E8.1 maison — identifiant absent ou provenance inconnue : pas une validation
+  ---
+  duration_ms: 0.11316
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:89:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'conserver'
+    - 'typographie'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'typographie'
+  actual: 'conserver'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:90:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E8.2 plat — deux identifiants ou deux versions manquants ne correspondent jamais
+not ok 17 - E8.2 plat — deux identifiants ou deux versions manquants ne correspondent jamais
+  ---
+  duration_ms: 0.171301
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:96:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    {}
+    
+    'p1' !== undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual: 'p1'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:99:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E8.3 story — photo sombre horizontale, le plat tient : corriger PUIS recadrer
+not ok 18 - E8.3 story — photo sombre horizontale, le plat tient : corriger PUIS recadrer
+  ---
+  duration_ms: 0.129759
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:105:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'recadrage'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'recadrage'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:108:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E8.3 story — le plat ne tient pas : corriger et garder le cadre entier
+not ok 19 - E8.3 story — le plat ne tient pas : corriger et garder le cadre entier
+  ---
+  duration_ms: 0.076818
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:110:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'photo_entiere_dans_la_composition'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'photo_entiere_dans_la_composition'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:113:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E8.3 story — le plat tient mais le recadrage serait trop petit : cadre entier
+not ok 20 - E8.3 story — le plat tient mais le recadrage serait trop petit : cadre entier
+  ---
+  duration_ms: 0.107798
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:115:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'entier'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'entier'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:117:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E8.3 — trop petite même en cadre entier : typographie
+ok 21 - E8.3 — trop petite même en cadre entier : typographie
+  ---
+  duration_ms: 0.058531
+  type: 'test'
+  ...
+# Subtest: E8.4 brouillon — les droits sont relus par support, variantes et miniatures comprises
+not ok 22 - E8.4 brouillon — les droits sont relus par support, variantes et miniatures comprises
+  ---
+  duration_ms: 0.106315
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:128:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    'p1' !== null
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ~
+  actual: 'p1'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:132:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E8.4 brouillon — refusée, expirée ou retirée : disparaît partout
+not ok 23 - E8.4 brouillon — refusée, expirée ou retirée : disparaît partout
+  ---
+  duration_ms: 0.469202
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:136:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"rejected":true}
+    + actual - expected
+    
+    + [
+    +   'p1',
+    +   'p1',
+    +   'p1',
+    +   'p1'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: 'p1'
+    1: 'p1'
+    2: 'p1'
+    3: 'p1'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:139:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E8.4 brouillon — ouvert par une autre maison : rien ne s’affiche
+not ok 24 - E8.4 brouillon — ouvert par une autre maison : rien ne s’affiche
+  ---
+  duration_ms: 0.227682
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:145:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   'p1',
+    +   'p1',
+    +   'p1',
+    +   'p1'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: 'p1'
+    1: 'p1'
+    2: 'p1'
+    3: 'p1'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:146:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E8.4 doute — la typographie reste toujours proposée
+not ok 25 - E8.4 doute — la typographie reste toujours proposée
+  ---
+  duration_ms: 0.158372
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:148:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'typographie'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'typographie'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:149:98)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: E8.4 brouillon — le plat a changé depuis l’enregistrement
+not ok 26 - E8.4 brouillon — le plat a changé depuis l’enregistrement
+  ---
+  duration_ms: 0.188065
+  type: 'test'
+  location: '/tmp/avant/decide.test.mjs:151:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   'p1',
+    +   'p1',
+    +   'p1',
+    +   'p1'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: 'p1'
+    1: 'p1'
+    2: 'p1'
+    3: 'p1'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/avant/decide.test.mjs:153:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..26
+# tests 26
+# suites 0
+# pass 14
+# fail 12
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 61.515942

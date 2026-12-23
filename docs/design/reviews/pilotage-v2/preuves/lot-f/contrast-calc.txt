@@ -1,0 +1,16 @@
+alpha=0.38 dark=1.78 light=1.50
+alpha=0.5 dark=2.20 light=1.72
+alpha=0.55 dark=2.41 light=1.83
+alpha=0.6 dark=2.63 light=1.95
+alpha=0.65 dark=2.87 light=2.08
+alpha=0.7 dark=3.13 light=2.22
+alpha=0.75 dark=3.41 light=2.37
+alpha=0.8 dark=3.71 light=2.54
+alpha=0.85 dark=4.02 light=2.72
+alpha=0.9 dark=4.36 light=2.92
+alpha=1 dark=5.09 light=3.38
+muted dark on card 8.27
+muted light on card 4.91
+muted light on bg 4.68
+foreground dark on card 16.57
+foreground light on card 17.96

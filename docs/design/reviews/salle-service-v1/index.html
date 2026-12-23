@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Salle · service en direct · v1</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 1280px;
+        padding: 20px 16px 60px;
+        background: #090909;
+        color: #f3f2ee;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 6px;
+      }
+      h2 {
+        font-size: 19px;
+        margin: 34px 0 10px;
+      }
+      a {
+        color: #e9e4da;
+      }
+      .go {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 14px 0;
+      }
+      .go a {
+        border: 1px solid #444;
+        border-radius: 12px;
+        padding: 12px 16px;
+        text-decoration: none;
+      }
+      .go a.main {
+        background: #f3f1ec;
+        color: #111;
+        font-weight: 700;
+      }
+      .strip {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(230px, 1fr);
+        gap: 12px;
+        overflow-x: auto;
+      }
+      figure {
+        margin: 0;
+      }
+      figure img {
+        width: 100%;
+        border: 1px solid #2c2c2c;
+        border-radius: 12px;
+        display: block;
+      }
+      figcaption {
+        color: #b5b0a5;
+        font-size: 13px;
+        padding: 6px 2px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+      }
+      th,
+      td {
+        border-bottom: 1px solid #2c2c2c;
+        padding: 8px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Salle, service en direct · prototype</h1>
+    <p>
+      Carmelo, vendredi 18 décembre, 19 h 45. Données fictives, gestes simulés, rien n’est envoyé.
+    </p>
+    <p><b>Premier geste :</b> quatre personnes arrivent. Touchez « 4 » après « Sans résa ».</p>
+    <div class="go">
+      <a class="main" href="prototype.html?scene=2">Jouer l’écran (iPad, téléphone, ordinateur)</a>
+      <a href="banc.html">Banc d’essai : six scènes, appareils, rôles, pannes</a>
+      <a href="README.md">Bilan et mini-recette</a>
+    </div>
+    <div class="go">
+      <a href="prototype.html?scene=2&amp;piste=a">Piste A, le plan d’abord</a>
+      <a href="prototype.html?scene=2&amp;piste=b">Piste B, arrivées et plan</a>
+      <a href="captures/existant-820x1180.jpg">Écran actuel (référence)</a>
+    </div>
+
+    <h2>iPad portrait, même salle et même heure, « 4 » touché</h2>
+    <div class="strip">
+      <figure>
+        <img src="captures/existant-820x1180-4.jpg" alt="Écran actuel" />
+        <figcaption>Actuel. Une seule table reste éclairée, sans explication.</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/piste-a-820x1180-4.jpg" alt="Piste A" />
+        <figcaption>A. Grand plan, la fiche se pose dessus.</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/piste-r-820x1180-4.jpg" alt="Version retenue" />
+        <figcaption>
+          Retenue (structure de B). Motif écrit sur chaque table, choix en dessous.
+        </figcaption>
+      </figure>
+    </div>
+    <h2>Téléphone, « 4 » touché</h2>
+    <div class="strip">
+      <figure>
+        <img src="captures/existant-390x844-4.jpg" alt="Écran actuel" />
+        <figcaption>Actuel. « S », « 4 places » illisible sur ivoire.</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/piste-a-390x844-4.jpg" alt="Piste A" />
+        <figcaption>A. La fiche couvre des tables.</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/piste-r-390x844-4.jpg" alt="Version retenue" />
+        <figcaption>Retenue. Le plan n’est jamais recouvert.</figcaption>
+      </figure>
+    </div>
+
+    <h2>Au premier écran, avant tout geste</h2>
+    <div class="strip">
+      <figure>
+        <img src="captures/existant-820x1180.jpg" alt="Écran actuel iPad" />
+        <figcaption>Actuel, iPad</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/piste-a-820x1180.jpg" alt="Piste A iPad" />
+        <figcaption>A, iPad</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/piste-b-820x1180.jpg" alt="Piste B iPad" />
+        <figcaption>B et retenue, iPad</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/existant-390x844.jpg" alt="Écran actuel téléphone" />
+        <figcaption>Actuel, téléphone</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/piste-b-390x844.jpg" alt="Piste B téléphone" />
+        <figcaption>B et retenue, téléphone</figcaption>
+      </figure>
+    </div>
+
+    <h2>19 h 45 en trois gestes</h2>
+    <div class="strip">
+      <figure>
+        <img src="captures/piste-r-820x1180-4.jpg" alt="1" />
+        <figcaption>1. « 4 »</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/parcours-820x1180-table.jpg" alt="2" />
+        <figcaption>2. T14</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/parcours-820x1180-installe.jpg" alt="3" />
+        <figcaption>3. « Installer 4 personnes à T14 »</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/piste-r-390x844-4.jpg" alt="1" />
+        <figcaption>1. « 4 »</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/parcours-390x844-table.jpg" alt="2" />
+        <figcaption>2. T14</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/parcours-390x844-installe.jpg" alt="3" />
+        <figcaption>3. Installé</figcaption>
+      </figure>
+    </div>
+
+    <h2>Gestes comparés</h2>
+    <table>
+      <tr>
+        <th>Besoin</th>
+        <th>Actuel (reproduit)</th>
+        <th>Prototype</th>
+      </tr>
+      <tr>
+        <td>Placer 4 personnes</td>
+        <td>
+          « 4 », table, « Walk-in », « Placer le client » (4).
+          <b>Impossible sur une table réservée plus tard</b> : la fiche propose « Installer » la
+          réservation de 22 h.
+        </td>
+        <td>« 4 », table, « Installer » (3), y compris avant une réservation de 22 h.</td>
+      </tr>
+      <tr>
+        <td>Retrouver une arrivée</td>
+        <td>
+          iPad : lire les noms sur les tables. Téléphone : les noms n’y sont pas, ouvrir les tables
+          une à une.
+        </td>
+        <td>Liste visible (0 geste), un toucher montre la table.</td>
+      </tr>
+      <tr>
+        <td>Libérer une table</td>
+        <td>Table, « Libérer la table » (2), ou appui long (1).</td>
+        <td>Table, « Libérer la table » (2), annulable 5 s. Appui long absent.</td>
+      </tr>
+    </table>
+
+    <h2>Autres salles et thème clair</h2>
+    <div class="strip">
+      <figure>
+        <img src="captures/retenu-1440x900-clair.jpg" alt="Clair 1440" />
+        <figcaption>1440 × 900, clair</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/retenu-1180x820.jpg" alt="iPad paysage" />
+        <figcaption>iPad paysage</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/retenu-820x1180-40-tables.jpg" alt="40 tables" />
+        <figcaption>40 tables</figcaption>
+      </figure>
+      <figure>
+        <img src="captures/retenu-390x844-2-tables.jpg" alt="2 tables" />
+        <figcaption>2 tables, cadrées au centre</figcaption>
+      </figure>
+    </div>
+
+    <h2>Ce qui a été repris d’autres outils</h2>
+    <table>
+      <tr>
+        <th>Source lue</th>
+        <th>Idée gardée ou écartée</th>
+      </tr>
+      <tr>
+        <td><a href="https://help.tablein.com/floor-plan">Tablein, plan de salle</a></td>
+        <td>
+          Gardé : l’heure de la prochaine réservation sur la table libre. Évite d’ouvrir la table
+          pour savoir jusqu’à quand elle tient.
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <a href="https://support.toasttab.com/en/article/Using-Toast-Tables-Waitlist"
+            >Toast Tables</a
+          >
+        </td>
+        <td>
+          Gardé : partir de la table pour installer un passage, et une liste « prochains » à côté du
+          plan. Écarté : trois réservations par table (bruit).
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <a href="https://sevenrooms.com/blog/restaurant-floor-plan/"
+            >SevenRooms, article produit</a
+          >
+        </td>
+        <td>Écarté : la dépense par table sur le plan, inutile pour placer des clients.</td>
+      </tr>
+    </table>
+  </body>
+</html>

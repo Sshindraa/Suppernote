@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio · votre invitation de mardi</title>
+<style>
+__POLICES__
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:16px/1.45 Karla,system-ui,sans-serif;background:#ecebe7;color:#1b1b1b;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
+header{padding:10px 16px;background:#fff;border-bottom:1px solid #ddd}
+header small{display:block;color:#5c5c5c;font-size:13px}
+h1{font:400 20px/1.25 'Young Serif',Georgia,serif;margin:2px 0 0}
+main{overflow:auto;padding:12px}
+.mail-boite{max-width:640px;margin:0 auto;background:#fff;border:1px solid #d5d3cd;border-radius:10px;overflow:hidden}
+.entete{padding:10px 14px;border-bottom:1px solid #e4e2dc;font-size:14px}
+.entete b{display:block;font-size:15px;overflow-wrap:anywhere}
+iframe{display:block;width:100%;border:0;height:600px}
+#bloque{margin:0;padding:20px}
+aside{background:#fff;border-top:1px solid #ddd;padding:10px 16px calc(10px + env(safe-area-inset-bottom));max-height:52dvh;overflow:auto}
+aside p{margin:0 0 8px}
+button,input:not([type=checkbox]),select,textarea{font:inherit;width:100%;min-height:46px;border-radius:8px;border:1px solid #6f6f6f;background:#fff;color:#1b1b1b;padding:8px 14px;margin-top:6px}
+textarea{min-height:76px}
+button{cursor:pointer}
+button.principal{background:#14532d;border-color:#14532d;color:#fff;font-weight:700}
+button.lien{border:0;text-decoration:underline;min-height:44px}
+button:disabled{opacity:.5;cursor:not-allowed}
+label{display:block;margin-top:8px;font-size:14px}
+.case{display:flex;gap:10px;align-items:center;min-height:44px}
+.case input{width:22px;height:22px;flex:none}
+.ecart{margin:6px 0 0;padding:8px 10px;border-left:3px solid #9a5b00;background:#fff6e5;font-size:14px}
+.note{font-size:13px;color:#4d4d4d;margin-top:4px}
+[hidden]{display:none!important}
+@media (min-width:820px){
+ body{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}
+ header{grid-column:1/-1}
+ aside{border-top:0;border-left:1px solid #ddd;max-height:none;padding:20px}
+}
+</style></head><body>
+<header><small>Exemple de démonstration · maison fictive · rien n’est envoyé</small><h1>Votre invitation de mardi midi</h1></header>
+<main><div class="mail-boite"><div class="entete"><b id="objet"></b>De : La Remise · À : vos clients qui l’acceptent</div>
+<p id="bloque" hidden>Cette proposition n’a pas passé le contrôle du texte. Elle n’est pas montrée.</p><iframe id="apercu" title="Aperçu de l’invitation"></iframe></div></main>
+<aside aria-live="polite">
+ <section data-vue="relire"><p><b>Est-ce que vous l’enverriez à vos clients ?</b></p><p id="message" class="note"></p><div id="notes"></div>
+  <button class="principal" id="oui">Oui, elle me va</button><button id="corriger">Corriger</button><button class="lien" id="retour1" hidden>Revenir à la première proposition</button></section>
+ <section data-vue="quoi" hidden><p><b>Qu’est-ce qu’on corrige ?</b></p>
+  <button id="c-faits">Le plat ou le prix de mardi</button><button id="c-mot">Écrire avec mes mots</button><button id="c-style">Ça ne nous ressemble pas</button>
+  <button class="lien" id="c-plat-photo">Ajouter une photo du plat</button><button class="lien" data-retour>Annuler</button></section>
+ <section data-vue="faits" hidden><form id="f-faits">
+  <label>Plat <input id="i-plat" required></label>
+  <label>Prix en euros (vide s’il n’est pas décidé) <input id="i-prix" inputmode="decimal" pattern="\d{1,3}([.,]\d{1,2})?"></label>
+  <label>Ce prix couvre <select id="i-type"><option value="plat">Le plat seul</option><option value="formule">Une formule</option><option value="personne">Un prix par personne</option><option value="groupe">Un tarif de groupe</option><option value="">Je ne sais pas encore</option></select></label>
+  <label id="l-compo">Ce que comprend la formule <input id="i-compo" placeholder="plat et dessert"></label>
+  <label id="l-groupe">À partir de combien de personnes <input id="i-groupe" inputmode="numeric" pattern="\d{1,3}"></label>
+  <button class="principal">Mettre à jour</button></form><button class="lien" data-retour>Annuler</button></section>
+ <section data-vue="mot" hidden><form id="f-mot">
+  <label>Objet de l’e-mail <input id="i-objet"></label><div id="e-objet"></div>
+  <label>Votre mot <textarea id="i-mot"></textarea></label><div id="e-mot"></div>
+  <button class="principal">Garder mon texte</button></form><button class="lien" data-retour>Annuler</button></section>
+ <section data-vue="refus" hidden><form id="f-refus">
+  <label>En quelques mots, qu’est-ce qui ne va pas ? (facultatif) <input id="i-refus"></label>
+  <label class="case"><input type="checkbox" id="i-photo"> Ajouter une photo d’inspiration (facultatif)</label>
+  <p class="note">Elle inspire le dessin et n’est pas publiée. Essai : aucune photo n’est lue, la case simule une balance de marchand au comptoir.</p>
+  <button class="principal">Voir une autre proposition</button></form><button class="lien" data-retour>Garder celle-ci</button></section>
+ <section data-vue="plat-photo" hidden><p><b>Une photo du plat de mardi</b></p><p class="note">Elle apparaîtrait dans l’invitation, avec votre accord. Cet essai ne prend ni ne lit aucune photo.</p><button class="lien" data-retour>Revenir</button></section>
+ <section data-vue="gardee" hidden><p><b>Gardée comme brouillon pour mardi. Rien n’est envoyé.</b></p>
+  <label class="case"><input type="checkbox" id="style"> Garder ce style pour les prochaines annonces</label>
+  <button disabled>Envoyer : indisponible dans cet essai</button><button class="lien" data-retour>Revenir à la relecture</button></section>
+</aside>
+<script>__DONNEES__</script>
+<script>__MOTEUR__</script>
+<script>__UI__</script>
+</body></html>

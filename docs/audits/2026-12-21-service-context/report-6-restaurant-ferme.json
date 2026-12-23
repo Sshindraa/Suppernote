@@ -1,0 +1,72 @@
+{
+  "generatedAt": "2026-12-22T11:00:00.000Z",
+  "timeZone": "Europe/Paris",
+  "civilDate": "2026-12-22",
+  "civilTime": "12:00",
+  "weekday": 2,
+  "operatingDate": "2026-12-22",
+  "consultedDate": "2026-12-22",
+  "operationalContext": "CLOSED_DAY",
+  "hoursStatus": "CONFIGURED",
+  "services": [],
+  "currentService": null,
+  "nextService": {
+    "id": "svc:2026-12-23:0",
+    "operatingDate": "2026-12-23",
+    "index": 0,
+    "start": "2026-12-23T11:00:00.000Z",
+    "end": "2026-12-23T13:30:00.000Z",
+    "startLocal": "2026-12-23T12:00",
+    "endLocal": "2026-12-23T14:30",
+    "openingTime": "12:00",
+    "closingTime": "14:30",
+    "lastBookingTime": "14:00",
+    "lastBookingAt": "2026-12-23T13:00:00.000Z",
+    "crossesMidnight": false,
+    "durationMinutes": 150,
+    "status": "UPCOMING"
+  },
+  "previousService": {
+    "id": "svc:2026-12-20:1",
+    "operatingDate": "2026-12-20",
+    "index": 1,
+    "start": "2026-12-20T18:00:00.000Z",
+    "end": "2026-12-20T22:00:00.000Z",
+    "startLocal": "2026-12-20T19:00",
+    "endLocal": "2026-12-20T23:00",
+    "openingTime": "19:00",
+    "closingTime": "23:00",
+    "lastBookingTime": "22:30",
+    "lastBookingAt": "2026-12-20T21:30:00.000Z",
+    "crossesMidnight": false,
+    "durationMinutes": 240,
+    "status": "PAST"
+  },
+  "nextTransition": {
+    "type": "SERVICE_START",
+    "at": "2026-12-23T11:00:00.000Z",
+    "localDateTime": "2026-12-23T12:00",
+    "serviceId": "svc:2026-12-23:0"
+  },
+  "selection": {
+    "mode": "AUTO",
+    "reason": "NO_SERVICE",
+    "serviceId": null
+  },
+  "service": null,
+  "unassigned": {
+    "date": "2026-12-22",
+    "reason": "CLOSED_DAY",
+    "reservations": 1,
+    "covers": 4,
+    "pending": {
+      "reservations": 0,
+      "covers": 0
+    }
+  },
+  "reliability": {
+    "level": "COMPLETE",
+    "issues": [],
+    "seatingTracking": "MANUAL_NOT_LIVE"
+  }
+}

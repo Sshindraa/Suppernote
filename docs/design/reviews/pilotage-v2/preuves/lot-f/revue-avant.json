@@ -1,0 +1,7075 @@
+{
+  "generatedAt": "2026-12-21T18:52:45.947Z",
+  "mode": "avant",
+  "browser": "Chromium headless Playwright 1.61.1",
+  "url": "http://localhost:3000/dashboard",
+  "frames": [
+    {
+      "file": "200-pilotage-lotf-avant-desktop-1440x900-dark.png",
+      "slug": "desktop",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": "premier écran",
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1908,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 10,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "201-pilotage-lotf-avant-desktop-1440x900-dark.png",
+      "slug": "desktop",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": "décision",
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1908,
+      "scrollY": 766,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        }
+      ],
+      "smallTargetCount": 18,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "202-pilotage-lotf-avant-desktop-1440x900-dark.png",
+      "slug": "desktop",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": "activité",
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1908,
+      "scrollY": 1008,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        }
+      ],
+      "smallTargetCount": 19,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "203-pilotage-lotf-avant-desktop-1440x900-dark.png",
+      "slug": "desktop",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": "santé",
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1908,
+      "scrollY": 1008,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        }
+      ],
+      "smallTargetCount": 19,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "204-pilotage-lotf-avant-desktop-1440x900-light.png",
+      "slug": "desktop",
+      "viewport": "1440x900",
+      "theme": "light",
+      "note": "premier écran",
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1908,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 10,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "205-pilotage-lotf-avant-desktop-1440x900-light.png",
+      "slug": "desktop",
+      "viewport": "1440x900",
+      "theme": "light",
+      "note": "décision",
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1908,
+      "scrollY": 766,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        }
+      ],
+      "smallTargetCount": 18,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "206-pilotage-lotf-avant-desktop-1440x900-light.png",
+      "slug": "desktop",
+      "viewport": "1440x900",
+      "theme": "light",
+      "note": "activité",
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1908,
+      "scrollY": 1008,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        }
+      ],
+      "smallTargetCount": 19,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "207-pilotage-lotf-avant-desktop-1440x900-light.png",
+      "slug": "desktop",
+      "viewport": "1440x900",
+      "theme": "light",
+      "note": "santé",
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1908,
+      "scrollY": 1008,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        }
+      ],
+      "smallTargetCount": 19,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "208-pilotage-lotf-avant-laptop-1280x800-dark.png",
+      "slug": "laptop",
+      "viewport": "1280x800",
+      "theme": "dark",
+      "note": "premier écran",
+      "dimensions": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "scrollHeight": 1908,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 10,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "209-pilotage-lotf-avant-laptop-1280x800-dark.png",
+      "slug": "laptop",
+      "viewport": "1280x800",
+      "theme": "dark",
+      "note": "décision",
+      "dimensions": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "scrollHeight": 1908,
+      "scrollY": 766,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        }
+      ],
+      "smallTargetCount": 17,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "210-pilotage-lotf-avant-laptop-1280x800-dark.png",
+      "slug": "laptop",
+      "viewport": "1280x800",
+      "theme": "dark",
+      "note": "activité",
+      "dimensions": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "scrollHeight": 1908,
+      "scrollY": 1108,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Réservations prises"
+        }
+      ],
+      "smallTargetCount": 17,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "211-pilotage-lotf-avant-laptop-1280x800-dark.png",
+      "slug": "laptop",
+      "viewport": "1280x800",
+      "theme": "dark",
+      "note": "santé",
+      "dimensions": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "scrollHeight": 1908,
+      "scrollY": 1108,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Réservations prises"
+        }
+      ],
+      "smallTargetCount": 17,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "212-pilotage-lotf-avant-laptop-1280x800-light.png",
+      "slug": "laptop",
+      "viewport": "1280x800",
+      "theme": "light",
+      "note": "premier écran",
+      "dimensions": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "scrollHeight": 1908,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 10,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "213-pilotage-lotf-avant-laptop-1280x800-light.png",
+      "slug": "laptop",
+      "viewport": "1280x800",
+      "theme": "light",
+      "note": "décision",
+      "dimensions": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "scrollHeight": 1908,
+      "scrollY": 766,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        }
+      ],
+      "smallTargetCount": 17,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "214-pilotage-lotf-avant-laptop-1280x800-light.png",
+      "slug": "laptop",
+      "viewport": "1280x800",
+      "theme": "light",
+      "note": "activité",
+      "dimensions": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "scrollHeight": 1908,
+      "scrollY": 1108,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Réservations prises"
+        }
+      ],
+      "smallTargetCount": 17,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "215-pilotage-lotf-avant-laptop-1280x800-light.png",
+      "slug": "laptop",
+      "viewport": "1280x800",
+      "theme": "light",
+      "note": "santé",
+      "dimensions": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "scrollHeight": 1908,
+      "scrollY": 1108,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Réservations prises"
+        }
+      ],
+      "smallTargetCount": 17,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "216-pilotage-lotf-avant-tablette-820x1180-dark.png",
+      "slug": "tablette",
+      "viewport": "820x1180",
+      "theme": "dark",
+      "note": "premier écran",
+      "dimensions": "820x1180",
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "scrollHeight": 1961,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        }
+      ],
+      "smallTargetCount": 5,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "217-pilotage-lotf-avant-tablette-820x1180-dark.png",
+      "slug": "tablette",
+      "viewport": "820x1180",
+      "theme": "dark",
+      "note": "décision",
+      "dimensions": "820x1180",
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "scrollHeight": 1961,
+      "scrollY": 755,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Réservations prises"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Couverts réservés"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre CA estimé"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "218-pilotage-lotf-avant-tablette-820x1180-dark.png",
+      "slug": "tablette",
+      "viewport": "820x1180",
+      "theme": "dark",
+      "note": "santé",
+      "dimensions": "820x1180",
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "scrollHeight": 1961,
+      "scrollY": 781,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Réservations prises"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Couverts réservés"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre CA estimé"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "219-pilotage-lotf-avant-tablette-820x1180-light.png",
+      "slug": "tablette",
+      "viewport": "820x1180",
+      "theme": "light",
+      "note": "premier écran",
+      "dimensions": "820x1180",
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "scrollHeight": 1961,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        }
+      ],
+      "smallTargetCount": 5,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "220-pilotage-lotf-avant-tablette-820x1180-light.png",
+      "slug": "tablette",
+      "viewport": "820x1180",
+      "theme": "light",
+      "note": "décision",
+      "dimensions": "820x1180",
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "scrollHeight": 1961,
+      "scrollY": 755,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Réservations prises"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Couverts réservés"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre CA estimé"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "221-pilotage-lotf-avant-tablette-820x1180-light.png",
+      "slug": "tablette",
+      "viewport": "820x1180",
+      "theme": "light",
+      "note": "santé",
+      "dimensions": "820x1180",
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "scrollHeight": 1961,
+      "scrollY": 781,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Réservations prises"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Couverts réservés"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre CA estimé"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "222-pilotage-lotf-avant-mobile-390x844-dark.png",
+      "slug": "mobile",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": "premier écran",
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "223-pilotage-lotf-avant-mobile-390x844-dark.png",
+      "slug": "mobile",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": "décision",
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "scrollY": 785,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "224-pilotage-lotf-avant-mobile-390x844-dark.png",
+      "slug": "mobile",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": "activité",
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "scrollY": 1210,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "225-pilotage-lotf-avant-mobile-390x844-dark.png",
+      "slug": "mobile",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": "santé",
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "scrollY": 1404,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "226-pilotage-lotf-avant-mobile-390x844-light.png",
+      "slug": "mobile",
+      "viewport": "390x844",
+      "theme": "light",
+      "note": "premier écran",
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "227-pilotage-lotf-avant-mobile-390x844-light.png",
+      "slug": "mobile",
+      "viewport": "390x844",
+      "theme": "light",
+      "note": "décision",
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "scrollY": 785,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "228-pilotage-lotf-avant-mobile-390x844-light.png",
+      "slug": "mobile",
+      "viewport": "390x844",
+      "theme": "light",
+      "note": "activité",
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "scrollY": 1210,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "229-pilotage-lotf-avant-mobile-390x844-light.png",
+      "slug": "mobile",
+      "viewport": "390x844",
+      "theme": "light",
+      "note": "santé",
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "scrollY": 1404,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "230-pilotage-lotf-avant-petit-mobile-375x812-dark.png",
+      "slug": "petit-mobile",
+      "viewport": "375x812",
+      "theme": "dark",
+      "note": "premier écran",
+      "dimensions": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 2280,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 96,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 746,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "231-pilotage-lotf-avant-petit-mobile-375x812-dark.png",
+      "slug": "petit-mobile",
+      "viewport": "375x812",
+      "theme": "dark",
+      "note": "décision",
+      "dimensions": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 2280,
+      "scrollY": 785,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 746,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "232-pilotage-lotf-avant-petit-mobile-375x812-dark.png",
+      "slug": "petit-mobile",
+      "viewport": "375x812",
+      "theme": "dark",
+      "note": "activité",
+      "dimensions": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 2280,
+      "scrollY": 1226,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 746,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "233-pilotage-lotf-avant-petit-mobile-375x812-dark.png",
+      "slug": "petit-mobile",
+      "viewport": "375x812",
+      "theme": "dark",
+      "note": "santé",
+      "dimensions": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 2280,
+      "scrollY": 1468,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 746,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "234-pilotage-lotf-avant-petit-mobile-375x812-light.png",
+      "slug": "petit-mobile",
+      "viewport": "375x812",
+      "theme": "light",
+      "note": "premier écran",
+      "dimensions": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 2280,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 96,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 746,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "235-pilotage-lotf-avant-petit-mobile-375x812-light.png",
+      "slug": "petit-mobile",
+      "viewport": "375x812",
+      "theme": "light",
+      "note": "décision",
+      "dimensions": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 2280,
+      "scrollY": 785,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 746,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "236-pilotage-lotf-avant-petit-mobile-375x812-light.png",
+      "slug": "petit-mobile",
+      "viewport": "375x812",
+      "theme": "light",
+      "note": "activité",
+      "dimensions": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 2280,
+      "scrollY": 1226,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 746,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "237-pilotage-lotf-avant-petit-mobile-375x812-light.png",
+      "slug": "petit-mobile",
+      "viewport": "375x812",
+      "theme": "light",
+      "note": "santé",
+      "dimensions": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 2280,
+      "scrollY": 1468,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 746,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "238-pilotage-lotf-avant-matin-1440x900-dark.png",
+      "slug": "matin",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1580,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "239-pilotage-lotf-avant-matin-390x844-dark.png",
+      "slug": "matin",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 1873,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "240-pilotage-lotf-avant-prepa-diner-1440x900-dark.png",
+      "slug": "prepa-diner",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1580,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "241-pilotage-lotf-avant-prepa-diner-390x844-dark.png",
+      "slug": "prepa-diner",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 1964,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "242-pilotage-lotf-avant-fermeture-1440x900-dark.png",
+      "slug": "fermeture",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1076,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        }
+      ],
+      "smallTargetCount": 18,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "243-pilotage-lotf-avant-fermeture-390x844-dark.png",
+      "slug": "fermeture",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 1310,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "244-pilotage-lotf-avant-tres-charge-1440x900-dark.png",
+      "slug": "tres-charge",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1554,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [
+        {
+          "text": "+24",
+          "fontSize": "12px",
+          "opacity": 0.38,
+          "ratio": 3.38,
+          "required": 4.5
+        },
+        {
+          "text": "+18",
+          "fontSize": "12px",
+          "opacity": 0.38,
+          "ratio": 3.38,
+          "required": 4.5
+        },
+        {
+          "text": "+16",
+          "fontSize": "12px",
+          "opacity": 0.38,
+          "ratio": 3.38,
+          "required": 4.5
+        },
+        {
+          "text": "+14",
+          "fontSize": "12px",
+          "opacity": 0.38,
+          "ratio": 3.38,
+          "required": 4.5
+        },
+        {
+          "text": "+10",
+          "fontSize": "12px",
+          "opacity": 0.38,
+          "ratio": 3.38,
+          "required": 4.5
+        }
+      ],
+      "lowContrastCount": 5,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "245-pilotage-lotf-avant-tres-charge-390x844-dark.png",
+      "slug": "tres-charge",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 1851,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [
+        {
+          "text": "+24",
+          "fontSize": "12px",
+          "opacity": 0.38,
+          "ratio": 3.38,
+          "required": 4.5
+        },
+        {
+          "text": "+18",
+          "fontSize": "12px",
+          "opacity": 0.38,
+          "ratio": 3.38,
+          "required": 4.5
+        },
+        {
+          "text": "+16",
+          "fontSize": "12px",
+          "opacity": 0.38,
+          "ratio": 3.38,
+          "required": 4.5
+        },
+        {
+          "text": "+14",
+          "fontSize": "12px",
+          "opacity": 0.38,
+          "ratio": 3.38,
+          "required": 4.5
+        },
+        {
+          "text": "+10",
+          "fontSize": "12px",
+          "opacity": 0.38,
+          "ratio": 3.38,
+          "required": 4.5
+        }
+      ],
+      "lowContrastCount": 5,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "246-pilotage-lotf-avant-sans-activite-1440x900-dark.png",
+      "slug": "sans-activite",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1145,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        }
+      ],
+      "smallTargetCount": 17,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "247-pilotage-lotf-avant-sans-activite-390x844-dark.png",
+      "slug": "sans-activite",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 1324,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "248-pilotage-lotf-avant-erreur-decisions-1440x900-dark.png",
+      "slug": "erreur-decisions",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1688,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 118,
+          "h": 36,
+          "text": "Réessayer"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 1,
+      "consoleErrorTexts": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    },
+    {
+      "file": "249-pilotage-lotf-avant-erreur-decisions-390x844-dark.png",
+      "slug": "erreur-decisions",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2029,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 1,
+      "consoleErrorTexts": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    },
+    {
+      "file": "250-pilotage-lotf-avant-lecture-seule-1440x900-dark.png",
+      "slug": "lecture-seule",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1104,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 217,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 217,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Réservations prises"
+        }
+      ],
+      "smallTargetCount": 17,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 2,
+      "consoleErrorTexts": [
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+      ]
+    },
+    {
+      "file": "251-pilotage-lotf-avant-lecture-seule-390x844-dark.png",
+      "slug": "lecture-seule",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 1358,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 151,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 151,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 5,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 2,
+      "consoleErrorTexts": [
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+      ]
+    },
+    {
+      "file": "252-pilotage-lotf-avant-intervention-1440x900-dark.png",
+      "slug": "intervention",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1843,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 10,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "253-pilotage-lotf-avant-intervention-390x844-dark.png",
+      "slug": "intervention",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2175,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "254-pilotage-lotf-avant-matin-1440x900-light.png",
+      "slug": "matin",
+      "viewport": "1440x900",
+      "theme": "light",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1580,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "255-pilotage-lotf-avant-matin-1440x900-light.png",
+      "slug": "matin",
+      "viewport": "1440x900",
+      "theme": "light",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1580,
+      "scrollY": 680,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Réservations prises"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Couverts réservés"
+        }
+      ],
+      "smallTargetCount": 16,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "256-pilotage-lotf-avant-fermeture-1440x900-light.png",
+      "slug": "fermeture",
+      "viewport": "1440x900",
+      "theme": "light",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1076,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        }
+      ],
+      "smallTargetCount": 18,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "257-pilotage-lotf-avant-simulation-1440x900-dark.png",
+      "slug": "simulation",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1974,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 10,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "258-pilotage-lotf-avant-simulation-1440x900-dark.png",
+      "slug": "simulation",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1974,
+      "scrollY": 766,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 70,
+          "h": 36,
+          "text": "Retour"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 183,
+          "h": 36,
+          "text": "Confirmer la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        }
+      ],
+      "smallTargetCount": 16,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "259-pilotage-lotf-avant-simulation-1440x900-light.png",
+      "slug": "simulation",
+      "viewport": "1440x900",
+      "theme": "light",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1974,
+      "scrollY": 766,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 70,
+          "h": 36,
+          "text": "Retour"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 183,
+          "h": 36,
+          "text": "Confirmer la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        }
+      ],
+      "smallTargetCount": 16,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "260-pilotage-lotf-avant-detail-service-1440x900-dark.png",
+      "slug": "detail-service",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2100,
+      "scrollY": 958,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        }
+      ],
+      "smallTargetCount": 18,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "261-pilotage-lotf-avant-detail-service-1440x900-dark.png",
+      "slug": "detail-service",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2100,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "A",
+          "w": 251,
+          "h": 36,
+          "text": "Voir les réservations du mardi 22 décembre"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "262-pilotage-lotf-avant-detail-creneau-1440x900-dark.png",
+      "slug": "detail-creneau",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2016,
+      "scrollY": 874,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 176,
+          "h": 36,
+          "text": "Voir l’autre intervention"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        }
+      ],
+      "smallTargetCount": 18,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "263-pilotage-lotf-avant-detail-creneau-1440x900-dark.png",
+      "slug": "detail-creneau",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2016,
+      "scrollY": 120,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 134,
+          "h": 36,
+          "text": "Voir les réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 36,
+          "text": "Fermer le détail du créneau"
+        }
+      ],
+      "smallTargetCount": 10,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "264-pilotage-lotf-avant-journal-1440x900-dark.png",
+      "slug": "journal",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1908,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 20,
+          "h": 20,
+          "text": "Fermer"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "265-pilotage-lotf-avant-journal-1440x900-light.png",
+      "slug": "journal",
+      "viewport": "1440x900",
+      "theme": "light",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1908,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode sombre"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 20,
+          "h": 20,
+          "text": "Fermer"
+        }
+      ],
+      "smallTargetCount": 11,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "266-pilotage-lotf-avant-approfondissement-1440x900-dark.png",
+      "slug": "approfondissement",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2845,
+      "scrollY": 1344,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "7 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "30 jours"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Réservations prises"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre Couverts réservés"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 32,
+          "text": "Comprendre CA estimé"
+        }
+      ],
+      "smallTargetCount": 16,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "267-pilotage-lotf-avant-approfondissement-1440x900-dark.png",
+      "slug": "approfondissement",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2845,
+      "scrollY": 1820,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre Réservations téléphone"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 155,
+          "h": 40,
+          "text": "Voir tous les appels"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 72,
+          "h": 36,
+          "text": "Ignorer mardi 22 déc. midi"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 72,
+          "h": 36,
+          "text": "Ignorer mardi 22 déc. soir"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 72,
+          "h": 36,
+          "text": "Ignorer mercredi 23 déc. midi"
+        }
+      ],
+      "smallTargetCount": 13,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "268-pilotage-lotf-avant-approfondissement-1440x900-dark.png",
+      "slug": "approfondissement",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": "bas",
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2845,
+      "scrollY": 1820,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre Réservations téléphone"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 155,
+          "h": 40,
+          "text": "Voir tous les appels"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 72,
+          "h": 36,
+          "text": "Ignorer mardi 22 déc. midi"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 72,
+          "h": 36,
+          "text": "Ignorer mardi 22 déc. soir"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 72,
+          "h": 36,
+          "text": "Ignorer mercredi 23 déc. midi"
+        }
+      ],
+      "smallTargetCount": 13,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "269-pilotage-lotf-avant-panneau-interventions-1440x900-dark.png",
+      "slug": "panneau-interventions",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2152,
+      "scrollY": 766,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 143,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 143,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 40,
+          "h": 40,
+          "text": "Déployer le menu"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Pilotage"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 48,
+          "text": "Admin Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Passer en mode clair"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 131,
+          "h": 36,
+          "text": "Voir l’impact"
+        },
+        {
+          "tag": "A",
+          "w": 160,
+          "h": 36,
+          "text": "Ouvrir la réservation"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 238,
+          "h": 36,
+          "text": "Masquer les autres interventions"
+        },
+        {
+          "tag": "A",
+          "w": 168,
+          "h": 36,
+          "text": "Ouvrir les campagnes"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la synthèse Avec Suppernote"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Comprendre la santé de mon restaurant"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 98,
+          "h": 32,
+          "text": "Aujourd’hui"
+        }
+      ],
+      "smallTargetCount": 17,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": null,
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "270-pilotage-lotf-avant-simulation-390x844-dark.png",
+      "slug": "simulation",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2405,
+      "scrollY": 785,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "271-pilotage-lotf-avant-simulation-390x844-dark.png",
+      "slug": "simulation",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2424,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "272-pilotage-lotf-avant-detail-creneau-390x844-dark.png",
+      "slug": "detail-creneau",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2441,
+      "scrollY": 978,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "273-pilotage-lotf-avant-detail-creneau-390x844-dark.png",
+      "slug": "detail-creneau",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2441,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 44,
+          "text": "Fermer le détail du créneau"
+        }
+      ],
+      "smallTargetCount": 7,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "274-pilotage-lotf-avant-journal-390x844-dark.png",
+      "slug": "journal",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 20,
+          "h": 20,
+          "text": "Fermer"
+        }
+      ],
+      "smallTargetCount": 7,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "275-pilotage-lotf-avant-approfondissement-390x844-dark.png",
+      "slug": "approfondissement",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 3553,
+      "scrollY": 1561,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "276-pilotage-lotf-avant-approfondissement-390x844-dark.png",
+      "slug": "approfondissement",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 3553,
+      "scrollY": 2072,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "w": 155,
+          "h": 40,
+          "text": "Voir tous les appels"
+        }
+      ],
+      "smallTargetCount": 1,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    },
+    {
+      "file": "277-pilotage-lotf-avant-detail-service-390x844-dark.png",
+      "slug": "detail-service",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2448,
+      "scrollY": 985,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false
+    },
+    {
+      "file": "278-pilotage-lotf-avant-detail-service-390x844-dark.png",
+      "slug": "detail-service",
+      "viewport": "390x844",
+      "theme": "dark",
+      "note": null,
+      "dimensions": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2448,
+      "scrollY": 0,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "orphanEuros": [],
+      "lowContrast": [],
+      "lowContrastCount": 0,
+      "mobileBar": {
+        "navTop": 778,
+        "navHeight": 66,
+        "mainPaddingBottom": "120px"
+      },
+      "timeControls": 0,
+      "fixtureText": false,
+      "consoleErrors": 0
+    }
+  ],
+  "checks": {
+    "bottomBar": [
+      {
+        "viewport": "820x1180",
+        "navTop": 1098,
+        "lastSectionBottom": 1180,
+        "mainBottom": 1180,
+        "clearance": -82,
+        "scrollY": 781,
+        "maxScroll": 781
+      },
+      {
+        "viewport": "390x844",
+        "navTop": 778,
+        "lastSectionBottom": 844,
+        "mainBottom": 844,
+        "clearance": -66,
+        "scrollY": 1404,
+        "maxScroll": 1404
+      },
+      {
+        "viewport": "375x812",
+        "navTop": 746,
+        "lastSectionBottom": 812,
+        "mainBottom": 812,
+        "clearance": -66,
+        "scrollY": 1468,
+        "maxScroll": 1468
+      }
+    ],
+    "reducedMotion": {
+      "transitioning": 531,
+      "sample": [
+        {
+          "tag": "HTML",
+          "cls": "dark",
+          "dur": "1e-05s",
+          "anim": "none"
+        },
+        {
+          "tag": "HEAD",
+          "cls": "",
+          "dur": "1e-05s",
+          "anim": "none"
+        },
+        {
+          "tag": "LINK",
+          "cls": "",
+          "dur": "1e-05s",
+          "anim": "none"
+        },
+        {
+          "tag": "LINK",
+          "cls": "",
+          "dur": "1e-05s",
+          "anim": "none"
+        },
+        {
+          "tag": "LINK",
+          "cls": "",
+          "dur": "1e-05s",
+          "anim": "none"
+        },
+        {
+          "tag": "SCRIPT",
+          "cls": "",
+          "dur": "1e-05s",
+          "anim": "none"
+        },
+        {
+          "tag": "SCRIPT",
+          "cls": "",
+          "dur": "1e-05s",
+          "anim": "none"
+        },
+        {
+          "tag": "SCRIPT",
+          "cls": "",
+          "dur": "1e-05s",
+          "anim": "none"
+        },
+        {
+          "tag": "SCRIPT",
+          "cls": "",
+          "dur": "1e-05s",
+          "anim": "none"
+        },
+        {
+          "tag": "SCRIPT",
+          "cls": "",
+          "dur": "1e-05s",
+          "anim": "none"
+        },
+        {
+          "tag": "SCRIPT",
+          "cls": "",
+          "dur": "1e-05s",
+          "anim": "none"
+        },
+        {
+          "tag": "SCRIPT",
+          "cls": "",
+          "dur": "1e-05s",
+          "anim": "none"
+        }
+      ]
+    },
+    "forbiddenDom": [
+      {
+        "tag": "P",
+        "cls": "mt-1 text-sm text-muted-foreground first-letter:uppercase",
+        "reasons": ["classe interdite"]
+      }
+    ],
+    "totalFrames": 79,
+    "overflow": [],
+    "timeControls": 0,
+    "fixtureTextLeak": [],
+    "lowContrastFrames": [
+      {
+        "file": "244-pilotage-lotf-avant-tres-charge-1440x900-dark.png",
+        "count": 5,
+        "sample": [
+          {
+            "text": "+24",
+            "fontSize": "12px",
+            "opacity": 0.38,
+            "ratio": 3.38,
+            "required": 4.5
+          },
+          {
+            "text": "+18",
+            "fontSize": "12px",
+            "opacity": 0.38,
+            "ratio": 3.38,
+            "required": 4.5
+          },
+          {
+            "text": "+16",
+            "fontSize": "12px",
+            "opacity": 0.38,
+            "ratio": 3.38,
+            "required": 4.5
+          },
+          {
+            "text": "+14",
+            "fontSize": "12px",
+            "opacity": 0.38,
+            "ratio": 3.38,
+            "required": 4.5
+          }
+        ]
+      },
+      {
+        "file": "245-pilotage-lotf-avant-tres-charge-390x844-dark.png",
+        "count": 5,
+        "sample": [
+          {
+            "text": "+24",
+            "fontSize": "12px",
+            "opacity": 0.38,
+            "ratio": 3.38,
+            "required": 4.5
+          },
+          {
+            "text": "+18",
+            "fontSize": "12px",
+            "opacity": 0.38,
+            "ratio": 3.38,
+            "required": 4.5
+          },
+          {
+            "text": "+16",
+            "fontSize": "12px",
+            "opacity": 0.38,
+            "ratio": 3.38,
+            "required": 4.5
+          },
+          {
+            "text": "+14",
+            "fontSize": "12px",
+            "opacity": 0.38,
+            "ratio": 3.38,
+            "required": 4.5
+          }
+        ]
+      }
+    ],
+    "euroIssues": [],
+    "smallTargetsMobile": [
+      {
+        "file": "222-pilotage-lotf-avant-mobile-390x844-dark.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "223-pilotage-lotf-avant-mobile-390x844-dark.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "224-pilotage-lotf-avant-mobile-390x844-dark.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "225-pilotage-lotf-avant-mobile-390x844-dark.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "226-pilotage-lotf-avant-mobile-390x844-light.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "227-pilotage-lotf-avant-mobile-390x844-light.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "228-pilotage-lotf-avant-mobile-390x844-light.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "229-pilotage-lotf-avant-mobile-390x844-light.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "230-pilotage-lotf-avant-petit-mobile-375x812-dark.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 96,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 96,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 96,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 40,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "231-pilotage-lotf-avant-petit-mobile-375x812-dark.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "232-pilotage-lotf-avant-petit-mobile-375x812-dark.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "233-pilotage-lotf-avant-petit-mobile-375x812-dark.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "234-pilotage-lotf-avant-petit-mobile-375x812-light.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 96,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 96,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 96,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 40,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "235-pilotage-lotf-avant-petit-mobile-375x812-light.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "236-pilotage-lotf-avant-petit-mobile-375x812-light.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "237-pilotage-lotf-avant-petit-mobile-375x812-light.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "239-pilotage-lotf-avant-matin-390x844-dark.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "241-pilotage-lotf-avant-prepa-diner-390x844-dark.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "243-pilotage-lotf-avant-fermeture-390x844-dark.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "245-pilotage-lotf-avant-tres-charge-390x844-dark.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "247-pilotage-lotf-avant-sans-activite-390x844-dark.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "249-pilotage-lotf-avant-erreur-decisions-390x844-dark.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "251-pilotage-lotf-avant-lecture-seule-390x844-dark.png",
+        "count": 5,
+        "items": [
+          {
+            "tag": "A",
+            "w": 151,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 151,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "253-pilotage-lotf-avant-intervention-390x844-dark.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "270-pilotage-lotf-avant-simulation-390x844-dark.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "271-pilotage-lotf-avant-simulation-390x844-dark.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      },
+      {
+        "file": "272-pilotage-lotf-avant-detail-creneau-390x844-dark.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "273-pilotage-lotf-avant-detail-creneau-390x844-dark.png",
+        "count": 7,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 32,
+            "h": 44,
+            "text": "Fermer le détail du créneau"
+          }
+        ]
+      },
+      {
+        "file": "274-pilotage-lotf-avant-journal-390x844-dark.png",
+        "count": 7,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 20,
+            "h": 20,
+            "text": "Fermer"
+          }
+        ]
+      },
+      {
+        "file": "275-pilotage-lotf-avant-approfondissement-390x844-dark.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "276-pilotage-lotf-avant-approfondissement-390x844-dark.png",
+        "count": 1,
+        "items": [
+          {
+            "tag": "BUTTON",
+            "w": 155,
+            "h": 40,
+            "text": "Voir tous les appels"
+          }
+        ]
+      },
+      {
+        "file": "277-pilotage-lotf-avant-detail-service-390x844-dark.png",
+        "count": 0,
+        "items": []
+      },
+      {
+        "file": "278-pilotage-lotf-avant-detail-service-390x844-dark.png",
+        "count": 6,
+        "items": [
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Copilot"
+          },
+          {
+            "tag": "A",
+            "w": 101,
+            "h": 40,
+            "text": "Salle"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 101,
+            "h": 40,
+            "text": "Companion"
+          },
+          {
+            "tag": "BUTTON",
+            "w": 36,
+            "h": 36,
+            "text": "Compte"
+          },
+          {
+            "tag": "A",
+            "w": 42,
+            "h": 40,
+            "text": "Voir les appels"
+          },
+          {
+            "tag": "A",
+            "w": 133,
+            "h": 40,
+            "text": "Réservations"
+          }
+        ]
+      }
+    ],
+    "writes": 0,
+    "proxyRequests": 1072,
+    "consoleErrorFrames": [
+      {
+        "file": "248-pilotage-lotf-avant-erreur-decisions-1440x900-dark.png",
+        "n": 1,
+        "sample": [
+          "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+        ]
+      },
+      {
+        "file": "249-pilotage-lotf-avant-erreur-decisions-390x844-dark.png",
+        "n": 1,
+        "sample": [
+          "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+        ]
+      },
+      {
+        "file": "250-pilotage-lotf-avant-lecture-seule-1440x900-dark.png",
+        "n": 2,
+        "sample": [
+          "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+          "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+        ]
+      },
+      {
+        "file": "251-pilotage-lotf-avant-lecture-seule-390x844-dark.png",
+        "n": 2,
+        "sample": [
+          "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+          "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+        ]
+      }
+    ]
+  },
+  "network": {
+    "proxyRequests": 1072,
+    "writes": []
+  }
+}

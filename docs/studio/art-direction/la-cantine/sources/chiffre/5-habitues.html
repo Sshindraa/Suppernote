@@ -1,0 +1,25 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>chiffre · 5-habitues</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../assets/chiffre.css"><style>*{box-sizing:border-box;margin:0;padding:0}img,svg{display:block}
+body{-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+a{text-decoration:none;color:inherit}.n{white-space:nowrap}
+.mask .nom{visibility:hidden}body{background:#d9d6cf}.mail{max-width:600px;margin:0 auto;overflow:hidden}body,.mail{font-family:'Texte',Arial,sans-serif;text-align:center}
+.num{font-family:'Chiffre',Didot,serif;font-weight:800;font-variation-settings:'opsz' 22;line-height:.74;letter-spacing:-.04em;white-space:nowrap}
+.num small{font-size:.36em;letter-spacing:0;vertical-align:baseline;margin-left:.08em}
+.plat{font-family:'Chiffre',Didot,serif;font-style:italic;font-weight:600;font-variation-settings:'opsz' 36;line-height:1.08}
+.quand{font-weight:800;text-transform:uppercase;letter-spacing:.14em}
+.sous{font-weight:500;line-height:1.3}
+.bouton{display:block;font-weight:800;text-transform:uppercase;letter-spacing:.1em}
+.mail{padding:36px 36px 30px}
+.pied{font-size:13px;line-height:1.55;margin-top:16px}
+.a{position:absolute;left:0;right:0}
+@media(max-width:480px){.mail{padding:30px 22px}.g{font-size:250px!important}}body,.mail{background:#D9E7A0;color:#3B1534}.bouton{background:#3B1534;color:#D9E7A0}</style></head><body><main class="mail">
+<p class="quand" style="font-size:19px">Aux habitués · lundi</p>
+<p class="num g" style="font-size:400px;margin-top:44px">4</p>
+<p class="plat" style="font-size:54px;margin-top:34px">janvier</p>
+<h1 class="sous" style="font-size:34px;font-weight:800;margin-top:30px"><span data-neutre="Les repas reprennent.">Les déjeuners reprennent.</span></h1>
+<p class="sous" style="font-size:22px;margin:16px auto 0;max-width:440px"><span data-neutre="Les heures de reprise, puis une phrase de salutation aux habitués.">De 12&nbsp;h à 14&nbsp;h, comme avant les fêtes. Nous serons contents de vous revoir.</span></p>
+<a class="bouton" href="#lien-simule" style="font-size:16px;padding:19px;margin-top:30px">Voir les disponibilités</a>
+<p class="quand nom" style="font-size:17px;margin-top:40px">La Cantine du Coin</p>
+<div class="pied"><p class="nom">La Cantine du Coin · [adresse à renseigner]</p><p>Vous recevez ce message parce que vous avez accepté les invitations de la maison. <u>Se désinscrire</u><br>Exemple de démonstration : rien n’a été envoyé.</p></div></main><script>const q=new URLSearchParams(location.search);
+if(q.has('mask'))document.body.classList.add('mask');
+if(q.has('neutre')){document.body.classList.add('mask');
+document.querySelectorAll('[data-neutre]').forEach(e=>e.innerHTML=e.dataset.neutre)}</script></body></html>

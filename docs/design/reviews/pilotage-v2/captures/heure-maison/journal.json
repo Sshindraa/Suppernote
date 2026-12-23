@@ -1,0 +1,372 @@
+{
+  "results": [
+    {
+      "name": "1440x900 carnet : 20:30 affiché",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 modification : champ à 20:30",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 récapitulatif : 20:30 → 21:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900-modification : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 envoi : 20:00 UTC",
+      "ok": true,
+      "detail": "2027-01-15T20:00:00.000Z"
+    },
+    {
+      "name": "1440x900 carnet relu : 21:00, plus de 20:30",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900-carnet-relu : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 briefing : 21:00",
+      "ok": true,
+      "detail": "21:00 Alice Martin 2 couverts · T4"
+    },
+    {
+      "name": "1440x900-briefing : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 salle : 21:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900-salle : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 minuit : carnet du 16",
+      "ok": true,
+      "detail": "2027-01-16"
+    },
+    {
+      "name": "1440x900-minuit : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 20 h 10 : pas de « Terminer »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900-installee-avant : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 salle 20 h 10 : pas de « Libérer »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900-salle-avant : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 salle 20 h 30 : « Libérer » sans recharger",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900 absent : confirmation avant écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440x900-absent-confirmation : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "1440x900 absent : une seule écriture au double clic",
+      "ok": true,
+      "detail": "[{\"path\":\"reservations/res-alice/no-show\",\"body\":{\"expected\":{\"state\":\"SEATED\",\"startsAt\":\"2027-01-15T19:30:00.000Z\"}}}]"
+    },
+    {
+      "name": "1440x900-absent-refus : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 carnet : 20:30 affiché",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 modification : champ à 20:30",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 récapitulatif : 20:30 → 21:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844-modification : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 envoi : 20:00 UTC",
+      "ok": true,
+      "detail": "2027-01-15T20:00:00.000Z"
+    },
+    {
+      "name": "390x844 carnet relu : 21:00, plus de 20:30",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844-carnet-relu : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 briefing : 21:00",
+      "ok": true,
+      "detail": "21:00 Alice Martin 2 couverts · T4"
+    },
+    {
+      "name": "390x844-briefing : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 salle : 21:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844-salle : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 minuit : carnet du 16",
+      "ok": true,
+      "detail": "2027-01-16"
+    },
+    {
+      "name": "390x844-minuit : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 20 h 10 : pas de « Terminer »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844-installee-avant : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 salle 20 h 10 : pas de « Libérer »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844-salle-avant : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 salle 20 h 30 : « Libérer » sans recharger",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844 absent : confirmation avant écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390x844-absent-confirmation : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "390x844 absent : une seule écriture au double clic",
+      "ok": true,
+      "detail": "[{\"path\":\"reservations/res-alice/no-show\",\"body\":{\"expected\":{\"state\":\"SEATED\",\"startsAt\":\"2027-01-15T19:30:00.000Z\"}}}]"
+    },
+    {
+      "name": "390x844-absent-refus : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 carnet : 20:30 affiché",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 modification : champ à 20:30",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 récapitulatif : 20:30 → 21:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180-modification : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 envoi : 20:00 UTC",
+      "ok": true,
+      "detail": "2027-01-15T20:00:00.000Z"
+    },
+    {
+      "name": "820x1180 carnet relu : 21:00, plus de 20:30",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180-carnet-relu : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 briefing : 21:00",
+      "ok": true,
+      "detail": "21:00 Alice Martin 2 couverts · T4"
+    },
+    {
+      "name": "820x1180-briefing : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 salle : 21:00",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180-salle : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 minuit : carnet du 16",
+      "ok": true,
+      "detail": "2027-01-16"
+    },
+    {
+      "name": "820x1180-minuit : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 20 h 10 : pas de « Terminer »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180-installee-avant : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 salle 20 h 10 : pas de « Libérer »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180-salle-avant : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 salle 20 h 30 : « Libérer » sans recharger",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180 absent : confirmation avant écriture",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "820x1180-absent-confirmation : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "820x1180 absent : une seule écriture au double clic",
+      "ok": true,
+      "detail": "[{\"path\":\"reservations/res-alice/no-show\",\"body\":{\"expected\":{\"state\":\"SEATED\",\"startsAt\":\"2027-01-15T19:30:00.000Z\"}}}]"
+    },
+    {
+      "name": "820x1180-absent-refus : sans débordement horizontal",
+      "ok": true,
+      "detail": "0px"
+    }
+  ],
+  "readings": [
+    {
+      "largeur": "1440x900",
+      "jourDemande": "2027-01-15",
+      "affiche": "21:00",
+      "envoye": "2027-01-15T20:00:00.000Z"
+    },
+    {
+      "largeur": "1440x900",
+      "jourDemande": "2027-01-16",
+      "affiche": "appareil 15/01/2027 18:05:01",
+      "envoye": "-"
+    },
+    {
+      "largeur": "390x844",
+      "jourDemande": "2027-01-15",
+      "affiche": "21:00",
+      "envoye": "2027-01-15T20:00:00.000Z"
+    },
+    {
+      "largeur": "390x844",
+      "jourDemande": "2027-01-16",
+      "affiche": "appareil 15/01/2027 18:05:01",
+      "envoye": "-"
+    },
+    {
+      "largeur": "820x1180",
+      "jourDemande": "2027-01-15",
+      "affiche": "21:00",
+      "envoye": "2027-01-15T20:00:00.000Z"
+    },
+    {
+      "largeur": "820x1180",
+      "jourDemande": "2027-01-16",
+      "affiche": "appareil 15/01/2027 18:05:01",
+      "envoye": "-"
+    }
+  ]
+}

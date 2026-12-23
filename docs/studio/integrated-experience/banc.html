@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Banc de simulation · Studio</title>
+<link rel="stylesheet" href="style.css">
+<style>
+main{max-width:1240px}
+.bench{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:28px;align-items:start}
+@media(max-width:900px){.bench{grid-template-columns:minmax(0,1fr)}.phone{display:none}#memory{display:block;overflow-x:auto}}
+.phone{position:sticky;top:12px}
+iframe{width:390px;height:min(844px,calc(100dvh - 90px));border:1px solid var(--line);border-radius:24px;background:var(--bg)}
+.link{display:flex;align-items:center;justify-content:center;min-height:52px;border:1px solid var(--line);border-radius:12px;color:var(--ivory);text-decoration:none}
+.moments button{justify-content:flex-start;text-align:left;min-height:44px;margin-bottom:6px;display:block}
+.moments button small{display:block;color:var(--muted)}
+.moments button[aria-current=true]{border-color:var(--cta)}
+.moments button[aria-current=true] small{color:var(--ivory)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
+.journal{list-style:none;padding:0;margin:0}
+.journal li{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--line);font-size:14px}
+.journal li span{padding:6px 0}
+.journal button{width:auto;min-height:44px;font-size:14px}
+</style>
+<main>
+  <p>Réservé à la personne qui mène la démonstration. Tout est simulé, rien n’est envoyé.</p>
+  <h1>Une semaine avec Studio</h1>
+  <div class="bench">
+    <div>
+      <div class="formats" role="group" aria-label="Maison"><button type="button" data-house="cantine">La Cantine du Coin</button><button type="button" data-house="carmelo">Carmelo</button></div>
+      <label class="field" for="mode">Propositions spontanées de Studio</label>
+      <select id="mode">
+        <option value="pilote">Comme le pilote : en observation, pour vous seul</option>
+        <option value="experimental">Expérimental : le restaurateur les voit et peut refuser</option>
+      </select>
+      <label class="field" for="releve">Carnet relu à l’heure d’envoi d’une invitation conditionnelle (fictif)</label>
+      <select id="releve">
+        <option value="retard">Il a monté, mais reste en retard</option>
+        <option value="rythme">Il a retrouvé son rythme</option>
+        <option value="absent">Le relevé manque</option>
+      </select>
+      <h2>Les moments de la semaine</h2>
+      <div class="moments" id="moments"></div>
+      <div class="pair"><button type="button" id="prev">Moment précédent</button><button type="button" id="next">Moment suivant</button></div>
+      <div class="stack"><a class="link" href="index.html">Ouvrir l’écran du restaurateur seul</a><button type="button" id="demo">Prendre une photo de démonstration (dans l’écran de droite)</button></div>
+      <h2>Ce que Studio a vu sans rien montrer</h2>
+      <ul class="journal" id="unseen"></ul>
+      <h2>Ce qui a été programmé, et pourquoi</h2>
+      <ul class="journal" id="sends"></ul>
+      <h2>Vos décisions (annulables)</h2>
+      <ul class="journal" id="journal"></ul>
+      <h2>Ce que Suppernote sait à ce moment</h2>
+      <table id="memory"></table>
+      <div class="stack"><button type="button" id="reset">Tout recommencer</button></div>
+    </div>
+    <div class="phone"><iframe id="app" src="index.html" title="Écran du restaurateur"></iframe></div>
+  </div>
+</main>
+<script type="module" src="banc.mjs"></script>
+</html>

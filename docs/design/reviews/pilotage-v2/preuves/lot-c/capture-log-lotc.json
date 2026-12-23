@@ -1,0 +1,450 @@
+{
+  "generatedAt": "2026-12-21T15:24:15.533Z",
+  "browser": "Chromium headless Playwright 1.61.1",
+  "url": "http://localhost:3000/dashboard",
+  "api": "http://127.0.0.1:4100 (base isolée sokar_lotc_fixture, PG17 5433)",
+  "captures": [
+    {
+      "index": 16,
+      "name": "16-pilotage-lotc-decision-principale-1440x900-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/16-pilotage-lotc-decision-principale-1440x900-dark.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1584,
+      "heading": "Pilotage",
+      "scenario": "initiale"
+    },
+    {
+      "index": 17,
+      "name": "17-pilotage-lotc-simulation-impact-1440x900-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/17-pilotage-lotc-simulation-impact-1440x900-dark.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1715,
+      "heading": "Pilotage",
+      "scenario": "simulation"
+    },
+    {
+      "index": 19,
+      "name": "19-pilotage-lotc-frise-simulation-1440x900-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/19-pilotage-lotc-frise-simulation-1440x900-dark.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1715,
+      "heading": "Pilotage",
+      "scenario": "frise + simulation en place"
+    },
+    {
+      "index": 18,
+      "name": "18-pilotage-lotc-autres-interventions-1440x900-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/18-pilotage-lotc-autres-interventions-1440x900-dark.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1933,
+      "heading": "Pilotage",
+      "scenario": "panneau autres"
+    },
+    {
+      "index": 20,
+      "name": "20-pilotage-lotc-decision-principale-1440x900-light.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/20-pilotage-lotc-decision-principale-1440x900-light.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1584,
+      "heading": "Pilotage",
+      "scenario": "initiale clair"
+    },
+    {
+      "index": 21,
+      "name": "21-pilotage-lotc-simulation-impact-1440x900-light.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/21-pilotage-lotc-simulation-impact-1440x900-light.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1715,
+      "heading": "Pilotage",
+      "scenario": "simulation clair"
+    },
+    {
+      "index": 29,
+      "name": "29-pilotage-lotc-frise-simulation-1440x900-light.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/29-pilotage-lotc-frise-simulation-1440x900-light.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1715,
+      "heading": "Pilotage",
+      "scenario": "frise + simulation clair"
+    },
+    {
+      "index": 22,
+      "name": "22-pilotage-lotc-decision-principale-390x844-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/22-pilotage-lotc-decision-principale-390x844-dark.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "bodyHeight": 2203,
+      "heading": "Pilotage",
+      "scenario": "mobile initiale"
+    },
+    {
+      "index": 23,
+      "name": "23-pilotage-lotc-simulation-impact-390x844-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/23-pilotage-lotc-simulation-impact-390x844-dark.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "bodyHeight": 2433,
+      "heading": "Pilotage",
+      "scenario": "mobile simulation"
+    },
+    {
+      "index": 30,
+      "name": "30-pilotage-lotc-frise-simulation-390x844-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/30-pilotage-lotc-frise-simulation-390x844-dark.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "bodyHeight": 2452,
+      "heading": "Pilotage",
+      "scenario": "mobile frise + simulation"
+    },
+    {
+      "index": 24,
+      "name": "24-pilotage-lotc-decisions-erreur-1440x900-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/24-pilotage-lotc-decisions-erreur-1440x900-dark.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1365,
+      "heading": "Pilotage",
+      "scenario": "erreur décisions"
+    },
+    {
+      "index": 25,
+      "name": "25-pilotage-lotc-decisions-recuperee-1440x900-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/25-pilotage-lotc-decisions-recuperee-1440x900-dark.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1584,
+      "heading": "Pilotage",
+      "scenario": "récupération décisions"
+    },
+    {
+      "index": 26,
+      "name": "26-pilotage-lotc-zero-decision-1440x900-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/26-pilotage-lotc-zero-decision-1440x900-dark.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1239,
+      "heading": "Pilotage",
+      "scenario": "0 décision"
+    },
+    {
+      "index": 27,
+      "name": "27-pilotage-lotc-decisions-partiel-1440x900-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/27-pilotage-lotc-decisions-partiel-1440x900-dark.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1407,
+      "heading": "Pilotage",
+      "scenario": "partiel complete:false"
+    },
+    {
+      "index": 28,
+      "name": "28-pilotage-lotc-apres-confirmation-1440x900-dark.png",
+      "path": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/wip/28-pilotage-lotc-apres-confirmation-1440x900-dark.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "bodyHeight": 1540,
+      "heading": "Pilotage",
+      "scenario": "après confirmation"
+    }
+  ],
+  "network": {
+    "proxyRequests": [
+      "GET /api/proxy/restaurant/onboarding",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/entitlements",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/admin/access",
+      "GET /api/proxy/restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /api/proxy/billing/status",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/decisions?category=ACTION_REQUIRED&limit=10",
+      "GET /api/proxy/decisions?category=SUGGESTION&limit=3",
+      "GET /api/proxy/decisions?category=ACTION_REQUIRED&limit=10",
+      "GET /api/proxy/decisions?category=SUGGESTION&limit=3",
+      "GET /api/proxy/restaurant/onboarding",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/entitlements",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/admin/access",
+      "GET /api/proxy/restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /api/proxy/billing/status",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/restaurant/onboarding",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/entitlements",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/admin/access",
+      "GET /api/proxy/restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /api/proxy/billing/status",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/restaurant/onboarding",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/entitlements",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/admin/access",
+      "GET /api/proxy/restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /api/proxy/billing/status",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/restaurant/onboarding",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/entitlements",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/admin/access",
+      "GET /api/proxy/restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /api/proxy/billing/status",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/restaurant/onboarding",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/entitlements",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/admin/access",
+      "GET /api/proxy/restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /api/proxy/billing/status",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/restaurant/onboarding",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/entitlements",
+      "GET /api/proxy/companion/tonight?lang=fr",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/admin/access",
+      "GET /api/proxy/restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /api/proxy/billing/status",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context",
+      "GET /api/proxy/restaurants/sites",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "GET /api/proxy/companion/tonight/brief?lang=fr",
+      "PATCH /api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+      "GET /api/proxy/decisions/summary",
+      "GET /api/proxy/dashboard/service-context"
+    ],
+    "writesDuringSimulation": [],
+    "confirmCalls": [
+      {
+        "method": "PATCH",
+        "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+        "body": {
+          "status": "CONFIRMED"
+        }
+      }
+    ]
+  },
+  "checks": {
+    "consoleErrorsDesktop": [],
+    "consoleErrorsLight": [],
+    "mobileOverflowInitial": true,
+    "mobileSimulationSlot": {
+      "label": "20:00 · 4 couverts · 1 réservation · 8 couverts en simulation",
+      "simulationSegments": 8,
+      "visibleInViewport": true
+    },
+    "mobileOverflowFriseSimulation": true,
+    "mobileOverflowSimulation": true,
+    "mobileConsoleErrors": [],
+    "consoleErrorsConfirmation": []
+  },
+  "scenarios": {
+    "desktopDark": {
+      "primaryTitle": "Réservation à valider (8 pers.)",
+      "requestLine": "Demande pour 8 personnes à 20:00",
+      "serviceLine": "34 couverts réservés pour le service de 18:15 – 22:15",
+      "othersButton": "Voir les 3 autres interventions"
+    },
+    "simulation": {
+      "headline": "42 couverts si vous acceptez",
+      "mention": "+8 en simulation",
+      "counts": "34 couverts réservés +8 en simulation",
+      "peak": "Nouveau pic à 20:00 · 12 couverts",
+      "notice": "Projection arithmétique à partir des couverts réservés et des fenêtres d’arrivée du service, hors vérification de disponibilité et de capacité. Aucune donnée n’est enregistrée tant que vous ne confirmez pas.",
+      "segments": {
+        "simulationSegments": 8
+      },
+      "writesDuringPreview": 0
+    },
+    "retour": {
+      "simulationGone": true,
+      "segmentsAfterReturnImmediate": 8,
+      "segmentsAfterReturn": 0,
+      "writesAfterReturn": 0,
+      "focusText": "Voir l’impact"
+    },
+    "panel": {
+      "text": "Interventions obligatoires\n\nAction requise\nRéputation · Priorité moyenne\n\nAvis 2/5 à traiter\n\nUn avis négatif a créé une tâche de récupération ouverte.\n\nOuvrir la réputation\nAction requise\nRéputation · Priorité moyenne\n\nAvis 2/5 à traiter\n\nUn avis négatif a créé une tâche de récupération ouverte.\n\nOuvrir la réputation\nAction requise\nAppels · Priorité moyenne\n\nDemande laissée par téléphone\n\nUn message laissé par un client attend un traitement humain.\n\nDemande de test Lot C : rappeler pour une table près de la fenêtre.\n\nMarquer comme traitée\nOuvrir les appels"
+    },
+    "panelClosedByEscape": {
+      "closed": true,
+      "focusText": "Voir les 3 autres interventions"
+    },
+    "error": {
+      "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible.\n\nRéessayer",
+      "headingPresent": true
+    },
+    "errorRecovery": {
+      "recovered": true,
+      "alertGone": true
+    },
+    "zero": {
+      "headingAbsent": true,
+      "skeletonAbsent": true,
+      "contextVisible": true,
+      "attentionSectionAbsent": true
+    },
+    "partial": {
+      "alertText": "Impossible de vérifier les décisions : certaines sources n’ont pas répondu.\n\nRéessayer"
+    },
+    "confirmation": {
+      "writesDuringPreview": 0,
+      "confirmWrites": [
+        {
+          "method": "PATCH",
+          "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+          "body": {
+            "status": "CONFIRMED"
+          }
+        }
+      ],
+      "primaryAfterConfirm": "Avis 2/5 à traiter",
+      "primaryChanged": true,
+      "reservationDecisionGone": true,
+      "headingStillPresent": true,
+      "toastText": "Réservation confirmée."
+    },
+    "fixtureState": {
+      "actionRequiredAfterConfirm": 3,
+      "reservationDecisionPresent": false,
+      "secondPendingAwaitingGuaranteeHasNoDecision": true,
+      "decisionsAfter": [
+        {
+          "id": "reputation:recovery_task:aeeaa6c1-d8ac-4087-a671-1b2a7a4874cf",
+          "title": "Avis 2/5 à traiter",
+          "category": "ACTION_REQUIRED"
+        },
+        {
+          "id": "reputation:recovery_task:de331a1a-2df9-4f58-ba86-15bb18639bc8",
+          "title": "Avis 2/5 à traiter",
+          "category": "ACTION_REQUIRED"
+        },
+        {
+          "id": "calls:message_pending:c0000000-0000-4000-8000-000000000001",
+          "title": "Demande laissée par téléphone",
+          "category": "ACTION_REQUIRED"
+        }
+      ],
+      "serviceConfirmedCovers": 42,
+      "servicePendingCovers": 4
+    }
+  }
+}

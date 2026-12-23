@@ -2172,6 +2172,7 @@ model MarketingCampaign {
   attributionLinks     MarketingAttributionLink[]
   automationDispatches MarketingAutomationDispatch[]
   legacyReactivation   ReactivationCampaign?
+  visual               MarketingCampaignVisual?
 
   @@index([restaurantId, status, updatedAt(sort: Desc)], map: "marketing_campaigns_restaurant_status_updated_idx")
   @@index([restaurantId, status, startedAt], map: "marketing_campaigns_restaurant_status_started_idx")
@@ -2242,6 +2243,20 @@ model MarketingAutomationDispatch {
   @@index([restaurantId, status, createdAt], map: "marketing_automation_dispatches_restaurant_status_idx")
   @@index([campaignId], map: "marketing_automation_dispatches_campaign_idx")
   @@map("marketing_automation_dispatches")
+}
+
+/// Habillage d'une campagne e-mail, à part pour ne pas alourdir les listes de campagnes.
+model MarketingCampaignVisual {
+  campaignId   String   @id @map("campaign_id")
+  /// JPEG en data URL, réduit par le navigateur.
+  photoDataUrl String?  @map("photo_data_url")
+  /// Identité de la maison figée à la création : ce qui a été relu est ce qui part.
+  house        Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  campaign MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@map("marketing_campaign_visuals")
 }
 
 model CampaignAudienceMember {

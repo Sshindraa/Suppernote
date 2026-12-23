@@ -1,3 +1,4 @@
+import { toMarketingHtml, type HouseMail } from '@suppernote/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   MarketingCampaignStatus,
@@ -20,6 +21,8 @@ import {
   type MarketingChannelCode,
 } from './marketing-permission.service';
 import { countSmsSegments, countSmsUnits } from '../usage/messaging-usage.service';
+import { SERVICE_SPLIT_HOUR } from '../companion/tonight';
+import { utcToZonedParts } from '../../shared/timezone/restaurant-time';
 import { resolveUsageTariff } from '../usage/usage-tariff.service';
 import { sendEmail } from '../../shared/email';
 import { normalizeCustomerEmail } from '../customers/customer-crm.service';
@@ -159,6 +162,11 @@ export function validateMarketingTemplate(args: {
  * Renders only variables accepted by validateTemplate. Keeping this helper
  * deterministic makes previews and provider jobs produce the same bytes.
  */
+/** Même lecture que `renderMarketingTemplate` : `{{ reservationLink }}` compose aussi un lien. */
+export function usesReservationLink(template: string): boolean {
+  return /{{\s*reservationLink\s*}}/.test(template);
+}
+
 export function renderMarketingTemplate(
   template: string,
   context: MarketingTemplateContext,
@@ -177,16 +185,6 @@ export function renderMarketingTemplate(
   });
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
-/** Dit qui écrit et pourquoi : un message sans identité ressemble à un envoi anonyme. */
 export function marketingEmailFooter(restaurant: {
   name: string;
   formattedAddress?: string | null;
@@ -198,25 +196,10 @@ export function marketingEmailFooter(restaurant: {
   ].join('\n');
 }
 
-/** `linkLabels` remplace le texte affiché de ces adresses : leurs jetons sont illisibles. */
-export function toMarketingHtml(text: string, linkLabels: Record<string, string> = {}): string {
-  const labels = new Map(
-    Object.entries(linkLabels).map(([url, label]) => [escapeHtml(url), escapeHtml(label)]),
-  );
-  const escaped = escapeHtml(text);
-  // Les adresses deviennent des liens cliquables : le lien de désinscription et celui de réservation
-  // doivent fonctionner même dans un client de messagerie qui ne détecte pas les URL.
-  const linked = escaped.replaceAll(/https?:\/\/[^\s<]+/g, (match) => {
-    const trailing = /(?:[.,;:!?)]|&quot;|&#39;)+$/.exec(match)?.[0] ?? '';
-    const url = trailing ? match.slice(0, -trailing.length) : match;
-    return `<a href="${url}">${labels.get(url) ?? url}</a>${trailing}`;
-  });
-  return linked.replaceAll(/\r?\n/g, '<br>');
-}
-
 export function buildMarketingReservationLink(
   slug: string | null | undefined,
   attributionToken?: string,
+  targetServiceStart?: Date | null,
 ): string {
   // `/book/:slug` is the canonical public booking URL. The dashboard
   // middleware rewrites it to the reservation widget while preserving query
@@ -227,14 +210,18 @@ export function buildMarketingReservationLink(
     process.env.PUBLIC_URL?.trim() ||
     'https://suppernote.com';
   const path = slug ? `/book/${encodeURIComponent(slug)}` : '/';
+  const params = new URLSearchParams();
+  if (attributionToken) params.set('marketingAttributionToken', attributionToken);
+  // Une invitation à un service ouvre la page sur son jour et son service, pas sur aujourd'hui.
+  if (slug && targetServiceStart) {
+    const { date, time } = utcToZonedParts(targetServiceStart);
+    params.set('date', date);
+    params.set('service', time < `${SERVICE_SPLIT_HOUR}:00` ? 'midi' : 'soir');
+  }
+  const suffix = params.size ? `?${params}` : '';
   try {
-    const url = new URL(path, base);
-    if (attributionToken) url.searchParams.set('marketingAttributionToken', attributionToken);
-    return url.toString();
+    return `${new URL(path, base)}${suffix}`;
   } catch {
-    const suffix = attributionToken
-      ? `?marketingAttributionToken=${encodeURIComponent(attributionToken)}`
-      : '';
     return `${base.replace(/\/$/, '')}${path}${suffix}`;
   }
 }
@@ -507,6 +494,8 @@ export async function createMarketingCampaign(args: {
   members?: CampaignAudienceMemberDraft[];
   targetServiceStart?: Date | null;
   targetServiceEnd?: Date | null;
+  photo?: string;
+  house?: HouseMail & { logo?: string };
   subject?: string | null;
   bodyTemplate: string;
   scheduledAt?: Date | null;
@@ -549,6 +538,9 @@ export async function createMarketingCampaign(args: {
         audienceCount,
         targetServiceStart: args.targetServiceStart ?? null,
         targetServiceEnd: args.targetServiceEnd ?? null,
+        ...(args.photo || args.house
+          ? { visual: { create: { photoDataUrl: args.photo, house: args.house } } }
+          : {}),
         createdByHash: args.createdBy ? hashActor(args.createdBy) : hashActor(undefined),
       },
     });
@@ -568,7 +560,7 @@ export async function createMarketingCampaign(args: {
   });
 }
 
-function hashActor(actor: string | undefined): string {
+export function hashActor(actor: string | undefined): string {
   // The actor hash is deliberately derived without storing a user id in the
   // campaign row. The API can still correlate the audit event separately.
   return createActorHash(actor);
@@ -582,16 +574,72 @@ function createActorHash(actor: string | undefined): string {
     .digest('hex');
 }
 
+/** Vrai seulement quand on sait que rien n'est parti ; tout autre échec reste à vérifier. */
+export function messageWasNotSent(errorCode: string): boolean {
+  return (
+    errorCode === 'PROVIDER_REFUSED' ||
+    errorCode === 'RECIPIENT_NOT_ALLOWLISTED' ||
+    errorCode === 'NO_CONTACT' ||
+    errorCode.startsWith('RESEND_API_ERROR:')
+  );
+}
+
+export type SendOutcome = { accepted: number; toVerify: number; notSent: number };
+
+/** « Accepté » ne veut pas dire délivré. `toVerify` = on ignore si le fournisseur l'a reçu. */
+export function messageOutcome(message: {
+  status: MarketingMessageStatus;
+  errorCode: string | null;
+  acceptedAt: Date | null;
+}): keyof SendOutcome {
+  const { status, errorCode, acceptedAt } = message;
+  if (
+    acceptedAt ||
+    status === MarketingMessageStatus.ACCEPTED ||
+    status === MarketingMessageStatus.SENT ||
+    status === MarketingMessageStatus.DELIVERED
+  ) {
+    return 'accepted';
+  }
+  if (
+    status === MarketingMessageStatus.SENDING ||
+    (status === MarketingMessageStatus.FAILED && !messageWasNotSent(errorCode ?? ''))
+  ) {
+    return 'toVerify';
+  }
+  return 'notSent';
+}
+
+/** Ce qu'il est advenu des messages d'une campagne arrêtée. */
+async function sendOutcome(campaignId: string): Promise<SendOutcome> {
+  const messages = await db.campaignMessage.findMany({
+    where: { campaignId },
+    select: { status: true, errorCode: true, acceptedAt: true },
+  });
+  const outcome = { accepted: 0, toVerify: 0, notSent: 0 };
+  for (const message of messages) outcome[messageOutcome(message)]++;
+  return outcome;
+}
+
 export async function listMarketingCampaigns(args: {
   restaurantId: string;
   limit?: number;
-}): Promise<MarketingCampaign[]> {
+}): Promise<Array<MarketingCampaign & { sendOutcome?: SendOutcome }>> {
   const limit = Math.min(Math.max(args.limit ?? 50, 1), 100);
-  return db.marketingCampaign.findMany({
+  const campaigns = await db.marketingCampaign.findMany({
     where: { restaurantId: args.restaurantId },
     orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     take: limit,
   });
+  return Promise.all(
+    campaigns.map(async (campaign) =>
+      (campaign.status === MarketingCampaignStatus.PAUSED &&
+        (STOPPED_SERVICE_CODES as readonly (string | null)[]).includes(campaign.lastErrorCode)) ||
+      campaign.lastErrorCode === TARGET_SERVICE_RESUMED
+        ? { ...campaign, sendOutcome: await sendOutcome(campaign.id) }
+        : campaign,
+    ),
+  );
 }
 
 export async function getMarketingCampaign(args: {
@@ -645,7 +693,10 @@ export async function estimateCampaignCost(args: {
  */
 const ATTRIBUTION_TOKEN_LENGTH = 279;
 const UNSUBSCRIBE_TOKEN_LENGTH = 242;
-export function costSampleLinks(slug: string | null | undefined): {
+export function costSampleLinks(
+  slug: string | null | undefined,
+  targetServiceStart?: Date | null,
+): {
   reservationLink: string;
   unsubscribeUrl: string;
 } {
@@ -653,6 +704,7 @@ export function costSampleLinks(slug: string | null | undefined): {
     reservationLink: buildMarketingReservationLink(
       slug,
       slug ? 'x'.repeat(ATTRIBUTION_TOKEN_LENGTH) : undefined,
+      targetServiceStart,
     ),
     unsubscribeUrl: buildMarketingUnsubscribeUrl('x'.repeat(UNSUBSCRIBE_TOKEN_LENGTH)),
   };
@@ -703,6 +755,7 @@ export async function previewMarketingCampaign(args: {
       scheduledAt: true,
       timezone: true,
       audienceCount: true,
+      targetServiceStart: true,
       restaurant: { select: { name: true, slug: true } },
     },
   });
@@ -731,7 +784,7 @@ export async function previewMarketingCampaign(args: {
   const isSms = campaign.channel === 'SMS';
   const billedBody = renderMarketingTemplate(content.bodyTemplate, {
     ...rendered.context,
-    ...costSampleLinks(campaign.restaurant.slug),
+    ...costSampleLinks(campaign.restaurant.slug, campaign.targetServiceStart),
   });
   const smsUnits = isSms ? countSmsUnits(billedBody) : null;
   const unitsPerMessage = isSms ? countSmsSegments(billedBody) : 1;
@@ -958,8 +1011,28 @@ export async function updateMarketingCampaign(args: {
   });
 }
 
-/** Code d'erreur d'une campagne mise en pause parce que son service visé est complet. */
+/**
+ * Arrêts d'une invitation visant un service. Rien ne les reprend : les messages restants ne partiront
+ * jamais et ne réservent plus de budget. `FULL` = aucune table à réserver trouvée pour 2 personnes.
+ */
 export const TARGET_SERVICE_FULL = 'TARGET_SERVICE_FULL';
+export const TARGET_SERVICE_ENDED = 'TARGET_SERVICE_ENDED';
+export const TARGET_SERVICE_CLOSED = 'TARGET_SERVICE_CLOSED';
+export const TARGET_SERVICE_BOOKING_CLOSED = 'TARGET_SERVICE_BOOKING_CLOSED';
+export const TARGET_SERVICE_SEND_INTERRUPTED = 'TARGET_SERVICE_SEND_INTERRUPTED';
+export const TARGET_SERVICE_NO_FLOOR_PLAN = 'TARGET_SERVICE_NO_FLOOR_PLAN';
+/** Le gérant a repris l'invitation arrêtée dans un nouveau brouillon (`campaign-resume.service.ts`). */
+export const TARGET_SERVICE_RESUMED = 'TARGET_SERVICE_RESUMED';
+export const STOPPED_SERVICE_CODES = [
+  TARGET_SERVICE_FULL,
+  TARGET_SERVICE_ENDED,
+  TARGET_SERVICE_CLOSED,
+  TARGET_SERVICE_BOOKING_CLOSED,
+  TARGET_SERVICE_SEND_INTERRUPTED,
+  TARGET_SERVICE_NO_FLOOR_PLAN,
+  TARGET_SERVICE_RESUMED,
+] as const;
+export type StoppedServiceCode = (typeof STOPPED_SERVICE_CODES)[number];
 
 /** Jour UTC, comme les plafonds par destinataire. */
 export function dayWindow(now: Date): { start: Date; end: Date } {
@@ -1007,7 +1080,13 @@ async function countRemainingDailyEmailBudget(
         status: { in: [MarketingMessageStatus.PENDING, MarketingMessageStatus.SENDING] },
         campaign: {
           OR: [
-            { status: { in: [MarketingCampaignStatus.SENDING, MarketingCampaignStatus.PAUSED] } },
+            { status: MarketingCampaignStatus.SENDING },
+            // Une invitation arrêtée pour son service visé n'attend plus rien.
+            { status: MarketingCampaignStatus.PAUSED, lastErrorCode: null },
+            {
+              status: MarketingCampaignStatus.PAUSED,
+              lastErrorCode: { notIn: [...STOPPED_SERVICE_CODES] },
+            },
             { status: MarketingCampaignStatus.SCHEDULED, scheduledAt: { gte: start, lt: end } },
             { status: MarketingCampaignStatus.READY, automationDispatches: { some: {} } },
             { status: MarketingCampaignStatus.READY, legacyReactivation: { isNot: null } },

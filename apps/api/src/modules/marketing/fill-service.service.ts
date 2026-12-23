@@ -42,6 +42,8 @@ import {
   renderMarketingTemplate,
   type CampaignAudienceMemberDraft,
   type CampaignChannelCode,
+  TARGET_SERVICE_FULL,
+  TARGET_SERVICE_NO_FLOOR_PLAN,
 } from './marketing-campaign.service';
 
 export const HOLDOUT_RATE = 0.3;
@@ -160,18 +162,36 @@ export async function serviceAvailability(args: {
 }
 
 /**
- * Vrai si le service est plein. Une capacité inconnue (pas de plan de salle) ne bloque rien : elle ne
- * prouve pas que le service est plein.
+ * Pourquoi plus rien n'est à réserver pour ce service, ou `null`. Même moteur, mêmes créneaux et
+ * même délai que l'arrêt horaire (`targetServiceCheck`), pour 2 couverts : cela ne prouve pas que le
+ * service est complet. Sans plan de salle la capacité est inconnue et rien n'est bloqué, sauf avec
+ * un lien de réservation (`online`) : la page publique ne propose alors aucun créneau.
  */
-export async function isTargetServiceFull(args: {
+export async function targetServiceTableStop(args: {
   restaurantId: string;
-  start: Date;
-  end: Date;
-}): Promise<boolean> {
-  const tables = await new CapacityAwareAvailabilityService(db).tableRanges(args.restaurantId);
-  if (tables.length === 0) return false;
-  // Service fermé ou complet : rien à envoyer dans les deux cas.
-  return !(await serviceAvailability(args)).bookable;
+  slots: ReadonlyArray<{ date: string; time: string }>;
+  minLeadTimeMinutes: number;
+  online: boolean;
+  now: Date;
+}): Promise<typeof TARGET_SERVICE_FULL | typeof TARGET_SERVICE_NO_FLOOR_PLAN | null> {
+  const engine = new CapacityAwareAvailabilityService(db);
+  if ((await engine.tableRanges(args.restaurantId)).length === 0) {
+    return args.online ? TARGET_SERVICE_NO_FLOOR_PLAN : null;
+  }
+  for (const date of new Set(args.slots.map((slot) => slot.date))) {
+    const availability = await engine.getAvailability({
+      restaurantId: args.restaurantId,
+      date,
+      partySize: BOOKABLE_PARTY_SIZE,
+      now: args.now,
+      minLeadTimeMinutes: args.minLeadTimeMinutes,
+    });
+    const free = availability.slots.some(
+      (slot) => slot.available && args.slots.some((s) => s.date === date && s.time === slot.time),
+    );
+    if (free) return null;
+  }
+  return TARGET_SERVICE_FULL;
 }
 
 // Générateur reproductible : la même graine redonne exactement le même témoin.
@@ -488,7 +508,8 @@ export function estimateFillCost(args: {
   const body = renderMarketingTemplate(DEFAULT_FILL_BODY, {
     customer: { firstName: 'Client', name: 'Client' },
     restaurant: { name: args.restaurantName ?? 'Votre restaurant' },
-    ...costSampleLinks('restaurant'),
+    // Toute date donne la même longueur : ces invitations visent toujours un service.
+    ...costSampleLinks('restaurant', args.now),
   });
   return estimateCampaignCost({
     channel: args.channel,

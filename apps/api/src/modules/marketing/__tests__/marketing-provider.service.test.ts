@@ -12,7 +12,7 @@ import {
 vi.mock('../../../shared/db/client', () => ({
   db: {
     campaignMessage: { findFirst: vi.fn(), updateMany: vi.fn() },
-    marketingCampaign: { update: vi.fn() },
+    marketingCampaign: { update: vi.fn(), updateMany: vi.fn() },
     marketingSuppression: { upsert: vi.fn() },
     customer: { findFirst: vi.fn() },
     marketingOptOut: { upsert: vi.fn() },
@@ -211,6 +211,36 @@ describe('marketing provider reconciliation', () => {
     expect(db.marketingCampaign.update).toHaveBeenCalledWith({
       where: { id: 'campaign-1' },
       data: { deliveredCount: { increment: 1 } },
+    });
+  });
+
+  it('un rebond tardif n’efface pas le motif d’une campagne en pause', async () => {
+    vi.mocked(db.campaignMessage.findFirst).mockResolvedValue({
+      id: 'message-1',
+      campaignId: 'campaign-1',
+      customerId: 'customer-1',
+      status: MarketingMessageStatus.ACCEPTED,
+      acceptedAt: new Date('2026-09-13T10:00:00.000Z'),
+      sentAt: null,
+      deliveredAt: null,
+      campaign: { restaurantId: 'restaurant-1' },
+    } as never);
+    vi.mocked(db.campaignMessage.updateMany).mockResolvedValue({ count: 1 } as never);
+
+    await applyMarketingProviderEvent({
+      provider: 'resend',
+      providerMessageId: 'email-1',
+      eventType: 'email.bounced',
+      occurredAt: new Date('2026-09-13T10:01:00.000Z'),
+    });
+
+    expect(db.marketingCampaign.update).toHaveBeenCalledWith({
+      where: { id: 'campaign-1' },
+      data: { failedCount: { increment: 1 } },
+    });
+    expect(db.marketingCampaign.updateMany).toHaveBeenCalledWith({
+      where: { id: 'campaign-1', restaurantId: 'restaurant-1', status: { not: 'PAUSED' } },
+      data: { lastErrorCode: expect.any(String) },
     });
   });
 

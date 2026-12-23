@@ -131,6 +131,7 @@ describe('marketing attribution', () => {
     vi.mocked(db.marketingConversion.findMany).mockResolvedValue([
       {
         campaignId: 'campaign-1',
+        customerId: 'customer-1',
         windowEndsAt: new Date('2026-10-01T00:00:00.000Z'),
       },
     ] as never);
@@ -141,19 +142,17 @@ describe('marketing attribution', () => {
       recordMarketingHonoredConversions({
         restaurantId: 'restaurant-1',
         reservationId: 'reservation-1',
-        customerId: 'customer-1',
         honoredAt: new Date('2026-09-15T20:00:00.000Z'),
       }),
     ).resolves.toBe(1);
     expect(db.marketingConversion.findMany).toHaveBeenCalledWith({
       where: {
         reservationId: 'reservation-1',
-        customerId: 'customer-1',
         conversionType: MarketingConversionType.RESERVATION_CREATED,
         active: true,
         campaign: { restaurantId: 'restaurant-1' },
       },
-      select: { campaignId: true, windowEndsAt: true },
+      select: { campaignId: true, customerId: true, windowEndsAt: true },
     });
     expect(db.marketingConversion.create).toHaveBeenCalledWith({
       data: expect.objectContaining({

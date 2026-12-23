@@ -427,18 +427,19 @@ export class ReservationService {
     }
 
     // Campaign links are optional and best-effort: a malformed or expired
-    // token must never block a valid reservation. The signed token is resolved
-    // to a tenant/customer pair before recording a conversion.
-    if (input.marketingAttributionToken && customerId) {
+    // token must never block a valid reservation.
+    // Toute réservation faite depuis le lien d'une invitation compte pour elle, quel que soit le
+    // numéro saisi : la conversion reste au nom de l'invité, les fiches clients ne changent pas.
+    if (input.marketingAttributionToken) {
       try {
         const link = await recordMarketingAttributionClick({
           token: input.marketingAttributionToken,
         });
-        if (link && link.restaurantId === input.restaurantId && link.customerId === customerId) {
+        if (link && link.restaurantId === input.restaurantId) {
           await recordMarketingConversion({
             restaurantId: input.restaurantId,
             campaignId: link.campaignId,
-            customerId,
+            customerId: link.customerId,
             reservationId: reservation.id,
             conversionType: 'RESERVATION_CREATED',
             attributedAt: new Date(),
@@ -776,7 +777,6 @@ export class ReservationService {
           await recordMarketingHonoredConversions({
             restaurantId,
             reservationId: updated.id,
-            customerId: updated.customerId ?? reservation.customerId,
             honoredAt: new Date(),
           });
         } catch (error) {

@@ -1,7 +1,7 @@
 import { MarketingMessageStatus, MarketingConversionType, Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { ACTIVE_RESERVATION_STATES } from '../../shared/reservations/capacity';
-import { HOLDOUT_INCLUSION_REASON, TARGET_SERVICE_FULL } from './marketing-campaign.service';
+import { HOLDOUT_INCLUSION_REASON, STOPPED_SERVICE_CODES } from './marketing-campaign.service';
 import { HOLDOUT_MIN_CUSTOMERS } from './fill-service.service';
 import { TIER_PROBABILITY, type FillTier } from './fill-targeting';
 
@@ -128,6 +128,7 @@ export async function getMarketingCampaignReport(args: {
       startedAt: true,
       targetServiceStart: true,
       targetServiceEnd: true,
+      segmentId: true,
       lastErrorCode: true,
     },
   });
@@ -248,14 +249,19 @@ export async function getMarketingCampaignReport(args: {
           ? 'UNPRICED'
           : 'PARTIAL';
 
-  const serviceFill = await serviceFillReport({
-    restaurantId: args.restaurantId,
-    startedAt: campaign.startedAt,
-    targetServiceStart: campaign.targetServiceStart,
-    targetServiceEnd: campaign.targetServiceEnd,
-    truncated: campaign.lastErrorCode === TARGET_SERVICE_FULL,
-    members: audience ?? [],
-  });
+  // Une annonce à un groupe choisi vise aussi un service, mais n'a pas de témoin à comparer.
+  const serviceFill = campaign.segmentId
+    ? undefined
+    : await serviceFillReport({
+        restaurantId: args.restaurantId,
+        startedAt: campaign.startedAt,
+        targetServiceStart: campaign.targetServiceStart,
+        targetServiceEnd: campaign.targetServiceEnd,
+        truncated: (STOPPED_SERVICE_CODES as readonly (string | null)[]).includes(
+          campaign.lastErrorCode,
+        ),
+        members: audience ?? [],
+      });
 
   return {
     campaign: {
@@ -329,11 +335,12 @@ export type ServiceFillReport = {
     holdoutCoversPerCustomer: number;
     difference: number;
   } | null;
-  /** Envoi réduit : le service s'est rempli avant la fin. */
+  /** Envoi réduit : il s'est arrêté avant la fin. */
   truncated: boolean;
 };
 
 const NET_EFFECT_DAYS = 30;
+
 const MIN_RESERVED_FOR_PROOF = 5;
 
 function tierOfSnapshot(snapshot: unknown): FillTier | null {

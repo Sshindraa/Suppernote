@@ -207,7 +207,7 @@
       "effectRange": "Clientes que reservaron, respecto al grupo de control: entre {low} y {high} puntos",
       "proof": "Efecto demostrado",
       "noProof": "Aún no hay prueba de efecto",
-      "truncated": "El servicio se llenó antes de terminar el envío: la medición no es concluyente.",
+      "truncated": "El envío se detuvo antes de terminar: la medición no es concluyente.",
       "netTitle": "En 30 días, todos los servicios",
       "netValue": "{treated} frente a {holdout} cubiertos por cliente",
       "netPending": "Disponible 30 días después del envío",

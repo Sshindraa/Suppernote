@@ -208,7 +208,7 @@
       "effectRange": "Guests who booked, compared with the control group: between {low} and {high} points",
       "proof": "Effect shown",
       "noProof": "No evidence of an effect yet",
-      "truncated": "The service filled up before the sending was complete: the measure is inconclusive.",
+      "truncated": "The sending stopped before the end: the measure is inconclusive.",
       "netTitle": "Over 30 days, all services",
       "netValue": "{treated} vs {holdout} covers per guest",
       "netPending": "Available 30 days after sending",

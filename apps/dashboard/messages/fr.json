@@ -208,7 +208,7 @@
       "effectRange": "Clients ayant réservé, par rapport au témoin : entre {low} et {high} points",
       "proof": "Effet démontré",
       "noProof": "Pas encore de preuve d’effet",
-      "truncated": "Le service s’est rempli avant la fin de l’envoi : la mesure n’est pas concluante.",
+      "truncated": "L’envoi s’est arrêté avant la fin : la mesure n’est pas concluante.",
       "netTitle": "Sur 30 jours, tous services",
       "netValue": "{treated} contre {holdout} couverts par client",
       "netPending": "Disponible 30 jours après l’envoi",

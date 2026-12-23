@@ -312,6 +312,17 @@ describe('marketing campaign report', () => {
         expect((await report()).proven).toBe(false);
       });
 
+      it.each(['TARGET_SERVICE_ENDED', 'TARGET_SERVICE_CLOSED', 'TARGET_SERVICE_BOOKING_CLOSED'])(
+        'envoi arrêté (%s) : mesure tronquée',
+        async (lastErrorCode) => {
+          mockCampaign({ lastErrorCode });
+          vi.mocked(db.campaignAudienceMember.findMany).mockResolvedValueOnce(members(100, 50));
+          vi.mocked(db.reservation.findMany).mockResolvedValueOnce(reserved(30, 5));
+
+          expect(await report()).toMatchObject({ truncated: true, proven: false });
+        },
+      );
+
       it('non concluant (témoin sous 20) : faux', async () => {
         mockCampaign();
         vi.mocked(db.campaignAudienceMember.findMany).mockResolvedValueOnce(members(100, 10));

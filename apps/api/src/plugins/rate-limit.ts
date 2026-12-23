@@ -55,6 +55,23 @@ export function publicReadMax(max: number) {
   return (req: FastifyRequest) => (LOOPBACK_IPS.has(req.ip) ? RATE_LIMIT_INTERNAL_READ_MAX : max);
 }
 
+const refusedRequests = new WeakSet<object>();
+
+/**
+ * Filtre du gestionnaire d'erreurs Sentry. Un refus du limiteur est un comportement voulu, et il
+ * reste journalisé par le gestionnaire d'erreurs de l'API : l'envoyer à Sentry coûterait une erreur
+ * du quota par requête refusée. Le reste suit la règle par défaut du SDK (ni 3xx ni 4xx).
+ */
+export function shouldReportErrorToSentry(
+  _error: Error,
+  // Types minimaux : le SDK décrit Fastify avec ses propres types.
+  request: object,
+  reply: { statusCode: number },
+): boolean {
+  if (refusedRequests.has(request)) return false;
+  return reply.statusCode >= 500 || reply.statusCode <= 299;
+}
+
 /**
  * Global rate limit, applied to every route.
  *
@@ -73,5 +90,8 @@ export async function registerRateLimit(app: FastifyInstance) {
     max: (req) => rateLimitBucket(req).max,
     keyGenerator: (req) => rateLimitBucket(req).key,
     timeWindow: RATE_LIMIT_WINDOW,
+    onExceeded: (req) => {
+      refusedRequests.add(req);
+    },
   });
 }

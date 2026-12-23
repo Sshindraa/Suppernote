@@ -21,6 +21,15 @@ cd /opt/suppernote
 bash scripts/deploy.sh --env prod --confirm-production rollback
 ```
 
+> ⚠️ Sans nom de release, `rollback` agit immédiatement et prend le 2e dossier, `-pre` compris.
+> Après un déploiement sans build (documentation seule), c'est la version déjà en ligne. Préférer
+> nommer la release, choisie avec cette commande en lecture seule (1re ligne : en ligne ; 2e : la
+> précédente) :
+>
+> ```zsh
+> ls -r releases | grep -E '^[0-9]{8}T[0-9]{6}Z$' | head -3
+> ```
+
 ## Rollback vers une release spécifique
 
 ```zsh

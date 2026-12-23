@@ -1,0 +1,110 @@
+{
+  "generatedAt": "2026-12-21T20:13:36.506Z",
+  "note": "stats 7d surchargées (1 234 567 €, 12 345 couverts) + nom d’établissement long",
+  "viewports": {
+    "375x812-dark": {
+      "name": "grosses-valeurs-375x812-dark",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "amounts": [
+        {
+          "text": "357 € / réservation",
+          "rect": {
+            "x": 33,
+            "right": 193,
+            "w": 160
+          },
+          "whiteSpace": "normal",
+          "clipped": false,
+          "euroSameLine": true,
+          "insideViewport": true
+        },
+        {
+          "text": "1 234 567 €",
+          "rect": {
+            "x": 209,
+            "right": 342,
+            "w": 133
+          },
+          "whiteSpace": "nowrap",
+          "clipped": false,
+          "euroSameLine": true,
+          "insideViewport": true
+        }
+      ],
+      "healthText": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 3 456 | Couverts réservés | des réservations prises · 3,6 / réservation | 12 345 | CA estimé | 357 € / réservation | 1 234 567 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "siteLabel": "Pilotage | Démo | Mardi 22 décembre | Réservations"
+    },
+    "390x844-light": {
+      "name": "grosses-valeurs-390x844-light",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "amounts": [
+        {
+          "text": "357 € / réservation",
+          "rect": {
+            "x": 33,
+            "right": 208,
+            "w": 175
+          },
+          "whiteSpace": "normal",
+          "clipped": false,
+          "euroSameLine": true,
+          "insideViewport": true
+        },
+        {
+          "text": "1 234 567 €",
+          "rect": {
+            "x": 224,
+            "right": 357,
+            "w": 133
+          },
+          "whiteSpace": "nowrap",
+          "clipped": false,
+          "euroSameLine": true,
+          "insideViewport": true
+        }
+      ],
+      "healthText": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 3 456 | Couverts réservés | des réservations prises · 3,6 / réservation | 12 345 | CA estimé | 357 € / réservation | 1 234 567 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "siteLabel": "Pilotage | Démo | Mardi 22 décembre | Réservations"
+    },
+    "1440x900-dark": {
+      "name": "grosses-valeurs-1440x900-dark",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "amounts": [
+        {
+          "text": "357 € / réservation",
+          "rect": {
+            "x": 129,
+            "right": 1192,
+            "w": 1063
+          },
+          "whiteSpace": "normal",
+          "clipped": false,
+          "euroSameLine": true,
+          "insideViewport": true
+        },
+        {
+          "text": "1 234 567 €",
+          "rect": {
+            "x": 1208,
+            "right": 1375,
+            "w": 168
+          },
+          "whiteSpace": "nowrap",
+          "clipped": false,
+          "euroSameLine": true,
+          "insideViewport": true
+        }
+      ],
+      "healthText": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 3 456 | Couverts réservés | des réservations prises · 3,6 / réservation | 12 345 | CA estimé | 357 € / réservation | 1 234 567 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "siteLabel": "Pilotage | Démo | Mardi 22 décembre | Appels | Réservations"
+    }
+  },
+  "checks": {
+    "overflow": [],
+    "amountsChecked": 6,
+    "clippedOrEuroOrphan": []
+  }
+}

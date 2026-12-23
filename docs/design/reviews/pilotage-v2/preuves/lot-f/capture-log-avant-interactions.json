@@ -1,0 +1,644 @@
+{
+  "generatedAt": "2026-12-21T18:46:37.155Z",
+  "mode": "avant",
+  "group": "interactions",
+  "browser": "Chromium headless Playwright 1.61.1",
+  "url": "http://localhost:3000/dashboard",
+  "fixtures": "preuves/lot-e/fixtures/scenarios.json (scénarios isolés, aucune PII)",
+  "captures": [
+    {
+      "file": "106-pilotage-lotf-avant-intervention-principale-1440x900-dark.png",
+      "slug": "intervention-principale",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "dimensions": "1440x1843",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1843,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "money": [],
+      "bottomNav": null,
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 662
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 265
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 193
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 467
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "demande-validation-humaine",
+      "consoleErrors": 0
+    },
+    {
+      "file": "107-pilotage-lotf-avant-intervention-principale-1440x900-light.png",
+      "slug": "intervention-principale",
+      "viewport": "1440x900",
+      "theme": "light",
+      "dimensions": "1440x1843",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1843,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "money": [],
+      "bottomNav": null,
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 662
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 265
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 193
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 467
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "demande-validation-humaine",
+      "consoleErrors": 0
+    },
+    {
+      "file": "108-pilotage-lotf-avant-simulation-1440x900-dark.png",
+      "slug": "simulation",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "dimensions": "1440x1974",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1974,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "money": [],
+      "bottomNav": null,
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 662
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 396
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 193
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 467
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "demande-validation-humaine",
+      "consoleErrors": 0
+    },
+    {
+      "file": "109-pilotage-lotf-avant-simulation-1440x900-light.png",
+      "slug": "simulation",
+      "viewport": "1440x900",
+      "theme": "light",
+      "dimensions": "1440x1974",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1974,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "money": [],
+      "bottomNav": null,
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 662
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 396
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 193
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 467
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "demande-validation-humaine",
+      "consoleErrors": 0
+    },
+    {
+      "file": "110-pilotage-lotf-avant-detail-service-1440x900-dark.png",
+      "slug": "detail-service",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "dimensions": "1440x2100",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2100,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "money": [],
+      "bottomNav": null,
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 854
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 330
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 193
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 467
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "111-pilotage-lotf-avant-detail-creneau-1440x900-dark.png",
+      "slug": "detail-creneau",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "dimensions": "1440x2016",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2016,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "money": [],
+      "bottomNav": null,
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 770
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 330
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 193
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 467
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "112-pilotage-lotf-avant-journal-1440x900-dark.png",
+      "slug": "journal",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "dimensions": "1440x1908",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 1908,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "money": [],
+      "bottomNav": null,
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 662
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 330
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 193
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 467
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "113-pilotage-lotf-avant-performances-approfondies-1440x900-dark.png",
+      "slug": "performances-approfondies",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "dimensions": "1440x2845",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2845,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "money": [
+        {
+          "text": "1 195  €",
+          "overflowX": false,
+          "clipped": false,
+          "orphan": true,
+          "whiteSpace": "normal"
+        }
+      ],
+      "bottomNav": null,
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 662
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 330
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 193
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 1404
+        },
+        {
+          "label": null,
+          "height": 242
+        },
+        {
+          "label": "reservation-channels-title",
+          "height": 242
+        },
+        {
+          "label": "pilotage-health-calls-title",
+          "height": 202
+        },
+        {
+          "label": "Aucune donnée sur la période",
+          "height": 154
+        },
+        {
+          "label": "fill-suggestions-title",
+          "height": 368
+        },
+        {
+          "label": null,
+          "height": 232
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "114-pilotage-lotf-avant-panneau-interventions-1440x900-dark.png",
+      "slug": "panneau-interventions",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "dimensions": "1440x2152",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "scrollHeight": 2152,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "money": [],
+      "bottomNav": null,
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 662
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 574
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 193
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 467
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    }
+  ],
+  "network": {
+    "proxyRequests": [
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /calls/performance?periode=7d",
+      "GET /marketing/fill-suggestions",
+      "GET /dashboard/empty-slots",
+      "GET /dashboard/no-show-stats",
+      "GET /calls/performance?periode=7d",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /decisions?category=ACTION_REQUIRED&limit=10",
+      "GET /decisions?category=SUGGESTION&limit=3",
+      "GET /decisions?category=ACTION_REQUIRED&limit=10",
+      "GET /decisions?category=SUGGESTION&limit=3"
+    ],
+    "writes": [],
+    "errors": []
+  },
+  "checks": {
+    "captures": 9,
+    "writes": 0,
+    "overflow": [],
+    "timeControls": 0,
+    "fixtureTextLeak": [],
+    "lowContrastTotal": 0,
+    "moneyIssues": [
+      {
+        "file": "113-pilotage-lotf-avant-performances-approfondies-1440x900-dark.png",
+        "text": "1 195  €",
+        "overflowX": false,
+        "clipped": false,
+        "orphan": true,
+        "whiteSpace": "normal"
+      }
+    ],
+    "consoleErrorCaptures": []
+  }
+}

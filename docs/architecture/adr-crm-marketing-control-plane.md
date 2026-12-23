@@ -82,6 +82,49 @@ Le worker `marketing-campaign` :
 4. conserve l'état provider, l'identifiant provider et le rendu final, sans écrire de téléphone
    ou de corps dans les logs ;
 5. termine par `SENT` si toutes les lignes sont traitées, sinon `FAILED` avec un code borné.
+   Seule une campagne encore `SENDING` est terminée : une annulation ou une pause concurrente reste.
+
+#### Échéance d'une invitation visant un service
+
+Seules les campagnes avec `targetServiceStart` et `targetServiceEnd` en ont une
+(`service-send-window.ts`). Les créneaux du service sont ceux du moteur de réservation : horaires,
+fermetures et fuseau du restaurant. La campagne passe en `PAUSED` et n'est jamais relancée :
+
+- `TARGET_SERVICE_ENDED` : borne enregistrée atteinte, à l'heure du restaurant ;
+- `TARGET_SERVICE_CLOSED` : fermeture exceptionnelle, ou horaires qui n'ouvrent pas ce service ;
+- `TARGET_SERVICE_BOOKING_CLOSED` : dernière heure de réservation passée ; le délai de réservation en
+  ligne ne compte que si le message porte `{{reservationLink}}` (même lecture que le rendu) ;
+- `TARGET_SERVICE_FULL` : aucune table réservable pour 2 personnes sur ces créneaux, avec ce délai.
+  Cela ne prouve pas que le service est complet ;
+- `TARGET_SERVICE_NO_FLOOR_PLAN` : le message porte `{{reservationLink}}` et aucun plan de salle
+  n'est enregistré, la page de réservation ne propose donc aucun créneau ;
+- `TARGET_SERVICE_SEND_INTERRUPTED` : BullMQ n'essaiera plus (écouteur `failed`).
+
+L'heure est relue avant chaque appel fournisseur ; horaires, fermetures et tables avant chaque lot
+de 100. Les messages restants demeurent `PENDING` et ne pèsent plus sur le budget e-mail du jour. Les
+campagnes sans service visé n'ont aucune échéance. Une tâche arrivée avant `scheduledAt` est
+repoussée (`moveToDelayed`), et les routes retirent l'ancienne tâche du même identifiant avant d'en
+ajouter une.
+
+**Reprise en brouillon** (`POST /marketing/campaigns/:id/resume`, `campaign-resume.service.ts`) :
+réservée à une campagne arrêtée par l'un des codes ci-dessus. Elle crée un brouillon avec le même
+texte (sauf correction du gérant, validée comme à la création) pour les seuls contacts dont aucun
+message n'a été accepté ou ne reste à vérifier. L'ancienne campagne passe en `CANCELLED` avec
+`TARGET_SERVICE_RESUMED`, dans la même transaction : elle ne peut être reprise qu'une fois. Le
+brouillon garde le service visé tant qu'il n'est pas terminé, sinon il n'en a plus. Rien n'est
+envoyé ; consentement et désinscription sont relus à l'envoi comme pour tout brouillon.
+
+Limites :
+
+- un appel fournisseur déjà parti n'est pas rappelé, et une fermeture saisie pendant un lot ne
+  s'applique qu'au suivant ;
+- horaires absents, ou pas de plan de salle pour un message sans lien : la capacité est inconnue et
+  l'invitation part ;
+- les fenêtres « midi » et « soir » finissent à 16 h et à minuit : une arrivée après minuit ne compte
+  pas pour une fenêtre « soir » ;
+- si la base entière est injoignable à la dernière tentative, la campagne reste en envoi ;
+- un brouillon repris après la fin du service n'a plus d'échéance : la relecture des dates citées
+  revient au gérant.
 
 Le flag `MARKETING_SENDS_ENABLED=true` est obligatoire pour déclencher un fournisseur. Tant que
 la délivrabilité, la configuration des callbacks et les textes de consentement ne sont pas validés sur les pilotes,

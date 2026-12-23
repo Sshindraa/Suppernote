@@ -1,0 +1,808 @@
+{
+  "generatedAt": "2026-12-21T19:56:53.635Z",
+  "situation": 8,
+  "description": "Confirmation réussie sur données isolées (sokar_lotc_fixture + API 4100)",
+  "fixture": {
+    "database": "sokar_lotc_fixture (PG17 5433)",
+    "seed": "preuves/lot-c/fixture-seed-hors-ligne.sql",
+    "shift": "recette/qa/fixture-shift-horaire-qa.sql (ou scratch) — réservations replacées 20:35–20:55 UTC",
+    "resetPerVariant": true
+  },
+  "captures": [
+    {
+      "name": "08-confirmation-reussie-1440x900-dark",
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-wip/situation-8/08-confirmation-reussie-1440x900-dark.png",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "timeControls": 0,
+      "toastText": "Réservation confirmée.",
+      "attentionHeading": true,
+      "primaryTitle": "Avis 2/5 à traiter",
+      "pendingDecisionGone": true
+    },
+    {
+      "name": "08-confirmation-reussie-1440x900-light",
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-wip/situation-8/08-confirmation-reussie-1440x900-light.png",
+      "viewport": "1440x900",
+      "theme": "light",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "timeControls": 0,
+      "toastText": "Réservation confirmée.",
+      "attentionHeading": true,
+      "primaryTitle": "Avis 2/5 à traiter",
+      "pendingDecisionGone": true
+    },
+    {
+      "name": "08-confirmation-reussie-1280x800-dark",
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-wip/situation-8/08-confirmation-reussie-1280x800-dark.png",
+      "viewport": "1280x800",
+      "theme": "dark",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "timeControls": 0,
+      "toastText": "Réservation confirmée.",
+      "attentionHeading": true,
+      "primaryTitle": "Avis 2/5 à traiter",
+      "pendingDecisionGone": true
+    },
+    {
+      "name": "08-confirmation-reussie-1280x800-light",
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-wip/situation-8/08-confirmation-reussie-1280x800-light.png",
+      "viewport": "1280x800",
+      "theme": "light",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "timeControls": 0,
+      "toastText": "Réservation confirmée.",
+      "attentionHeading": true,
+      "primaryTitle": "Avis 2/5 à traiter",
+      "pendingDecisionGone": true
+    },
+    {
+      "name": "08-confirmation-reussie-820x1180-dark",
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-wip/situation-8/08-confirmation-reussie-820x1180-dark.png",
+      "viewport": "820x1180",
+      "theme": "dark",
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "timeControls": 0,
+      "toastText": "Réservation confirmée.",
+      "attentionHeading": true,
+      "primaryTitle": "Avis 2/5 à traiter",
+      "pendingDecisionGone": true
+    },
+    {
+      "name": "08-confirmation-reussie-820x1180-light",
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-wip/situation-8/08-confirmation-reussie-820x1180-light.png",
+      "viewport": "820x1180",
+      "theme": "light",
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "timeControls": 0,
+      "toastText": "Réservation confirmée.",
+      "attentionHeading": true,
+      "primaryTitle": "Avis 2/5 à traiter",
+      "pendingDecisionGone": true
+    },
+    {
+      "name": "08-confirmation-reussie-390x844-dark",
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-wip/situation-8/08-confirmation-reussie-390x844-dark.png",
+      "viewport": "390x844",
+      "theme": "dark",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "timeControls": 0,
+      "toastText": "Réservation confirmée.",
+      "attentionHeading": true,
+      "primaryTitle": "Avis 2/5 à traiter",
+      "pendingDecisionGone": true
+    },
+    {
+      "name": "08-confirmation-reussie-390x844-light",
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-wip/situation-8/08-confirmation-reussie-390x844-light.png",
+      "viewport": "390x844",
+      "theme": "light",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "timeControls": 0,
+      "toastText": "Réservation confirmée.",
+      "attentionHeading": true,
+      "primaryTitle": "Avis 2/5 à traiter",
+      "pendingDecisionGone": true
+    },
+    {
+      "name": "08-confirmation-reussie-375x812-dark",
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-wip/situation-8/08-confirmation-reussie-375x812-dark.png",
+      "viewport": "375x812",
+      "theme": "dark",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "timeControls": 0,
+      "toastText": "Réservation confirmée.",
+      "attentionHeading": true,
+      "primaryTitle": "Avis 2/5 à traiter",
+      "pendingDecisionGone": true
+    },
+    {
+      "name": "08-confirmation-reussie-375x812-light",
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-wip/situation-8/08-confirmation-reussie-375x812-light.png",
+      "viewport": "375x812",
+      "theme": "light",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "timeControls": 0,
+      "toastText": "Réservation confirmée.",
+      "attentionHeading": true,
+      "primaryTitle": "Avis 2/5 à traiter",
+      "pendingDecisionGone": true
+    }
+  ],
+  "network": {
+    "proxyRequests": [
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "PATCH /reservations/a0000000-0000-4000-8000-000000000001",
+      "GET /decisions/summary",
+      "GET /dashboard/service-context",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "PATCH /reservations/a0000000-0000-4000-8000-000000000001",
+      "GET /decisions/summary",
+      "GET /dashboard/service-context",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "PATCH /reservations/a0000000-0000-4000-8000-000000000001",
+      "GET /decisions/summary",
+      "GET /dashboard/service-context",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "PATCH /reservations/a0000000-0000-4000-8000-000000000001",
+      "GET /decisions/summary",
+      "GET /dashboard/service-context",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "PATCH /reservations/a0000000-0000-4000-8000-000000000001",
+      "GET /decisions/summary",
+      "GET /dashboard/service-context",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "PATCH /reservations/a0000000-0000-4000-8000-000000000001",
+      "GET /decisions/summary",
+      "GET /dashboard/service-context",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "PATCH /reservations/a0000000-0000-4000-8000-000000000001",
+      "GET /decisions/summary",
+      "GET /dashboard/service-context",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "PATCH /reservations/a0000000-0000-4000-8000-000000000001",
+      "GET /decisions/summary",
+      "GET /dashboard/service-context",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "PATCH /reservations/a0000000-0000-4000-8000-000000000001",
+      "GET /decisions/summary",
+      "GET /dashboard/service-context",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "PATCH /reservations/a0000000-0000-4000-8000-000000000001",
+      "GET /decisions/summary",
+      "GET /dashboard/service-context"
+    ],
+    "writes": [
+      {
+        "method": "PATCH",
+        "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+        "body": {
+          "status": "CONFIRMED"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+        "body": {
+          "status": "CONFIRMED"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+        "body": {
+          "status": "CONFIRMED"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+        "body": {
+          "status": "CONFIRMED"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+        "body": {
+          "status": "CONFIRMED"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+        "body": {
+          "status": "CONFIRMED"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+        "body": {
+          "status": "CONFIRMED"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+        "body": {
+          "status": "CONFIRMED"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+        "body": {
+          "status": "CONFIRMED"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+        "body": {
+          "status": "CONFIRMED"
+        }
+      }
+    ],
+    "perVariant": [
+      {
+        "variant": "1440x900-dark",
+        "preview": {
+          "simulationSegments": 8,
+          "mention": true
+        },
+        "writesDuringPreview": 0,
+        "confirmWrites": [
+          {
+            "method": "PATCH",
+            "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+            "body": {
+              "status": "CONFIRMED"
+            }
+          }
+        ],
+        "apiAfter": {
+          "confirmedCovers": 42,
+          "pendingCovers": 4,
+          "actionRequiredCount": 3
+        },
+        "metrics": {
+          "scrollWidth": 1440,
+          "innerWidth": 1440,
+          "timeControls": 0,
+          "toastText": "Réservation confirmée.",
+          "attentionHeading": true,
+          "primaryTitle": "Avis 2/5 à traiter",
+          "pendingDecisionGone": true
+        },
+        "consoleErrors": []
+      },
+      {
+        "variant": "1440x900-light",
+        "preview": {
+          "simulationSegments": 8,
+          "mention": true
+        },
+        "writesDuringPreview": 0,
+        "confirmWrites": [
+          {
+            "method": "PATCH",
+            "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+            "body": {
+              "status": "CONFIRMED"
+            }
+          }
+        ],
+        "apiAfter": {
+          "confirmedCovers": 42,
+          "pendingCovers": 4,
+          "actionRequiredCount": 3
+        },
+        "metrics": {
+          "scrollWidth": 1440,
+          "innerWidth": 1440,
+          "timeControls": 0,
+          "toastText": "Réservation confirmée.",
+          "attentionHeading": true,
+          "primaryTitle": "Avis 2/5 à traiter",
+          "pendingDecisionGone": true
+        },
+        "consoleErrors": []
+      },
+      {
+        "variant": "1280x800-dark",
+        "preview": {
+          "simulationSegments": 8,
+          "mention": true
+        },
+        "writesDuringPreview": 0,
+        "confirmWrites": [
+          {
+            "method": "PATCH",
+            "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+            "body": {
+              "status": "CONFIRMED"
+            }
+          }
+        ],
+        "apiAfter": {
+          "confirmedCovers": 42,
+          "pendingCovers": 4,
+          "actionRequiredCount": 3
+        },
+        "metrics": {
+          "scrollWidth": 1280,
+          "innerWidth": 1280,
+          "timeControls": 0,
+          "toastText": "Réservation confirmée.",
+          "attentionHeading": true,
+          "primaryTitle": "Avis 2/5 à traiter",
+          "pendingDecisionGone": true
+        },
+        "consoleErrors": []
+      },
+      {
+        "variant": "1280x800-light",
+        "preview": {
+          "simulationSegments": 8,
+          "mention": true
+        },
+        "writesDuringPreview": 0,
+        "confirmWrites": [
+          {
+            "method": "PATCH",
+            "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+            "body": {
+              "status": "CONFIRMED"
+            }
+          }
+        ],
+        "apiAfter": {
+          "confirmedCovers": 42,
+          "pendingCovers": 4,
+          "actionRequiredCount": 3
+        },
+        "metrics": {
+          "scrollWidth": 1280,
+          "innerWidth": 1280,
+          "timeControls": 0,
+          "toastText": "Réservation confirmée.",
+          "attentionHeading": true,
+          "primaryTitle": "Avis 2/5 à traiter",
+          "pendingDecisionGone": true
+        },
+        "consoleErrors": []
+      },
+      {
+        "variant": "820x1180-dark",
+        "preview": {
+          "simulationSegments": 8,
+          "mention": true
+        },
+        "writesDuringPreview": 0,
+        "confirmWrites": [
+          {
+            "method": "PATCH",
+            "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+            "body": {
+              "status": "CONFIRMED"
+            }
+          }
+        ],
+        "apiAfter": {
+          "confirmedCovers": 42,
+          "pendingCovers": 4,
+          "actionRequiredCount": 3
+        },
+        "metrics": {
+          "scrollWidth": 820,
+          "innerWidth": 820,
+          "timeControls": 0,
+          "toastText": "Réservation confirmée.",
+          "attentionHeading": true,
+          "primaryTitle": "Avis 2/5 à traiter",
+          "pendingDecisionGone": true
+        },
+        "consoleErrors": []
+      },
+      {
+        "variant": "820x1180-light",
+        "preview": {
+          "simulationSegments": 8,
+          "mention": true
+        },
+        "writesDuringPreview": 0,
+        "confirmWrites": [
+          {
+            "method": "PATCH",
+            "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+            "body": {
+              "status": "CONFIRMED"
+            }
+          }
+        ],
+        "apiAfter": {
+          "confirmedCovers": 42,
+          "pendingCovers": 4,
+          "actionRequiredCount": 3
+        },
+        "metrics": {
+          "scrollWidth": 820,
+          "innerWidth": 820,
+          "timeControls": 0,
+          "toastText": "Réservation confirmée.",
+          "attentionHeading": true,
+          "primaryTitle": "Avis 2/5 à traiter",
+          "pendingDecisionGone": true
+        },
+        "consoleErrors": []
+      },
+      {
+        "variant": "390x844-dark",
+        "preview": {
+          "simulationSegments": 8,
+          "mention": true
+        },
+        "writesDuringPreview": 0,
+        "confirmWrites": [
+          {
+            "method": "PATCH",
+            "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+            "body": {
+              "status": "CONFIRMED"
+            }
+          }
+        ],
+        "apiAfter": {
+          "confirmedCovers": 42,
+          "pendingCovers": 4,
+          "actionRequiredCount": 3
+        },
+        "metrics": {
+          "scrollWidth": 390,
+          "innerWidth": 390,
+          "timeControls": 0,
+          "toastText": "Réservation confirmée.",
+          "attentionHeading": true,
+          "primaryTitle": "Avis 2/5 à traiter",
+          "pendingDecisionGone": true
+        },
+        "consoleErrors": []
+      },
+      {
+        "variant": "390x844-light",
+        "preview": {
+          "simulationSegments": 8,
+          "mention": true
+        },
+        "writesDuringPreview": 0,
+        "confirmWrites": [
+          {
+            "method": "PATCH",
+            "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+            "body": {
+              "status": "CONFIRMED"
+            }
+          }
+        ],
+        "apiAfter": {
+          "confirmedCovers": 42,
+          "pendingCovers": 4,
+          "actionRequiredCount": 3
+        },
+        "metrics": {
+          "scrollWidth": 390,
+          "innerWidth": 390,
+          "timeControls": 0,
+          "toastText": "Réservation confirmée.",
+          "attentionHeading": true,
+          "primaryTitle": "Avis 2/5 à traiter",
+          "pendingDecisionGone": true
+        },
+        "consoleErrors": []
+      },
+      {
+        "variant": "375x812-dark",
+        "preview": {
+          "simulationSegments": 8,
+          "mention": true
+        },
+        "writesDuringPreview": 0,
+        "confirmWrites": [
+          {
+            "method": "PATCH",
+            "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+            "body": {
+              "status": "CONFIRMED"
+            }
+          }
+        ],
+        "apiAfter": {
+          "confirmedCovers": 42,
+          "pendingCovers": 4,
+          "actionRequiredCount": 3
+        },
+        "metrics": {
+          "scrollWidth": 375,
+          "innerWidth": 375,
+          "timeControls": 0,
+          "toastText": "Réservation confirmée.",
+          "attentionHeading": true,
+          "primaryTitle": "Avis 2/5 à traiter",
+          "pendingDecisionGone": true
+        },
+        "consoleErrors": []
+      },
+      {
+        "variant": "375x812-light",
+        "preview": {
+          "simulationSegments": 8,
+          "mention": true
+        },
+        "writesDuringPreview": 0,
+        "confirmWrites": [
+          {
+            "method": "PATCH",
+            "path": "/api/proxy/reservations/a0000000-0000-4000-8000-000000000001",
+            "body": {
+              "status": "CONFIRMED"
+            }
+          }
+        ],
+        "apiAfter": {
+          "confirmedCovers": 42,
+          "pendingCovers": 4,
+          "actionRequiredCount": 3
+        },
+        "metrics": {
+          "scrollWidth": 375,
+          "innerWidth": 375,
+          "timeControls": 0,
+          "toastText": "Réservation confirmée.",
+          "attentionHeading": true,
+          "primaryTitle": "Avis 2/5 à traiter",
+          "pendingDecisionGone": true
+        },
+        "consoleErrors": []
+      }
+    ]
+  },
+  "checks": {
+    "captures": 10,
+    "overflow": [],
+    "timeControls": 0,
+    "totalWrites": 10,
+    "allVariantsSingleConfirmPatch": true
+  }
+}

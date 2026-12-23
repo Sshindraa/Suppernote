@@ -16,8 +16,9 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const LATCH_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 /**
- * Le repli du modèle vocal, le juge automatique et le scoring Jev dépendent du crédit OpenRouter :
- * à zéro, le filet de sécurité disparaît sans que rien ne casse visiblement. L'alerte part selon les jours
+ * Le modèle principal de la voix, l'assistant du dashboard, les suggestions tirées des appels, le
+ * juge automatique et le scoring Jev dépendent du crédit OpenRouter : à zéro, la voix bascule sur
+ * Cerebras et le reste s'arrête, sans panne visible. L'alerte part selon les jours
  * de réserve au rythme de dépense réel (alert-math.ts), pas selon un montant fixe : 2 $ ne veulent rien dire
  * sans la dépense quotidienne.
  */
@@ -86,7 +87,7 @@ export async function dispatchOpenRouterCreditAlerts(
         `spendPerDayUsd=${runway.spendPerDay?.toFixed(2) ?? 'inconnu'}`,
         `runwayDays=${runway.days === null ? 'inconnu' : Number.isFinite(runway.days) ? runway.days.toFixed(1) : 'illimité'}`,
         `seuils=${WARNING_RUNWAY_DAYS} jours (week-end couvert) puis ${CRITICAL_RUNWAY_DAYS} jour (agir aujourd’hui)`,
-        'Sans crédit : plus de repli du modèle vocal, plus de scoring Jev ni de juge automatique.',
+        'Sans crédit : la voix perd son modèle principal (repli sur Cerebras) ; assistant du dashboard, suggestions d’appels, scoring Jev et juge automatique sont à l’arrêt.',
         'Action : recharger le crédit OpenRouter (recharge automatique conseillée).',
       ].join('\n'),
     });

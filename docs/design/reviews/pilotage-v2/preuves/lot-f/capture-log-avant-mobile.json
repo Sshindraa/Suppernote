@@ -1,0 +1,1539 @@
+{
+  "generatedAt": "2026-12-21T18:47:21.956Z",
+  "mode": "avant",
+  "group": "mobile",
+  "browser": "Chromium headless Playwright 1.61.1",
+  "url": "http://localhost:3000/dashboard",
+  "fixtures": "preuves/lot-e/fixtures/scenarios.json (scénarios isolés, aucune PII)",
+  "captures": [
+    {
+      "file": "115-pilotage-lotf-avant-pendant-diner-390x844-dark.png",
+      "slug": "pendant-diner",
+      "viewport": "390x844",
+      "theme": "dark",
+      "dimensions": "390x2248",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "money": [],
+      "bottomNav": {
+        "navTop": 778,
+        "mainBottom": 2248,
+        "overlapContent": true
+      },
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 685
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 393
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 503
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "116-pilotage-lotf-avant-pendant-diner-390x844-light.png",
+      "slug": "pendant-diner",
+      "viewport": "390x844",
+      "theme": "light",
+      "dimensions": "390x2248",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "money": [],
+      "bottomNav": {
+        "navTop": 778,
+        "mainBottom": 2248,
+        "overlapContent": true
+      },
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 685
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 393
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 503
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "117-pilotage-lotf-avant-pendant-diner-375x812-dark.png",
+      "slug": "pendant-diner",
+      "viewport": "375x812",
+      "theme": "dark",
+      "dimensions": "375x2280",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 2280,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 96,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "money": [],
+      "bottomNav": {
+        "navTop": 746,
+        "mainBottom": 2280,
+        "overlapContent": true
+      },
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 685
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 409
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 520
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "118-pilotage-lotf-avant-pendant-diner-375x812-light.png",
+      "slug": "pendant-diner",
+      "viewport": "375x812",
+      "theme": "light",
+      "dimensions": "375x2280",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 2280,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 96,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "money": [],
+      "bottomNav": {
+        "navTop": 746,
+        "mainBottom": 2280,
+        "overlapContent": true
+      },
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 685
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 409
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 520
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "119-pilotage-lotf-avant-pendant-diner-820x1180-dark.png",
+      "slug": "pendant-diner",
+      "viewport": "820x1180",
+      "theme": "dark",
+      "dimensions": "820x1961",
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "scrollHeight": 1961,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "money": [],
+      "bottomNav": null,
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 635
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 330
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 193
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 439
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "120-pilotage-lotf-avant-pendant-diner-820x1180-light.png",
+      "slug": "pendant-diner",
+      "viewport": "820x1180",
+      "theme": "light",
+      "dimensions": "820x1961",
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "scrollHeight": 1961,
+      "overflowing": [],
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "money": [],
+      "bottomNav": null,
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 635
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 330
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 193
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 439
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "121-pilotage-lotf-avant-tres-charge-375x812-dark.png",
+      "slug": "tres-charge",
+      "viewport": "375x812",
+      "theme": "dark",
+      "dimensions": "375x1868",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 1868,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 96,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "money": [],
+      "bottomNav": {
+        "navTop": 746,
+        "mainBottom": 1868,
+        "overlapContent": true
+      },
+      "contrastLow": [
+        {
+          "text": "+24",
+          "color": "rgb(245, 245, 242)",
+          "opacity": 0.38,
+          "fontSize": "12px",
+          "weight": "400",
+          "ratio": 3.38,
+          "required": 4.5,
+          "large": false
+        },
+        {
+          "text": "+18",
+          "color": "rgb(245, 245, 242)",
+          "opacity": 0.38,
+          "fontSize": "12px",
+          "weight": "400",
+          "ratio": 3.38,
+          "required": 4.5,
+          "large": false
+        },
+        {
+          "text": "+16",
+          "color": "rgb(245, 245, 242)",
+          "opacity": 0.38,
+          "fontSize": "12px",
+          "weight": "400",
+          "ratio": 3.38,
+          "required": 4.5,
+          "large": false
+        },
+        {
+          "text": "+14",
+          "color": "rgb(245, 245, 242)",
+          "opacity": 0.38,
+          "fontSize": "12px",
+          "weight": "400",
+          "ratio": 3.38,
+          "required": 4.5,
+          "large": false
+        },
+        {
+          "text": "+10",
+          "color": "rgb(245, 245, 242)",
+          "opacity": 0.38,
+          "fontSize": "12px",
+          "weight": "400",
+          "ratio": 3.38,
+          "required": 4.5,
+          "large": false
+        }
+      ],
+      "contrastLowCount": 5,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 705
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 520
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "tres-charge",
+      "consoleErrors": 0
+    },
+    {
+      "file": "122-pilotage-lotf-avant-avant-dejeuner-390x844-light.png",
+      "slug": "avant-dejeuner",
+      "viewport": "390x844",
+      "theme": "light",
+      "dimensions": "390x1873",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 1873,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "money": [],
+      "bottomNav": {
+        "navTop": 778,
+        "mainBottom": 1873,
+        "overlapContent": true
+      },
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 727
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 503
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "avant-dejeuner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "123-pilotage-lotf-avant-simulation-375x812-dark.png",
+      "slug": "simulation",
+      "viewport": "375x812",
+      "theme": "dark",
+      "dimensions": "375x2422",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "scrollHeight": 2422,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 96,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 96,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 40,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "money": [],
+      "bottomNav": {
+        "navTop": 746,
+        "mainBottom": 2422,
+        "overlapContent": true
+      },
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 685
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 550
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 520
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "demande-validation-humaine",
+      "consoleErrors": 0
+    },
+    {
+      "file": "124-pilotage-lotf-avant-detail-creneau-390x844-dark.png",
+      "slug": "detail-creneau",
+      "viewport": "390x844",
+      "theme": "dark",
+      "dimensions": "390x2441",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2441,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 32,
+          "h": 44,
+          "text": "Fermer le détail du créneau"
+        }
+      ],
+      "smallTargetCount": 7,
+      "money": [],
+      "bottomNav": {
+        "navTop": 778,
+        "mainBottom": 2441,
+        "overlapContent": true
+      },
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 878
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 393
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 503
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "125-pilotage-lotf-avant-journal-390x844-dark.png",
+      "slug": "journal",
+      "viewport": "390x844",
+      "theme": "dark",
+      "dimensions": "390x2248",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2248,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 20,
+          "h": 20,
+          "text": "Fermer"
+        }
+      ],
+      "smallTargetCount": 7,
+      "money": [],
+      "bottomNav": {
+        "navTop": 778,
+        "mainBottom": 2248,
+        "overlapContent": false
+      },
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 685
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 393
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 503
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "126-pilotage-lotf-avant-performances-approfondies-390x844-dark.png",
+      "slug": "performances-approfondies",
+      "viewport": "390x844",
+      "theme": "dark",
+      "dimensions": "390x3553",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 3553,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 155,
+          "h": 40,
+          "text": "Voir tous les appels"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 72,
+          "h": 36,
+          "text": "Ignorer mardi 22 déc. midi"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 72,
+          "h": 36,
+          "text": "Ignorer mardi 22 déc. soir"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 72,
+          "h": 36,
+          "text": "Ignorer mercredi 23 déc. midi"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 14,
+          "h": 14,
+          "text": "Comprendre le montant associé aux absences"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 14,
+          "h": 14,
+          "text": "Comprendre la comparaison avec et sans SMS"
+        }
+      ],
+      "smallTargetCount": 12,
+      "money": [
+        {
+          "text": "1 195  €",
+          "overflowX": false,
+          "clipped": false,
+          "orphan": true,
+          "whiteSpace": "normal"
+        }
+      ],
+      "bottomNav": {
+        "navTop": 778,
+        "mainBottom": 3553,
+        "overlapContent": false
+      },
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 685
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 393
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 1808
+        },
+        {
+          "label": null,
+          "height": 304
+        },
+        {
+          "label": "reservation-channels-title",
+          "height": 226
+        },
+        {
+          "label": "pilotage-health-calls-title",
+          "height": 238
+        },
+        {
+          "label": "Aucune donnée sur la période",
+          "height": 154
+        },
+        {
+          "label": "fill-suggestions-title",
+          "height": 400
+        },
+        {
+          "label": null,
+          "height": 448
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "127-pilotage-lotf-avant-detail-service-390x844-dark.png",
+      "slug": "detail-service",
+      "viewport": "390x844",
+      "theme": "dark",
+      "dimensions": "390x2448",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 2448,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 101,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 101,
+          "h": 40,
+          "text": "Companion"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 6,
+      "money": [],
+      "bottomNav": {
+        "navTop": 778,
+        "mainBottom": 2448,
+        "overlapContent": true
+      },
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 885
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 393
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 503
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "pendant-diner",
+      "consoleErrors": 0
+    },
+    {
+      "file": "128-pilotage-lotf-avant-read-only-390x844-dark.png",
+      "slug": "read-only",
+      "viewport": "390x844",
+      "theme": "dark",
+      "dimensions": "390x1358",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "scrollHeight": 1358,
+      "overflowing": [],
+      "smallTargets": [
+        {
+          "tag": "A",
+          "w": 151,
+          "h": 40,
+          "text": "Copilot"
+        },
+        {
+          "tag": "A",
+          "w": 151,
+          "h": 40,
+          "text": "Salle"
+        },
+        {
+          "tag": "BUTTON",
+          "w": 36,
+          "h": 36,
+          "text": "Compte"
+        },
+        {
+          "tag": "A",
+          "w": 42,
+          "h": 40,
+          "text": "Voir les appels"
+        },
+        {
+          "tag": "A",
+          "w": 133,
+          "h": 40,
+          "text": "Réservations"
+        }
+      ],
+      "smallTargetCount": 5,
+      "money": [],
+      "bottomNav": {
+        "navTop": 778,
+        "mainBottom": 1358,
+        "overlapContent": true
+      },
+      "contrastLow": [],
+      "contrastLowCount": 0,
+      "h1": "Pilotage",
+      "sections": [
+        {
+          "label": "Mon restaurant aujourd’hui",
+          "height": 74
+        },
+        {
+          "label": "pilotage-attention-title",
+          "height": 114
+        },
+        {
+          "label": "pilotage-suppernote-title",
+          "height": 327
+        },
+        {
+          "label": "pilotage-health-title",
+          "height": 503
+        }
+      ],
+      "timeControls": 0,
+      "fixtureText": false,
+      "scenario": "read-only",
+      "consoleErrors": 2,
+      "consoleErrorTexts": [
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+      ]
+    }
+  ],
+  "network": {
+    "proxyRequests": [
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /calls/performance?periode=7d",
+      "GET /marketing/fill-suggestions",
+      "GET /dashboard/empty-slots",
+      "GET /dashboard/no-show-stats",
+      "GET /calls/performance?periode=7d",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /companion/tonight/brief?lang=fr",
+      "GET /restaurant/onboarding",
+      "GET /companion/tonight?lang=fr",
+      "GET /entitlements",
+      "GET /companion/tonight?lang=fr",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /admin/access",
+      "GET /restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+      "GET /billing/status",
+      "GET /restaurants/sites",
+      "GET /decisions/summary",
+      "GET /calls/performance?periode=today",
+      "GET /dashboard/recent-activity?limit=10",
+      "GET /dashboard/stats?period=7d",
+      "GET /dashboard/analytics?period=7d",
+      "GET /dashboard/service-context",
+      "GET /restaurants/sites"
+    ],
+    "writes": [],
+    "errors": [
+      "403 decisions/summary (fixture erreur)",
+      "403 dashboard/service-context (fixture erreur)",
+      "403 decisions/summary (fixture erreur)",
+      "403 dashboard/service-context (fixture erreur)"
+    ]
+  },
+  "checks": {
+    "captures": 14,
+    "writes": 0,
+    "overflow": [],
+    "timeControls": 0,
+    "fixtureTextLeak": [],
+    "lowContrastTotal": 5,
+    "moneyIssues": [
+      {
+        "file": "126-pilotage-lotf-avant-performances-approfondies-390x844-dark.png",
+        "text": "1 195  €",
+        "overflowX": false,
+        "clipped": false,
+        "orphan": true,
+        "whiteSpace": "normal"
+      }
+    ],
+    "consoleErrorCaptures": ["128-pilotage-lotf-avant-read-only-390x844-dark.png"]
+  }
+}

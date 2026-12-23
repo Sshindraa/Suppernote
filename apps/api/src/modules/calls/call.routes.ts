@@ -10,6 +10,14 @@ import {
   getPrivateRecording,
   reportStorageKeys,
 } from '../voice/call-recording.service';
+import { CallPeriodError, type CallsPeriodInput } from './call-period';
+import {
+  getCallDetail,
+  getCallHistory,
+  getCallPerformance,
+  getCallRequests,
+  type CallsFilters,
+} from './call-insights';
 
 const CallQuerySchema = z.object({
   // restaurantId is injected by requireOrg() from the Clerk orgId — never trust
@@ -20,6 +28,98 @@ const CallQuerySchema = z.object({
 
 const MessageQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) });
 const MessageStatusSchema = z.object({ status: z.enum(['PENDING', 'DONE']) });
+
+const CallsPeriodQuerySchema = z.object({
+  periode: z.enum(['today', 'yesterday', '7d', '30d', 'custom', 'all']).default('7d'),
+  du: z.string().optional(),
+  au: z.string().optional(),
+});
+
+const CallsFilterQuerySchema = z.object({
+  motif: z.enum(['RESERVATION', 'HOURS', 'MENU', 'CANCEL', 'OTHER', 'unknown']).optional(),
+  resultat: z
+    .enum(['RESERVED', 'INFO', 'MESSAGE', 'HANDOFF', 'NO_ACTION', 'ERROR', 'unknown'])
+    .optional(),
+  reservation: z.enum(['1']).optional(),
+  message: z.enum(['1']).optional(),
+  transcription: z.enum(['1']).optional(),
+  enregistrement: z.enum(['1']).optional(),
+});
+
+const CallsHistoryQuerySchema = CallsPeriodQuerySchema.merge(CallsFilterQuerySchema).extend({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+const CallsDetailQuerySchema = CallsPeriodQuerySchema.merge(CallsFilterQuerySchema).extend({
+  context: z.enum(['1']).optional(),
+});
+
+const CallsPerformanceQuerySchema = CallsPeriodQuerySchema;
+
+const CallsRequestsQuerySchema = z.object({
+  statut: z.enum(['pending', 'done']).default('pending'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+function periodInputFrom(query: {
+  periode: CallsPeriodInput['periode'];
+  du?: string;
+  au?: string;
+}): CallsPeriodInput {
+  return { periode: query.periode, du: query.du, au: query.au };
+}
+
+function filtersFrom(query: {
+  motif?: CallsFilters['motif'];
+  resultat?: CallsFilters['resultat'];
+  reservation?: '1';
+  message?: '1';
+  transcription?: '1';
+  enregistrement?: '1';
+}): CallsFilters {
+  return {
+    motif: query.motif,
+    resultat: query.resultat,
+    reservation: query.reservation === '1',
+    message: query.message === '1',
+    transcription: query.transcription === '1',
+    enregistrement: query.enregistrement === '1',
+  };
+}
+
+/**
+ * La recherche peut contenir un nom ou un téléphone : elle circule dans un
+ * en-tête encodé, jamais dans l'URL (partageable, logs d'accès ou analytics).
+ */
+function readCallsSearch(req: { headers: Record<string, string | string[] | undefined> }): {
+  q?: string;
+  error?: string;
+} {
+  const raw = req.headers['x-calls-query'];
+  const header = Array.isArray(raw) ? raw[0] : raw;
+  if (!header) return {};
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(header);
+  } catch {
+    return { error: 'Recherche invalide.' };
+  }
+  const trimmed = decoded.trim();
+  if (trimmed.length > 100) return { error: 'Recherche trop longue (100 caractères maximum).' };
+  return { q: trimmed || undefined };
+}
+
+function sendPeriodError(
+  reply: { status: (code: number) => { send: (body: unknown) => unknown } },
+  error: unknown,
+) {
+  if (error instanceof CallPeriodError) {
+    return reply.status(400).send({ error: error.message });
+  }
+  throw error;
+}
 
 function publicCall<T extends Record<string, unknown>>(call: T) {
   const {
@@ -53,6 +153,72 @@ export async function callRoutes(app: FastifyInstance) {
       limit,
       offset,
     });
+  });
+
+  app.get('/calls/history', { preHandler: requireOrg() }, async (req, reply) => {
+    const restaurantId = req.restaurantId;
+    const query = CallsHistoryQuerySchema.parse(req.query);
+    const search = readCallsSearch(req);
+    if (search.error) return reply.status(400).send({ error: search.error });
+    try {
+      const payload = await getCallHistory(restaurantId, {
+        periodInput: periodInputFrom(query),
+        page: query.page,
+        limit: query.limit,
+        filters: filtersFrom(query),
+        q: search.q,
+      });
+      return reply.send(payload);
+    } catch (error) {
+      return sendPeriodError(reply, error);
+    }
+  });
+
+  app.get('/calls/performance', { preHandler: requireOrg() }, async (req, reply) => {
+    const restaurantId = req.restaurantId;
+    const query = CallsPerformanceQuerySchema.parse(req.query);
+    try {
+      const payload = await getCallPerformance(restaurantId, periodInputFrom(query), new Date());
+      return reply.send(payload);
+    } catch (error) {
+      return sendPeriodError(reply, error);
+    }
+  });
+
+  app.get('/calls/requests', { preHandler: requireOrg() }, async (req, reply) => {
+    const restaurantId = req.restaurantId;
+    const query = CallsRequestsQuerySchema.parse(req.query);
+    const payload = await getCallRequests(restaurantId, {
+      statut: query.statut,
+      page: query.page,
+      limit: query.limit,
+    });
+    return reply.send(payload);
+  });
+
+  app.get('/calls/:id/detail', { preHandler: requireOrg() }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const restaurantId = req.restaurantId;
+    const query = CallsDetailQuerySchema.parse(req.query);
+    const search = readCallsSearch(req);
+    if (search.error) return reply.status(400).send({ error: search.error });
+    try {
+      const payload = await getCallDetail(restaurantId, id, {
+        siteRole: req.siteRole,
+        context:
+          query.context === '1'
+            ? {
+                periodInput: periodInputFrom(query),
+                filters: filtersFrom(query),
+                q: search.q,
+              }
+            : undefined,
+      });
+      if (!payload) return reply.status(404).send({ error: 'Call not found' });
+      return reply.send(payload);
+    } catch (error) {
+      return sendPeriodError(reply, error);
+    }
   });
 
   // Messages laissés à Léa. Déclarées avant /calls/:id ; consultation seulement, aucune notification.

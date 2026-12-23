@@ -1,0 +1,32 @@
+{
+  "rowCount": 100,
+  "firstRowText": "+33 6 39 98 10 07\t31 oct., 21:44\t1 min 16 s\tRéservation\tRéservé\t\n—",
+  "ths": ["Appelant", "Date", "Durée", "Intention", "Issue", "Transcription"],
+  "inputs": [],
+  "headings": ["H3: Ce soir", "H3: Ce soir", "H1: Appels", "H2: Messages à traiter"],
+  "mainBtns": ["Réservations", "Briefing", "Appels", "Afficher plus d'appels (100 sur 942)"],
+  "allBtns": [
+    { "t": "Companion", "aria": null, "title": null },
+    { "t": "Comment se présentent les 7 prochains jo", "aria": null, "title": null },
+    { "t": "Où en sont mes no-shows ?", "aria": null, "title": null },
+    { "t": "Combien de réservations cette semaine ?", "aria": null, "title": null },
+    { "t": "", "aria": "Envoyer", "title": "Envoyer" },
+    { "t": "", "aria": "Déployer le menu", "title": null },
+    { "t": "", "aria": "Service", "title": "Service" },
+    { "t": "", "aria": "Clients", "title": "Clients" },
+    { "t": "", "aria": "Marketing", "title": "Marketing" },
+    { "t": "", "aria": "Offres", "title": "Offres" },
+    { "t": "", "aria": "Canaux", "title": "Canaux" },
+    { "t": "", "aria": "Passer en mode clair", "title": "Passer en mode clair" },
+    { "t": "", "aria": "Compte", "title": "Compte" },
+    { "t": "Companion", "aria": null, "title": null },
+    { "t": "Comment se présentent les 7 prochains jo", "aria": null, "title": null },
+    { "t": "Où en sont mes no-shows ?", "aria": null, "title": null },
+    { "t": "Combien de réservations cette semaine ?", "aria": null, "title": null },
+    { "t": "", "aria": "Envoyer", "title": "Envoyer" },
+    { "t": "", "aria": "Compte", "title": "Compte" },
+    { "t": "Afficher plus d'appels (100 sur 942)", "aria": null, "title": null },
+    { "t": "PlusPlus", "aria": "Plus", "title": null }
+  ],
+  "htmlClass": "dark"
+}

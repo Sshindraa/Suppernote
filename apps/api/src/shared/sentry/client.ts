@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/node';
-import { redactGiftCardEvent } from '@suppernote/shared';
+import { redactGiftCardEvent, stripSentryRequestData } from '@suppernote/shared';
 
 /**
  * Centralized Sentry client for the Suppernote API.
@@ -20,6 +20,9 @@ import { redactGiftCardEvent } from '@suppernote/shared';
  */
 
 let isInitialized = false;
+
+/** Rien de personnel ne part : ni contenu de requête, ni code de carte cadeau. */
+const scrub = <T>(event: T): T => redactGiftCardEvent(stripSentryRequestData(event));
 
 /**
  * Reset the internal init flag. **Test only.**
@@ -69,10 +72,10 @@ export function initSentry(): void {
       if (status && status >= 400 && status < 500) {
         return null;
       }
-      return redactGiftCardEvent(event);
+      return scrub(event);
     },
-    beforeSendTransaction: redactGiftCardEvent,
-    beforeBreadcrumb: redactGiftCardEvent,
+    beforeSendTransaction: scrub,
+    beforeBreadcrumb: scrub,
   });
 
   isInitialized = true;

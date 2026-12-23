@@ -1,0 +1,235 @@
+{
+  "mobile-390": {
+    "timeline": {
+      "clientWidth": 324,
+      "scrollWidth": 592,
+      "scrollLeft": 188
+    },
+    "visibleSlots": ["19:00", "19:30", "20:00", "20:30", "21:00", "21:30"],
+    "card": {
+      "top": 148,
+      "bottom": 793,
+      "h": 645,
+      "w": 358
+    },
+    "attentionTitle": {
+      "top": 817,
+      "bottom": 845,
+      "h": 28,
+      "w": 358
+    },
+    "headerButtons": [
+      {
+        "label": "Voir les appels",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "label": "Réservations",
+        "w": 133,
+        "h": 44
+      },
+      {
+        "label": "Réservations",
+        "w": 71,
+        "h": 54
+      }
+    ],
+    "innerHeight": 844
+  },
+  "mobile-375": {
+    "timeline": {
+      "clientWidth": 309,
+      "scrollWidth": 592,
+      "scrollLeft": 196
+    },
+    "visibleSlots": ["19:00", "19:30", "20:00", "20:30", "21:00", "21:30"],
+    "card": {
+      "top": 148,
+      "bottom": 793,
+      "h": 645,
+      "w": 343
+    },
+    "attentionTitle": {
+      "top": 817,
+      "bottom": 845,
+      "h": 28,
+      "w": 343
+    },
+    "headerButtons": [
+      {
+        "label": "Voir les appels",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "label": "Réservations",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "label": "Réservations",
+        "w": 68,
+        "h": 54
+      }
+    ],
+    "innerHeight": 812
+  },
+  "desktop": {
+    "cards": [
+      {
+        "pLeft": "32px",
+        "left": 96
+      },
+      {
+        "pLeft": "32px",
+        "left": 96
+      },
+      {
+        "pLeft": "32px",
+        "left": 96
+      }
+    ]
+  },
+  "journalDesktop": {
+    "rect": {
+      "w": 448,
+      "h": 900,
+      "x": 992
+    },
+    "display": "grid",
+    "alignContent": "flex-start",
+    "children": [
+      {
+        "tag": "DIV",
+        "cls": "flex flex-col space-y-1.5 text-center sm:text-left",
+        "top": 24,
+        "bottom": 88,
+        "h": 64
+      },
+      {
+        "tag": "DIV",
+        "cls": "flex items-center justify-between gap-3",
+        "top": 104,
+        "bottom": 148,
+        "h": 44
+      },
+      {
+        "tag": "UL",
+        "cls": "divide-y divide-border",
+        "top": 164,
+        "bottom": 302,
+        "h": 138
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "absolute right-4 top-4 rounded-sm opacity-70 ring-",
+        "top": 8,
+        "bottom": 52,
+        "h": 44
+      }
+    ],
+    "closeSize": {
+      "w": 44,
+      "h": 44
+    }
+  },
+  "journalMobile": {
+    "dialog": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    "closeSize": {
+      "w": 44,
+      "h": 44,
+      "top": 8,
+      "right": 382
+    },
+    "children": [
+      {
+        "tag": "DIV",
+        "top": 16,
+        "bottom": 80,
+        "h": 64
+      },
+      {
+        "tag": "DIV",
+        "top": 96,
+        "bottom": 140,
+        "h": 44
+      },
+      {
+        "tag": "UL",
+        "top": 156,
+        "bottom": 294,
+        "h": 138
+      },
+      {
+        "tag": "BUTTON",
+        "top": 8,
+        "bottom": 52,
+        "h": 44
+      }
+    ]
+  },
+  "ferme": {
+    "fermeCount": 1,
+    "bannerText": "Comprendre",
+    "headline": "Fermé aujourd’hui"
+  },
+  "avantDejeuner": {
+    "emptyNote": {
+      "x": 677,
+      "y": 487,
+      "w": 698,
+      "h": 120,
+      "text": "Aucune arrivée prévue"
+    }
+  },
+  "tresCharge": [
+    {
+      "text": "+12",
+      "opacity": "1",
+      "parentOpacity": "1",
+      "color": "rgb(245, 245, 242)",
+      "tone": "past"
+    },
+    {
+      "text": "+12",
+      "opacity": "1",
+      "parentOpacity": "1",
+      "color": "rgb(245, 245, 242)",
+      "tone": "past"
+    },
+    {
+      "text": "+12",
+      "opacity": "1",
+      "parentOpacity": "1",
+      "color": "rgb(245, 245, 242)",
+      "tone": "past"
+    },
+    {
+      "text": "+22",
+      "opacity": "1",
+      "parentOpacity": "1",
+      "color": "rgb(245, 245, 242)",
+      "tone": "past"
+    },
+    {
+      "text": "+22",
+      "opacity": "1",
+      "parentOpacity": "1",
+      "color": "rgb(245, 245, 242)",
+      "tone": "past"
+    },
+    {
+      "text": "+22",
+      "opacity": "1",
+      "parentOpacity": "1",
+      "color": "rgb(245, 245, 242)",
+      "tone": "past"
+    }
+  ]
+}

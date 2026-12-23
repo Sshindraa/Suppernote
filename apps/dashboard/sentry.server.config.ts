@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
+import { stripSentryRequestData } from '@suppernote/shared';
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN,
@@ -6,5 +7,8 @@ Sentry.init({
   release: process.env.SENTRY_RELEASE ?? undefined,
   tracesSampleRate: parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE ?? '0.1'),
   sampleRate: parseFloat(process.env.SENTRY_SAMPLE_RATE ?? '1.0'),
+  beforeSend: stripSentryRequestData,
+  beforeSendTransaction: stripSentryRequestData,
+  beforeBreadcrumb: stripSentryRequestData,
   debug: false,
 });

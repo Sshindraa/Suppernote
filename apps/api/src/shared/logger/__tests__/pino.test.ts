@@ -27,6 +27,28 @@ describe('logger redaction', () => {
     expect(logs).toContain('/public/gift-cards/[REDACTED]/pdf?download=1');
   });
 
+  it('ne journalise jamais la recherche Appels portée par X-Calls-Query', async () => {
+    const output = new PassThrough();
+    const chunks: Buffer[] = [];
+    output.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+    const logger = pino({ serializers: { req: serializeRequest } }, output);
+    const app = Fastify({ loggerInstance: logger });
+    app.get('/calls/history', async () => ({ ok: true }));
+    await app.inject({
+      method: 'GET',
+      url: '/calls/history?periode=7d',
+      headers: { 'x-calls-query': 'Camille%2006%2012' },
+    });
+    await app.close();
+    logger.flush();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const logs = Buffer.concat(chunks).toString();
+    expect(logs).toContain('/calls/history?periode=7d');
+    expect(logs).not.toContain('Camille');
+    expect(logs).not.toContain('06%2012');
+    expect(logs).not.toContain('x-calls-query');
+  });
+
   it('redacts provider phone fields at the root and in nested payloads', async () => {
     const output = new PassThrough();
     const chunks: Buffer[] = [];

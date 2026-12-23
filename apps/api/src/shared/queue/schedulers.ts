@@ -389,4 +389,14 @@ export async function registerJobSchedulers(): Promise<void> {
       { name: 'rgpd-anonymization-daily', data: {} },
     ),
   );
+
+  // Mémoire 01 — instantanés du carnet toutes les 5 min (tolérance de lecture 5 min).
+  // Le scheduler est inscrit, mais le worker no-op tant que SERVICE_BOOK_MEMORY_ENABLED != true.
+  await register('service-book-memory/5min', () =>
+    queues.serviceBookMemory.upsertJobScheduler(
+      'service-book-memory-5min',
+      { pattern: '*/5 * * * *', tz: 'Europe/Paris' },
+      { name: 'capture-due', data: {} },
+    ),
+  );
 }

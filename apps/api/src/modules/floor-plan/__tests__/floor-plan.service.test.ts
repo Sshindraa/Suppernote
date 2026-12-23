@@ -30,6 +30,7 @@ function makePrismaMock() {
     update: vi.fn(),
   };
   const reservationAuditLog = { findMany: vi.fn(), create: vi.fn() };
+  const reservationPayment = { findMany: vi.fn().mockResolvedValue([]) };
   const posCheck = { findMany: vi.fn().mockResolvedValue([]) };
   const restaurant = { findUnique: vi.fn() };
   const floorPlan = {
@@ -48,6 +49,7 @@ function makePrismaMock() {
     floorPlanZone,
     reservation,
     reservationAuditLog,
+    reservationPayment,
     posCheck,
     restaurant,
     floorPlan,
@@ -62,6 +64,7 @@ function makePrismaMock() {
     floorPlanZone,
     reservation,
     reservationAuditLog,
+    reservationPayment,
     restaurant,
     floorPlan,
   };
@@ -315,6 +318,43 @@ describe('FloorPlanService', () => {
       const out = await svc.getPlanning('rest-1', '2026-07-18');
 
       expect(out[0].seatedAt).toBeNull();
+    });
+
+    it('expose confirmationRequirements (demande historique : audit sans clé, empreinte FAILED)', async () => {
+      mocks.reservation.findMany.mockResolvedValue([
+        {
+          id: 'res-hist',
+          state: 'PENDING',
+          tableId: null,
+          partySize: 2,
+          startsAt: new Date('2026-07-17T18:00:00Z'),
+          endsAt: new Date('2026-07-17T19:30:00Z'),
+          customerName: 'Historique',
+        },
+      ]);
+      mocks.reservationAuditLog.findMany.mockImplementation(
+        async (args: { where: { event?: string } }) =>
+          args.where.event === 'reservation_created'
+            ? [{ reservationId: 'res-hist', metadata: { requiresManualValidation: true } }]
+            : [],
+      );
+      mocks.reservationPayment.findMany.mockResolvedValue([
+        {
+          reservationId: 'res-hist',
+          status: 'FAILED',
+          expiresAt: null,
+          policySnapshot: { type: 'CARD_GUARANTEE' },
+          createdAt: new Date('2026-07-17T17:50:00Z'),
+        },
+      ]);
+
+      const out = await svc.getPlanning('rest-1', '2026-07-17');
+
+      expect(out[0].confirmationRequirements).toEqual({
+        requiresManualValidation: true,
+        requiresCardGuarantee: true,
+        guaranteeState: 'FAILED',
+      });
     });
   });
 

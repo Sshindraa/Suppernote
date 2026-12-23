@@ -47,6 +47,7 @@ sokar/
 8. After any significant change (architecture, schema, provider, feature flag, API route, decision, legacy removal), update the vault. Do not wait to be asked. Append a dated entry to `docs/obsidian/Journal.md` (the full log). Touch `docs/obsidian/Context.md` only for a TODO or a current-state change, and only with a decision — **never** an activity entry, which belongs in `Journal.md`. Keep `Context.md` under ~8 Ko; `scripts/quality/check-vault-size.sh` warns at pre-push.
 9. After committing a change on a working branch, run `pnpm pr:submit`: it pushes the branch and creates or reuses its PR. It enables squash auto-merge: the PR merges by itself once the required checks are green (`PR_NO_AUTO_MERGE=1 pnpm pr:submit` to keep it open for review, e.g. DB migration, payment, auth). Never push directly to `main` (GitHub branch protection refuses it anyway).
 10. Reuse the same worktree for successive changes on the same base instead of creating a new worktree + `pnpm install` per PR. The pre-push gate runs the guardrails, typecheck and lint for the touched zones only; full test suites are delegated to CI (`PREPUSH_TESTS=1` to run them locally, or target `pnpm --filter <pkg> exec vitest run <file>`). `pnpm pr:submit` already enables squash auto-merge (rule 9) — don't set `PR_NO_AUTO_MERGE=1` unless a review was requested.
+11. **UI/UX:** before any interface change, read `docs/design/07-AGENT-DESIGN-RULES.md` and the `docs/design/` documents it cites (identity, components, UX principles, page patterns, checklist); these rules are mandatory.
 
 ## Token budget
 
@@ -127,7 +128,7 @@ Safe path: `redactPii()`.
 - Layouts should be spacious (`p-6`/`p-8`) and responsive at iPad width.
 - Interactive elements should include `transition-all duration-200`.
 - Marketing pages should stay static when possible (`○`, not `ƒ`).
-- See `docs/architecture/dashboard.md` for the full style and CSS rules.
+- See `docs/design/07-AGENT-DESIGN-RULES.md` (mandatory for UI/UX) and `docs/architecture/dashboard.md` for the full style and CSS rules.
 - Public site pages (home, feature, SEO, pricing): read `docs/architecture/marketing-site.md` first. The home page is the only visual reference.
 
 ## Security & deployment

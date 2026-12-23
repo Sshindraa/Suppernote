@@ -1,0 +1,218 @@
+TAP version 13
+# Subtest: le second jet est bien celui d’origine : la phrase inventée est toujours dans le gabarit
+ok 1 - le second jet est bien celui d’origine : la phrase inventée est toujours dans le gabarit
+  ---
+  duration_ms: 58.578733
+  type: 'test'
+  ...
+# Subtest: aucune disposition de la salle n’arrive chez le client
+not ok 2 - aucune disposition de la salle n’arrive chez le client
+  ---
+  duration_ms: 139.593914
+  type: 'test'
+  location: '/tmp/fid/tests/regressions.test.mjs:13:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input was expected to not match the regular expression /table est au bout|poussez la porte/i. Input:
+    
+    'La Remise\n' +
+      '\n' +
+      'Poussez la porte, la table est au bout.\n' +
+      '\n' +
+      'mardi\n' +
+      '\n' +
+      '12\n' +
+      '\n' +
+      'janvier\n' +
+      '\n' +
+      'Joue de porc braisée, purée de céleri\n' +
+      '\n' +
+      'Au déjeuner, de 12 h à 14 h\n' +
+      '\n' +
+      '17 € Plat du jour\n' +
+      '\n' +
+      'Nous serions heureux de vous recevoir.\n' +
+      '\n' +
+      'Réserver ma table\n' +
+      '\n' +
+      'Réservation en ligne\n' +
+      '\n' +
+      'La Remise\n' +
+      '8 chemin des Lavoirs, Brévalle\n' +
+      '\n' +
+      'Vous recevez cet e-mail parce que vous avez accepté les messages de La Remise.\n' +
+      'Se désinscrire\n' +
+      '\n' +
+      'Exemple de démonstration : rien n’a été envoyé.'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    La Remise
+    
+    Poussez la porte, la table est au bout.
+    
+    mardi
+    
+    12
+    
+    janvier
+    
+    Joue de porc braisée, purée de céleri
+    
+    Au déjeuner, de 12 h à 14 h
+    
+    17 € Plat du jour
+    
+    Nous serions heureux de vous recevoir.
+    
+    Réserver ma table
+    
+    Réservation en ligne
+    
+    La Remise
+    8 chemin des Lavoirs, Brévalle
+    
+    Vous recevez cet e-mail parce que vous avez accepté les messages de La Remise.
+    Se désinscrire
+    
+    Exemple de démonstration : rien n’a été envoyé.
+  operator: 'doesNotMatch'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/fid/tests/regressions.test.mjs:15:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: une autre invention, jamais vue, n’arrive pas non plus
+not ok 3 - une autre invention, jamais vue, n’arrive pas non plus
+  ---
+  duration_ms: 118.117504
+  type: 'test'
+  location: '/tmp/fid/tests/regressions.test.mjs:17:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input was expected to not match the regular expression /voûtée|poêle/i. Input:
+    
+    'La Remise\n' +
+      '\n' +
+      'Notre salle voûtée vous attend près du poêle.\n' +
+      '\n' +
+      'mardi\n' +
+      '\n' +
+      '12\n' +
+      '\n' +
+      'janvier\n' +
+      '\n' +
+      'Joue de porc braisée, purée de céleri\n' +
+      '\n' +
+      'Au déjeuner, de 12 h à 14 h\n' +
+      '\n' +
+      '17 € Plat du jour\n' +
+      '\n' +
+      'Nous serions heureux de vous recevoir.\n' +
+      '\n' +
+      'Réserver ma table\n' +
+      '\n' +
+      'Réservation en ligne\n' +
+      '\n' +
+      'La Remise\n' +
+      '8 chemin des Lavoirs, Brévalle\n' +
+      '\n' +
+      'Vous recevez cet e-mail parce que vous avez accepté les messages de La Remise.\n' +
+      'Se désinscrire\n' +
+      '\n' +
+      'Exemple de démonstration : rien n’a été envoyé.'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    La Remise
+    
+    Notre salle voûtée vous attend près du poêle.
+    
+    mardi
+    
+    12
+    
+    janvier
+    
+    Joue de porc braisée, purée de céleri
+    
+    Au déjeuner, de 12 h à 14 h
+    
+    17 € Plat du jour
+    
+    Nous serions heureux de vous recevoir.
+    
+    Réserver ma table
+    
+    Réservation en ligne
+    
+    La Remise
+    8 chemin des Lavoirs, Brévalle
+    
+    Vous recevez cet e-mail parce que vous avez accepté les messages de La Remise.
+    Se désinscrire
+    
+    Exemple de démonstration : rien n’a été envoyé.
+  operator: 'doesNotMatch'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/fid/tests/regressions.test.mjs:19:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: plat du jour à 17 € : l’objet (DEFAULT) ne promet pas une formule
+not ok 4 - plat du jour à 17 € : l’objet (DEFAULT) ne promet pas une formule
+  ---
+  duration_ms: 113.301924
+  type: 'test'
+  location: '/tmp/fid/tests/regressions.test.mjs:22:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input was expected to not match the regular expression /formule/i. Input:
+    
+    'Mardi midi : joue de porc braisée, purée de céleri, formule à 17 €'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: 'Mardi midi : joue de porc braisée, purée de céleri, formule à 17 €'
+  operator: 'doesNotMatch'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/fid/tests/regressions.test.mjs:25:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: plat du jour à 17 € : l’objet (PRICE_FIRST) ne promet pas une formule
+not ok 5 - plat du jour à 17 € : l’objet (PRICE_FIRST) ne promet pas une formule
+  ---
+  duration_ms: 101.737241
+  type: 'test'
+  location: '/tmp/fid/tests/regressions.test.mjs:22:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input was expected to not match the regular expression /formule/i. Input:
+    
+    '17 € la formule · Joue de porc braisée, purée de céleri mardi midi'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: '17 € la formule · Joue de porc braisée, purée de céleri mardi midi'
+  operator: 'doesNotMatch'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/fid/tests/regressions.test.mjs:25:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 1
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 759.356958

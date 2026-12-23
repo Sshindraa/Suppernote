@@ -56,6 +56,9 @@ export const STAFF_RULES: readonly Rule[] = [
   { methods: ['POST'], path: '/reservations/:id/staff-modification' },
   { methods: ['POST'], path: '/reservations' },
   { methods: ['PATCH'], path: '/reservations/:id' },
+  { methods: ['POST'], path: '/reservations/:id/confirm' },
+  // Même geste que le PATCH « absent » déjà permis, avec comparaison de ce qui a été lu.
+  { methods: ['POST'], path: '/reservations/:id/no-show' },
   { methods: ['POST'], path: '/reservations/:id/allocate-table' },
   { methods: ['POST'], path: '/restaurants/:id/floor-plan/walk-ins' },
   { path: '/restaurants/:id/floor-plan/reservations', below: true },
@@ -70,6 +73,10 @@ export const STAFF_RULES: readonly Rule[] = [
 export const DIRECTION_ONLY_RULES: readonly Rule[] = [
   // Companion : la carte « Ce soir » et le chat. Le chat refuse déjà l'écriture à la lecture seule.
   { path: '/companion', below: true },
+  // Centre de décisions : situations à traiter, réservé aux rôles qui peuvent les résoudre.
+  { path: '/decisions', below: true },
+  // Contexte de service : synthèse et chiffres du service, même périmètre que les décisions.
+  { path: '/dashboard/service-context' },
   // Remplissage d'un service : chiffres et texte d'une campagne, réservé à la direction.
   { path: '/marketing/fill-service', below: true },
   // Suggestions de services creux : chiffres de remplissage, même périmètre.

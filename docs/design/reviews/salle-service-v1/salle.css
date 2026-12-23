@@ -1,0 +1,692 @@
+/* Jetons repris de apps/dashboard/src/app/globals.css (thèmes sombre et clair du dashboard). */
+@font-face {
+  font-family: Outfit;
+  src: url(outfit-latin.woff2) format('woff2');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: Jakarta;
+  src: url(plus-jakarta-sans-latin.woff2) format('woff2');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: Fraunces;
+  src: url(fraunces-latin.woff2) format('woff2');
+  font-weight: 100 900;
+}
+:root {
+  --bg: hsl(0 0% 3.5%);
+  --card: hsl(0 0% 8.6%);
+  --raised: hsl(0 0% 11.5%);
+  --fg: hsl(60 13% 95.5%);
+  --muted: hsl(40 7% 68%);
+  --line: hsl(0 0% 100% / 0.1);
+  --primary: hsl(43 22% 94%);
+  --on-primary: hsl(0 0% 6.7%);
+  --metal: hsl(38 8% 52%);
+  --danger: hsl(0 35% 60%);
+  --late: hsl(0 83% 65%);
+  --soon: hsl(35 95% 58%);
+  --ok: hsl(145 55% 55%);
+  --table: hsl(40 4% 11%);
+  --held: hsl(40 4% 17%);
+  --table-line: hsl(0 0% 100% / 0.22);
+  --lit: hsl(40 27% 88%);
+  --on-lit: hsl(40 12% 8%);
+  --glow: 0 0 14px 2px hsl(40 95% 80% / 0.3), 0 0 70px 18px hsl(34 90% 66% / 0.14);
+  --parquet: hsl(60 13% 95% / 0.022);
+}
+:root[data-theme='light'] {
+  --bg: hsl(45 20% 96%);
+  --card: hsl(0 0% 100%);
+  --raised: hsl(45 25% 97%);
+  --fg: hsl(0 0% 6.7%);
+  --muted: hsl(38 6% 36%);
+  --line: hsl(43 13% 86%);
+  --primary: hsl(0 0% 6.7%);
+  --on-primary: hsl(60 13% 96%);
+  --metal: hsl(38 8% 40%);
+  --danger: hsl(0 65% 42%);
+  --late: hsl(0 72% 44%);
+  --soon: hsl(28 92% 32%);
+  --ok: hsl(145 70% 27%);
+  --table: hsl(40 8% 92%);
+  --held: hsl(0 0% 100%);
+  --table-line: hsl(38 8% 62%);
+  /* En clair, la table occupée s'inscrit à l'encre : le blanc sur blanc ne se voyait pas. */
+  --lit: hsl(40 10% 20%);
+  --on-lit: hsl(45 30% 96%);
+  --glow: 0 3px 10px hsl(40 10% 20% / 0.22);
+  --parquet: hsl(40 10% 20% / 0.035);
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: Jakarta, system-ui, sans-serif;
+  font-size: 14px;
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  min-height: 44px;
+  min-width: 44px;
+  transition: all 0.2s;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--metal);
+  outline-offset: 2px;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+/* ── Sélecteur d'espace et barre de service ─────────────────────────────── */
+.spaces {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 0;
+}
+.switch {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px;
+}
+.switch button {
+  border-radius: 999px;
+  padding: 0 22px;
+  color: var(--muted);
+}
+.switch button[aria-current] {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.when {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.when b {
+  font-family: Outfit, sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.when span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.spacer {
+  flex: 1;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-color: var(--line);
+  white-space: nowrap;
+}
+.chip[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.chip.fresh {
+  border-color: var(--metal);
+}
+.count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.sizes {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 2px 2px 2px 10px;
+}
+.sizes > span {
+  color: var(--muted);
+  font-size: 13px;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+.sizes button {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.sizes button[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* ── Scène : le plan, puis le carnet du service ─────────────────────────── */
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, var(--plan-h, 46%)) minmax(0, 1fr) / minmax(0, 1fr);
+}
+.room {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.viewport {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  background-image:
+    repeating-linear-gradient(45deg, var(--parquet) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(-45deg, var(--parquet) 0 1px, transparent 1px 28px);
+}
+.sheet {
+  position: relative;
+}
+.floor {
+  position: absolute;
+}
+.table {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 4px;
+  border: 1px solid var(--table-line);
+  border-radius: 14px;
+  background: var(--table);
+  text-align: center;
+  line-height: 1;
+  overflow: visible;
+}
+.table .l.wrap {
+  display: block;
+  white-space: normal;
+  line-height: 1.1;
+}
+.table.round {
+  border-radius: 50%;
+}
+.table .n {
+  font-family: Fraunces, serif;
+  font-size: var(--number, 17px);
+  font-weight: 560;
+}
+.table .l {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.table .l.sub {
+  font-weight: 500;
+  color: var(--muted);
+}
+.table.free .l {
+  color: var(--muted);
+}
+.table.reserved,
+.table.upcoming {
+  background: var(--held);
+}
+.table.upcoming {
+  border: 2px solid var(--soon);
+}
+.table.upcoming .state {
+  color: var(--soon);
+}
+.table.late {
+  border: 3px solid var(--late);
+  background: var(--held);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--late) 25%, transparent);
+}
+.table.late .state {
+  color: var(--late);
+}
+.table.occupied {
+  background: var(--lit);
+  color: var(--on-lit);
+  border-color: transparent;
+  box-shadow: var(--glow);
+  z-index: 1;
+}
+/* Sur la nappe, tout le texte garde l'encre pleine : « 4 places » n'est plus pâle sur ivoire. */
+.table.occupied .l,
+.table.occupied .l.sub {
+  color: var(--on-lit);
+}
+.table.dim {
+  opacity: 0.55;
+}
+.table.fit {
+  border: 3px solid var(--ok);
+  background: var(--held);
+  z-index: 2;
+}
+.table.fit .state {
+  color: var(--ok);
+}
+.table.selected {
+  outline: 3px solid var(--fg);
+  outline-offset: 4px;
+  z-index: 3;
+}
+.dot {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--soon);
+  border: 2px solid var(--bg);
+}
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  /* Hauteur fixe : la miniature ne doit pas changer la taille du plan (boucle de rendu). */
+  height: 60px;
+  flex: none;
+}
+.tools[hidden] {
+  display: none;
+}
+.zoom {
+  display: flex;
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.zoom button {
+  font-size: 18px;
+}
+.map {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  overflow: hidden;
+  min-height: 0;
+}
+.map i {
+  position: absolute;
+  border-radius: 2px;
+  background: var(--table-line);
+}
+.map i.occupied {
+  background: var(--lit);
+}
+.map i.late {
+  background: var(--late);
+}
+.map i.upcoming {
+  background: var(--soon);
+}
+.map i.fit {
+  background: var(--ok);
+}
+.map u {
+  position: absolute;
+  border: 2px solid var(--fg);
+  border-radius: 4px;
+}
+
+/* ── Panneau : arrivées ou fiche ────────────────────────────────────────── */
+.panel {
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+  padding: 10px 12px 16px;
+}
+.panel h2 {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+  margin: 10px 0 4px;
+}
+.panel h2:first-child {
+  margin-top: 0;
+}
+.row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 10px;
+  min-height: 48px;
+}
+.row:hover {
+  background: var(--raised);
+}
+.row time {
+  font-family: Outfit, sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  width: 46px;
+  font-variant-numeric: tabular-nums;
+}
+.row .who {
+  flex: 1;
+  min-width: 0;
+}
+.row .who b {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row .who small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.row .where {
+  font-family: Fraunces, serif;
+  font-size: 17px;
+  white-space: nowrap;
+}
+.row .where.none {
+  font-family: Jakarta, sans-serif;
+  font-size: 12px;
+  color: var(--soon);
+  font-weight: 700;
+}
+.late-text {
+  color: var(--late) !important;
+}
+.soon-text {
+  color: var(--soon) !important;
+}
+.ok-text {
+  color: var(--ok) !important;
+}
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.head h1 {
+  flex: 1;
+  font-family: Fraunces, serif;
+  font-size: 24px;
+  font-weight: 560;
+  line-height: 1.15;
+}
+.head h1 small {
+  display: block;
+  font-family: Jakarta, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.facts {
+  margin: 8px 0;
+  display: grid;
+  gap: 4px;
+}
+.facts p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.note {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 8px 0;
+}
+.alert {
+  border: 1px solid var(--late);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.actions button {
+  flex: 1 1 140px;
+  border-color: var(--line);
+  padding: 0 14px;
+}
+.actions .primary {
+  flex-basis: 100%;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  min-height: 52px;
+}
+.actions .danger {
+  color: var(--danger);
+}
+label.field {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 8px;
+}
+label.field input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--fg);
+  font-size: 16px;
+}
+
+/* ── Surcouches ─────────────────────────────────────────────────────────── */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + var(--nav, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 24px));
+  padding: 8px 8px 8px 16px;
+  min-height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: 0 8px 30px hsl(0 0% 0% / 0.35);
+  z-index: 30;
+}
+.toast button {
+  border-color: var(--line);
+  font-weight: 700;
+  padding: 0 14px;
+}
+.veil {
+  position: fixed;
+  inset: 0;
+  background: hsl(0 0% 0% / 0.6);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 40;
+}
+.dialog {
+  width: min(380px, 100%);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  padding: 18px;
+}
+.dialog h1 {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+.nav {
+  display: none;
+}
+.failure {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
+  padding: 16px;
+}
+
+/* ── Piste A : le plan seul, l'action au contact de la table ─────────────── */
+.app.a .stage {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) !important;
+}
+.app.a .panel {
+  position: absolute;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 10px 40px hsl(0 0% 0% / 0.45);
+  width: min(320px, calc(100% - 16px));
+  max-height: 60%;
+  z-index: 10;
+}
+
+@media (min-width: 601px) and (max-width: 899px) {
+  .stage {
+    --plan-h: 52%;
+  }
+}
+
+/* ── Paysage et ordinateur : le carnet à côté ───────────────────────────── */
+@media (min-width: 900px) {
+  .stage {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 320px;
+  }
+  .panel {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+}
+
+/* ── Téléphone ──────────────────────────────────────────────────────────── */
+@media (max-width: 600px) {
+  .switch button {
+    padding: 0 16px;
+  }
+  .bar {
+    padding: 4px 8px;
+    gap: 4px 6px;
+  }
+  .when span {
+    display: none;
+  }
+  .chip {
+    padding: 0 9px;
+  }
+  .chip .word {
+    display: none;
+  }
+  .sizes {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .nav {
+    display: flex;
+    gap: 6px;
+    padding: 4px 12px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+  }
+  .nav button {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .nav button[aria-current] {
+    background: var(--raised);
+    color: var(--fg);
+  }
+  .stage {
+    --plan-h: 62%;
+  }
+  .app {
+    --nav: 60px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

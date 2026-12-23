@@ -1,0 +1,1613 @@
+{
+  "dashboard/service-context": {
+    "generatedAt": "string",
+    "timeZone": "string",
+    "civilDate": "string",
+    "civilTime": "string",
+    "weekday": "number",
+    "operatingDate": "string",
+    "consultedDate": "string",
+    "operationalContext": "string",
+    "hoursStatus": "string",
+    "services": {
+      "_list": 2,
+      "_first": {
+        "id": "string",
+        "operatingDate": "string",
+        "index": "number",
+        "start": "string",
+        "end": "string",
+        "startLocal": "string",
+        "endLocal": "string",
+        "openingTime": "string",
+        "closingTime": "string",
+        "lastBookingTime": "string",
+        "lastBookingAt": "string",
+        "crossesMidnight": "boolean",
+        "durationMinutes": "number",
+        "status": "string"
+      }
+    },
+    "currentService": "null",
+    "nextService": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string"
+    },
+    "previousService": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string"
+    },
+    "nextTransition": {
+      "type": "string",
+      "at": "string",
+      "localDateTime": "string",
+      "serviceId": "string"
+    },
+    "selection": {
+      "mode": "string",
+      "reason": "string",
+      "serviceId": "string"
+    },
+    "service": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string",
+      "indicators": {
+        "categories": {
+          "confirmedAwaiting": "…",
+          "awaitingHumanValidation": "…",
+          "awaitingCardGuarantee": "…",
+          "otherPending": "…",
+          "seated": "…",
+          "honored": "…",
+          "cancelled": "…",
+          "noShow": "…",
+          "failed": "…",
+          "expired": "…"
+        },
+        "totals": {
+          "reservations": "…",
+          "covers": "…",
+          "confirmedForService": "…",
+          "pending": "…",
+          "walkInSeated": "…"
+        },
+        "covers": {
+          "confirmedForService": "…",
+          "stillExpected": "…",
+          "seated": "…",
+          "honored": "…",
+          "alreadyWelcomed": "…",
+          "pending": "…",
+          "walkInSeated": "…",
+          "installedNow": "…"
+        },
+        "reservations": {
+          "total": "…",
+          "confirmedForService": "…",
+          "stillExpected": "…",
+          "seated": "…",
+          "honored": "…",
+          "pending": "…",
+          "walkInSeated": "…"
+        },
+        "walkIns": {
+          "reservations": "…",
+          "covers": "…"
+        },
+        "conditionsUnavailable": "boolean",
+        "balanced": "boolean"
+      },
+      "arrivals": {
+        "windowMinutes": "number",
+        "windows": {
+          "_list": 0,
+          "_first": null
+        },
+        "firstWindow": "null",
+        "peak": "null",
+        "nextArrival": "null",
+        "nextPendingArrival": "null",
+        "remaining": {
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        },
+        "nextTwoHours": {
+          "from": "…",
+          "to": "…",
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        }
+      }
+    },
+    "unassigned": {
+      "date": "string",
+      "reason": "null",
+      "reservations": "number",
+      "covers": "number",
+      "pending": {
+        "reservations": "number",
+        "covers": "number"
+      }
+    },
+    "reliability": {
+      "level": "string",
+      "issues": {
+        "_list": 0,
+        "_first": null
+      },
+      "seatingTracking": "string"
+    }
+  },
+  "dashboard/service-context?date=2026-11-13": {
+    "generatedAt": "string",
+    "timeZone": "string",
+    "civilDate": "string",
+    "civilTime": "string",
+    "weekday": "number",
+    "operatingDate": "string",
+    "consultedDate": "string",
+    "operationalContext": "string",
+    "hoursStatus": "string",
+    "services": {
+      "_list": 2,
+      "_first": {
+        "id": "string",
+        "operatingDate": "string",
+        "index": "number",
+        "start": "string",
+        "end": "string",
+        "startLocal": "string",
+        "endLocal": "string",
+        "openingTime": "string",
+        "closingTime": "string",
+        "lastBookingTime": "string",
+        "lastBookingAt": "string",
+        "crossesMidnight": "boolean",
+        "durationMinutes": "number",
+        "status": "string"
+      }
+    },
+    "currentService": "null",
+    "nextService": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string"
+    },
+    "previousService": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string"
+    },
+    "nextTransition": {
+      "type": "string",
+      "at": "string",
+      "localDateTime": "string",
+      "serviceId": "string"
+    },
+    "selection": {
+      "mode": "string",
+      "reason": "string",
+      "serviceId": "string"
+    },
+    "service": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string",
+      "indicators": {
+        "categories": {
+          "confirmedAwaiting": "…",
+          "awaitingHumanValidation": "…",
+          "awaitingCardGuarantee": "…",
+          "otherPending": "…",
+          "seated": "…",
+          "honored": "…",
+          "cancelled": "…",
+          "noShow": "…",
+          "failed": "…",
+          "expired": "…"
+        },
+        "totals": {
+          "reservations": "…",
+          "covers": "…",
+          "confirmedForService": "…",
+          "pending": "…",
+          "walkInSeated": "…"
+        },
+        "covers": {
+          "confirmedForService": "…",
+          "stillExpected": "…",
+          "seated": "…",
+          "honored": "…",
+          "alreadyWelcomed": "…",
+          "pending": "…",
+          "walkInSeated": "…",
+          "installedNow": "…"
+        },
+        "reservations": {
+          "total": "…",
+          "confirmedForService": "…",
+          "stillExpected": "…",
+          "seated": "…",
+          "honored": "…",
+          "pending": "…",
+          "walkInSeated": "…"
+        },
+        "walkIns": {
+          "reservations": "…",
+          "covers": "…"
+        },
+        "conditionsUnavailable": "boolean",
+        "balanced": "boolean"
+      },
+      "arrivals": {
+        "windowMinutes": "number",
+        "windows": {
+          "_list": 5,
+          "_first": "…"
+        },
+        "firstWindow": {
+          "start": "…",
+          "end": "…",
+          "startLocal": "…",
+          "endLocal": "…",
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        },
+        "peak": {
+          "covers": "…",
+          "windows": "…",
+          "tied": "…"
+        },
+        "nextArrival": "null",
+        "nextPendingArrival": "null",
+        "remaining": {
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        },
+        "nextTwoHours": {
+          "from": "…",
+          "to": "…",
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        }
+      }
+    },
+    "unassigned": {
+      "date": "string",
+      "reason": "string",
+      "reservations": "number",
+      "covers": "number",
+      "pending": {
+        "reservations": "number",
+        "covers": "number"
+      }
+    },
+    "reliability": {
+      "level": "string",
+      "issues": {
+        "_list": 0,
+        "_first": null
+      },
+      "seatingTracking": "string"
+    }
+  },
+  "dashboard/service-context?date=2026-11-13&serviceId=svc:2026-11-13:0": {
+    "generatedAt": "string",
+    "timeZone": "string",
+    "civilDate": "string",
+    "civilTime": "string",
+    "weekday": "number",
+    "operatingDate": "string",
+    "consultedDate": "string",
+    "operationalContext": "string",
+    "hoursStatus": "string",
+    "services": {
+      "_list": 2,
+      "_first": {
+        "id": "string",
+        "operatingDate": "string",
+        "index": "number",
+        "start": "string",
+        "end": "string",
+        "startLocal": "string",
+        "endLocal": "string",
+        "openingTime": "string",
+        "closingTime": "string",
+        "lastBookingTime": "string",
+        "lastBookingAt": "string",
+        "crossesMidnight": "boolean",
+        "durationMinutes": "number",
+        "status": "string"
+      }
+    },
+    "currentService": "null",
+    "nextService": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string"
+    },
+    "previousService": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string"
+    },
+    "nextTransition": {
+      "type": "string",
+      "at": "string",
+      "localDateTime": "string",
+      "serviceId": "string"
+    },
+    "selection": {
+      "mode": "string",
+      "reason": "string",
+      "serviceId": "string"
+    },
+    "service": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string",
+      "indicators": {
+        "categories": {
+          "confirmedAwaiting": "…",
+          "awaitingHumanValidation": "…",
+          "awaitingCardGuarantee": "…",
+          "otherPending": "…",
+          "seated": "…",
+          "honored": "…",
+          "cancelled": "…",
+          "noShow": "…",
+          "failed": "…",
+          "expired": "…"
+        },
+        "totals": {
+          "reservations": "…",
+          "covers": "…",
+          "confirmedForService": "…",
+          "pending": "…",
+          "walkInSeated": "…"
+        },
+        "covers": {
+          "confirmedForService": "…",
+          "stillExpected": "…",
+          "seated": "…",
+          "honored": "…",
+          "alreadyWelcomed": "…",
+          "pending": "…",
+          "walkInSeated": "…",
+          "installedNow": "…"
+        },
+        "reservations": {
+          "total": "…",
+          "confirmedForService": "…",
+          "stillExpected": "…",
+          "seated": "…",
+          "honored": "…",
+          "pending": "…",
+          "walkInSeated": "…"
+        },
+        "walkIns": {
+          "reservations": "…",
+          "covers": "…"
+        },
+        "conditionsUnavailable": "boolean",
+        "balanced": "boolean"
+      },
+      "arrivals": {
+        "windowMinutes": "number",
+        "windows": {
+          "_list": 5,
+          "_first": "…"
+        },
+        "firstWindow": {
+          "start": "…",
+          "end": "…",
+          "startLocal": "…",
+          "endLocal": "…",
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        },
+        "peak": {
+          "covers": "…",
+          "windows": "…",
+          "tied": "…"
+        },
+        "nextArrival": "null",
+        "nextPendingArrival": "null",
+        "remaining": {
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        },
+        "nextTwoHours": {
+          "from": "…",
+          "to": "…",
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        }
+      }
+    },
+    "unassigned": {
+      "date": "string",
+      "reason": "string",
+      "reservations": "number",
+      "covers": "number",
+      "pending": {
+        "reservations": "number",
+        "covers": "number"
+      }
+    },
+    "reliability": {
+      "level": "string",
+      "issues": {
+        "_list": 0,
+        "_first": null
+      },
+      "seatingTracking": "string"
+    }
+  },
+  "dashboard/service-context?date=2026-11-14&serviceId=svc:2026-11-14:1": {
+    "generatedAt": "string",
+    "timeZone": "string",
+    "civilDate": "string",
+    "civilTime": "string",
+    "weekday": "number",
+    "operatingDate": "string",
+    "consultedDate": "string",
+    "operationalContext": "string",
+    "hoursStatus": "string",
+    "services": {
+      "_list": 2,
+      "_first": {
+        "id": "string",
+        "operatingDate": "string",
+        "index": "number",
+        "start": "string",
+        "end": "string",
+        "startLocal": "string",
+        "endLocal": "string",
+        "openingTime": "string",
+        "closingTime": "string",
+        "lastBookingTime": "string",
+        "lastBookingAt": "string",
+        "crossesMidnight": "boolean",
+        "durationMinutes": "number",
+        "status": "string"
+      }
+    },
+    "currentService": "null",
+    "nextService": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string"
+    },
+    "previousService": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string"
+    },
+    "nextTransition": {
+      "type": "string",
+      "at": "string",
+      "localDateTime": "string",
+      "serviceId": "string"
+    },
+    "selection": {
+      "mode": "string",
+      "reason": "string",
+      "serviceId": "string"
+    },
+    "service": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string",
+      "indicators": {
+        "categories": {
+          "confirmedAwaiting": "…",
+          "awaitingHumanValidation": "…",
+          "awaitingCardGuarantee": "…",
+          "otherPending": "…",
+          "seated": "…",
+          "honored": "…",
+          "cancelled": "…",
+          "noShow": "…",
+          "failed": "…",
+          "expired": "…"
+        },
+        "totals": {
+          "reservations": "…",
+          "covers": "…",
+          "confirmedForService": "…",
+          "pending": "…",
+          "walkInSeated": "…"
+        },
+        "covers": {
+          "confirmedForService": "…",
+          "stillExpected": "…",
+          "seated": "…",
+          "honored": "…",
+          "alreadyWelcomed": "…",
+          "pending": "…",
+          "walkInSeated": "…",
+          "installedNow": "…"
+        },
+        "reservations": {
+          "total": "…",
+          "confirmedForService": "…",
+          "stillExpected": "…",
+          "seated": "…",
+          "honored": "…",
+          "pending": "…",
+          "walkInSeated": "…"
+        },
+        "walkIns": {
+          "reservations": "…",
+          "covers": "…"
+        },
+        "conditionsUnavailable": "boolean",
+        "balanced": "boolean"
+      },
+      "arrivals": {
+        "windowMinutes": "number",
+        "windows": {
+          "_list": 5,
+          "_first": "…"
+        },
+        "firstWindow": {
+          "start": "…",
+          "end": "…",
+          "startLocal": "…",
+          "endLocal": "…",
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        },
+        "peak": {
+          "covers": "…",
+          "windows": "…",
+          "tied": "…"
+        },
+        "nextArrival": "null",
+        "nextPendingArrival": "null",
+        "remaining": {
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        },
+        "nextTwoHours": {
+          "from": "…",
+          "to": "…",
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        }
+      }
+    },
+    "unassigned": {
+      "date": "string",
+      "reason": "null",
+      "reservations": "number",
+      "covers": "number",
+      "pending": {
+        "reservations": "number",
+        "covers": "number"
+      }
+    },
+    "reliability": {
+      "level": "string",
+      "issues": {
+        "_list": 0,
+        "_first": null
+      },
+      "seatingTracking": "string"
+    }
+  },
+  "dashboard/service-context?date=2026-11-20": {
+    "generatedAt": "string",
+    "timeZone": "string",
+    "civilDate": "string",
+    "civilTime": "string",
+    "weekday": "number",
+    "operatingDate": "string",
+    "consultedDate": "string",
+    "operationalContext": "string",
+    "hoursStatus": "string",
+    "services": {
+      "_list": 2,
+      "_first": {
+        "id": "string",
+        "operatingDate": "string",
+        "index": "number",
+        "start": "string",
+        "end": "string",
+        "startLocal": "string",
+        "endLocal": "string",
+        "openingTime": "string",
+        "closingTime": "string",
+        "lastBookingTime": "string",
+        "lastBookingAt": "string",
+        "crossesMidnight": "boolean",
+        "durationMinutes": "number",
+        "status": "string"
+      }
+    },
+    "currentService": "null",
+    "nextService": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string"
+    },
+    "previousService": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string"
+    },
+    "nextTransition": {
+      "type": "string",
+      "at": "string",
+      "localDateTime": "string",
+      "serviceId": "string"
+    },
+    "selection": {
+      "mode": "string",
+      "reason": "string",
+      "serviceId": "string"
+    },
+    "service": {
+      "id": "string",
+      "operatingDate": "string",
+      "index": "number",
+      "start": "string",
+      "end": "string",
+      "startLocal": "string",
+      "endLocal": "string",
+      "openingTime": "string",
+      "closingTime": "string",
+      "lastBookingTime": "string",
+      "lastBookingAt": "string",
+      "crossesMidnight": "boolean",
+      "durationMinutes": "number",
+      "status": "string",
+      "indicators": {
+        "categories": {
+          "confirmedAwaiting": "…",
+          "awaitingHumanValidation": "…",
+          "awaitingCardGuarantee": "…",
+          "otherPending": "…",
+          "seated": "…",
+          "honored": "…",
+          "cancelled": "…",
+          "noShow": "…",
+          "failed": "…",
+          "expired": "…"
+        },
+        "totals": {
+          "reservations": "…",
+          "covers": "…",
+          "confirmedForService": "…",
+          "pending": "…",
+          "walkInSeated": "…"
+        },
+        "covers": {
+          "confirmedForService": "…",
+          "stillExpected": "…",
+          "seated": "…",
+          "honored": "…",
+          "alreadyWelcomed": "…",
+          "pending": "…",
+          "walkInSeated": "…",
+          "installedNow": "…"
+        },
+        "reservations": {
+          "total": "…",
+          "confirmedForService": "…",
+          "stillExpected": "…",
+          "seated": "…",
+          "honored": "…",
+          "pending": "…",
+          "walkInSeated": "…"
+        },
+        "walkIns": {
+          "reservations": "…",
+          "covers": "…"
+        },
+        "conditionsUnavailable": "boolean",
+        "balanced": "boolean"
+      },
+      "arrivals": {
+        "windowMinutes": "number",
+        "windows": {
+          "_list": 1,
+          "_first": "…"
+        },
+        "firstWindow": {
+          "start": "…",
+          "end": "…",
+          "startLocal": "…",
+          "endLocal": "…",
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        },
+        "peak": {
+          "covers": "…",
+          "windows": "…",
+          "tied": "…"
+        },
+        "nextArrival": "null",
+        "nextPendingArrival": "null",
+        "remaining": {
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        },
+        "nextTwoHours": {
+          "from": "…",
+          "to": "…",
+          "arrivals": "…",
+          "covers": "…",
+          "pendingArrivals": "…",
+          "pendingCovers": "…"
+        }
+      }
+    },
+    "unassigned": {
+      "date": "string",
+      "reason": "null",
+      "reservations": "number",
+      "covers": "number",
+      "pending": {
+        "reservations": "number",
+        "covers": "number"
+      }
+    },
+    "reliability": {
+      "level": "string",
+      "issues": {
+        "_list": 0,
+        "_first": null
+      },
+      "seatingTracking": "string"
+    }
+  },
+  "decisions/summary": {
+    "generatedAt": "string",
+    "timeZone": "string",
+    "complete": "boolean",
+    "actionRequiredCount": "number",
+    "priorities": {
+      "_list": 3,
+      "_first": {
+        "id": "string",
+        "domain": "string",
+        "type": "string",
+        "category": "string",
+        "priority": "string",
+        "title": "string",
+        "summary": "null",
+        "reason": "string",
+        "createdAt": "string",
+        "serviceAt": "string",
+        "dueAt": "null",
+        "expiresAt": "null",
+        "source": {
+          "type": "…",
+          "id": "…"
+        },
+        "actions": {
+          "_list": 1,
+          "_first": "…"
+        },
+        "context": {
+          "taskStatus": "…",
+          "score": "…",
+          "feedbackId": "…"
+        }
+      }
+    },
+    "sources": {
+      "_list": 5,
+      "_first": {
+        "key": "string",
+        "availability": "string",
+        "actionRequiredCount": "number",
+        "reason": "null",
+        "partial": "boolean"
+      }
+    }
+  },
+  "decisions?category=ACTION_REQUIRED&limit=10": {
+    "generatedAt": "string",
+    "timeZone": "string",
+    "complete": "boolean",
+    "total": "number",
+    "count": "number",
+    "data": {
+      "_list": 10,
+      "_first": {
+        "id": "string",
+        "domain": "string",
+        "type": "string",
+        "category": "string",
+        "priority": "string",
+        "title": "string",
+        "summary": "null",
+        "reason": "string",
+        "createdAt": "string",
+        "serviceAt": "string",
+        "dueAt": "null",
+        "expiresAt": "null",
+        "source": {
+          "type": "…",
+          "id": "…"
+        },
+        "actions": {
+          "_list": 1,
+          "_first": "…"
+        },
+        "context": {
+          "taskStatus": "…",
+          "score": "…",
+          "feedbackId": "…"
+        }
+      }
+    },
+    "pageInfo": {
+      "limit": "number",
+      "hasMore": "boolean",
+      "nextCursor": "string"
+    },
+    "sources": {
+      "_list": 5,
+      "_first": {
+        "key": "string",
+        "availability": "string",
+        "actionRequiredCount": "number",
+        "reason": "null",
+        "partial": "boolean"
+      }
+    }
+  },
+  "decisions?category=SUGGESTION&limit=10": {
+    "generatedAt": "string",
+    "timeZone": "string",
+    "complete": "boolean",
+    "total": "number",
+    "count": "number",
+    "data": {
+      "_list": 0,
+      "_first": null
+    },
+    "pageInfo": {
+      "limit": "number",
+      "hasMore": "boolean",
+      "nextCursor": "null"
+    },
+    "sources": {
+      "_list": 5,
+      "_first": {
+        "key": "string",
+        "availability": "string",
+        "actionRequiredCount": "number",
+        "reason": "null",
+        "partial": "boolean"
+      }
+    }
+  },
+  "dashboard/stats?period=today": {
+    "period": "string",
+    "total_calls": "number",
+    "call_reservations": "number",
+    "total_reservations": "number",
+    "covers": "number",
+    "conversion_rate": "number",
+    "answered_rate": "number",
+    "estimated_revenue": "number",
+    "revenue_recovered": "number",
+    "by_channel": {
+      "_list": 5,
+      "_first": {
+        "channel": "string",
+        "reservations": "number",
+        "covers": "number"
+      }
+    }
+  },
+  "dashboard/stats?period=7d": {
+    "period": "string",
+    "total_calls": "number",
+    "call_reservations": "number",
+    "total_reservations": "number",
+    "covers": "number",
+    "conversion_rate": "number",
+    "answered_rate": "number",
+    "estimated_revenue": "number",
+    "revenue_recovered": "number",
+    "by_channel": {
+      "_list": 5,
+      "_first": {
+        "channel": "string",
+        "reservations": "number",
+        "covers": "number"
+      }
+    }
+  },
+  "dashboard/stats?period=30d": {
+    "period": "string",
+    "total_calls": "number",
+    "call_reservations": "number",
+    "total_reservations": "number",
+    "covers": "number",
+    "conversion_rate": "number",
+    "answered_rate": "number",
+    "estimated_revenue": "number",
+    "revenue_recovered": "number",
+    "by_channel": {
+      "_list": 5,
+      "_first": {
+        "channel": "string",
+        "reservations": "number",
+        "covers": "number"
+      }
+    }
+  },
+  "dashboard/analytics?period=7d": {
+    "period": "string",
+    "data": {
+      "_list": 7,
+      "_first": {
+        "label": "string",
+        "calls": "number",
+        "reservations": "number",
+        "covers": "number",
+        "revenue": "number"
+      }
+    }
+  },
+  "dashboard/analytics?period=today": {
+    "period": "string",
+    "data": {
+      "_list": 24,
+      "_first": {
+        "label": "string",
+        "calls": "number",
+        "reservations": "number",
+        "covers": "number",
+        "revenue": "number"
+      }
+    }
+  },
+  "dashboard/recent-activity": {
+    "reservations": {
+      "_list": 10,
+      "_first": {
+        "id": "string",
+        "restaurantId": "string",
+        "callId": "null",
+        "customerId": "string",
+        "reservedAt": "string",
+        "partySize": "number",
+        "customerName": "string",
+        "customerPhone": "string",
+        "customerEmail": "string",
+        "status": "string",
+        "estimatedRevenue": "null",
+        "confirmedRevenue": "null",
+        "createdAt": "string",
+        "channel": "string",
+        "state": "string",
+        "startsAt": "string",
+        "endsAt": "string",
+        "specialRequests": "null",
+        "createdByClient": "string",
+        "cancellationPolicySnap": {
+          "terms": "…",
+          "source": "…",
+          "version": "…",
+          "feeCurrency": "…",
+          "selfService": "…",
+          "freeUntilMinutesBefore": "…"
+        },
+        "noShowPolicySnap": "null",
+        "consents": {
+          "marketingOptIn": "…",
+          "transactionalSms": "…",
+          "transactionalEmail": "…",
+          "reservationProcessing": "…",
+          "transactionalWhatsapp": "…"
+        },
+        "privacyPolicyVersion": "string",
+        "idempotencyScope": "string",
+        "idempotencyKey": "string"
+      }
+    },
+    "calls": {
+      "_list": 10,
+      "_first": {
+        "id": "string",
+        "restaurantId": "string",
+        "callSid": "string",
+        "callerPhone": "string",
+        "durationSec": "number",
+        "transcript": "null",
+        "intent": "string",
+        "outcome": "string",
+        "sttProvider": "null",
+        "llmProvider": "null",
+        "ttsProvider": "null",
+        "carrier": "string",
+        "recordingStatus": "string",
+        "recordingProviderId": "null",
+        "recordingStorageKey": "null",
+        "recordingContentType": "null",
+        "recordingSizeBytes": "null",
+        "recordingConsentAnnouncedAt": "null",
+        "recordingStartedAt": "null",
+        "recordingEndedAt": "null",
+        "recordingExpiresAt": "null",
+        "recordingError": "null",
+        "createdAt": "string",
+        "updatedAt": "string"
+      }
+    }
+  },
+  "dashboard/weekly-calls": {
+    "data": {
+      "_list": 7,
+      "_first": {
+        "day": "string",
+        "calls": "number",
+        "height": "number"
+      }
+    },
+    "total": "number"
+  },
+  "dashboard/empty-slots": {
+    "days": {
+      "_list": 7,
+      "_first": {
+        "date": "string",
+        "dayName": "string",
+        "isOpen": "boolean",
+        "openTime": "string",
+        "closeTime": "string",
+        "reservationCount": "number",
+        "covers": "number",
+        "isUnderbooked": "boolean",
+        "revenueAtRisk": "number"
+      }
+    },
+    "summary": {
+      "underbookedDays": "number",
+      "totalOpenDays": "number",
+      "revenueAtRisk": "number",
+      "avgRevenuePerReservation": "number",
+      "threshold": "number"
+    }
+  },
+  "dashboard/no-show-stats": {
+    "total": "number",
+    "noShows": "number",
+    "noShowRate": "number",
+    "revenueLost": "number",
+    "withSms": {
+      "total": "number",
+      "noShows": "number",
+      "rate": "number"
+    },
+    "withoutSms": {
+      "total": "number",
+      "noShows": "number",
+      "rate": "number"
+    },
+    "impact": "null"
+  },
+  "dashboard/reactivation": {
+    "_list": 1,
+    "_first": {
+      "id": "string",
+      "status": "string",
+      "sentCount": "number",
+      "sentAt": "null",
+      "createdAt": "string",
+      "customerCount": "number",
+      "marketingCampaignId": "null",
+      "marketingCampaignStatus": "null",
+      "lastErrorCode": "null",
+      "customers": {
+        "_list": 1,
+        "_first": {
+          "id": "…",
+          "name": "…",
+          "phone": "…",
+          "visitCount": "…",
+          "lastSeenAt": "…"
+        }
+      }
+    }
+  },
+  "calls/history": {
+    "data": {
+      "_list": 0,
+      "_first": null
+    },
+    "page": "number",
+    "limit": "number",
+    "total": "number",
+    "totalPages": "number",
+    "summary": {
+      "callsReceived": "number",
+      "linkedReservations": "number",
+      "confirmedReservations": "number",
+      "confirmedCovers": "number",
+      "cancelledReservations": "number",
+      "estimatedRevenue": "null",
+      "estimatedRevenuePartial": "boolean",
+      "missingEstimateCount": "number",
+      "conversionRate": "null",
+      "conversionRateAfterCancellation": "null"
+    },
+    "period": {
+      "key": "string",
+      "from": "string",
+      "to": "string",
+      "timeZone": "string",
+      "dayCount": "number"
+    },
+    "meta": {
+      "timeZone": "string",
+      "todayKey": "string",
+      "yesterdayKey": "string",
+      "allTimeCalls": "number",
+      "recordingFilterAvailable": "boolean"
+    }
+  },
+  "calls/history?periode=all&limit=2": {
+    "data": {
+      "_list": 2,
+      "_first": {
+        "id": "string",
+        "createdAt": "string",
+        "dayKey": "string",
+        "callerPhone": "string",
+        "durationSec": "number",
+        "intent": "string",
+        "outcome": "string",
+        "resultKey": "string",
+        "hasTranscript": "boolean",
+        "recordingStatus": "string",
+        "recordingExpiresAt": "null",
+        "recordingPlayable": "boolean",
+        "client": {
+          "id": "…",
+          "name": "…",
+          "isVip": "…"
+        },
+        "clientAmbiguous": "boolean",
+        "reservation": "null",
+        "message": {
+          "count": "…",
+          "hasMessage": "…",
+          "pending": "…",
+          "status": "…"
+        }
+      }
+    },
+    "page": "number",
+    "limit": "number",
+    "total": "number",
+    "totalPages": "number",
+    "summary": {
+      "callsReceived": "number",
+      "linkedReservations": "number",
+      "confirmedReservations": "number",
+      "confirmedCovers": "number",
+      "cancelledReservations": "number",
+      "estimatedRevenue": "number",
+      "estimatedRevenuePartial": "boolean",
+      "missingEstimateCount": "number",
+      "conversionRate": "number",
+      "conversionRateAfterCancellation": "number"
+    },
+    "period": {
+      "key": "string",
+      "from": "string",
+      "to": "string",
+      "timeZone": "string",
+      "dayCount": "number"
+    },
+    "meta": {
+      "timeZone": "string",
+      "todayKey": "string",
+      "yesterdayKey": "string",
+      "allTimeCalls": "number",
+      "recordingFilterAvailable": "boolean"
+    }
+  },
+  "calls/performance": {
+    "period": {
+      "key": "string",
+      "from": "string",
+      "to": "string",
+      "timeZone": "string",
+      "dayCount": "number",
+      "todayKey": "string"
+    },
+    "summary": {
+      "callsReceived": "number",
+      "linkedReservations": "number",
+      "confirmedReservations": "number",
+      "confirmedCovers": "number",
+      "cancelledReservations": "number",
+      "estimatedRevenue": "null",
+      "estimatedRevenuePartial": "boolean",
+      "missingEstimateCount": "number",
+      "conversionRate": "null",
+      "conversionRateAfterCancellation": "null"
+    },
+    "comparison": {
+      "available": "boolean",
+      "partialPeriod": "boolean",
+      "callsPct": "null",
+      "linkedReservationsPct": "null",
+      "conversionRatePts": "null",
+      "estimatedRevenuePct": "null"
+    },
+    "previousSummary": {
+      "callsReceived": "number",
+      "linkedReservations": "number",
+      "confirmedReservations": "number",
+      "confirmedCovers": "number",
+      "cancelledReservations": "number",
+      "estimatedRevenue": "null",
+      "estimatedRevenuePartial": "boolean",
+      "missingEstimateCount": "number",
+      "conversionRate": "null",
+      "conversionRateAfterCancellation": "null"
+    },
+    "series": {
+      "granularity": "string",
+      "points": {
+        "_list": 7,
+        "_first": {
+          "key": "…",
+          "label": "…",
+          "calls": "…",
+          "reservations": "…",
+          "partial": "…"
+        }
+      }
+    },
+    "byIntent": {
+      "_list": 6,
+      "_first": {
+        "key": "string",
+        "count": "number",
+        "share": "number"
+      }
+    },
+    "byResult": {
+      "_list": 7,
+      "_first": {
+        "key": "string",
+        "count": "number",
+        "share": "number"
+      }
+    },
+    "heatmap": {
+      "cells": {
+        "_list": 168,
+        "_first": "number"
+      },
+      "max": "number",
+      "totalCalls": "number"
+    },
+    "activity": {
+      "totalDurationSec": "null",
+      "averageDurationSec": "null",
+      "transferredCalls": "number",
+      "messagesLeft": "number",
+      "afterHoursCalls": "number"
+    },
+    "meta": {
+      "allTimeCalls": "number",
+      "timeZone": "string",
+      "todayKey": "string",
+      "yesterdayKey": "string"
+    }
+  },
+  "calls/performance?periode=all": {
+    "period": {
+      "key": "string",
+      "from": "string",
+      "to": "string",
+      "timeZone": "string",
+      "dayCount": "number",
+      "todayKey": "string"
+    },
+    "summary": {
+      "callsReceived": "number",
+      "linkedReservations": "number",
+      "confirmedReservations": "number",
+      "confirmedCovers": "number",
+      "cancelledReservations": "number",
+      "estimatedRevenue": "number",
+      "estimatedRevenuePartial": "boolean",
+      "missingEstimateCount": "number",
+      "conversionRate": "number",
+      "conversionRateAfterCancellation": "number"
+    },
+    "comparison": {
+      "available": "boolean",
+      "partialPeriod": "boolean",
+      "callsPct": "null",
+      "linkedReservationsPct": "null",
+      "conversionRatePts": "null",
+      "estimatedRevenuePct": "null"
+    },
+    "previousSummary": "null",
+    "series": {
+      "granularity": "string",
+      "points": {
+        "_list": 14,
+        "_first": {
+          "key": "…",
+          "label": "…",
+          "calls": "…",
+          "reservations": "…",
+          "partial": "…"
+        }
+      }
+    },
+    "byIntent": {
+      "_list": 6,
+      "_first": {
+        "key": "string",
+        "count": "number",
+        "share": "number"
+      }
+    },
+    "byResult": {
+      "_list": 7,
+      "_first": {
+        "key": "string",
+        "count": "number",
+        "share": "number"
+      }
+    },
+    "heatmap": {
+      "cells": {
+        "_list": 168,
+        "_first": "number"
+      },
+      "max": "number",
+      "totalCalls": "number"
+    },
+    "activity": {
+      "totalDurationSec": "number",
+      "averageDurationSec": "number",
+      "transferredCalls": "number",
+      "messagesLeft": "number",
+      "afterHoursCalls": "number"
+    },
+    "meta": {
+      "allTimeCalls": "number",
+      "timeZone": "string",
+      "todayKey": "string",
+      "yesterdayKey": "string"
+    }
+  },
+  "calls/requests": {
+    "data": {
+      "_list": 0,
+      "_first": null
+    },
+    "page": "number",
+    "limit": "number",
+    "total": "number",
+    "totalPages": "number",
+    "pending": "number",
+    "done": "number",
+    "meta": {
+      "timeZone": "string"
+    }
+  },
+  "calls/requests?periode=all": {
+    "data": {
+      "_list": 0,
+      "_first": null
+    },
+    "page": "number",
+    "limit": "number",
+    "total": "number",
+    "totalPages": "number",
+    "pending": "number",
+    "done": "number",
+    "meta": {
+      "timeZone": "string"
+    }
+  },
+  "calls/messages?limit=1": {
+    "data": {
+      "_list": 0,
+      "_first": null
+    },
+    "pending": "number"
+  }
+}

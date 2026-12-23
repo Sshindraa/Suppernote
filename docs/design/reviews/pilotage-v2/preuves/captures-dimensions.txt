@@ -1,0 +1,29 @@
+Dimensions réelles des PNG (sips -g pixelWidth -g pixelHeight) — relevé 2026-12-21
+
+docs/design/reviews/pilotage-v2/captures/avant/Pilotage-1280x800-dark.png | 1280x800
+docs/design/reviews/pilotage-v2/captures/avant/Pilotage-1280x800-light.png | 1280x800
+docs/design/reviews/pilotage-v2/captures/avant/Pilotage-1440x900-dark.png | 1440x900
+docs/design/reviews/pilotage-v2/captures/avant/Pilotage-1440x900-light.png | 1440x900
+docs/design/reviews/pilotage-v2/captures/avant/Pilotage-375x812-dark.png | 375x812
+docs/design/reviews/pilotage-v2/captures/avant/Pilotage-375x812-light.png | 375x812
+docs/design/reviews/pilotage-v2/captures/avant/Pilotage-390x844-dark.png | 390x844
+docs/design/reviews/pilotage-v2/captures/avant/Pilotage-390x844-light.png | 390x844
+docs/design/reviews/pilotage-v2/captures/avant/Pilotage-820x1180-dark.png | 820x1180
+docs/design/reviews/pilotage-v2/captures/avant/Pilotage-820x1180-light.png | 820x1180
+docs/design/reviews/pilotage-v2/captures/avant/reference/appels-v2-1440x900-dark.png | 1440x900
+docs/design/reviews/pilotage-v2/captures/avant/reference/appels-v2-390x844-dark.png | 390x844
+docs/design/reviews/pilotage-v2/captures/avant/reference/companion-1440x900-dark.png | 1440x900
+docs/design/reviews/pilotage-v2/captures/avant/reference/companion-390x844-dark.png | 390x844
+docs/design/reviews/pilotage-v2/captures/avant/reference/experiences-1440x900-dark.png | 1440x900
+docs/design/reviews/pilotage-v2/captures/avant/reference/experiences-390x844-dark.png | 390x844
+docs/design/reviews/pilotage-v2/captures/avant/reference/nouvelle-campagne-1440x900-dark.png | 1440x900
+docs/design/reviews/pilotage-v2/captures/avant/reference/nouvelle-campagne-390x844-dark.png | 390x844
+docs/design/reviews/pilotage-v2/captures/avant/reference/reservations-en-ligne-1440x900-dark.png | 1440x900
+docs/design/reviews/pilotage-v2/captures/avant/reference/reservations-en-ligne-390x844-dark.png | 390x844
+docs/design/reviews/pilotage-v2/captures/avant/reference/salle-1440x900-dark.png | 1440x900
+docs/design/reviews/pilotage-v2/captures/avant/reference/salle-390x844-dark.png | 390x844
+docs/design/reviews/pilotage-v2/captures/frise/01-frise-faible-2-couverts-1440x900-dark.png | 1384x365
+docs/design/reviews/pilotage-v2/captures/frise/02-frise-moyen-43-couverts-1440x900-dark.png | 1384x365
+docs/design/reviews/pilotage-v2/captures/frise/03-frise-eleve-47-couverts-1440x900-dark.png | 1384x365
+docs/design/reviews/pilotage-v2/captures/frise/04-frise-eleve-47-couverts-1440x900-light.png | 1384x365
+docs/design/reviews/pilotage-v2/captures/frise/05-frise-comparaison-complete-1440x900-dark.png | 1440x1297

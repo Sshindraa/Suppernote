@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fiche de prise de vue",
+  "type": "object",
+  "required": [
+    "spec_version",
+    "house_id",
+    "intent",
+    "mode",
+    "facts",
+    "unknown",
+    "preserve",
+    "forbid",
+    "outputs",
+    "checks",
+    "modules"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "spec_version": { "const": "1.0" },
+    "house_id": { "type": "string" },
+    "intent": { "enum": ["faim", "venir", "confiance", "partager", "revenir", "savoir_faire"] },
+    "mode": { "enum": ["capture", "edit", "illustration"] },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["statement", "source"],
+        "properties": { "statement": { "type": "string" }, "source": { "type": "string" } }
+      }
+    },
+    "unknown": { "type": "array", "items": { "type": "string" } },
+    "subject": { "type": "string" },
+    "framing": {
+      "type": "object",
+      "properties": {
+        "angle_deg": { "type": "number", "minimum": 0, "maximum": 90 },
+        "distance": { "enum": ["detail", "assiette", "table", "salle"] },
+        "subject_fill": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "light": { "type": "string" },
+    "surface": { "type": "string" },
+    "people": { "enum": ["aucune", "mains", "equipe_consentante"] },
+    "preserve": { "type": "array", "items": { "type": "string" } },
+    "forbid": { "type": "array", "items": { "type": "string" } },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["aspect"],
+        "properties": {
+          "aspect": { "enum": ["3:2", "4:5", "1:1", "9:16", "A4"] },
+          "text_safe_area": { "type": "string" }
+        }
+      }
+    },
+    "checks": { "type": "array", "items": { "type": "string" } },
+    "modules": { "type": "object", "additionalProperties": { "type": "string" } }
+  }
+}

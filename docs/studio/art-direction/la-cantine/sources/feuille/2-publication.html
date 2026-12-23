@@ -1,0 +1,27 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>feuille · 2-publication</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../assets/feuille.css"><style>*{box-sizing:border-box;margin:0;padding:0}img,svg{display:block}
+body{-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+a{text-decoration:none;color:inherit}.n{white-space:nowrap}
+.mask .nom{visibility:hidden}html,body{width:1080px;height:1350px;overflow:hidden}body,.mail{color:#1D2766;font-family:'Feuille',Georgia,serif}
+.jour{font-style:italic;font-weight:500;font-variation-settings:'opsz' 72;letter-spacing:-.035em;line-height:.82;padding-left:.08em}
+.plat{font-weight:600;font-variation-settings:'opsz' 72;line-height:.98;letter-spacing:-.018em}
+.filet{height:6px;background:#1D2766}.fin{height:1.5px;background:#1D2766}
+.prix{display:flex;align-items:baseline;gap:14px;white-space:nowrap}
+.prix i{flex:1;border-bottom:4px dotted #1D2766;opacity:.55}
+.prix b{font-weight:600}
+.bouton{display:block;background:#1D2766;text-align:center;font-weight:600}
+.nomf{font-style:italic;font-weight:600}
+.mail{padding:34px 36px 30px}
+.pied{font-size:13.5px;line-height:1.55;margin-top:14px}
+@media(max-width:480px){.mail{padding:28px 22px}.jour{font-size:132px!important}.plat{font-size:46px!important}}body,.mail{background:#B9DFC9}.bouton{color:#B9DFC9}</style></head><body><div style="padding:70px 80px;height:1350px;display:flex;flex-direction:column">
+<p class="jour" style="font-size:340px;margin-left:-20px">mardi</p>
+<p style="font-size:54px;margin-top:40px">5 janvier, à midi</p>
+<div class="filet" style="height:10px;margin:44px 0 56px"></div>
+<h1 class="plat" style="font-size:100px"><span data-neutre="Nom du premier plat">Velouté de potimarron</span></h1>
+<div class="fin" style="height:3px;width:140px;margin:40px 0"></div>
+<h1 class="plat" style="font-size:100px"><span data-neutre="Nom du second plat">Tarte aux poireaux</span></h1>
+<div style="margin-top:auto"><div class="prix" style="font-size:66px"><span>La formule</span><i></i><b>14,50&nbsp;€</b></div>
+<div class="fin" style="height:3px;margin:34px 0 24px"></div>
+<div style="display:flex;justify-content:space-between;font-size:42px"><span class="nomf nom">La Cantine du Coin</span><span>12&nbsp;h – 14&nbsp;h</span></div></div></div><script>const q=new URLSearchParams(location.search);
+if(q.has('mask'))document.body.classList.add('mask');
+if(q.has('neutre')){document.body.classList.add('mask');
+document.querySelectorAll('[data-neutre]').forEach(e=>e.innerHTML=e.dataset.neutre)}</script></body></html>

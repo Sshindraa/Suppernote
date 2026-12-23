@@ -1,0 +1,23 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>chiffre · 2-publication</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../assets/chiffre.css"><style>*{box-sizing:border-box;margin:0;padding:0}img,svg{display:block}
+body{-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+a{text-decoration:none;color:inherit}.n{white-space:nowrap}
+.mask .nom{visibility:hidden}html,body{width:1080px;height:1350px;overflow:hidden}body,.mail{font-family:'Texte',Arial,sans-serif;text-align:center}
+.num{font-family:'Chiffre',Didot,serif;font-weight:800;font-variation-settings:'opsz' 22;line-height:.74;letter-spacing:-.04em;white-space:nowrap}
+.num small{font-size:.36em;letter-spacing:0;vertical-align:baseline;margin-left:.08em}
+.plat{font-family:'Chiffre',Didot,serif;font-style:italic;font-weight:600;font-variation-settings:'opsz' 36;line-height:1.08}
+.quand{font-weight:800;text-transform:uppercase;letter-spacing:.14em}
+.sous{font-weight:500;line-height:1.3}
+.bouton{display:block;font-weight:800;text-transform:uppercase;letter-spacing:.1em}
+.mail{padding:36px 36px 30px}
+.pied{font-size:13px;line-height:1.55;margin-top:16px}
+.a{position:absolute;left:0;right:0}
+@media(max-width:480px){.mail{padding:30px 22px}.g{font-size:250px!important}}body,.mail{background:#D9E7A0;color:#3B1534}.bouton{background:#3B1534;color:#D9E7A0}</style></head><body><p class="a quand" style="top:84px;font-size:44px">Mardi 5 janvier</p>
+<p class="a num" style="top:262px;font-size:350px">14<small>,50€</small></p>
+<p class="a sous" style="top:612px;font-size:52px">la formule du midi</p>
+<div style="position:absolute;left:470px;width:140px;top:722px;height:8px;background:#3B1534"></div>
+<h1 class="a plat" style="top:790px;font-size:86px;padding:0 60px"><span data-neutre="Nom du premier plat">Velouté de potimarron</span><br><span data-neutre="Nom du second plat">Tarte aux poireaux</span></h1>
+<p class="a sous" style="top:1140px;font-size:42px">De 12&nbsp;h à 14&nbsp;h</p>
+<p class="a quand nom" style="top:1240px;font-size:38px">La Cantine du Coin</p><script>const q=new URLSearchParams(location.search);
+if(q.has('mask'))document.body.classList.add('mask');
+if(q.has('neutre')){document.body.classList.add('mask');
+document.querySelectorAll('[data-neutre]').forEach(e=>e.innerHTML=e.dataset.neutre)}</script></body></html>

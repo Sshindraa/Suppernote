@@ -1,0 +1,648 @@
+{
+  "generatedAt": "2026-12-21T20:17:55.866Z",
+  "situation": 14,
+  "scenario": "erreur-decisions",
+  "captures": [
+    {
+      "name": "14-erreur-et-recuperation-1440x900-dark",
+      "state": "error",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+      "alertInViewport": true,
+      "alertRect": {
+        "top": 232,
+        "bottom": 302
+      },
+      "scrollY": 646,
+      "otherZones": {
+        "service": true,
+        "activity": true,
+        "health": true
+      },
+      "alertCount": 1,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "timeControls": 0
+    },
+    {
+      "name": "14-erreur-et-recuperation-recupere-1440x900-dark",
+      "state": "recovered",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "alertGone": true,
+      "title": "Réservation à valider (4 pers.)",
+      "scrollWidth": 1440,
+      "innerWidth": 1440
+    },
+    {
+      "name": "14-erreur-et-recuperation-1440x900-light",
+      "state": "error",
+      "viewport": "1440x900",
+      "theme": "light",
+      "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+      "alertInViewport": true,
+      "alertRect": {
+        "top": 232,
+        "bottom": 302
+      },
+      "scrollY": 646,
+      "otherZones": {
+        "service": true,
+        "activity": true,
+        "health": true
+      },
+      "alertCount": 1,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "timeControls": 0
+    },
+    {
+      "name": "14-erreur-et-recuperation-recupere-1440x900-light",
+      "state": "recovered",
+      "viewport": "1440x900",
+      "theme": "light",
+      "alertGone": true,
+      "title": "Réservation à valider (4 pers.)",
+      "scrollWidth": 1440,
+      "innerWidth": 1440
+    },
+    {
+      "name": "14-erreur-et-recuperation-1280x800-dark",
+      "state": "error",
+      "viewport": "1280x800",
+      "theme": "dark",
+      "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+      "alertInViewport": true,
+      "alertRect": {
+        "top": 232,
+        "bottom": 302
+      },
+      "scrollY": 646,
+      "otherZones": {
+        "service": true,
+        "activity": true,
+        "health": true
+      },
+      "alertCount": 1,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "timeControls": 0
+    },
+    {
+      "name": "14-erreur-et-recuperation-recupere-1280x800-dark",
+      "state": "recovered",
+      "viewport": "1280x800",
+      "theme": "dark",
+      "alertGone": true,
+      "title": "Réservation à valider (4 pers.)",
+      "scrollWidth": 1280,
+      "innerWidth": 1280
+    },
+    {
+      "name": "14-erreur-et-recuperation-1280x800-light",
+      "state": "error",
+      "viewport": "1280x800",
+      "theme": "light",
+      "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+      "alertInViewport": true,
+      "alertRect": {
+        "top": 232,
+        "bottom": 302
+      },
+      "scrollY": 646,
+      "otherZones": {
+        "service": true,
+        "activity": true,
+        "health": true
+      },
+      "alertCount": 1,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "timeControls": 0
+    },
+    {
+      "name": "14-erreur-et-recuperation-recupere-1280x800-light",
+      "state": "recovered",
+      "viewport": "1280x800",
+      "theme": "light",
+      "alertGone": true,
+      "title": "Réservation à valider (4 pers.)",
+      "scrollWidth": 1280,
+      "innerWidth": 1280
+    },
+    {
+      "name": "14-erreur-et-recuperation-820x1180-dark",
+      "state": "error",
+      "viewport": "820x1180",
+      "theme": "dark",
+      "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+      "alertInViewport": true,
+      "alertRect": {
+        "top": 386,
+        "bottom": 460
+      },
+      "scrollY": 481,
+      "otherZones": {
+        "service": true,
+        "activity": true,
+        "health": true
+      },
+      "alertCount": 1,
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "timeControls": 0
+    },
+    {
+      "name": "14-erreur-et-recuperation-recupere-820x1180-dark",
+      "state": "recovered",
+      "viewport": "820x1180",
+      "theme": "dark",
+      "alertGone": true,
+      "title": "Réservation à valider (4 pers.)",
+      "scrollWidth": 820,
+      "innerWidth": 820
+    },
+    {
+      "name": "14-erreur-et-recuperation-820x1180-light",
+      "state": "error",
+      "viewport": "820x1180",
+      "theme": "light",
+      "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+      "alertInViewport": true,
+      "alertRect": {
+        "top": 386,
+        "bottom": 460
+      },
+      "scrollY": 481,
+      "otherZones": {
+        "service": true,
+        "activity": true,
+        "health": true
+      },
+      "alertCount": 1,
+      "scrollWidth": 820,
+      "innerWidth": 820,
+      "timeControls": 0
+    },
+    {
+      "name": "14-erreur-et-recuperation-recupere-820x1180-light",
+      "state": "recovered",
+      "viewport": "820x1180",
+      "theme": "light",
+      "alertGone": true,
+      "title": "Réservation à valider (4 pers.)",
+      "scrollWidth": 820,
+      "innerWidth": 820
+    },
+    {
+      "name": "14-erreur-et-recuperation-390x844-dark",
+      "state": "error",
+      "viewport": "390x844",
+      "theme": "dark",
+      "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+      "alertInViewport": true,
+      "alertRect": {
+        "top": 232,
+        "bottom": 366
+      },
+      "scrollY": 617,
+      "otherZones": {
+        "service": true,
+        "activity": true,
+        "health": true
+      },
+      "alertCount": 1,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "timeControls": 0
+    },
+    {
+      "name": "14-erreur-et-recuperation-recupere-390x844-dark",
+      "state": "recovered",
+      "viewport": "390x844",
+      "theme": "dark",
+      "alertGone": true,
+      "title": "Réservation à valider (4 pers.)",
+      "scrollWidth": 390,
+      "innerWidth": 390
+    },
+    {
+      "name": "14-erreur-et-recuperation-390x844-light",
+      "state": "error",
+      "viewport": "390x844",
+      "theme": "light",
+      "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+      "alertInViewport": true,
+      "alertRect": {
+        "top": 232,
+        "bottom": 366
+      },
+      "scrollY": 617,
+      "otherZones": {
+        "service": true,
+        "activity": true,
+        "health": true
+      },
+      "alertCount": 1,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "timeControls": 0
+    },
+    {
+      "name": "14-erreur-et-recuperation-recupere-390x844-light",
+      "state": "recovered",
+      "viewport": "390x844",
+      "theme": "light",
+      "alertGone": true,
+      "title": "Réservation à valider (4 pers.)",
+      "scrollWidth": 390,
+      "innerWidth": 390
+    },
+    {
+      "name": "14-erreur-et-recuperation-375x812-dark",
+      "state": "error",
+      "viewport": "375x812",
+      "theme": "dark",
+      "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+      "alertInViewport": true,
+      "alertRect": {
+        "top": 232,
+        "bottom": 366
+      },
+      "scrollY": 617,
+      "otherZones": {
+        "service": true,
+        "activity": true,
+        "health": true
+      },
+      "alertCount": 1,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "timeControls": 0
+    },
+    {
+      "name": "14-erreur-et-recuperation-recupere-375x812-dark",
+      "state": "recovered",
+      "viewport": "375x812",
+      "theme": "dark",
+      "alertGone": true,
+      "title": "Réservation à valider (4 pers.)",
+      "scrollWidth": 375,
+      "innerWidth": 375
+    },
+    {
+      "name": "14-erreur-et-recuperation-375x812-light",
+      "state": "error",
+      "viewport": "375x812",
+      "theme": "light",
+      "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+      "alertInViewport": true,
+      "alertRect": {
+        "top": 232,
+        "bottom": 366
+      },
+      "scrollY": 617,
+      "otherZones": {
+        "service": true,
+        "activity": true,
+        "health": true
+      },
+      "alertCount": 1,
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "timeControls": 0
+    },
+    {
+      "name": "14-erreur-et-recuperation-recupere-375x812-light",
+      "state": "recovered",
+      "viewport": "375x812",
+      "theme": "light",
+      "alertGone": true,
+      "title": "Réservation à valider (4 pers.)",
+      "scrollWidth": 375,
+      "innerWidth": 375
+    }
+  ],
+  "variants": [
+    {
+      "variant": "1440x900-dark",
+      "errorChecks": {
+        "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+        "alertInViewport": true,
+        "alertRect": {
+          "top": 232,
+          "bottom": 302
+        },
+        "scrollY": 646,
+        "otherZones": {
+          "service": true,
+          "activity": true,
+          "health": true
+        },
+        "alertCount": 1,
+        "scrollWidth": 1440,
+        "innerWidth": 1440,
+        "timeControls": 0
+      },
+      "recoveredChecks": {
+        "alertGone": true,
+        "title": "Réservation à valider (4 pers.)",
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "writes": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    },
+    {
+      "variant": "1440x900-light",
+      "errorChecks": {
+        "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+        "alertInViewport": true,
+        "alertRect": {
+          "top": 232,
+          "bottom": 302
+        },
+        "scrollY": 646,
+        "otherZones": {
+          "service": true,
+          "activity": true,
+          "health": true
+        },
+        "alertCount": 1,
+        "scrollWidth": 1440,
+        "innerWidth": 1440,
+        "timeControls": 0
+      },
+      "recoveredChecks": {
+        "alertGone": true,
+        "title": "Réservation à valider (4 pers.)",
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "writes": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    },
+    {
+      "variant": "1280x800-dark",
+      "errorChecks": {
+        "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+        "alertInViewport": true,
+        "alertRect": {
+          "top": 232,
+          "bottom": 302
+        },
+        "scrollY": 646,
+        "otherZones": {
+          "service": true,
+          "activity": true,
+          "health": true
+        },
+        "alertCount": 1,
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "timeControls": 0
+      },
+      "recoveredChecks": {
+        "alertGone": true,
+        "title": "Réservation à valider (4 pers.)",
+        "scrollWidth": 1280,
+        "innerWidth": 1280
+      },
+      "writes": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    },
+    {
+      "variant": "1280x800-light",
+      "errorChecks": {
+        "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+        "alertInViewport": true,
+        "alertRect": {
+          "top": 232,
+          "bottom": 302
+        },
+        "scrollY": 646,
+        "otherZones": {
+          "service": true,
+          "activity": true,
+          "health": true
+        },
+        "alertCount": 1,
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "timeControls": 0
+      },
+      "recoveredChecks": {
+        "alertGone": true,
+        "title": "Réservation à valider (4 pers.)",
+        "scrollWidth": 1280,
+        "innerWidth": 1280
+      },
+      "writes": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    },
+    {
+      "variant": "820x1180-dark",
+      "errorChecks": {
+        "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+        "alertInViewport": true,
+        "alertRect": {
+          "top": 386,
+          "bottom": 460
+        },
+        "scrollY": 481,
+        "otherZones": {
+          "service": true,
+          "activity": true,
+          "health": true
+        },
+        "alertCount": 1,
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "timeControls": 0
+      },
+      "recoveredChecks": {
+        "alertGone": true,
+        "title": "Réservation à valider (4 pers.)",
+        "scrollWidth": 820,
+        "innerWidth": 820
+      },
+      "writes": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    },
+    {
+      "variant": "820x1180-light",
+      "errorChecks": {
+        "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+        "alertInViewport": true,
+        "alertRect": {
+          "top": 386,
+          "bottom": 460
+        },
+        "scrollY": 481,
+        "otherZones": {
+          "service": true,
+          "activity": true,
+          "health": true
+        },
+        "alertCount": 1,
+        "scrollWidth": 820,
+        "innerWidth": 820,
+        "timeControls": 0
+      },
+      "recoveredChecks": {
+        "alertGone": true,
+        "title": "Réservation à valider (4 pers.)",
+        "scrollWidth": 820,
+        "innerWidth": 820
+      },
+      "writes": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    },
+    {
+      "variant": "390x844-dark",
+      "errorChecks": {
+        "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+        "alertInViewport": true,
+        "alertRect": {
+          "top": 232,
+          "bottom": 366
+        },
+        "scrollY": 617,
+        "otherZones": {
+          "service": true,
+          "activity": true,
+          "health": true
+        },
+        "alertCount": 1,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "timeControls": 0
+      },
+      "recoveredChecks": {
+        "alertGone": true,
+        "title": "Réservation à valider (4 pers.)",
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "writes": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    },
+    {
+      "variant": "390x844-light",
+      "errorChecks": {
+        "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+        "alertInViewport": true,
+        "alertRect": {
+          "top": 232,
+          "bottom": 366
+        },
+        "scrollY": 617,
+        "otherZones": {
+          "service": true,
+          "activity": true,
+          "health": true
+        },
+        "alertCount": 1,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "timeControls": 0
+      },
+      "recoveredChecks": {
+        "alertGone": true,
+        "title": "Réservation à valider (4 pers.)",
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "writes": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    },
+    {
+      "variant": "375x812-dark",
+      "errorChecks": {
+        "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+        "alertInViewport": true,
+        "alertRect": {
+          "top": 232,
+          "bottom": 366
+        },
+        "scrollY": 617,
+        "otherZones": {
+          "service": true,
+          "activity": true,
+          "health": true
+        },
+        "alertCount": 1,
+        "scrollWidth": 375,
+        "innerWidth": 375,
+        "timeControls": 0
+      },
+      "recoveredChecks": {
+        "alertGone": true,
+        "title": "Réservation à valider (4 pers.)",
+        "scrollWidth": 375,
+        "innerWidth": 375
+      },
+      "writes": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    },
+    {
+      "variant": "375x812-light",
+      "errorChecks": {
+        "alertText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+        "alertInViewport": true,
+        "alertRect": {
+          "top": 232,
+          "bottom": 366
+        },
+        "scrollY": 617,
+        "otherZones": {
+          "service": true,
+          "activity": true,
+          "health": true
+        },
+        "alertCount": 1,
+        "scrollWidth": 375,
+        "innerWidth": 375,
+        "timeControls": 0
+      },
+      "recoveredChecks": {
+        "alertGone": true,
+        "title": "Réservation à valider (4 pers.)",
+        "scrollWidth": 375,
+        "innerWidth": 375
+      },
+      "writes": 0,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ]
+    }
+  ],
+  "checks": {
+    "errorCaptures": 10,
+    "recoveredCaptures": 10,
+    "allErrorsVisible": true,
+    "allRecovered": true,
+    "writes": 0,
+    "overflow": [],
+    "timeControls": 0
+  }
+}

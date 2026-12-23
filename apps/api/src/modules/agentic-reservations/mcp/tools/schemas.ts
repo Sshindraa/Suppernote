@@ -356,6 +356,7 @@ export const GetReservationStatusOutputSchema = z
   .object({
     id: OutputUuidSchema,
     state: z.string(),
+    customerStatus: z.string().optional(),
     partySize: z.number().int(),
     startsAt: OutputDateTimeSchema,
     endsAt: OutputDateTimeSchema.nullable(),

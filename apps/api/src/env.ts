@@ -465,6 +465,11 @@ const EnvSchema = z
     // Partner channels remain local-only until signed provider contracts,
     // health checks and bidirectional sync are qualified with a pilot.
     DISTRIBUTION_ENABLED: z.enum(['true', 'false']).default('false'),
+    // Mémoire 01 — instantanés du carnet par service et échéance. Collecte désactivée par défaut.
+    // Activation explicite : SERVICE_BOOK_MEMORY_ENABLED=true ET SERVICE_BOOK_MEMORY_RESTAURANT_IDS
+    // (IDs séparés par des virgules, obligatoire). Vide ou non reconnue : aucune lecture.
+    SERVICE_BOOK_MEMORY_ENABLED: z.enum(['true', 'false']).default('false'),
+    SERVICE_BOOK_MEMORY_RESTAURANT_IDS: z.string().optional(),
     // Companion (assistant du dashboard) : OpenRouter, avec OPENROUTER_API_KEY et OPENROUTER_BASE_URL partagées avec la voix.
     COMPANION_LLM_MODEL: z.string().default('anthropic/claude-sonnet-5.5'),
   })

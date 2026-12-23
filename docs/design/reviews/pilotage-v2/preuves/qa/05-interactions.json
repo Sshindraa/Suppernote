@@ -1,0 +1,640 @@
+{
+  "generatedAt": "2026-12-21T20:14:09.123Z",
+  "browser": "Chromium headless Playwright 1.61.1",
+  "checks": {
+    "simulationWrites": 0,
+    "simulationSegments": 4,
+    "retourWrites": 0,
+    "totalWrites": 0,
+    "tabStopsWithoutRing": 0,
+    "timelineKeys": true,
+    "errorsRecovered": true
+  },
+  "sections": {
+    "network": {
+      "initial": {
+        "count": 23,
+        "paths": [
+          "/restaurant/onboarding",
+          "/companion/tonight?lang=fr",
+          "entitlements",
+          "/companion/tonight?lang=fr",
+          "decisions/summary",
+          "calls/performance?periode=today",
+          "dashboard/recent-activity?limit=10",
+          "dashboard/stats?period=7d",
+          "dashboard/analytics?period=7d",
+          "dashboard/service-context",
+          "/admin/access",
+          "/restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+          "/billing/status",
+          "restaurants/sites",
+          "decisions/summary",
+          "calls/performance?periode=today",
+          "dashboard/recent-activity?limit=10",
+          "dashboard/stats?period=7d",
+          "dashboard/analytics?period=7d",
+          "dashboard/service-context",
+          "restaurants/sites",
+          "/companion/tonight/brief?lang=fr",
+          "/companion/tonight/brief?lang=fr"
+        ],
+        "writesAtInit": 0,
+        "requests": [
+          {
+            "t": 1797884050751,
+            "method": "GET",
+            "path": "/restaurant/onboarding",
+            "key": null,
+            "dt": 0
+          },
+          {
+            "t": 1797884050757,
+            "method": "GET",
+            "path": "/companion/tonight?lang=fr",
+            "key": null,
+            "dt": 6
+          },
+          {
+            "t": 1797884050758,
+            "method": "GET",
+            "path": "/entitlements",
+            "key": "entitlements",
+            "dt": 7
+          },
+          {
+            "t": 1797884050758,
+            "method": "GET",
+            "path": "/companion/tonight?lang=fr",
+            "key": null,
+            "dt": 7
+          },
+          {
+            "t": 1797884050761,
+            "method": "GET",
+            "path": "/decisions/summary",
+            "key": "decisions/summary",
+            "dt": 10
+          },
+          {
+            "t": 1797884050762,
+            "method": "GET",
+            "path": "/calls/performance?periode=today",
+            "key": "calls/performance?periode=today",
+            "dt": 11
+          },
+          {
+            "t": 1797884050762,
+            "method": "GET",
+            "path": "/dashboard/recent-activity?limit=10",
+            "key": "dashboard/recent-activity?limit=10",
+            "dt": 11
+          },
+          {
+            "t": 1797884050763,
+            "method": "GET",
+            "path": "/dashboard/stats?period=7d",
+            "key": "dashboard/stats?period=7d",
+            "dt": 12
+          },
+          {
+            "t": 1797884050763,
+            "method": "GET",
+            "path": "/dashboard/analytics?period=7d",
+            "key": "dashboard/analytics?period=7d",
+            "dt": 12
+          },
+          {
+            "t": 1797884050764,
+            "method": "GET",
+            "path": "/dashboard/service-context",
+            "key": "dashboard/service-context",
+            "dt": 13
+          },
+          {
+            "t": 1797884050765,
+            "method": "GET",
+            "path": "/admin/access",
+            "key": null,
+            "dt": 14
+          },
+          {
+            "t": 1797884050766,
+            "method": "GET",
+            "path": "/restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+            "key": null,
+            "dt": 15
+          },
+          {
+            "t": 1797884050767,
+            "method": "GET",
+            "path": "/billing/status",
+            "key": null,
+            "dt": 16
+          },
+          {
+            "t": 1797884050768,
+            "method": "GET",
+            "path": "/restaurants/sites",
+            "key": "restaurants/sites",
+            "dt": 17
+          },
+          {
+            "t": 1797884050769,
+            "method": "GET",
+            "path": "/decisions/summary",
+            "key": "decisions/summary",
+            "dt": 18
+          },
+          {
+            "t": 1797884050772,
+            "method": "GET",
+            "path": "/calls/performance?periode=today",
+            "key": "calls/performance?periode=today",
+            "dt": 21
+          },
+          {
+            "t": 1797884050773,
+            "method": "GET",
+            "path": "/dashboard/recent-activity?limit=10",
+            "key": "dashboard/recent-activity?limit=10",
+            "dt": 22
+          },
+          {
+            "t": 1797884050773,
+            "method": "GET",
+            "path": "/dashboard/stats?period=7d",
+            "key": "dashboard/stats?period=7d",
+            "dt": 22
+          },
+          {
+            "t": 1797884050773,
+            "method": "GET",
+            "path": "/dashboard/analytics?period=7d",
+            "key": "dashboard/analytics?period=7d",
+            "dt": 22
+          },
+          {
+            "t": 1797884050773,
+            "method": "GET",
+            "path": "/dashboard/service-context",
+            "key": "dashboard/service-context",
+            "dt": 22
+          },
+          {
+            "t": 1797884050773,
+            "method": "GET",
+            "path": "/restaurants/sites",
+            "key": "restaurants/sites",
+            "dt": 22
+          },
+          {
+            "t": 1797884050819,
+            "method": "GET",
+            "path": "/companion/tonight/brief?lang=fr",
+            "key": null,
+            "dt": 68
+          },
+          {
+            "t": 1797884050821,
+            "method": "GET",
+            "path": "/companion/tonight/brief?lang=fr",
+            "key": null,
+            "dt": 70
+          }
+        ]
+      },
+      "businessInitial": [
+        "/restaurant/onboarding",
+        "/companion/tonight?lang=fr",
+        "entitlements",
+        "decisions/summary",
+        "calls/performance?periode=today",
+        "dashboard/recent-activity?limit=10",
+        "dashboard/stats?period=7d",
+        "dashboard/analytics?period=7d",
+        "dashboard/service-context",
+        "/admin/access",
+        "/restaurants/a8e765be-d9b4-4b30-94c5-b557f9046a05",
+        "/billing/status",
+        "/companion/tonight/brief?lang=fr"
+      ],
+      "simulation": {
+        "title": "Réservation à valider (4 pers.)",
+        "has27": true,
+        "has23Sim": true,
+        "hasNotice": true,
+        "peak": "Pic inchangé à 19:00 · 9 couverts",
+        "simulationSegments": 4,
+        "slot21Label": "21:00 · 2 couverts · 1 réservation · 4 couverts en simulation",
+        "confirmButton": true,
+        "writesDuringPreview": 0,
+        "requestsDuringPreview": []
+      },
+      "retour": {
+        "simulationGone": true,
+        "segments": 0,
+        "focusText": "Voir l’impact",
+        "writesAfterReturn": 0
+      },
+      "panel": {
+        "triggerLabel": "Voir l’autre intervention",
+        "text": "Interventions obligatoires | Aucune autre intervention à afficher. | Opportunités facultatives | Opportunité facultative | Campagnes · Priorité basse | Campagne prête : Remplir le service de mardi | Campagne préparée pour un service à venir ; elle peut être envoyée ou planifiée si le restaurant le décide. | E-mail · 24 destinataires · Remplir un service | Ouvrir les campagnes",
+        "closedByEscape": true,
+        "focusAfterEscape": "Voir l’autre intervention"
+      },
+      "journal": {
+        "rect": {
+          "x": 992,
+          "y": 0,
+          "w": 448,
+          "h": 900
+        },
+        "text": "Journal | Réservations et appels les plus récents, sans coordonnées clients. | Activité récente | Actualiser | mar. 22 déc. · 18:35 | Réservation enregistrée | 4 personnes · par téléphone, rattachée à un appel | mar. 22 déc. · 18:33 | Appel reçu | Réservation enregistrée · 48 s | Fermer",
+        "pii": false,
+        "hasEmptyOrList": true,
+        "recentActivityRequestsOnOpen": 1,
+        "closedByEscape": true,
+        "focusAfterEscape": "Journal"
+      },
+      "health": {
+        "period30Calls": ["GET /dashboard/stats?period=30d", "GET /dashboard/analytics?period=30d"],
+        "healthText7to30": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 30 derniers jours | Réservations prises | créées sur la période | 25 | Couverts réservés | des réservations prises · 4,1 / réservation | 102 | CA estimé | 122 € / réservation | 3 060 € | Comparaison avec la période précédente indisponible. | Approfondir",
+        "return7Calls": [],
+        "deepCalls": [
+          "GET /calls/performance?periode=7d",
+          "GET /marketing/fill-suggestions",
+          "GET /dashboard/empty-slots",
+          "GET /dashboard/no-show-stats",
+          "GET /calls/performance?periode=7d"
+        ],
+        "deepText": "Réservations et couverts | Pic jeu. 17 · 58 couverts | Réservations | Couverts | mar. 15 | mer. 16 | jeu. 17 | 0 | 15 | 30 | 45 | 60 | Réservations par canal | Canal | Réservations | Couverts | Part | Téléphone | Réservations : | 12 | Couverts : | 48 | Part : | 48 % | Site et réseaux | Réservations : | 4 | Couverts : | 16 | Part : | 16 % | Google | Réservations : | 4 | Couverts : | 16 | Part : | 16 % | Assistants IA | Réservations : | 2 | Couverts : | 8 | Part : | 8 % | Équipe | Réservations : | 3 | Couverts : | 14 | Part : | 12 % | Appels et conversion | Réservations téléphone : 9 sur 34 appels reçus | Aucun appel sur cette période. | Voir tous les appels | Services creux à remplir | Services des prochains jours où il devrait rester des places vides, d’après vos réservations passées. | Mardi 22 déc. · Midi | 74 places vides probables | Ignorer | Les envois marketing ne sont pas encore activés. | Mardi 22 déc. · Soir | 74 places vides probables | Ignorer | Les envois marketing ne sont",
+        "deepHasChart": true,
+        "reopenCalls": []
+      },
+      "reload": {
+        "sameHeadline": true,
+        "beforeReload": "Accompagner\n·\nService en cours\n·\nService de 19:00 – 23:00.\n\n14\ncouverts encore attendus\n\nProchaine arrivée à 21:00 · 2 couverts.\n4 couverts en attente de validation humaine.\nArrivées par créneau de 30",
+        "afterReload": "Accompagner\n·\nService en cours\n·\nService de 19:00 – 23:00.\n\n14\ncouverts encore attendus\n\nProchaine arrivée à 21:00 · 2 couverts.\n4 couverts en attente de validation humaine.\nArrivées par créneau de 30"
+      },
+      "consoleErrors": [],
+      "writesTotal": 0
+    },
+    "keyboard": {
+      "tabStops": 80,
+      "mainStops": 36,
+      "stopsWithoutVisibleRing": [],
+      "first15": [
+        {
+          "tag": "a",
+          "text": "Copilot",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 143,
+          "h": 40
+        },
+        {
+          "tag": "a",
+          "text": "Salle",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 143,
+          "h": 40
+        },
+        {
+          "tag": "button",
+          "text": "Companion",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 143,
+          "h": 40
+        },
+        {
+          "tag": "a",
+          "text": "Suppernote",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 40,
+          "h": 40
+        },
+        {
+          "tag": "button",
+          "text": "Déployer le menu",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 40,
+          "h": 40
+        },
+        {
+          "tag": "a",
+          "text": "Pilotage",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 40,
+          "h": 48
+        },
+        {
+          "tag": "button",
+          "text": "Service",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 46,
+          "h": 48
+        },
+        {
+          "tag": "button",
+          "text": "Clients",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 46,
+          "h": 48
+        },
+        {
+          "tag": "button",
+          "text": "Marketing",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 46,
+          "h": 48
+        },
+        {
+          "tag": "button",
+          "text": "Offres",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 46,
+          "h": 48
+        },
+        {
+          "tag": "button",
+          "text": "Canaux",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 46,
+          "h": 48
+        },
+        {
+          "tag": "a",
+          "text": "Admin Suppernote",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 40,
+          "h": 48
+        },
+        {
+          "tag": "button",
+          "text": "Passer en mode clair",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 36,
+          "h": 36
+        },
+        {
+          "tag": "button",
+          "text": "Compte",
+          "id": "radix-_r_6_",
+          "focusVisible": true,
+          "ring": true,
+          "inMain": false,
+          "inHeader": false,
+          "w": 44,
+          "h": 44
+        },
+        {
+          "tag": "a",
+          "text": "Voir les appels",
+          "id": null,
+          "focusVisible": true,
+          "ring": true,
+          "inMain": true,
+          "inHeader": true,
+          "w": 96,
+          "h": 40
+        }
+      ],
+      "timeline": {
+        "before": "20:00 · 2 couverts · 1 réservation",
+        "afterRight": "20:30 · 0 couvert · 0 réservation · 4 couverts en attente",
+        "detail": {
+          "label": "Détail du créneau de 20:30",
+          "text": "Créneau 20:30 – 21:00 | 0 couvert réservé · 0 réservation | 4 couverts en attente (hors couverts réservés) · 1 réservation | Service 19:00 – 23:00 | Voir les réservations"
+        },
+        "detailClosed": true,
+        "afterEscape": "20:30 · 0 couvert · 0 réservation · 4 couverts en attente",
+        "ringAfterEscape": true,
+        "afterEnd": "21:30 · 6 couverts · 1 réservation",
+        "afterHome": "12:00 · 6 couverts · 2 réservations"
+      },
+      "period": {
+        "before": [
+          {
+            "t": "612:00",
+            "p": "false"
+          },
+          {
+            "t": "412:30",
+            "p": "false"
+          },
+          {
+            "t": "613:30",
+            "p": "false"
+          },
+          {
+            "t": "919:00",
+            "p": "false"
+          },
+          {
+            "t": "619:30",
+            "p": "false"
+          },
+          {
+            "t": "220:00",
+            "p": "false"
+          },
+          {
+            "t": "0+420:30",
+            "p": "false"
+          },
+          {
+            "t": "221:00",
+            "p": "false"
+          },
+          {
+            "t": "621:30",
+            "p": "false"
+          },
+          {
+            "t": "Aujourd’hui",
+            "p": "false"
+          },
+          {
+            "t": "7 jours",
+            "p": "true"
+          },
+          {
+            "t": "30 jours",
+            "p": "false"
+          }
+        ],
+        "ringOnFocus": true,
+        "focusText": "30 jours",
+        "after": [
+          {
+            "t": "612:00",
+            "p": "false"
+          },
+          {
+            "t": "412:30",
+            "p": "false"
+          },
+          {
+            "t": "613:30",
+            "p": "false"
+          },
+          {
+            "t": "919:00",
+            "p": "false"
+          },
+          {
+            "t": "619:30",
+            "p": "false"
+          },
+          {
+            "t": "220:00",
+            "p": "false"
+          },
+          {
+            "t": "0+420:30",
+            "p": "false"
+          },
+          {
+            "t": "221:00",
+            "p": "false"
+          },
+          {
+            "t": "621:30",
+            "p": "false"
+          },
+          {
+            "t": "Aujourd’hui",
+            "p": "false"
+          },
+          {
+            "t": "7 jours",
+            "p": "false"
+          },
+          {
+            "t": "30 jours",
+            "p": "true"
+          }
+        ]
+      },
+      "journal": {
+        "openedByEnter": true,
+        "closedByEscape": true,
+        "focusRestored": "Journal"
+      }
+    },
+    "errors": {
+      "decisions": {
+        "errText": "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. | Réessayer",
+        "otherZones": {
+          "service": true,
+          "activity": true,
+          "health": true
+        },
+        "recovered": {
+          "alertGone": true,
+          "title": "Réservation à valider (4 pers.)",
+          "marker": "decisions"
+        },
+        "writes": 0
+      },
+      "analytics": {
+        "healthLevel1": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 25 | Couverts réservés | des réservations prises · 4,1 / réservation | 102 | CA estimé | 122 € / réservation | 3 060 € | Comparaison avec la période précédente indisponible. | Approfondir",
+        "deepVisibleError": "Service analytics momentanément indisponible. | Réessayer",
+        "otherZonesIntact": {
+          "service": true,
+          "activity": true,
+          "decisions": true,
+          "marker": "analytics"
+        },
+        "recovered": {
+          "alertCount": 0,
+          "hasChart": true,
+          "marker": "analytics",
+          "deepText": "Réservations et couverts | Pic jeu. 17 · 58 couverts | Réservations | Couverts | mar. 15 | mer. 16 | jeu. 17 | 0 | 15 | 30 | 45 | 60 | Réservations par canal | Canal | Réservations | Couverts | Part | Téléphone | Réservations : | 12 | Cou"
+        },
+        "writes": 0
+      },
+      "serviceContext": {
+        "errText": "Le service du jour est momentanément indisponible. | Réessayer",
+        "otherZones": {
+          "decisions": true,
+          "activity": true,
+          "health": true
+        },
+        "recovered": {
+          "alertInDim1": false,
+          "banner": "Accompagner·Service en cours·Service de 19:00 – 23:00.",
+          "marker": "service"
+        },
+        "writes": 0
+      }
+    },
+    "slow": {
+      "early": {
+        "busyCount": 7,
+        "skeletonCount": 24,
+        "dayBanner": false,
+        "title": "Pilotage",
+        "timeControls": 0
+      },
+      "late": {
+        "bannerText": "Accompagner·Service en cours·Service de 19:00 – 23:00.",
+        "headline": "Accompagner | · | Service en cours | · | Service de 19:00 – 23:00. | 14 | couverts encore attendus | Prochaine arrivée à 21:00 · 2 couverts. | 4 couverts en attente de validation humaine. | Arrivées par créneau de 30 min | 12:00 – 14:30 | ",
+        "busyCount": 0
+      },
+      "writes": 0
+    }
+  }
+}

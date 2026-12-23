@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carmelo · comparatif des trois directions (étude)</title>
+<style>
+:root{--bg:#d9d7d1;--fg:#1c1b19;--mut:#5f5c55;--line:#b9b6ae;--card:#eceae5}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 20px;display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center}
+.seg{display:flex;flex-wrap:wrap}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);padding:8px 12px;min-height:40px;cursor:pointer;margin-left:-1px}
+button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #1463d6;outline-offset:2px}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;padding:22px 20px 40px;align-items:start}
+main.one{grid-template-columns:minmax(0,720px);justify-content:center}
+h2{font-size:14px;font-weight:600;display:flex;justify-content:space-between;gap:8px;margin-bottom:10px}
+h2 button{min-height:0;padding:2px 8px;font-size:12px;font-weight:400}
+.shot{display:block;width:100%;padding:0;border:0;margin:0 0 12px;min-height:0;cursor:zoom-in}
+.shot img{display:block;width:100%;height:auto}
+.phone{max-width:390px;margin:0 auto}
+.meta{color:var(--mut);font-size:13px}
+.sw{display:flex;margin:10px 0 6px}
+.sw span{flex:1;height:36px;display:flex;align-items:flex-end;padding:2px 4px;font:11px ui-monospace,monospace}
+details{margin-top:6px}summary{cursor:pointer;padding:8px 0}
+details ul{padding-left:18px}details li{margin:4px 0}
+dialog{border:0;background:#111;color:#eee;max-width:100vw;max-height:100vh;width:100vw;height:100vh;padding:0}
+dialog[open]{display:flex;flex-direction:column}
+dialog .bar{display:flex;gap:8px;padding:10px;justify-content:space-between;align-items:center}
+dialog button{border-color:#555}
+dialog .view{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;touch-action:pan-y pinch-zoom}
+dialog img{max-width:100%;height:auto;margin:0 auto}
+dialog img.fit{max-height:100%;width:auto}
+footer{padding:0 20px 40px;color:var(--mut);font-size:13px;max-width:900px}
+@media(max-width:860px){
+ main{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:14px}
+ main>section{flex:0 0 86vw;scroll-snap-align:center}
+ main.one>section{flex-basis:100%}
+ header{position:static}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="seg" id="support" role="group" aria-label="Support"></div>
+  <div class="seg" id="dir" role="group" aria-label="Directions affichées"></div>
+  <div class="seg" id="mailmode" role="group" aria-label="Vue de l’e-mail"></div>
+  <div class="seg"><button id="mask" aria-pressed="false">Masquer le nom</button></div>
+</header>
+<main id="grid"></main>
+<footer>
+  <p>Étude de démonstration : la campagne du 10 décembre 2026 est fictive. L’assiette de tagliolini est une image synthétique. Les photos de salle appartiennent à Big Mamma et servent de référence privée, droits non acquis. Le nom est composé en texte, ce n’est pas le logo officiel.</p>
+  <p style="margin-top:8px">Clavier : 1 à 5 change de support, M masque le nom, flèches pour passer d’une création à l’autre en grand format, Échap pour fermer.</p>
+</footer>
+<dialog id="zoom" aria-label="Création en grand">
+  <div class="bar"><div><button id="prev" aria-label="Précédente">←</button> <button id="next" aria-label="Suivante">→</button></div>
+    <span id="cap"></span><div><button id="full">Taille réelle</button> <button id="close">Fermer</button></div></div>
+  <div class="view" id="view"><img id="big" alt=""></div>
+</dialog>
+<script>
+const D = {
+ a:{name:'A · Cinéclub', idea:'La soirée est annoncée comme une séance : grands titres, billet, faisceau.',
+    pal:[['#161110','#F5EFE2'],['#C62F1C','#fff'],['#F2D47A','#161110'],['#F5EFE2','#161110']],
+    type:'League Gothic, Libre Franklin, Courier Prime',
+    rules:['Un titre énorme par support, jamais deux.','La photo est un photogramme : cadre presque droit, sur fond noir.','Le billet porte la date et l’heure.','Aucun visage d’acteur, aucune affiche de film existante.']},
+ b:{name:'B · La maison aux assiettes', idea:'Tout est servi sur une assiette : le bord vert porte les mots de la campagne.',
+    pal:[['#1E4A34','#F4EFE2'],['#F4EFE2','#17251D'],['#8E2F22','#F4EFE2'],['#E3AC45','#17251D']],
+    type:'Bodoni Moda, Barlow Condensed, Newsreader',
+    rules:['Une seule assiette par support.','Le bord ne dit que des faits confirmés.','Au centre : une photo autorisée ou un dessin.','Le texte important reste aussi écrit hors de l’assiette.']},
+ c:{name:'C · Rue Neuve', idea:'La façade, le carrelage et la salle : un voisin qui vous fait signe.',
+    pal:[['#C43A2B','#FBF5EB'],['#FBF5EB','#24120E'],['#F3CFC0','#24120E'],['#1D544E','#FBF5EB']],
+    type:'Bricolage Grotesque, Shantell Sans',
+    rules:['Le store en haut ou le damier en bas, pas les deux partout.','Une seule note manuscrite par support.','Les photos de la maison passent avant le dessin.','Aucune note qui invente une coutume de la salle.']}
+};
+const T={"a": {"objet": "Jeudi soir : les tagliolini à la truffe blanche", "pre": "À l’affiche au dîner, à partir de 19 h, rue Neuve.", "legende": "À l’affiche jeudi 10 décembre : tagliolini à la truffe blanche, au dîner à partir de 19 h. Disponibilités par le lien en bio. Carmelo, 7 rue Neuve, Lyon 1er.", "cadeau": "Recto : billet à offrir. Verso : destinataire, expéditeur, montant et code laissés vides, à remplir par la maison."}, "b": {"objet": "La truffe blanche, jeudi au dîner", "pre": "Des tagliolini, à partir de 19 h, rue Neuve.", "legende": "Jeudi 10 décembre, au dîner, la truffe blanche se sert sur des tagliolini. La table est mise à partir de 19 h. Disponibilités par le lien en bio. Carmelo, 7 rue Neuve, Lyon.", "cadeau": "Recto : l’assiette de la maison, « un dîner à offrir ». Verso : champs vides, conditions fixées par la maison."}, "c": {"objet": "Jeudi, truffe blanche rue Neuve", "pre": "Vous faites quoi ? On dîne à partir de 19 h.", "legende": "Jeudi 10 décembre, truffe blanche ! En tagliolini, au dîner, dès 19 h. Regardez les tables libres par le lien en bio. Carmelo, 7 rue Neuve.", "cadeau": "Recto : le store, « On mange ensemble ? ». Verso : « c’est pour vous ! » et champs vides."}};
+const S = {'email':'E-mail','instagram-post':'Publication','instagram-story':'Story','affiche-a3':'Affiche A3','carte-cadeau':'Carte cadeau'};
+const M = {'email':'600 px','email-mobile':'Téléphone 390 px','email-images-bloquees':'Images bloquées'};
+let support='instagram-post', only='all', mail='email', mask=false, list=[], cur=0;
+const $ = s => document.querySelector(s);
+function seg(id, entries, get, set){
+  const box=$(id); box.innerHTML='';
+  for(const [k,v] of entries){const b=document.createElement('button');b.textContent=v;b.setAttribute('aria-pressed',get()===k);b.onclick=()=>{set(k);render()};box.append(b)}
+}
+function files(d){
+  const base='../exports/direction-'+d+'/';
+  if(support==='email'){
+    const hide = mask && mail==='email';
+    return [[base+(hide?'masque/email.png':mail+'.png'), M[mail]]];
+  }
+  const m = mask?'masque/':'';
+  if(support==='carte-cadeau') return [[base+m+'carte-cadeau-recto.png','Recto'],[base+m+'carte-cadeau-verso.png','Verso']];
+  return [[base+m+support+'.png', S[support]]];
+}
+function render(){
+  seg('#support', Object.entries(S), ()=>support, k=>support=k);
+  seg('#dir', [['all','Comparer'],['a','A'],['b','B'],['c','C']], ()=>only, k=>only=k);
+  seg('#mailmode', support==='email'?Object.entries(M):[], ()=>mail, k=>{mail=k; if(k!=='email') mask=false});
+  $('#mask').setAttribute('aria-pressed',mask);
+  const g=$('#grid'); g.innerHTML=''; g.className=only==='all'?'':'one'; list=[];
+  for(const d of Object.keys(D)){
+    if(only!=='all'&&only!==d) continue;
+    const x=D[d], sec=document.createElement('section');
+    const src = '../houses/carmelo/direction-'+d+'/sources/';
+    const srcName = support==='carte-cadeau'?'carte-cadeau-recto':support;
+    sec.innerHTML='<h2><span>'+x.name+'</span><a href="'+src+srcName+'.html" target="_blank">source éditable</a></h2>';
+    const wrap=document.createElement('div'); if(support==='email'&&mail==='email-mobile') wrap.className='phone';
+    for(const [url,label] of files(d)){
+      const i=list.push({url,cap:x.name+' · '+label})-1;
+      const b=document.createElement('button'); b.className='shot'; b.setAttribute('aria-label','Agrandir : '+x.name+', '+label);
+      b.innerHTML='<img alt="'+x.name+', '+label+'" src="'+url+'">'; b.onclick=()=>open(i); wrap.append(b);
+    }
+    if(support==='email') sec.insertAdjacentHTML('beforeend','<p class="meta" style="margin-bottom:10px"><b>Objet</b> '+T[d].objet+'<br><b>Pré-en-tête</b> '+(mask?T[d].pre.replace(/rue Neuve/g,'▢▢▢'):T[d].pre)+'</p>');
+    sec.append(wrap);
+    if(support==='instagram-post') sec.insertAdjacentHTML('beforeend','<p class="meta" style="margin-bottom:10px"><b>Légende</b> '+(mask?T[d].legende.replace(/Carmelo|7 rue Neuve/g,'▢▢▢'):T[d].legende)+'</p>');
+    if(support==='carte-cadeau') sec.insertAdjacentHTML('beforeend','<p class="meta" style="margin-bottom:10px">'+T[d].cadeau+'</p>');
+    sec.insertAdjacentHTML('beforeend','<p>'+x.idea+'</p><details><summary>Palette et principes</summary><div class="sw">'+
+      x.pal.map(p=>'<span style="background:'+p[0]+';color:'+p[1]+'">'+p[0]+'</span>').join('')+
+      '</div><p class="meta">'+x.type+'</p><ul>'+x.rules.map(r=>'<li>'+r+'</li>').join('')+'</ul></details>');
+    g.append(sec);
+  }
+}
+const dlg=$('#zoom');
+function show(){const it=list[cur];$('#big').src=it.url;$('#big').alt=it.cap;$('#cap').textContent=it.cap;$('#view').scrollTop=0;
+  $('#big').className = /email/.test(it.url)?'':'fit'; $('#full').textContent='Taille réelle';}
+function open(i){cur=i;show();dlg.showModal()}
+function step(n){cur=(cur+n+list.length)%list.length;show()}
+$('#prev').onclick=()=>step(-1); $('#next').onclick=()=>step(1); $('#close').onclick=()=>dlg.close();
+$('#full').onclick=()=>{const b=$('#big'),real=b.style.maxWidth!=='none';b.style.maxWidth=real?'none':'';b.className=real?'':(/email/.test(b.src)?'':'fit');
+  $('#view').style.justifyContent=real?'flex-start':'center';$('#full').textContent=real?'Ajuster':'Taille réelle'};
+let x0=null;
+$('#view').addEventListener('touchstart',e=>x0=e.touches.length===1?e.touches[0].clientX:null,{passive:true});
+$('#view').addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>60&&$('#big').style.maxWidth!=='none')step(dx<0?1:-1)},{passive:true});
+$('#mask').onclick=()=>{mask=!mask; if(mask) mail='email'; render()};
+addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey) return;
+  if(dlg.open){if(e.key==='ArrowRight')step(1); if(e.key==='ArrowLeft')step(-1); return}
+  const k=Object.keys(S)[+e.key-1]; if(k){support=k;render()} if(e.key==='m'||e.key==='M')$('#mask').click();
+});
+render();
+</script>
+</body>
+</html>

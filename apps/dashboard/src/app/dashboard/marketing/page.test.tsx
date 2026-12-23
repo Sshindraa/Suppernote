@@ -509,6 +509,59 @@ describe('MarketingPage', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('reprendre une annonce : montre le titre et la photo, transmet leurs changements', async () => {
+    await renderWith({ ...stopped, sendOutcome: { accepted: 0, toVerify: 0, notSent: 28 } });
+    const answer = apiMocks.get.getMockImplementation()!;
+    apiMocks.get.mockImplementation((path: string) =>
+      path === 'marketing/campaigns/campaign-1/resume'
+        ? Promise.resolve({
+            data: {
+              photoDataUrl: 'data:image/jpeg;base64,AA',
+              house: {
+                shape: 'feuille',
+                accent: '#112233',
+                paper: '#ffffff',
+                name: 'Chez Louise',
+                signature: '',
+                headline: 'Daurade',
+                day: 'jeudi',
+              },
+            },
+          })
+        : answer(path),
+    );
+    apiMocks.post.mockRejectedValue(toApiError(409, { error: 'Déjà reprise.' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reprendre en brouillon' }));
+    const dialog = screen.getByRole('dialog');
+    const title = await within(dialog).findByLabelText('Titre affiché dans l’e-mail');
+    expect(title).toHaveValue('Daurade');
+    expect(within(dialog).getByAltText('Photo de l’annonce')).toBeInTheDocument();
+    fireEvent.change(title, { target: { value: 'Dorade royale' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retirer' }));
+    expect(within(dialog).getByTitle('Aperçu de l’e-mail').getAttribute('srcdoc')).toContain(
+      'Dorade royale',
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Créer le brouillon' }));
+
+    await waitFor(() =>
+      expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/campaign-1/resume', {
+        headline: 'Dorade royale',
+        photo: null,
+      }),
+    );
+  });
+
+  it('envois coupés : « Annoncer un plat » n’est pas le bouton mis en avant', async () => {
+    render(<MarketingPage />);
+
+    const announce = await screen.findByRole('link', { name: 'Annoncer un plat' });
+    expect(announce.className).not.toContain('bg-primary');
+    expect(screen.getByRole('link', { name: 'Nouvelle campagne' }).className).toContain(
+      'bg-primary',
+    );
+  });
+
   it('corriger le message ne réécrit pas l’objet', async () => {
     apiMocks.post.mockRejectedValue(toApiError(409, { error: 'Déjà reprise.' }));
     await renderWith({ ...stopped, sendOutcome: { accepted: 0, toVerify: 0, notSent: 28 } });

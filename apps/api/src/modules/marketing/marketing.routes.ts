@@ -26,7 +26,7 @@ import {
   unscheduleMarketingCampaign,
   updateMarketingCampaign,
 } from './marketing-campaign.service';
-import { resumeStoppedCampaign } from './campaign-resume.service';
+import { resumeStoppedCampaign, resumeVisual } from './campaign-resume.service';
 import {
   listMarketingAutomations,
   MARKETING_AUTOMATION_TYPES,
@@ -125,6 +125,10 @@ const AudiencePreviewSchema = z
   });
 
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
+const photoDataUrl = z
+  .string()
+  .max(400_000)
+  .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/);
 const CampaignCreateSchema = z.object({
   name: z.string().trim().min(1).max(100),
   objective: z.string().trim().min(1).max(120),
@@ -136,11 +140,7 @@ const CampaignCreateSchema = z.object({
   timezone: z.string().trim().min(1).max(80).optional(),
   /// Service annoncé : sa fenêtre arrête l'envoi une fois le service complet ou passé.
   targetService: z.object({ date: z.iso.date(), service: z.enum(['midi', 'soir']) }).optional(),
-  photo: z
-    .string()
-    .max(400_000)
-    .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/)
-    .optional(),
+  photo: photoDataUrl.optional(),
   /** Identité de la maison, telle que relue à l'écran. */
   house: z
     .object({
@@ -216,6 +216,8 @@ const FILL_SERVICE_CONFLICTS: Record<string, { error: string; message: string }>
 const CampaignResumeSchema = z.object({
   subject: z.string().trim().min(1).max(200).nullable().optional(),
   bodyTemplate: z.string().trim().min(1).max(10_000).optional(),
+  headline: z.string().trim().min(1).max(120).optional(),
+  photo: photoDataUrl.nullable().optional(),
 });
 
 const CampaignIdParamsSchema = z.object({
@@ -889,6 +891,23 @@ export async function marketingRoutes(app: FastifyInstance) {
     },
   );
 
+  app.get(
+    '/marketing/campaigns/:id/resume',
+    { preHandler: requireMarketingCampaigns },
+    async (request, reply) => {
+      const { id } = CampaignIdParamsSchema.parse(request.params);
+      try {
+        const visual = await resumeVisual({ restaurantId: request.restaurantId!, campaignId: id });
+        return reply.send({ data: visual });
+      } catch (error) {
+        if (error instanceof Error && error.message === 'CAMPAIGN_NOT_FOUND') {
+          return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });
+        }
+        throw error;
+      }
+    },
+  );
+
   // Invitation arrêtée pour son service : un brouillon à relire, rien n'est envoyé ni programmé.
   app.post(
     '/marketing/campaigns/:id/resume',
@@ -902,6 +921,8 @@ export async function marketingRoutes(app: FastifyInstance) {
           campaignId: id,
           subject: body.subject,
           bodyTemplate: body.bodyTemplate,
+          headline: body.headline,
+          photo: body.photo,
           createdBy: request.userId ?? undefined,
         });
         return reply.status(201).send({ data: campaign });

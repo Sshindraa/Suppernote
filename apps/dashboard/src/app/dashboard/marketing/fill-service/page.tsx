@@ -27,6 +27,7 @@ type FillPreview = {
   channel: Channel;
   status: 'CAPACITY_UNKNOWN' | 'SERVICE_CLOSED' | 'SERVICE_FULL' | 'PLANNED';
   full: boolean;
+  over?: boolean;
   capacityKnown: boolean;
   freePlaces?: number;
   emptyPlaces?: number;
@@ -248,7 +249,7 @@ function FillServiceView() {
       ) : preview?.status === 'SERVICE_CLOSED' ? (
         <Notice tone="muted">{t('closed')}</Notice>
       ) : preview?.status === 'SERVICE_FULL' ? (
-        <Notice tone="warning">{t('full')}</Notice>
+        <Notice tone="warning">{t(preview.over ? 'over' : 'full')}</Notice>
       ) : preview?.budgetExhausted ? (
         <Notice tone="warning">{t('budgetExhausted')}</Notice>
       ) : preview?.emptyPlaces === 0 ? (

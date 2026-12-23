@@ -185,6 +185,7 @@
     "costUnknown": "Tariffa non riconciliata",
     "capacityUnknown": "Non è stata impostata la planimetria: la capacità di questo servizio è sconosciuta, quindi non viene proposto nulla.",
     "full": "Questo servizio è completo: non resta alcun posto per 2 persone.",
+    "over": "Le prenotazioni per questo servizio sono chiuse.",
     "noCandidate": "Nessun cliente raggiungibile per questo servizio.",
     "noCandidateReasons": "Senza consenso: {noConsent} · Disiscritti: {optedOut} · Già prenotati quel giorno: {sameDay} · Prenotazione vicina: {nearby} · Limite di frequenza: {frequency} · Bassa probabilità: {lowProbability}",
     "noEmptyPlaces": "Nessun posto libero probabile: questo servizio dovrebbe riempirsi senza messaggio.",

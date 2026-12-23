@@ -13,7 +13,7 @@ import {
   invalidateFillSuggestions,
   listFillSuggestions,
 } from '../fill-suggestions.service';
-import { resumeStoppedCampaign } from '../campaign-resume.service';
+import { resumeStoppedCampaign, resumeVisual } from '../campaign-resume.service';
 
 vi.mock('../fill-service.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../fill-service.service')>()),
@@ -32,7 +32,10 @@ vi.mock('../fill-suggestions.service', () => ({
   invalidateFillSuggestions: vi.fn(),
 }));
 
-vi.mock('../campaign-resume.service', () => ({ resumeStoppedCampaign: vi.fn() }));
+vi.mock('../campaign-resume.service', () => ({
+  resumeStoppedCampaign: vi.fn(),
+  resumeVisual: vi.fn(),
+}));
 
 const AUTH = { authorization: 'Bearer test' };
 const NOW = new Date('2026-09-14T10:00:00.000Z');
@@ -1513,6 +1516,33 @@ describe('remplissage de service (routes)', () => {
     });
     expect(response.statusCode).toBe(status);
     expect(response.json()).toMatchObject({ error: message });
+  });
+
+  it('reprise en brouillon : lit l’habillage, transmet titre et photo, refuse une image étrangère', async () => {
+    vi.mocked(resumeVisual).mockResolvedValue(null);
+    vi.mocked(resumeStoppedCampaign).mockResolvedValue({ id: 'draft' } as never);
+    const app = await getApp();
+    const url = '/marketing/campaigns/campaign-1/resume';
+    const read = await app.inject({ method: 'GET', url, headers: AUTH });
+    expect(read.json()).toEqual({ data: null });
+    expect(resumeVisual).toHaveBeenCalledWith({
+      restaurantId: 'test-rest-1',
+      campaignId: 'campaign-1',
+    });
+
+    const payload = { headline: 'Dorade', photo: null };
+    await app.inject({ method: 'POST', url, headers: AUTH, payload });
+    expect(resumeStoppedCampaign).toHaveBeenCalledWith(expect.objectContaining(payload));
+
+    vi.mocked(resumeStoppedCampaign).mockClear();
+    const refused = await app.inject({
+      method: 'POST',
+      url,
+      headers: AUTH,
+      payload: { photo: 'https://exemple.fr/photo.jpg' },
+    });
+    expect(refused.statusCode).toBe(400);
+    expect(resumeStoppedCampaign).not.toHaveBeenCalled();
   });
 
   it('reprise en brouillon : rend le brouillon, sans rien mettre en file', async () => {

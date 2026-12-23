@@ -1,5 +1,12 @@
-import { houseMailHtml, type ConnectDesign, type HouseMail } from '@suppernote/shared';
+import {
+  houseMailHtml,
+  marketingEmailFooter,
+  type ConnectDesign,
+  type HouseMail,
+} from '@suppernote/shared';
+import { fromZonedInput, toZonedInput } from '@/lib/zoned-time';
 import type { Meal } from '../campaigns/new/campaign';
+import { withinHours } from '../LaunchCampaignDialog';
 
 /** Prix tel que le lit le client : « 16 € », « 14,50 € ». */
 function formatPrice(priceCents: number): string {
@@ -58,6 +65,24 @@ export function dayLabel(date: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+/** Fuseau d'envoi d'une campagne créée sans fuseau (valeur par défaut de l'API). */
+const SEND_TIMEZONE = 'Europe/Paris';
+
+/** Hors des heures d'envoi, le prochain départ à 8 h ; `null` quand on peut envoyer tout de suite. */
+export function nextSendSlot(now = new Date()) {
+  const local = toZonedInput(now, SEND_TIMEZONE);
+  if (withinHours(local)) return null;
+  const early = Number(local.slice(11, 13)) < 8;
+  const day = new Date(`${local.slice(0, 10)}T12:00:00Z`);
+  if (!early) day.setUTCDate(day.getUTCDate() + 1);
+  const date = day.toISOString().slice(0, 10);
+  return {
+    date,
+    at: fromZonedInput(`${date}T08:00`, SEND_TIMEZONE)!,
+    label: early ? 'à 8 h' : 'demain à 8 h',
+  };
+}
+
 // Ces signes désignent les champs de personnalisation : ils ne doivent pas venir de la carte.
 const plain = (text: string) => text.replace(/[«»{}[\]]/g, '').trim();
 
@@ -109,7 +134,7 @@ export async function toEmailImage(src: string, type: 'jpeg' | 'png' = 'jpeg'): 
 export function previewHtml(
   mail: HouseMail,
   body: string,
-  restaurant: string,
+  restaurant: { name: string; formattedAddress?: string | null },
   images: { photoSrc?: string; logoSrc?: string },
 ): string {
   const reservationUrl = 'https://reservation.invalid';
@@ -117,10 +142,12 @@ export function previewHtml(
   const text = body
     .replaceAll('«Prénom»', 'Camille')
     .replaceAll('«Nom»', 'Martin')
-    .replaceAll('«Restaurant»', () => restaurant)
-    .replaceAll('«Lien de réservation»', reservationUrl);
+    .replaceAll('«Restaurant»', () => restaurant.name)
+    .replaceAll('«Lien de réservation»', reservationUrl)
+    .trim();
   const html = houseMailHtml(mail, {
-    text: `${text}\n\n${unsubscribeUrl}`,
+    // Même ordre qu'à l'envoi : message, désinscription, puis le pied de l'e-mail.
+    text: `${text}\n\n${unsubscribeUrl}\n\n${marketingEmailFooter(restaurant)}`,
     reservationUrl,
     unsubscribeUrl,
     ...images,

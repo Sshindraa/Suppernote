@@ -259,7 +259,7 @@ fi
 # deploy.sh, la version en cours d'exécution est l'ANCIENNE. On re-exec
 # pour charger la nouvelle version (une seule fois, tracée par SOKAR_REEXECED).
 if [ "${SOKAR_REEXECED:-0}" != "1" ] && [ "$PREV_HASH" != "$NEW_HASH" ]; then
-    if git diff --name-only "$PREV_HASH" "$NEW_HASH" 2>/dev/null | grep -qE '^scripts/deploy\.sh$'; then
+    if [ -n "$(git diff --name-only "$PREV_HASH" "$NEW_HASH" -- scripts/deploy.sh 2>/dev/null)" ]; then
         log info "   📎 deploy.sh mis à jour par le pull — re-exec pour charger la nouvelle version..."
         export SOKAR_REEXECED=1
         exec bash "$0" --env "$DEPLOY_ENV" \

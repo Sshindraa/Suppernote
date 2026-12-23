@@ -147,6 +147,25 @@ describe('empreinte bancaire via /webhooks/stripe', () => {
     expect(db.reservationPayment.update).not.toHaveBeenCalled();
   });
 
+  it('acquitte un événement tardif après expiration du paiement sans réactiver la réservation', async () => {
+    stripeEvent('setup_intent.succeeded', {
+      id: 'seti_late',
+      customer: 'cus_1',
+      payment_method: 'pm_1',
+      metadata: META,
+    });
+    vi.mocked(db.reservationPayment.findFirst).mockResolvedValue(
+      guaranteeRow({ status: ReservationPaymentStatus.EXPIRED }) as never,
+    );
+
+    const response = await postWebhook();
+
+    expect(response.statusCode).toBe(200);
+    expect(db.reservationPayment.update).not.toHaveBeenCalled();
+    expect(db.reservation.update).not.toHaveBeenCalled();
+    expect(db.reservationAuditLog.create).not.toHaveBeenCalled();
+  });
+
   it('passe en prélevé avec un montant inférieur à l’empreinte', async () => {
     stripeEvent('payment_intent.succeeded', {
       id: 'pi_capture',

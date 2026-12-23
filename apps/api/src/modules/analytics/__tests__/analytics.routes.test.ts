@@ -30,8 +30,9 @@ describe('analytics.routes tenant isolation', () => {
     expect(db.reservation.findMany).toHaveBeenCalledWith({
       where: {
         restaurantId: 'test-rest-1',
+        isTest: false,
         state: { in: ['CONFIRMED', 'SEATED', 'HONORED'] },
-        createdAt: { gte: expect.any(Date), lte: expect.any(Date) },
+        createdAt: { gte: expect.any(Date), lt: expect.any(Date) },
       },
     });
   });
@@ -65,7 +66,7 @@ describe('analytics.routes tenant isolation', () => {
       where: {
         call: {
           restaurantId: 'test-rest-1',
-          createdAt: { gte: expect.any(Date), lte: expect.any(Date) },
+          createdAt: { gte: expect.any(Date), lt: expect.any(Date) },
         },
       },
       orderBy: { totalE2eMs: { sort: 'desc', nulls: 'first' } },
@@ -160,7 +161,7 @@ describe('analytics.routes tenant isolation', () => {
       where: {
         call: {
           restaurantId: 'test-rest-1',
-          createdAt: { gte: expect.any(Date), lte: expect.any(Date) },
+          createdAt: { gte: expect.any(Date), lt: expect.any(Date) },
         },
       },
       _count: { _all: true },

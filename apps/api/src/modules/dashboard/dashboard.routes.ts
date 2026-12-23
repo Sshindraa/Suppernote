@@ -5,6 +5,17 @@ import { requireOrg } from '../../plugins/clerk';
 import { normalizeOpeningHours } from '@suppernote/shared';
 import { summarizeReservationChannels } from './reservation-channels';
 import { COUNTED_RESERVATION_STATES } from '../../shared/reservations/reservation-state';
+import { DEFAULT_RESTAURANT_TIMEZONE } from '../../shared/timezone/restaurant-time';
+import {
+  addDaysToDateKey,
+  dayKeyInRestaurantTimeZone,
+  normalizeRestaurantTimeZone,
+  resolveRestaurantPeriod,
+  restaurantClockParts,
+  restaurantDayRange,
+  startOfRestaurantDay,
+  weekdayOfDateKey,
+} from '../../shared/timezone/restaurant-day';
 
 const PeriodSchema = z.enum(['today', '7d', '30d']).default('7d');
 
@@ -26,55 +37,72 @@ interface AnalyticsBucket {
   revenue: number;
 }
 
-export function periodStart(period: z.infer<typeof PeriodSchema>, now: Date = new Date()): Date {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-
-  if (period === 'today') return start;
-
-  start.setDate(now.getDate() - (period === '7d' ? 6 : 29));
-  return start;
+/** Fuseau configuré du restaurant ; repli Europe/Paris si absent ou invalide. */
+export async function loadRestaurantTimeZone(restaurantId: string): Promise<string> {
+  const restaurant = await db.restaurant.findUnique({
+    where: { id: restaurantId },
+    select: { timezone: true },
+  });
+  return normalizeRestaurantTimeZone(restaurant?.timezone);
 }
 
-function formatBucketLabel(date: Date, period: z.infer<typeof PeriodSchema>): string {
-  if (period === 'today') {
-    return `${String(date.getHours()).padStart(2, '0')}h`;
-  }
+/**
+ * Début (inclus) de la période, dans le fuseau du restaurant. Signature historique conservée :
+ * `timeZone` est le troisième argument optionnel (défaut Europe/Paris).
+ */
+export function periodStart(
+  period: z.infer<typeof PeriodSchema>,
+  now: Date = new Date(),
+  timeZone: string = DEFAULT_RESTAURANT_TIMEZONE,
+): Date {
+  return resolveRestaurantPeriod(period, now, timeZone).from;
+}
 
-  return date.toLocaleDateString('fr-FR', {
+function formatDayBucketLabel(dayKey: string, period: z.infer<typeof PeriodSchema>): string {
+  return new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'UTC',
     day: '2-digit',
     month: period === '30d' ? '2-digit' : undefined,
     weekday: period === '7d' ? 'short' : undefined,
-  });
+  }).format(new Date(`${dayKey}T12:00:00.000Z`));
 }
 
-function bucketKey(date: Date, period: z.infer<typeof PeriodSchema>): string {
+function buildBuckets(
+  period: z.infer<typeof PeriodSchema>,
+  timeZone: string,
+  now: Date,
+): AnalyticsBucket[] {
+  const range = resolveRestaurantPeriod(period, now, timeZone);
   if (period === 'today') {
-    return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}-${date.getHours()}`;
-  }
-
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-}
-
-function buildBuckets(period: z.infer<typeof PeriodSchema>, start: Date): AnalyticsBucket[] {
-  const bucketCount = period === 'today' ? 24 : period === '7d' ? 7 : 30;
-
-  return Array.from({ length: bucketCount }, (_, index) => {
-    const date = new Date(start);
-    if (period === 'today') {
-      date.setHours(index, 0, 0, 0);
-    } else {
-      date.setDate(start.getDate() + index);
-    }
-
-    return {
-      label: formatBucketLabel(date, period),
+    return Array.from({ length: 24 }, (_, hour) => ({
+      label: `${String(hour).padStart(2, '0')}h`,
       calls: 0,
       reservations: 0,
       covers: 0,
       revenue: 0,
-    };
-  });
+    }));
+  }
+  return range.dayKeys.map((dayKey) => ({
+    label: formatDayBucketLabel(dayKey, period),
+    calls: 0,
+    reservations: 0,
+    covers: 0,
+    revenue: 0,
+  }));
+}
+
+function bucketIndexForInstant(
+  date: Date,
+  timeZone: string,
+  period: z.infer<typeof PeriodSchema>,
+  range: ReturnType<typeof resolveRestaurantPeriod>,
+): number | undefined {
+  if (period === 'today') {
+    const parts = restaurantClockParts(date, timeZone);
+    return parts.dayKey === range.startKey ? parts.hour : undefined;
+  }
+  const index = range.dayKeys.indexOf(dayKeyInRestaurantTimeZone(date, timeZone));
+  return index >= 0 ? index : undefined;
 }
 
 /**
@@ -87,15 +115,9 @@ function isCountedReservation(reservation: { state: string }): boolean {
   return (COUNTED_RESERVATION_STATES as readonly string[]).includes(reservation.state);
 }
 
-/**
- * Jour AAAA-MM-JJ dans le fuseau du serveur (Europe/Paris), le même que `getDay()` et `setHours()`.
- * `toISOString()` donne la date UTC : minuit à Paris étant 22 h ou 23 h UTC la veille, chaque jour
- * affiché était décalé d'une date.
- */
-export function toLocalDateKey(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
+/** Jour AAAA-MM-JJ dans le fuseau du restaurant (défaut Europe/Paris, compatibilité). */
+export function toLocalDateKey(date: Date, timeZone: string = DEFAULT_RESTAURANT_TIMEZONE): string {
+  return dayKeyInRestaurantTimeZone(date, normalizeRestaurantTimeZone(timeZone));
 }
 
 function numberFromDecimal(value: unknown): number {
@@ -112,34 +134,52 @@ export async function computeDashboardStats(
   period: z.infer<typeof PeriodSchema>,
   now: Date = new Date(),
 ) {
-  const start = periodStart(period, now);
-  const where = { restaurantId, createdAt: { gte: start } };
+  const timeZone = await loadRestaurantTimeZone(restaurantId);
+  const range = resolveRestaurantPeriod(period, now, timeZone);
+  // Les réservations de test ne comptent jamais dans les indicateurs métier.
+  const where = { restaurantId, createdAt: { gte: range.from, lt: range.to } };
+  const reservationWhere = { ...where, isTest: false };
 
-  const [totalCalls, reservations, answeredCalls, recoverableCalls] = await Promise.all([
-    db.call.count({ where }),
-    db.reservation.findMany({
-      where,
-      select: {
-        partySize: true,
-        estimatedRevenue: true,
-        confirmedRevenue: true,
-        state: true,
-        createdAt: true,
-        channel: true,
-        source: true,
-        callId: true,
-      },
-    }),
-    db.call.count({ where: { ...where, outcome: { not: null } } }),
-    db.call.count({
-      where: {
-        ...where,
-        outcome: { in: ['NO_ACTION', 'HANDOFF', 'ERROR'] },
-      },
-    }),
-  ]);
+  const [totalCalls, reservations, answeredCalls, recoverableCalls, linkedCallReservations] =
+    await Promise.all([
+      db.call.count({ where: { ...where, restaurantId } }),
+      db.reservation.findMany({
+        where: reservationWhere,
+        select: {
+          partySize: true,
+          estimatedRevenue: true,
+          confirmedRevenue: true,
+          state: true,
+          createdAt: true,
+          channel: true,
+          source: true,
+          callId: true,
+          isTest: true,
+        },
+      }),
+      db.call.count({ where: { ...where, outcome: { not: null } } }),
+      db.call.count({
+        where: {
+          ...where,
+          outcome: { in: ['NO_ACTION', 'HANDOFF', 'ERROR'] },
+        },
+      }),
+      // Appels DISTINCTS de la période dont la réservation réelle liée est encore valable
+      // (confirmée, installée ou honorée) : le numérateur reste un sous-ensemble du
+      // dénominateur, ce qui rend un taux > 100 % impossible sans plafonnement.
+      db.call.count({
+        where: {
+          ...where,
+          reservation: {
+            is: { isTest: false, state: { in: [...COUNTED_RESERVATION_STATES] } },
+          },
+        },
+      }),
+    ]);
 
-  const confirmedReservations = reservations.filter(isCountedReservation);
+  // Défense en profondeur (les lectures en base filtrent déjà `isTest: false`).
+  const realReservations = reservations.filter((reservation) => reservation.isTest !== true);
+  const confirmedReservations = realReservations.filter(isCountedReservation);
   const totalReservations = confirmedReservations.length;
   const covers = confirmedReservations.reduce((sum, reservation) => sum + reservation.partySize, 0);
   const estimatedRevenue = confirmedReservations.reduce(
@@ -147,14 +187,9 @@ export async function computeDashboardStats(
       sum + numberFromDecimal(reservation.confirmedRevenue ?? reservation.estimatedRevenue),
     0,
   );
-  // Appels qui ont abouti à une réservation : seules celles rattachées à un appel (callId, unique)
-  // comptent. Diviser toutes les réservations (site, Google, assistants IA, équipe) par les appels
-  // donnait des taux absurdes (40 réservations en ligne pour 10 appels : « 400 % »).
-  const callReservations = confirmedReservations.filter((reservation) =>
-    Boolean(reservation.callId),
-  ).length;
-  const conversionRate =
-    totalCalls > 0 ? Math.min(100, Math.round((callReservations / totalCalls) * 100)) : 0;
+  // Appels qui ont abouti à une réservation réellement liée et encore valable.
+  const callReservations = linkedCallReservations;
+  const conversionRate = totalCalls > 0 ? Math.round((callReservations / totalCalls) * 100) : 0;
   const answeredRate = totalCalls > 0 ? Math.round((answeredCalls / totalCalls) * 100) : 0;
 
   // ─── Revenue Engine: revenue_recovered ──────────────────────────────
@@ -189,41 +224,48 @@ export async function computeDashboardStats(
 export async function computeEmptySlots(restaurantId: string, now: Date = new Date()) {
   const restaurant = await db.restaurant.findUniqueOrThrow({
     where: { id: restaurantId },
-    select: { openingHours: true },
+    select: { openingHours: true, timezone: true },
   });
+  const timeZone = normalizeRestaurantTimeZone(restaurant.timezone);
 
   const rawOpeningHours = restaurant.openingHours;
   if (!rawOpeningHours || typeof rawOpeningHours !== 'object') {
     return {
       days: [],
-      summary: { underbookedDays: 0, totalOpenDays: 0, revenueAtRisk: 0 },
+      summary: {
+        underbookedDays: 0,
+        totalOpenDays: 0,
+        revenueAtRisk: 0,
+        avgRevenuePerReservation: 0,
+        threshold: 3,
+      },
     };
   }
   const openingHours = normalizeOpeningHours(rawOpeningHours);
 
-  // Fenêtre : 7 prochains jours à partir d'aujourd'hui
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const weekEnd = new Date(today);
-  weekEnd.setDate(weekEnd.getDate() + 7);
+  // Fenêtre : 7 prochains jours civils du restaurant, aujourd'hui inclus.
+  const todayKey = dayKeyInRestaurantTimeZone(now, timeZone);
+  const weekStart = startOfRestaurantDay(todayKey, timeZone);
+  const weekEnd = startOfRestaurantDay(addDaysToDateKey(todayKey, 7), timeZone);
 
-  // Historique : 30 derniers jours pour calculer le ticket moyen réel
-  const historyStart = new Date(today);
-  historyStart.setDate(historyStart.getDate() - 30);
+  // Historique : 30 jours civils précédant aujourd'hui pour le ticket moyen.
+  const historyStart = startOfRestaurantDay(addDaysToDateKey(todayKey, -30), timeZone);
   const [upcomingReservations, historicalReservations] = await Promise.all([
     db.reservation.findMany({
       where: {
         restaurantId,
+        isTest: false,
         state: { in: [...COUNTED_RESERVATION_STATES] },
-        reservedAt: { gte: today, lt: weekEnd },
+        reservedAt: { gte: weekStart, lt: weekEnd },
       },
       select: { reservedAt: true, partySize: true },
     }),
     db.reservation.findMany({
       where: {
         restaurantId,
+        isTest: false,
         state: { in: [...COUNTED_RESERVATION_STATES] },
-        reservedAt: { gte: historyStart, lt: today },
+        reservedAt: { gte: historyStart, lt: weekStart },
       },
       select: { estimatedRevenue: true, confirmedRevenue: true },
     }),
@@ -255,14 +297,14 @@ export async function computeEmptySlots(restaurantId: string, now: Date = new Da
   }> = [];
 
   for (let i = 0; i < 7; i++) {
-    const date = new Date(today);
-    date.setDate(date.getDate() + i);
-    const periods = openingHours.filter((period) => period.dayIndex === date.getDay());
+    const dateKey = addDaysToDateKey(todayKey, i);
+    const weekday = weekdayOfDateKey(dateKey);
+    const periods = openingHours.filter((period) => period.dayIndex === weekday);
 
     if (periods.length === 0) {
       days.push({
-        date: toLocalDateKey(date),
-        dayName: dayLabels[date.getDay()],
+        date: dateKey,
+        dayName: dayLabels[weekday],
         isOpen: false,
         openTime: null,
         closeTime: null,
@@ -274,14 +316,10 @@ export async function computeEmptySlots(restaurantId: string, now: Date = new Da
       continue;
     }
 
-    // Réservations pour ce jour
-    const dayStart = new Date(date);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(date);
-    dayEnd.setHours(23, 59, 59, 999);
-
+    // Réservations pour cette journée civile du restaurant, bornes [début, fin).
+    const dayRange = restaurantDayRange(dateKey, timeZone);
     const dayReservations = upcomingReservations.filter(
-      (r) => r.reservedAt >= dayStart && r.reservedAt <= dayEnd,
+      (r) => r.reservedAt >= dayRange.gte && r.reservedAt < dayRange.lt,
     );
 
     const reservationCount = dayReservations.length;
@@ -295,8 +333,8 @@ export async function computeEmptySlots(restaurantId: string, now: Date = new Da
       : 0;
 
     days.push({
-      date: toLocalDateKey(date),
-      dayName: dayLabels[date.getDay()],
+      date: dateKey,
+      dayName: dayLabels[weekday],
       isOpen: true,
       openTime: periods[0].open,
       closeTime: periods[periods.length - 1].close,
@@ -327,13 +365,16 @@ export async function computeEmptySlots(restaurantId: string, now: Date = new Da
 // Compare les SMS dont l'envoi est attesté aux réservations sans rappel connu.
 // Le gérant doit marquer les no-shows dans le dashboard pour que ça marche.
 export async function computeNoShowStats(restaurantId: string, now: Date = new Date()) {
-  // Fenêtre : 90 derniers jours (assez large pour avoir du volume)
-  const since = new Date(now);
-  since.setDate(since.getDate() - 90);
+  const timeZone = await loadRestaurantTimeZone(restaurantId);
+  // Fenêtre : 90 derniers jours civils du restaurant (assez large pour avoir du volume).
+  const todayKey = dayKeyInRestaurantTimeZone(now, timeZone);
+  const since = startOfRestaurantDay(addDaysToDateKey(todayKey, -90), timeZone);
 
   const reservations = await db.reservation.findMany({
     where: {
       restaurantId,
+      // Les réservations de test ne comptent jamais dans les indicateurs métier.
+      isTest: false,
       createdAt: { gte: since },
       // On ne compte que les réservations qui ont eu le temps d'arriver
       // (reservedAt dans le passé)
@@ -437,29 +478,21 @@ export async function dashboardRoutes(app: FastifyInstance) {
   app.get('/dashboard/analytics', { preHandler: requireOrg() }, async (req, reply) => {
     const restaurantId = req.restaurantId as string;
     const query = AnalyticsQuerySchema.parse(req.query);
-    const start = periodStart(query.period);
-    const buckets = buildBuckets(query.period, start);
-    const bucketIndexByKey = new Map<string, number>();
-
-    buckets.forEach((_, index) => {
-      const date = new Date(start);
-      if (query.period === 'today') {
-        date.setHours(index, 0, 0, 0);
-      } else {
-        date.setDate(start.getDate() + index);
-      }
-      bucketIndexByKey.set(bucketKey(date, query.period), index);
-    });
+    const timeZone = await loadRestaurantTimeZone(restaurantId);
+    const now = new Date();
+    const range = resolveRestaurantPeriod(query.period, now, timeZone);
+    const buckets = buildBuckets(query.period, timeZone, now);
 
     const [calls, reservations] = await Promise.all([
       db.call.findMany({
-        where: { restaurantId, createdAt: { gte: start } },
+        where: { restaurantId, createdAt: { gte: range.from, lt: range.to } },
         select: { createdAt: true },
       }),
       db.reservation.findMany({
         where: {
           restaurantId,
-          createdAt: { gte: start },
+          isTest: false,
+          createdAt: { gte: range.from, lt: range.to },
           state: { in: [...COUNTED_RESERVATION_STATES] },
         },
         select: {
@@ -472,12 +505,17 @@ export async function dashboardRoutes(app: FastifyInstance) {
     ]);
 
     for (const call of calls) {
-      const bucketIndex = bucketIndexByKey.get(bucketKey(call.createdAt, query.period));
+      const bucketIndex = bucketIndexForInstant(call.createdAt, timeZone, query.period, range);
       if (bucketIndex !== undefined) buckets[bucketIndex].calls++;
     }
 
     for (const reservation of reservations) {
-      const bucketIndex = bucketIndexByKey.get(bucketKey(reservation.createdAt, query.period));
+      const bucketIndex = bucketIndexForInstant(
+        reservation.createdAt,
+        timeZone,
+        query.period,
+        range,
+      );
       if (bucketIndex === undefined) continue;
 
       buckets[bucketIndex].reservations++;
@@ -498,19 +536,21 @@ export async function dashboardRoutes(app: FastifyInstance) {
 
   app.get('/dashboard/weekly-calls', { preHandler: requireOrg() }, async (req, reply) => {
     const restaurantId = req.restaurantId as string;
-    const start = periodStart('7d');
+    const timeZone = await loadRestaurantTimeZone(restaurantId);
+    const range = resolveRestaurantPeriod('7d', new Date(), timeZone);
     const calls = await db.call.findMany({
       where: {
         restaurantId,
-        createdAt: { gte: start },
+        createdAt: { gte: range.from, lt: range.to },
       },
       select: { createdAt: true },
     });
 
     const counts = [0, 0, 0, 0, 0, 0, 0];
-    const idxMap: Record<number, number> = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 0: 6 };
+    // 0 = dimanche dans restaurantClockParts ; la liste affichée commence le lundi.
     for (const c of calls) {
-      counts[idxMap[c.createdAt.getDay()]]++;
+      const weekday = restaurantClockParts(c.createdAt, timeZone).weekday;
+      counts[(weekday + 6) % 7]++;
     }
 
     const max = Math.max(...counts, 1);

@@ -28,6 +28,7 @@ type AccountSite = {
   siteStatus: string;
   isPrimary: boolean;
   createdAt: Date | string;
+  timezone?: string | null;
 };
 
 type AccountMembership = {
@@ -49,6 +50,7 @@ type LegacyRestaurant = {
   accountId: string | null;
   siteStatus: string;
   isPrimary?: boolean;
+  timezone?: string | null;
 };
 
 export type RestaurantSiteSummary = {
@@ -57,6 +59,8 @@ export type RestaurantSiteSummary = {
   siteStatus: string;
   isPrimary: boolean;
   role: RestaurantSiteRole;
+  /** Fuseau IANA de l'établissement : le dashboard affiche et saisit les heures avec lui. */
+  timezone?: string | null;
 };
 
 /** Minimal repository contract so the resolver stays unit-testable. */
@@ -281,7 +285,14 @@ export async function listAccessibleRestaurantSites(
       status: true,
       restaurants: {
         where: { siteStatus: { not: 'ARCHIVED' } },
-        select: { id: true, name: true, siteStatus: true, isPrimary: true, createdAt: true },
+        select: {
+          id: true,
+          name: true,
+          siteStatus: true,
+          isPrimary: true,
+          createdAt: true,
+          timezone: true,
+        },
       },
       memberships: {
         select: { restaurantId: true, clerkUserId: true, role: true },
@@ -292,7 +303,14 @@ export async function listAccessibleRestaurantSites(
   if (!account) {
     const legacy = (await database.restaurant.findUnique({
       where: { id: organizationId },
-      select: { id: true, name: true, accountId: true, siteStatus: true, isPrimary: true },
+      select: {
+        id: true,
+        name: true,
+        accountId: true,
+        siteStatus: true,
+        isPrimary: true,
+        timezone: true,
+      },
     })) as LegacyRestaurant | null;
     if (!legacy) {
       return [
@@ -316,6 +334,7 @@ export async function listAccessibleRestaurantSites(
         siteStatus: legacy.siteStatus,
         isPrimary: legacy.isPrimary ?? true,
         role: 'ORG_MEMBER',
+        timezone: legacy.timezone,
       },
     ];
   }
@@ -347,6 +366,7 @@ export async function listAccessibleRestaurantSites(
     name: site.name ?? site.id,
     siteStatus: site.siteStatus,
     isPrimary: site.isPrimary,
+    timezone: site.timezone,
     role:
       accountMembership?.role === 'READ_ONLY'
         ? 'READ_ONLY'

@@ -109,6 +109,7 @@ model Restaurant {
   customerIdentities                CustomerIdentity[]
   customerTimelineEvents            CustomerTimelineEvent[]
   customerMetricSnapshots           CustomerMetricSnapshot[]
+  serviceBookSnapshots              ServiceBookSnapshot[]
   customerPreferences               CustomerPreference[]
   customerTags                      CustomerTag[]
   customerSegments                  CustomerSegment[]
@@ -3226,4 +3227,37 @@ model ConnectAddress {
 
   @@index([restaurantId])
   @@map("connect_addresses")
+}
+
+enum ServiceBookDeadline {
+  J_MINUS_2
+  J_MINUS_1
+  H_MINUS_2
+}
+
+/// Agrégat immuable du carnet de réservations à une échéance fixe avant un service.
+/// Aucune identité client, réservation ou session ; pas de ventilation par canal en V1.
+model ServiceBookSnapshot {
+  id                    String              @id @default(uuid())
+  restaurantId          String              @map("restaurant_id")
+  operatingDate         String              @map("operating_date") @db.VarChar(10)
+  serviceId             String              @map("service_id") @db.VarChar(64)
+  deadline              ServiceBookDeadline
+  definitionVersion     Int                 @default(1) @map("definition_version")
+  comparisonFingerprint String              @map("comparison_fingerprint") @db.VarChar(64)
+  comparisonParams      Json                @map("comparison_params")
+  plannedAt             DateTime            @map("planned_at")
+  measuredAt            DateTime            @map("measured_at")
+  delaySeconds          Int                 @map("delay_seconds")
+  confirmedReservations Int                 @map("confirmed_reservations")
+  confirmedCovers       Int                 @map("confirmed_covers")
+  pendingReservations   Int                 @map("pending_reservations")
+  pendingCovers         Int                 @map("pending_covers")
+  createdAt             DateTime            @default(now()) @map("created_at")
+  restaurant            Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, serviceId, deadline], map: "service_book_snapshots_restaurant_service_deadline_key")
+  @@index([restaurantId, comparisonFingerprint, deadline, operatingDate(sort: Desc)], map: "service_book_snapshots_comparison_idx")
+  @@index([restaurantId, operatingDate], map: "service_book_snapshots_operating_date_idx")
+  @@map("service_book_snapshots")
 }

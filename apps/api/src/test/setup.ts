@@ -535,6 +535,12 @@ vi.mock('@prisma/client', async (importOriginal) => {
       findFirst: vi.fn(),
       create: vi.fn(),
     };
+    serviceBookSnapshot = {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+    };
     onboardingEvent = {
       create: vi.fn().mockResolvedValue({ id: 'test-evt-1' }),
       findMany: vi.fn().mockResolvedValue([]),

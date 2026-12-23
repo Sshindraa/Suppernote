@@ -284,7 +284,7 @@ describe('evening-report.worker', () => {
         restaurantId: 'restaurant-1',
         createdAt: {
           gte: new Date('2026-07-01T22:00:00.000Z'),
-          lte: new Date('2026-07-02T21:59:59.999Z'),
+          lt: new Date('2026-07-02T22:00:00.000Z'),
         },
       },
       select: { outcome: true },
@@ -292,9 +292,10 @@ describe('evening-report.worker', () => {
     expect(db.reservation.findMany).toHaveBeenCalledWith({
       where: {
         restaurantId: 'restaurant-1',
+        isTest: false,
         createdAt: {
           gte: new Date('2026-07-01T22:00:00.000Z'),
-          lte: new Date('2026-07-02T21:59:59.999Z'),
+          lt: new Date('2026-07-02T22:00:00.000Z'),
         },
       },
       select: {
@@ -302,6 +303,7 @@ describe('evening-report.worker', () => {
         partySize: true,
         confirmedRevenue: true,
         estimatedRevenue: true,
+        isTest: true,
       },
     });
     expect(mocks.getBillingStatus).toHaveBeenCalledWith({ restaurantId: 'restaurant-1' });
@@ -437,7 +439,7 @@ describe('evening-report.worker', () => {
         restaurantId: 'restaurant-1',
         createdAt: {
           gte: new Date('2026-06-30T22:00:00.000Z'),
-          lte: new Date('2026-07-01T21:59:59.999Z'),
+          lt: new Date('2026-07-01T22:00:00.000Z'),
         },
       },
       select: { outcome: true },

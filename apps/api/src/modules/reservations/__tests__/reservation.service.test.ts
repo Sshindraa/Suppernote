@@ -372,14 +372,18 @@ describe('ReservationService.findDaySnapshot — retard annoncé', () => {
       { id: 'r-late', state: 'CONFIRMED', startsAt, auditLog: [] },
       { id: 'r-seated', state: 'SEATED', startsAt, auditLog: [] },
     ] as unknown as Awaited<ReturnType<typeof db.reservation.findMany>>);
-    vi.mocked(db.reservationAuditLog.findMany).mockResolvedValueOnce([
-      {
-        reservationId: 'r-late',
-        event: 'reservation_delay_reported',
-        createdAt: new Date('2099-06-05T17:50:00Z'),
-        metadata: { delayMinutes: 20, source: 'voice' },
-      },
-    ] as unknown as Awaited<ReturnType<typeof db.reservationAuditLog.findMany>>);
+    // 1) conditions de confirmation (audit reservation_created, aucun ici)
+    // 2) retard annoncé
+    vi.mocked(db.reservationAuditLog.findMany)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          reservationId: 'r-late',
+          event: 'reservation_delay_reported',
+          createdAt: new Date('2099-06-05T17:50:00Z'),
+          metadata: { delayMinutes: 20, source: 'voice' },
+        },
+      ] as unknown as Awaited<ReturnType<typeof db.reservationAuditLog.findMany>>);
 
     const rows = await ReservationService.findDaySnapshot('rest-1', '2099-06-05');
 

@@ -668,6 +668,7 @@ export class ReservationService {
               partySize: input.partySize,
               channel: input.channel,
               requiresManualValidation: input.policy.requireManualValidation,
+              awaitingCardGuarantee: Boolean(input.awaitingCardGuarantee) && !input.isTest,
               ...(input.allowOverbook ? { overbooked: true } : {}),
             },
           },

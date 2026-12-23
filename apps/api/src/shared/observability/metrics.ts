@@ -132,6 +132,34 @@ export function recordNotificationClaimEvent(event: NotificationClaimEvent): voi
   notificationClaimEventsTotal.inc({ event });
 }
 
+// ─── Service book memory (Mémoire 01) ─────────────────────────
+
+/**
+ * Résultats techniques de la collecte des instantanés du carnet, sans aucune
+ * donnée personnelle ni identifiant de restaurant dans les labels.
+ * `late` est un sous-ensemble de `success` (mesure valide mais après l'échéance
+ * prévue, dans la tolérance) ; `missed` = échéance dépassée hors tolérance.
+ */
+export const serviceBookSnapshotCollectionsTotal = new Counter({
+  name: 'suppernote_service_book_snapshot_collections_total',
+  help: 'Service book snapshot collection outcomes (success, late, missed, duplicate, error)',
+  labelNames: ['outcome'] as const,
+  registers: [getRegistry()],
+});
+
+export type ServiceBookSnapshotCollectionMetricOutcome =
+  | 'success'
+  | 'late'
+  | 'missed'
+  | 'duplicate'
+  | 'error';
+
+export function recordServiceBookSnapshotCollection(
+  outcome: ServiceBookSnapshotCollectionMetricOutcome,
+): void {
+  serviceBookSnapshotCollectionsTotal.inc({ outcome });
+}
+
 // ─── check_availability duration ──────────────────────────────
 
 export const checkAvailabilityDuration = new Histogram({
@@ -928,6 +956,7 @@ export function __resetMetrics(): void {
   notificationProviderResultsTotal.reset();
   notificationClaimEventsTotal.reset();
   checkAvailabilityDuration.reset();
+  serviceBookSnapshotCollectionsTotal.reset();
   idempotencyHitsTotal.reset();
   piiLeaksTotal.reset();
   doubleBookingAttemptsTotal.reset();

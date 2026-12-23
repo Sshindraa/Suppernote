@@ -5,22 +5,21 @@
  */
 import { db } from '../../shared/db/client';
 import { COUNTED_RESERVATION_STATES } from '../../shared/reservations/reservation-state';
-import { addDays, parisMidnight, parisParts } from './query-data';
+import { utcToZonedParts } from '../../shared/timezone/restaurant-time';
+import {
+  addDaysToDateKey,
+  normalizeRestaurantTimeZone,
+  startOfRestaurantDay,
+} from '../../shared/timezone/restaurant-day';
+import { clockPartsInTimeZone } from './query-data';
 
-// Avant 16 h (heure de Paris) : service de midi. À partir de 16 h : service du soir.
+// Avant 16 h (heure locale du restaurant) : service de midi. À partir de 16 h : service du soir.
 export const SERVICE_SPLIT_HOUR = 16;
 const LARGE_PARTY_SIZE = 6;
 const REGULAR_MIN_HONORED = 3;
 const USUAL_WEEKS = 4;
 const SERVICE_STATES = ['PENDING', 'CONFIRMED', 'SEATED'] as const;
 const UNCONFIRMED_STATUSES: string[] = ['PENDING', 'NO_REPLY'];
-
-const timeFormatter = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/Paris',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
 
 export type TonightService = 'midi' | 'soir';
 
@@ -34,7 +33,7 @@ export interface TonightRow {
 
 export interface TonightCard {
   service: TonightService;
-  /** Jour de Paris, AAAA-MM-JJ. */
+  /** Jour civil du restaurant, AAAA-MM-JJ. */
   date: string;
   covers: number;
   /** Couverts moyens du même service, même jour de semaine, sur les 4 semaines précédentes. */
@@ -47,8 +46,12 @@ export interface TonightCard {
   attention: TonightRow[];
 }
 
-export function isInService(at: Date, service: TonightService): boolean {
-  const { hour } = parisParts(at);
+export function isInService(
+  at: Date,
+  service: TonightService,
+  timeZone: string = 'Europe/Paris',
+): boolean {
+  const { hour } = clockPartsInTimeZone(at, timeZone);
   return service === 'midi' ? hour < SERVICE_SPLIT_HOUR : hour >= SERVICE_SPLIT_HOUR;
 }
 
@@ -57,14 +60,22 @@ function roundOne(value: number): number {
 }
 
 export async function computeTonight(restaurantId: string, now: Date): Promise<TonightCard> {
-  const today = parisParts(now);
+  const restaurant = await db.restaurant.findUnique({
+    where: { id: restaurantId },
+    select: { timezone: true },
+  });
+  const timeZone = normalizeRestaurantTimeZone(restaurant?.timezone);
+  const today = clockPartsInTimeZone(now, timeZone);
   const service: TonightService = today.hour < SERVICE_SPLIT_HOUR ? 'midi' : 'soir';
-  const dayStart = parisMidnight(today.dayKey);
-  const dayEnd = parisMidnight(addDays(today.dayKey, 1));
-  const usualStart = parisMidnight(addDays(today.dayKey, -7 * USUAL_WEEKS));
+  const dayStart = startOfRestaurantDay(today.dayKey, timeZone);
+  const dayEnd = startOfRestaurantDay(addDaysToDateKey(today.dayKey, 1), timeZone);
+  const usualStart = startOfRestaurantDay(
+    addDaysToDateKey(today.dayKey, -7 * USUAL_WEEKS),
+    timeZone,
+  );
   const yearAgo = new Date(`${today.dayKey}T00:00:00Z`);
   yearAgo.setUTCFullYear(yearAgo.getUTCFullYear() - 1);
-  const yearAgoStart = parisMidnight(yearAgo.toISOString().slice(0, 10));
+  const yearAgoStart = startOfRestaurantDay(yearAgo.toISOString().slice(0, 10), timeZone);
 
   const [dayRows, usualRows, waitlistRows] = await Promise.all([
     db.reservation.findMany({
@@ -108,13 +119,13 @@ export async function computeTonight(restaurantId: string, now: Date): Promise<T
     }),
   ]);
 
-  const rows = dayRows.filter((row) => isInService(row.reservedAt, service));
+  const rows = dayRows.filter((row) => isInService(row.reservedAt, service, timeZone));
 
   // Moyenne sur les jours où ce service a des réservations valables : un jour de fermeture ne compte pas.
   const coversByDay = new Map<string, number>();
   for (const row of usualRows) {
-    const at = parisParts(row.reservedAt);
-    if (at.weekday !== today.weekday || !isInService(row.reservedAt, service)) continue;
+    const at = clockPartsInTimeZone(row.reservedAt, timeZone);
+    if (at.weekday !== today.weekday || !isInService(row.reservedAt, service, timeZone)) continue;
     coversByDay.set(at.dayKey, (coversByDay.get(at.dayKey) ?? 0) + row.partySize);
   }
   const usualTotal = [...coversByDay.values()].reduce((sum, covers) => sum + covers, 0);
@@ -161,7 +172,7 @@ export async function computeTonight(restaurantId: string, now: Date): Promise<T
   const watch: TonightRow[] = [];
   const attention: TonightRow[] = [];
   for (const row of rows) {
-    const time = timeFormatter.format(row.reservedAt);
+    const time = utcToZonedParts(row.reservedAt, timeZone).time;
     const watchReasons: string[] = [];
     if (UNCONFIRMED_STATUSES.includes(row.confirmationStatus)) watchReasons.push('unconfirmed');
     if (row.tableId === null) watchReasons.push('noTable');
@@ -185,7 +196,8 @@ export async function computeTonight(restaurantId: string, now: Date): Promise<T
     covers: rows.reduce((sum, row) => sum + row.partySize, 0),
     usualCovers,
     specialRequestsCount: rows.filter((row) => row.specialRequests?.trim()).length,
-    waitlistCount: waitlistRows.filter((row) => isInService(row.slotStart, service)).length,
+    waitlistCount: waitlistRows.filter((row) => isInService(row.slotStart, service, timeZone))
+      .length,
     watch,
     attention,
   };

@@ -9,6 +9,12 @@ import { db } from '../../shared/db/client';
 import { WaitingListDisabledError } from '../agentic-reservations/core/waiting-list.errors';
 import { evaluateCapability } from '../entitlements/entitlement.service';
 import {
+  addDaysToDateKey,
+  normalizeRestaurantTimeZone,
+  restaurantClockParts,
+  startOfRestaurantDay,
+} from '../../shared/timezone/restaurant-day';
+import {
   RESERVATION_STATES,
   SOURCES,
   filtersOf,
@@ -39,61 +45,38 @@ const WEEKDAY_RANK: Record<string, number> = Object.fromEntries(
     rank,
   ]),
 );
-const WEEKDAY_BY_SHORT: Record<string, number> = {
-  Sun: 0,
-  Mon: 1,
-  Tue: 2,
-  Wed: 3,
-  Thu: 4,
-  Fri: 5,
-  Sat: 6,
-};
 
-const PARIS_CLOCK = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'Europe/Paris',
-  hourCycle: 'h23',
-  weekday: 'short',
-  year: 'numeric',
-  month: 'numeric',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: 'numeric',
-  second: 'numeric',
-});
-
-// Jour (AAAA-MM-JJ), jour de semaine et heure à Paris pour un instant donné.
-export function parisParts(date: Date) {
-  const parts = Object.fromEntries(
-    PARIS_CLOCK.formatToParts(date).map(({ type, value }) => [type, value]),
-  );
+// Jour, jour de semaine et heure dans le fuseau demandé (défaut Europe/Paris pour compatibilité).
+export function clockPartsInTimeZone(date: Date, timeZone: string = 'Europe/Paris') {
+  const tz = normalizeRestaurantTimeZone(timeZone);
+  const parts = restaurantClockParts(date, tz);
   return {
-    dayKey: `${parts.year}-${parts.month.padStart(2, '0')}-${parts.day.padStart(2, '0')}`,
-    weekday: WEEKDAY_BY_SHORT[parts.weekday],
-    hour: Number(parts.hour),
+    dayKey: parts.dayKey,
+    weekday: parts.weekday,
+    hour: parts.hour,
     wall: Date.UTC(
-      Number(parts.year),
-      Number(parts.month) - 1,
-      Number(parts.day),
-      Number(parts.hour),
-      Number(parts.minute),
-      Number(parts.second),
+      Number(parts.dayKey.slice(0, 4)),
+      Number(parts.dayKey.slice(5, 7)) - 1,
+      Number(parts.dayKey.slice(8, 10)),
+      parts.hour,
+      parts.minute,
+      parts.second,
     ),
   };
 }
 
-// Décalage de Paris par rapport à UTC à cet instant : +1 h en hiver, +2 h en été.
-function parisOffsetMs(instant: number): number {
-  return parisParts(new Date(instant)).wall - instant;
+/** Compatibilité : jour et heure à Paris (les tests et appels historiques). */
+export function parisParts(date: Date) {
+  return clockPartsInTimeZone(date, 'Europe/Paris');
 }
 
-// Minuit à Paris le jour donné, en instant UTC (le décalage change au passage à l'heure d'été).
+/** Compatibilité : minuit à Paris pour une clé AAAA-MM-JJ. */
 export function parisMidnight(dayKey: string): Date {
-  const wall = Date.parse(`${dayKey}T00:00:00Z`);
-  return new Date(wall - parisOffsetMs(wall - parisOffsetMs(wall)));
+  return startOfRestaurantDay(dayKey, 'Europe/Paris');
 }
 
 export function addDays(dayKey: string, days: number): string {
-  return new Date(Date.parse(`${dayKey}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+  return addDaysToDateKey(dayKey, days);
 }
 
 const invalid = (detail: string): QueryError => ({ error: 'invalid_query', detail });
@@ -223,8 +206,8 @@ function measureValue(measure: Measure, group: Item[]): number | null {
   return roundTo(present.reduce((sum, value) => sum + value, 0) / present.length, decimals);
 }
 
-function timeKey(groupBy: 'day' | 'weekday' | 'hour', at: Date): string | number {
-  const parts = parisParts(at);
+function timeKey(groupBy: 'day' | 'weekday' | 'hour', at: Date, timeZone: string): string | number {
+  const parts = clockPartsInTimeZone(at, timeZone);
   if (groupBy === 'day') return parts.dayKey;
   if (groupBy === 'hour') return parts.hour;
   return WEEKDAY_NAMES[parts.weekday];
@@ -421,6 +404,11 @@ export async function computeQueryData(
   if (source.formula && !(await evaluateCapability(restaurantId, source.formula)).allowed) {
     return { unavailable: 'plan' };
   }
+  const restaurant = await db.restaurant.findUniqueOrThrow({
+    where: { id: restaurantId },
+    select: { openingHours: true, timezone: true },
+  });
+  const timeZone = normalizeRestaurantTimeZone(restaurant?.timezone);
   try {
     await source.guard?.(restaurantId);
   } catch (error) {
@@ -447,14 +435,10 @@ export async function computeQueryData(
     .find((dim) => dim?.requiresHours);
   let openingHours: unknown;
   if (hoursDimension) {
-    const restaurant = await db.restaurant.findUniqueOrThrow({
-      where: { id: restaurantId },
-      select: { openingHours: true },
-    });
-    if (normalizeOpeningHours(restaurant.openingHours).length === 0) {
+    if (normalizeOpeningHours(restaurant?.openingHours).length === 0) {
       return invalid(`horaires d’ouverture absents : ${hoursDimension.label} non calculable`);
     }
-    openingHours = restaurant.openingHours;
+    openingHours = restaurant?.openingHours;
   }
 
   const states = source.states
@@ -464,16 +448,28 @@ export async function computeQueryData(
     Object.entries(filters).every(([name, value]) => {
       if (name === 'states') return true;
       if (name === 'weekdays') {
-        return (value as number[]).includes(parisParts(item.dates[dateField]).weekday);
+        return (value as number[]).includes(
+          clockPartsInTimeZone(item.dates[dateField], timeZone).weekday,
+        );
       }
       const filter = specs[name];
       const key = source.dimensions[filter.dimension].key(item);
       return filter.kind === 'flag' ? key === value : (value as Scalar[]).includes(key);
     });
-  // Lecture d'une période, filtrée comme la période demandée.
+  // Lecture d'une période, filtrée comme la période demandée ; jours civils du restaurant, [début, fin).
   const readFiltered = async (start: string, end: string): Promise<Item[]> => {
-    const range = { gte: parisMidnight(start), lt: parisMidnight(addDays(end, 1)) };
-    const items = await source.read({ restaurantId, dateField, range, states, openingHours });
+    const range = {
+      gte: startOfRestaurantDay(start, timeZone),
+      lt: startOfRestaurantDay(addDaysToDateKey(end, 1), timeZone),
+    };
+    const items = await source.read({
+      restaurantId,
+      dateField,
+      range,
+      states,
+      openingHours,
+      timeZone,
+    });
     return items.filter(matches);
   };
   const kept = await readFiltered(query.from, query.to);
@@ -481,7 +477,7 @@ export async function computeQueryData(
   const keyOf = (item: Item): Scalar => {
     if (!groupBy) return null;
     if (TIME_GROUPS.some((time) => time === groupBy)) {
-      return timeKey(groupBy as 'day' | 'weekday' | 'hour', item.dates[dateField]);
+      return timeKey(groupBy as 'day' | 'weekday' | 'hour', item.dates[dateField], timeZone);
     }
     return dimension?.key(item) ?? null;
   };
@@ -549,7 +545,7 @@ export function queryDataDescription(): string {
     `Regroupements (group_by, facultatif) : day (AAAA-MM-JJ), weekday (lundi à dimanche), hour (heure de début, 0 à 23) ; ${dimensions}.`,
     `Filtres (facultatifs) : ${unique(filterNames).join(', ')} (weekdays : 0 = dimanche … 6 = samedi).`,
     ...stateNotes,
-    `from et to : AAAA-MM-JJ, premier et dernier jour inclus, jours de Paris ; écart ≤ ${MAX_SPAN_DAYS} jours ; regroupement par jour ≤ ${MAX_DAY_GROUP_SPAN_DAYS} jours.`,
+    `from et to : AAAA-MM-JJ, premier et dernier jour inclus, jours civils du fuseau du restaurant ; écart ≤ ${MAX_SPAN_DAYS} jours ; regroupement par jour ≤ ${MAX_DAY_GROUP_SPAN_DAYS} jours.`,
     `compare (facultatif) : previous_period = la même durée juste avant, sauf un mois civil (le mois civil précédent), un mois en cours du 1er à un jour J (le même intervalle du mois précédent, borné à sa fin) ou une semaine lundi-dimanche (la semaine précédente) ; last_year = les mêmes dates un an avant ; usual = le même jour de semaine sur les 4 semaines précédentes, en moyenne (période d’un jour ou d’une semaine seulement). Avec compare, chaque total et chaque groupe donne value, reference (la référence), delta (la différence) et delta_pct (le pourcentage d’écart, null si la référence vaut 0), tous calculés par le serveur : ne recalculez rien. Avec previous_period ou last_year, la réponse donne aussi reference_from et reference_to : la période de référence utilisée, à citer.`,
   ].join(' ');
 }
@@ -614,8 +610,14 @@ export function queryDataParameters() {
       },
       filters: { type: 'object', properties: filterProperties, additionalProperties: false },
       compare: { type: 'string', enum: [...COMPARE_MODES] },
-      from: { type: 'string', description: 'Premier jour inclus, AAAA-MM-JJ (heure de Paris).' },
-      to: { type: 'string', description: 'Dernier jour inclus, AAAA-MM-JJ (heure de Paris).' },
+      from: {
+        type: 'string',
+        description: 'Premier jour inclus, AAAA-MM-JJ (fuseau horaire du restaurant).',
+      },
+      to: {
+        type: 'string',
+        description: 'Dernier jour inclus, AAAA-MM-JJ (fuseau horaire du restaurant).',
+      },
     },
     required: ['entity', 'metric', 'from', 'to'],
     additionalProperties: false,

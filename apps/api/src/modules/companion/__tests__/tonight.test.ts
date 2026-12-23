@@ -4,6 +4,7 @@ import { computeTonight } from '../tonight';
 
 vi.mock('../../../shared/db/client', () => ({
   db: {
+    restaurant: { findUnique: vi.fn().mockResolvedValue({ timezone: 'Europe/Paris' }) },
     reservation: { findMany: vi.fn(), groupBy: vi.fn() },
     waitingListEntry: { findMany: vi.fn() },
   },

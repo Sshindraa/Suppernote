@@ -1,0 +1,46 @@
+/**
+ * Worker de collecte des instantanés du carnet (Mémoire 01).
+ *
+ * Planifié toutes les 5 minutes, il ne fait rien tant que
+ * `SERVICE_BOOK_MEMORY_ENABLED` n'est pas `true`, ni sans liste blanche exploitable
+ * (`SERVICE_BOOK_MEMORY_RESTAURANT_IDS`, obligatoire : une liste vide ne relève personne).
+ * Ne lit que les réservations des services dont une échéance est due, et n'écrit
+ * que des agrégats sans donnée personnelle.
+ */
+
+import { Worker } from 'bullmq';
+import { env } from '../../env';
+import { db } from '../../shared/db/client';
+import { redisQueue } from '../../shared/redis/client';
+import { jobLogger, setupWorkerListeners } from '../../shared/queue/workers/helper';
+import { runServiceBookMemoryJob } from './service-book-memory.runner';
+
+export const serviceBookMemoryWorker = new Worker(
+  'service-book-memory',
+  async (job) => {
+    const log = jobLogger(job);
+    const result = await runServiceBookMemoryJob({
+      prisma: db,
+      enabled: env.SERVICE_BOOK_MEMORY_ENABLED === 'true',
+      restaurantIdsRaw: env.SERVICE_BOOK_MEMORY_RESTAURANT_IDS,
+      onWarning: (event, details) => log.warn(details, event),
+    });
+    if (result.skipped) {
+      if (result.reason === 'DISABLED') {
+        log.info('service book memory disabled — job skipped');
+      } else {
+        // La valeur configurée n'est jamais journalisée.
+        log.warn('service book memory allowlist unusable — nothing read');
+      }
+      return result;
+    }
+    log.info(result, 'service book memory capture completed');
+    return result;
+  },
+  {
+    connection: redisQueue,
+    concurrency: 1,
+  },
+);
+
+setupWorkerListeners(serviceBookMemoryWorker);

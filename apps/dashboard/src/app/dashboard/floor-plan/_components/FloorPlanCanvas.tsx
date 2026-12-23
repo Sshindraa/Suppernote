@@ -63,6 +63,7 @@ import {
   getFreeUntil,
   getNextArrival,
   getMealMinutes,
+  fitsWalkIn,
   getTableStatus,
   type TableStatus,
 } from './table-status';
@@ -150,6 +151,7 @@ import { useUndoHistory } from './useUndoHistory';
 import { PlanWriteQueue, type PlanWriteStatus } from './plan-write-queue';
 import { ServiceCopilotSimulator } from './ServiceCopilotSimulator';
 import { WALK_IN_DEFAULT_NAME, WalkInPlacement, walkInErrorMessage } from './WalkInPlacement';
+import { WalkInSuggestion } from './WalkInSuggestion';
 import { useIsMobile, useMediaQuery } from '@/lib/useMediaQuery';
 import { ServiceCardBadges, useServiceCards } from '@/components/reservation/service-card-badges';
 
@@ -3483,6 +3485,8 @@ export function FloorPlanCanvas({
         timer: ReturnType<typeof setTimeout>;
         tableId: string | null;
         nextId?: string;
+        /** Absence à noter plutôt que libération. */
+        absent?: PlanningReservation;
         /** Envoie sans attendre la fin de la fenêtre « Annuler ». */
         commit: () => Promise<void>;
       }
@@ -3495,6 +3499,7 @@ export function FloorPlanCanvas({
   const confirmingRef = useRef(new Set<string>());
   // « Sans réservation » : taille du groupe à l'entrée ; allume les tables où il tient un repas entier.
   const [walkInPartySize, setWalkInPartySize] = useState<number | null>(null);
+  const [walkInTableId, setWalkInTableId] = useState<string | null>(null);
   // Durée d'un repas appliquée par le serveur au walk-in : elle décide si la table peut le recevoir.
   const [serverMealMinutes, setServerMealMinutes] = useState<number | null>(null);
   useEffect(() => {
@@ -4248,6 +4253,57 @@ export function FloorPlanCanvas({
     });
   }, []);
 
+  const sendNoShow = useCallback(
+    async (reservation: PlanningReservation) => {
+      try {
+        // Le serveur compare l'état et l'heure affichés : jamais d'absence sur une fiche périmée.
+        await postRef.current(`reservations/${reservation.id}/no-show`, {
+          expected: { state: 'CONFIRMED', startsAt: reservation.startsAt },
+        });
+        setReservations((prev) =>
+          prev.map((r) => (r.id === reservation.id ? { ...r, state: 'NO_SHOW' } : r)),
+        );
+        await loadReservations({ force: true });
+      } catch (err) {
+        toast.error(getErrorMessage(err, 'L’absence n’a pas été enregistrée'));
+      }
+    },
+    [loadReservations],
+  );
+
+  // Même fenêtre « Annuler » que la libération : une absence ne se corrige pas depuis la salle.
+  const markAbsentWithUndo = useCallback(
+    (reservation: PlanningReservation, tableName: string) => {
+      if (pendingReleasesRef.current.has(reservation.id)) return;
+      let sent: Promise<void> | undefined;
+      const commit = () => {
+        clearTimeout(timer);
+        sent ??= sendNoShow(reservation).finally(() => stopReleasing(reservation.id));
+        return sent;
+      };
+      const timer = setTimeout(() => void commit(), RELEASE_UNDO_MS);
+      pendingReleasesRef.current.set(reservation.id, {
+        timer,
+        tableId: reservation.tableId,
+        absent: reservation,
+        commit,
+      });
+      setReleasingReservationIds((prev) => new Set(prev).add(reservation.id));
+      setSelectedServiceTableId(null);
+      toast(`${tableName} : ${reservation.customerName || 'client'} noté absent`, {
+        duration: RELEASE_UNDO_MS,
+        action: {
+          label: 'Annuler',
+          onClick: () => {
+            clearTimeout(timer);
+            stopReleasing(reservation.id);
+          },
+        },
+      });
+    },
+    [sendNoShow, stopReleasing],
+  );
+
   // « Libérée » (HONORED) est définitif côté API : l'envoi attend la fin de la fenêtre « Annuler ».
   const releaseTableWithUndo = useCallback(
     (reservation: PlanningReservation, tableName: string, next?: PlanningReservation) => {
@@ -4298,15 +4354,19 @@ export function FloorPlanCanvas({
           `restaurants/${orgId}/floor-plan/reservations/${reservationId}/state`,
           { state },
         );
-      for (const [reservationId, { timer, nextId }] of pending) {
+      for (const [reservationId, { timer, nextId, absent }] of pending) {
         clearTimeout(timer);
+        if (absent) {
+          void sendNoShow(absent);
+          continue;
+        }
         void send(reservationId, 'HONORED')
           .then(() => (nextId ? send(nextId, 'SEATED') : undefined))
           .catch(() => undefined);
       }
       pending.clear();
     };
-  }, [orgId]);
+  }, [orgId, sendNoShow]);
 
   // Place un client sans réservation. Rejette avec un message clair : le formulaire de la table
   // l'affiche, il n'y a donc pas de bandeau d'erreur global ici.
@@ -8229,6 +8289,28 @@ export function FloorPlanCanvas({
     nextParty !== null &&
     differenceInMinutes(parseISO(nextParty.startsAt), selectedServiceStatus!.now) <=
       NEXT_PRESSING_MINUTES;
+  // Attendu et pas arrivé : « Absent » libère la table. Le serveur refuse une demande non confirmée.
+  const absentButton = (className?: string) =>
+    canWrite &&
+    serviceIsToday &&
+    selectedServiceTable &&
+    selectedServiceStatus?.status === 'late' &&
+    selectedServiceReservation?.state === 'CONFIRMED' ? (
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className={cn('transition-all duration-200', className)}
+        onClick={() =>
+          markAbsentWithUndo(
+            selectedServiceReservation,
+            selectedServiceTable.displayName ?? selectedServiceTable.name,
+          )
+        }
+      >
+        Absent
+      </Button>
+    ) : null;
   const nextPartyContent = nextParty ? (
     <div className="space-y-2 rounded-lg border border-border bg-background p-3">
       <div className="text-xs">
@@ -8292,6 +8374,31 @@ export function FloorPlanCanvas({
         className={className}
       />
     );
+  // « Sans résa » : la plus petite table qui convient, et à capacité égale celle libre le plus longtemps.
+  const walkInChoices =
+    live && canWrite && serviceIsToday && serviceTab === 'plan' && walkInPartySize !== null
+      ? placedTables
+          .flatMap((table) => {
+            const status = tableStatuses.get(table.id);
+            return status && fitsWalkIn(status, table.capacity, walkInPartySize)
+              ? [{ table, freeUntil: status.freeUntil }]
+              : [];
+          })
+          .sort(
+            (a, b) =>
+              a.table.capacity - b.table.capacity ||
+              (b.freeUntil?.getTime() ?? Infinity) - (a.freeUntil?.getTime() ?? Infinity) ||
+              a.table.name.localeCompare(b.table.name, 'fr', { numeric: true }),
+          )
+          .map(({ table, freeUntil }) => ({
+            id: table.id,
+            name: table.displayName ?? table.name,
+            capacity: table.capacity,
+            nextAt: freeUntil ? clockAt(freeUntil, timeZone) : null,
+          }))
+      : [];
+  const suggestedWalkInId =
+    (walkInChoices.find((choice) => choice.id === walkInTableId) ?? walkInChoices[0])?.id ?? null;
   const unassignedReservations = useMemo(
     () =>
       (loadedLiveDate === liveDate ? reservations : [])
@@ -9008,12 +9115,13 @@ export function FloorPlanCanvas({
               ) : (
                 walkInPlacement()
               )}
+              {absentButton('h-10 min-w-0 flex-1')}
               {selectedServiceReservation ? (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-10 min-w-0 flex-1 transition-all duration-200"
+                  className="h-10 min-w-fit flex-1 transition-all duration-200"
                   disabled={!selectedServiceReservation}
                   aria-expanded={Boolean(selectedServiceReservation && mobileServiceDetailsOpen)}
                   onClick={() => setMobileServiceDetailsOpen((open) => !open)}
@@ -9361,6 +9469,7 @@ export function FloorPlanCanvas({
                         : 'Installer à table'}
                     </Button>
                   )}
+                {absentButton()}
                 {canWrite &&
                   selectedServiceReservation.state === 'SEATED' &&
                   !canRelease(selectedServiceReservation) && (
@@ -10498,6 +10607,8 @@ export function FloorPlanCanvas({
                             className="h-6 w-6 p-0 text-xs tabular-nums transition-all duration-200"
                             onClick={() => {
                               setWalkInPartySize(walkInPartySize === size ? null : size);
+                              setWalkInTableId(null);
+                              setSelectedServiceTableId(null);
                               setUnassignedPanelOpen(false);
                             }}
                           >
@@ -11504,12 +11615,8 @@ export function FloorPlanCanvas({
                           const status = live ? tableStatuses.get(table.id) : undefined;
                           const tableServer = table.assignedServer?.trim() || null;
                           const walkInFit =
-                            live && walkInPartySize !== null
-                              ? (status?.status === 'free' || status?.status === 'reserved') &&
-                                table.capacity >= walkInPartySize &&
-                                (!status.freeUntil ||
-                                  differenceInMinutes(status.freeUntil, status.now) >=
-                                    status.mealMinutes)
+                            status && walkInPartySize !== null
+                              ? fitsWalkIn(status, table.capacity, walkInPartySize)
                               : null;
                           const isFilteredOut =
                             (walkInFit === false ||
@@ -11535,6 +11642,7 @@ export function FloorPlanCanvas({
                               isSelected={
                                 live
                                   ? selectedServiceTableId === table.id ||
+                                    suggestedWalkInId === table.id ||
                                     (!reportedDelayBannerDismissed &&
                                       (reportedDelayOriginalTableId === table.id ||
                                         reportedDelayAlternativeTableId === table.id))
@@ -11696,6 +11804,24 @@ export function FloorPlanCanvas({
                       </div>
                     ) : null}
                   </div>
+                  {live &&
+                  canWrite &&
+                  serviceIsToday &&
+                  serviceTab === 'plan' &&
+                  walkInPartySize !== null &&
+                  !selectedServiceTable ? (
+                    <WalkInSuggestion
+                      partySize={walkInPartySize}
+                      choices={walkInChoices}
+                      chosenId={walkInTableId}
+                      onChoose={setWalkInTableId}
+                      onPlace={async (tableId) => {
+                        await createWalkIn(tableId, walkInPartySize);
+                        setWalkInPartySize(null);
+                      }}
+                      onClose={() => setWalkInPartySize(null)}
+                    />
+                  ) : null}
                   {live && placedTables.length > 0 ? (
                     <div
                       role="group"

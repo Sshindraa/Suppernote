@@ -211,3 +211,47 @@ describe('Salle : messages', () => {
     expect(screen.queryByText(refusal)).toBeNull();
   });
 });
+
+describe('Salle : client absent', () => {
+  const late = { ...paul, startsAt: '2027-01-15T19:30:00.000Z' };
+  const noShow =
+    'reservations/r2/no-show {"expected":{"state":"CONFIRMED","startsAt":"2027-01-15T19:30:00.000Z"}}';
+
+  it('note l’absence après la fenêtre « Annuler »', async () => {
+    reservations = [late];
+    await openTable(/Paul/);
+    await press('Absent');
+    expect(writes).toEqual([]);
+    await wait(5_000);
+    expect(writes).toEqual([noShow]);
+  });
+
+  it('« Annuler » n’écrit rien', async () => {
+    reservations = [late];
+    await openTable(/Paul/);
+    await press('Absent');
+    await undo();
+    await wait(6_000);
+    expect(writes).toEqual([]);
+  });
+
+  it('demande non confirmée : pas de bouton', async () => {
+    reservations = [{ ...late, state: 'PENDING' }];
+    await openTable(/Paul/);
+    await screen.findAllByRole('button', { name: 'Installer à table' });
+    expect(screen.queryByRole('button', { name: 'Absent' })).toBeNull();
+  });
+});
+
+describe('Salle : « Sans résa »', () => {
+  it('suggère la table et installe le groupe en un geste', async () => {
+    reservations = [];
+    render(<FloorPlanCanvas orgId="site_a" mode="service" />);
+    await screen.findByRole('button', { name: /^T4/ });
+    await press('Sans réservation, 4 personnes');
+    await press('Installer 4 personnes à T4');
+    await wait(100);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toContain('floor-plan/walk-ins {"tableId":"t4","partySize":4,');
+  });
+});

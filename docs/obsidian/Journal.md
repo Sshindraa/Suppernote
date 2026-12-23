@@ -4607,3 +4607,9 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - Le serveur refuse d'installer un groupe (« Installer », sans résa, déplacement d'un groupe assis) sur une table qui porte encore un groupe assis depuis moins de 12 h : `seatingNow` dans `assertTableAvailableForSeating`. Les réservations à venir et les holds ne sont pas bloqués.
 - Salle : fiche d'une table occupée = client suivant, « Libérer et installer » (s'il est attendu sous 30 min) et « Changer la table ». « Libérer la table » a « Annuler » partout ; réutiliser la table pendant ces 5 s envoie d'abord la libération.
 - Erreurs : « Failed to fetch » remplacé par un message français (reste une `TypeError`, les écrans de confirmation s'en servent), bandeau fermable, messages de table en français.
+
+## 2026-12-24 — Nouvelle Salle, premier lot : table suggérée et « Absent »
+
+- « Sans résa » affiche la table suggérée (la plus petite qui convient) avec « Installer N personnes à T… » et d'autres choix.
+- Fiche d'une table en retard (réservation confirmée) : « Absent », avec « Annuler » 5 s, puis `POST reservations/:id/no-show` (route existante).
+- Reste : agrandir les tables sur téléphone comme dans la maquette V2 (toute la salle tient déjà). Part de la PR 916.

@@ -1,5 +1,9 @@
 import * as Sentry from '@sentry/nextjs';
-import { redactGiftCardEvent, stripSentryRequestData } from '@suppernote/shared';
+import {
+  groupSentryByEnvironment,
+  redactGiftCardEvent,
+  stripSentryRequestData,
+} from '@suppernote/shared';
 
 /** Rien de personnel ne part : ni contenu de requête, ni code de carte cadeau. */
 const scrub = <T>(event: T): T => redactGiftCardEvent(stripSentryRequestData(event));
@@ -11,7 +15,7 @@ Sentry.init({
   tracesSampleRate: parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE ?? '0.1'),
   sampleRate: parseFloat(process.env.SENTRY_SAMPLE_RATE ?? '1.0'),
   debug: false,
-  beforeSend: scrub,
+  beforeSend: (event) => groupSentryByEnvironment(scrub(event)),
   beforeSendTransaction: scrub,
   beforeBreadcrumb: scrub,
 });

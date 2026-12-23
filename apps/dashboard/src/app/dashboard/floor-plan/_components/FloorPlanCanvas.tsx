@@ -7949,6 +7949,25 @@ export function FloorPlanCanvas({
     : undefined;
   const selectedServiceReservation = selectedServiceStatus?.reservation ?? null;
   const selectedServiceTimeLabel = formatTableTimeWindow(selectedServiceStatus);
+  // Réservée pour plus tard : la table est vide maintenant, le serveur refuse si le repas chevauche.
+  const reservedLater = selectedServiceStatus?.status === 'reserved';
+  const walkInPlacement = (className?: string) =>
+    selectedServiceTable ? (
+      <WalkInPlacement
+        key={selectedServiceTable.id}
+        table={{
+          id: selectedServiceTable.id,
+          name: selectedServiceTable.displayName ?? selectedServiceTable.name,
+          capacity: selectedServiceTable.capacity,
+        }}
+        defaultPartySize={walkInPartySize}
+        onPlace={async (partySize, name) => {
+          await createWalkIn(selectedServiceTable.id, partySize, name);
+          setWalkInPartySize(null);
+        }}
+        className={className}
+      />
+    ) : null;
   const unassignedReservations = useMemo(
     () =>
       (loadedLiveDate === liveDate ? reservations : [])
@@ -8526,11 +8545,13 @@ export function FloorPlanCanvas({
               </div>
             ) : null}
 
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
+              {reservedLater ? walkInPlacement('basis-full') : null}
               {selectedServiceReservation ? (
                 <Button
                   type="button"
                   size="sm"
+                  variant={reservedLater ? 'outline' : 'default'}
                   className="h-10 min-w-0 flex-1 transition-all duration-200"
                   disabled={updatingReservationStateId === selectedServiceReservation.id}
                   onClick={() =>
@@ -8543,19 +8564,7 @@ export function FloorPlanCanvas({
                   {selectedServiceReservation.state === 'SEATED' ? 'Libérer la table' : 'Installer'}
                 </Button>
               ) : (
-                <WalkInPlacement
-                  key={selectedServiceTable.id}
-                  table={{
-                    id: selectedServiceTable.id,
-                    name: selectedServiceTable.displayName ?? selectedServiceTable.name,
-                    capacity: selectedServiceTable.capacity,
-                  }}
-                  defaultPartySize={walkInPartySize}
-                  onPlace={async (partySize, name) => {
-                    await createWalkIn(selectedServiceTable.id, partySize, name);
-                    setWalkInPartySize(null);
-                  }}
-                />
+                walkInPlacement()
               )}
               {selectedServiceReservation ? (
                 <Button
@@ -8883,10 +8892,12 @@ export function FloorPlanCanvas({
                   )}
                 </span>
               </div>
+              {reservedLater ? walkInPlacement('w-full') : null}
               <div className="mt-3 flex gap-2">
                 {['PENDING', 'CONFIRMED'].includes(selectedServiceReservation.state) && (
                   <Button
                     size="sm"
+                    variant={reservedLater ? 'outline' : 'default'}
                     className="flex-1"
                     title="Confirme l’arrivée réelle du groupe et occupe la table"
                     disabled={updatingReservationStateId === selectedServiceReservation.id}
@@ -9091,22 +9102,7 @@ export function FloorPlanCanvas({
                 Aucune réservation en cours ou imminente.
               </p>
               {selectedServiceTable ? (
-                <div className="mt-3">
-                  <WalkInPlacement
-                    key={selectedServiceTable.id}
-                    table={{
-                      id: selectedServiceTable.id,
-                      name: selectedServiceTable.displayName ?? selectedServiceTable.name,
-                      capacity: selectedServiceTable.capacity,
-                    }}
-                    defaultPartySize={walkInPartySize}
-                    onPlace={async (partySize, name) => {
-                      await createWalkIn(selectedServiceTable.id, partySize, name);
-                      setWalkInPartySize(null);
-                    }}
-                    className="w-full flex-none"
-                  />
-                </div>
+                <div className="mt-3">{walkInPlacement('w-full flex-none')}</div>
               ) : null}
               {compatibleUnassignedReservationsContent}
             </div>

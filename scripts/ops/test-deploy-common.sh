@@ -375,6 +375,18 @@ detect_changed_apps "$DETECT_SCRIPT" "$DETECT_LOCK" >/dev/null
 test "$NEED_DASHBOARD" = true
 test "$NEED_CONNECT" = true
 
+# Une très longue liste de fichiers (plus que le tampon d'un tube) ne doit ni interrompre le
+# déploiement (SIGPIPE, code 141) ni faire oublier une app modifiée.
+mkdir -p "$DETECT_REPO/apps/api" "$DETECT_REPO/docs"
+printf 'a\n' > "$DETECT_REPO/apps/api/a.ts"
+for i in $(seq 1 4000); do : > "$DETECT_REPO/docs/document-de-remplissage-numero-$i.md"; done
+git -C "$DETECT_REPO" add apps docs
+git -C "$DETECT_REPO" -c user.name=t -c user.email=t@t commit -qm many
+DETECT_MANY="$(git -C "$DETECT_REPO" rev-parse HEAD)"
+detect_changed_apps "$DETECT_LOCK" "$DETECT_MANY" >/dev/null
+test "$NEED_API" = true
+test "$NEED_DASHBOARD" = false
+
 # Un .env Dashboard/Connect modifié reconstruit l'app concernée, même sans changement de code
 # (les NEXT_PUBLIC_* sont inlinées au build) ; un .env identique ne déclenche rien.
 mkdir -p "$SUPPERNOTE_ROOT/apps/dashboard" "$SUPPERNOTE_ROOT/apps/connect"

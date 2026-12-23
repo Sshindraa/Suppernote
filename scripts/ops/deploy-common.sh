@@ -619,20 +619,22 @@ detect_changed_apps() {
             local local_count
             local_count=$(echo "$changed_files" | wc -l)
             log info "   📎 $local_count fichier(s) modifié(s) depuis $last_hash"
-            echo "$changed_files" | head -10 | sed 's/^/      /'
+            # Toujours `<<<`, jamais `echo … |` : sous pipefail, un lecteur qui s'arrête tôt
+            # (`head`, `grep -q`) coupe `echo` sur une longue liste (SIGPIPE, code 141).
+            sed -n '1,10s/^/      /p' <<<"$changed_files"
             [ "$local_count" -gt 10 ] && log info "      ... et $((local_count - 10)) autre(s)"
 
-            echo "$changed_files" | grep -qE '^apps/dashboard/' && NEED_DASHBOARD=true
-            echo "$changed_files" | grep -qE '^apps/connect/' && NEED_CONNECT=true
-            echo "$changed_files" | grep -qE '^apps/api/' && NEED_API=true
+            grep -qE '^apps/dashboard/' <<<"$changed_files" && NEED_DASHBOARD=true
+            grep -qE '^apps/connect/' <<<"$changed_files" && NEED_CONNECT=true
+            grep -qE '^apps/api/' <<<"$changed_files" && NEED_API=true
             # Config PM2 (env) et dépendances runtime de l'API : redémarrage requis.
-            echo "$changed_files" | grep -qE '^(infra/ecosystem|pnpm-lock\.yaml$|package\.json$|pnpm-workspace\.yaml$)' && NEED_API=true
+            grep -qE '^(infra/ecosystem|pnpm-lock\.yaml$|package\.json$|pnpm-workspace\.yaml$)' <<<"$changed_files" && NEED_API=true
             # Les bundles Next embarquent les dépendances : une version changée impose de les reconstruire.
-            if echo "$changed_files" | grep -qE '^(pnpm-lock\.yaml|pnpm-workspace\.yaml)$'; then
+            if grep -qE '^(pnpm-lock\.yaml|pnpm-workspace\.yaml)$' <<<"$changed_files"; then
                 NEED_DASHBOARD=true; NEED_CONNECT=true
             fi
             # Prisma schema/migrations changent → generate + migrate
-            if echo "$changed_files" | grep -qE '^packages/database/prisma/'; then
+            if grep -qE '^packages/database/prisma/' <<<"$changed_files"; then
                 NEED_PRISMA=true
             fi
 
@@ -644,10 +646,10 @@ detect_changed_apps() {
             fi
 
             # turbo.json change → rebuild tout (pipeline/build config changed)
-            if echo "$changed_files" | grep -qE '^turbo\.json'; then
+            if grep -qE '^turbo\.json' <<<"$changed_files"; then
                 NEED_DASHBOARD=true; NEED_CONNECT=true; NEED_API=true; NEED_PACKAGES=true
             fi
-            echo "$changed_files" | grep -qE '^pnpm-lock\.yaml|^package\.json' && NEED_INSTALL=true
+            grep -qE '^pnpm-lock\.yaml|^package\.json' <<<"$changed_files" && NEED_INSTALL=true
 
             # Si un build précédent a nettoyé les artefacts sans rebatcher l'app,
             # on force le rebuild pour restaurer le standalone.

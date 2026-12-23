@@ -12,6 +12,7 @@ import {
   buildUnassignedNote,
   computeHeadline,
   coversCount,
+  coversReserved,
   formatLocalDateLong,
   formatLocalDateTimeLong,
   isNextCivilDay,
@@ -195,7 +196,7 @@ function appendGuaranteeNote(lines: string[], indicators: ServiceIndicators | un
 function previousBilanNote(context: ServiceContextResponse): string | null {
   const previous = findDayService(context, context.previousService);
   if (!previous || previous.status !== 'PAST' || !previous.indicators) return null;
-  return `Service de ${serviceRange(previous)} terminé : ${coversCount(previous.indicators.covers.confirmedForService)} réservés.`;
+  return `Service de ${serviceRange(previous)} terminé : ${coversReserved(previous.indicators.covers.confirmedForService)}.`;
 }
 
 function remainingPendingNote(context: ServiceContextResponse): string | null {
@@ -261,7 +262,7 @@ function buildDayObservations(
         lines.push(
           covers === undefined
             ? `Service de ${serviceRange(last)} terminé.`
-            : `Service de ${serviceRange(last)} terminé : ${coversCount(covers)} réservés.`,
+            : `Service de ${serviceRange(last)} terminé : ${coversReserved(covers)}.`,
         );
       }
       const next = nextServiceNote(context);

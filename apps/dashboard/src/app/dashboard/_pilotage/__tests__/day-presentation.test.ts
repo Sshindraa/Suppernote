@@ -1,3 +1,4 @@
+import { coversReserved } from '../service-context';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -409,4 +410,9 @@ describe('resolveDayPresentation — cas réels de fuseau, DST et lendemain', ()
       title: 'Indicateurs indisponibles',
     });
   });
+});
+
+it('accorde « réservé » avec le nombre de couverts', () => {
+  expect(coversReserved(0)).toBe('0 couvert réservé');
+  expect(coversReserved(16)).toBe('16 couverts réservés');
 });

@@ -303,6 +303,10 @@ export function coversCount(value: number): string {
   return `${value.toLocaleString('fr-FR')} ${value > 1 ? 'couverts' : 'couvert'}`;
 }
 
+export function coversReserved(value: number): string {
+  return `${coversCount(value)} ${value > 1 ? 'réservés' : 'réservé'}`;
+}
+
 export function arrivalsCount(value: number): string {
   return `${value.toLocaleString('fr-FR')} ${value > 1 ? 'réservations' : 'réservation'}`;
 }

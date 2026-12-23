@@ -44,6 +44,15 @@ vi.mock('next/navigation', () => ({
   useSearchParams: mocks.getSearchParams,
 }));
 
+const rights = vi.hoisted(() => ({ role: undefined as string | undefined, status: 'ready' }));
+vi.mock('@/features/sites/site-context', () => ({
+  useSiteSelection: () => ({
+    activeSite: { id: 'org_test', role: rights.role, timezone: 'Europe/Paris' },
+    status: rights.status,
+    refresh: vi.fn(),
+  }),
+}));
+
 vi.mock('@/lib/api', () => ({
   useApi: () => ({ orgId: 'org_test', get: apiMocks.get, post: apiMocks.post }),
 }));
@@ -63,6 +72,7 @@ const floorPlansFixture = [
 
 describe('FloorPlanPage — switch desktop', () => {
   beforeEach(() => {
+    Object.assign(rights, { role: undefined, status: 'ready' });
     mocks.replace.mockClear();
     mocks.setSearchParams('');
     canvasMock.mockClear();
@@ -72,6 +82,24 @@ describe('FloorPlanPage — switch desktop', () => {
     apiMocks.get.mockResolvedValue(floorPlansFixture);
     apiMocks.post.mockResolvedValue({ id: 'fp-3', name: 'Nouveau plan' });
   });
+
+  it.each([
+    ['READ_ONLY', 'ready'],
+    ['STAFF', 'ready'],
+    [undefined, 'loading'],
+    [undefined, 'error'],
+  ])(
+    'lien direct vers l’édition avec %s (droits %s) : vue de service seule',
+    async (role, status) => {
+      Object.assign(rights, { role, status });
+      mocks.setSearchParams('view=edit-plan');
+      render(<FloorPlanPage />);
+      expect(await screen.findByText('service')).toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: 'Tables' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Nouveau plan/ })).toBeNull();
+      expect(canvasMock.mock.lastCall![0]).toMatchObject({ onRequestEdit: undefined });
+    },
+  );
 
   it('charge la liste des plans et sélectionne le plan par défaut actif', async () => {
     render(<FloorPlanPage />);

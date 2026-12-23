@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { format, parseISO } from 'date-fns';
+import { useRestaurantTimeZone } from '@/lib/use-restaurant-time';
+import { slotInstant, zonedClock, zonedDayKey } from '@/lib/zoned-time';
 import { fr } from 'date-fns/locale';
 import {
   Search,
@@ -48,28 +50,24 @@ interface ServiceCopilotSimulatorProps {
   selectedFloorPlanId?: string;
 }
 
-function getStartsAt(minutesAhead: number): string {
-  const now = new Date();
-  const d = new Date(now.getTime() + minutesAhead * 60 * 1000);
-  const rounded = Math.ceil(d.getMinutes() / 30) * 30;
-  d.setMinutes(rounded, 0, 0);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  const hour = String(d.getHours()).padStart(2, '0');
-  const minute = String(d.getMinutes()).padStart(2, '0');
-  return `${year}-${month}-${day}T${hour}:${minute}`;
+/** Prochaine demi-heure au restaurant, au format du champ `datetime-local`. */
+function getStartsAt(minutesAhead: number, timeZone: string | undefined): string {
+  if (!timeZone) return '';
+  const later = new Date(Date.now() + minutesAhead * 60_000);
+  const minutes = Number(zonedClock(later, timeZone).slice(3));
+  const rounded = new Date(later.getTime() + ((30 - (minutes % 30)) % 30) * 60_000);
+  return `${zonedDayKey(rounded, timeZone)}T${zonedClock(rounded, timeZone)}`;
 }
 
-function getDefaultStartsAt(): string {
-  return getStartsAt(30);
-}
-
-function formatIso(iso: string): string {
-  return format(parseISO(iso), 'dd MMM HH:mm', { locale: fr });
+function formatIso(iso: string, timeZone: string | undefined): string {
+  if (!timeZone) return '—';
+  const date = parseISO(iso);
+  const day = format(parseISO(zonedDayKey(date, timeZone)), 'dd MMM', { locale: fr });
+  return `${day} ${zonedClock(date, timeZone)}`;
 }
 
 function ScenarioCard({ scenario, isBest }: { scenario: SimulationScenario; isBest: boolean }) {
+  const timeZone = useRestaurantTimeZone();
   const isFeasible = scenario.feasible;
   const Icon = isFeasible ? CheckCircle2 : scenario.type === 'refuse' ? AlertCircle : XCircle;
   const iconColor = isFeasible
@@ -115,7 +113,7 @@ function ScenarioCard({ scenario, isBest }: { scenario: SimulationScenario; isBe
         {scenario.nextAvailableAt && (
           <div className="flex items-center gap-2 text-sm text-foreground">
             <Clock size={14} className="text-muted-foreground" />
-            <span>Prochain créneau : {formatIso(scenario.nextAvailableAt)}</span>
+            <span>Prochain créneau : {formatIso(scenario.nextAvailableAt, timeZone)}</span>
           </div>
         )}
 
@@ -188,8 +186,9 @@ function ServiceCopilotSimulatorContent({
   selectedFloorPlanId,
 }: ServiceCopilotSimulatorProps) {
   const { get, post } = useApi();
+  const timeZone = useRestaurantTimeZone();
   const [partySize, setPartySize] = useState<number>(2);
-  const [startsAt, setStartsAt] = useState<string>(getDefaultStartsAt());
+  const [startsAt, setStartsAt] = useState<string>(() => getStartsAt(30, timeZone));
   const [endsAt, setEndsAt] = useState<string>('');
   const [preferredSectionId, setPreferredSectionId] = useState<string>('');
   const [showEndTime, setShowEndTime] = useState(false);
@@ -234,13 +233,19 @@ function ServiceCopilotSimulatorContent({
     e.preventDefault();
     if (!orgId) return;
 
+    if (!timeZone) return setError('Heure du restaurant indisponible. Relisez la page.');
+    const start = slotInstant(startsAt.slice(0, 10), startsAt.slice(11), timeZone);
+    if (typeof start === 'string') return setError(start);
+    const end = endsAt ? slotInstant(endsAt.slice(0, 10), endsAt.slice(11), timeZone) : undefined;
+    if (typeof end === 'string') return setError(end);
+
     setLoading(true);
     setError('');
     try {
       const body = {
         partySize: Number(partySize),
-        startsAt: new Date(startsAt).toISOString(),
-        endsAt: endsAt ? new Date(endsAt).toISOString() : undefined,
+        startsAt: start.toISOString(),
+        endsAt: end?.toISOString(),
         preferredSectionId: preferredSectionId || undefined,
       };
       const data = await post<SimulationResult>(
@@ -329,7 +334,7 @@ function ServiceCopilotSimulatorContent({
                   key={minutes}
                   type="button"
                   disabled={loading}
-                  onClick={() => setStartsAt(getStartsAt(minutes))}
+                  onClick={() => setStartsAt(getStartsAt(minutes, timeZone))}
                   className="rounded-full border border-border px-2 py-1 text-xs font-medium text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground"
                 >
                   {minutes < 60 ? `${minutes} min` : `${minutes / 60} h`}

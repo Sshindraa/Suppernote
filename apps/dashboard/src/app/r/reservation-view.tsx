@@ -39,6 +39,8 @@ export type Reservation = {
   time: string;
   partySize: number;
   state: string;
+  /** Projection additive : attente d'empreinte, de validation ou état terminal. */
+  customerStatus?: string;
   test?: boolean;
   cancellation?: {
     available: boolean;
@@ -59,6 +61,10 @@ const STATES: Record<string, string> = {
   NO_SHOW: 'Absence enregistrée',
   EXPIRED: 'Expirée',
   FAILED: 'Non confirmée',
+};
+const CUSTOMER_STATUS_LABELS: Record<string, string> = {
+  AWAITING_CARD_GUARANTEE: 'Empreinte bancaire attendue',
+  AWAITING_RESTAURANT_VALIDATION: 'En attente de validation par le restaurant',
 };
 
 export default function ReservationView({
@@ -298,8 +304,21 @@ export default function ReservationView({
             <section aria-label="Détails de la réservation" className={styles.booking}>
               <p role="status" data-terminal={terminal} className={styles.status}>
                 <StatusIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                {confirmed ? 'Confirmée' : (STATES[reservation.state] ?? 'Enregistrée')}
+                {reservation.customerStatus && CUSTOMER_STATUS_LABELS[reservation.customerStatus]
+                  ? CUSTOMER_STATUS_LABELS[reservation.customerStatus]
+                  : confirmed
+                    ? 'Confirmée'
+                    : (STATES[reservation.state] ?? 'Enregistrée')}
               </p>
+              {reservation.customerStatus &&
+                (reservation.customerStatus === 'AWAITING_CARD_GUARANTEE' ||
+                  reservation.customerStatus === 'AWAITING_RESTAURANT_VALIDATION') && (
+                  <p className="text-sm text-muted-foreground">
+                    {reservation.customerStatus === 'AWAITING_CARD_GUARANTEE'
+                      ? 'L’empreinte bancaire est attendue pour confirmer votre réservation.'
+                      : 'Votre demande est en attente de validation par le restaurant.'}
+                  </p>
+                )}
               <h2 className={styles.restaurant}>{reservation.restaurantName}</h2>
               {reservation.restaurantAddress && (
                 <p className={styles.address}>

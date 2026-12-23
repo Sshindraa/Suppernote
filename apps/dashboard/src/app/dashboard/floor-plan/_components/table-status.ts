@@ -1,5 +1,10 @@
 import { differenceInMinutes, isAfter, isSameDay, isWithinInterval, parseISO } from 'date-fns';
+import { zonedDayKey } from '@/lib/zoned-time';
 import type { FloorPlanTable, PlanningReservation } from '@/types/api';
+
+/** Même jour civil au restaurant ; sans fuseau (appelants sans écran horaire), jour de l'appareil. */
+const sameDay = (a: Date, b: Date, timeZone?: string) =>
+  timeZone ? zonedDayKey(a, timeZone) === zonedDayKey(b, timeZone) : isSameDay(a, b);
 
 export type TableStatus = 'free' | 'reserved' | 'upcoming' | 'late' | 'occupied' | 'inactive';
 
@@ -7,6 +12,7 @@ export function getTableStatus(
   table: FloorPlanTable,
   reservations: PlanningReservation[],
   now: Date,
+  timeZone?: string,
 ): { status: TableStatus; reservation: PlanningReservation | null } {
   if (!table.isActive) {
     return { status: 'inactive', reservation: null };
@@ -17,7 +23,12 @@ export function getTableStatus(
   );
 
   // Une table assise reste occupée après la fin de son créneau : seul le serveur la libère.
-  const current = tableRes.find((r) => r.state === 'SEATED' && !isAfter(parseISO(r.startsAt), now));
+  // Installée avant l'heure, elle l'est aussi (le même jour).
+  const current = tableRes.find((r) => {
+    if (r.state !== 'SEATED') return false;
+    const start = parseISO(r.startsAt);
+    return !isAfter(start, now) || sameDay(start, now, timeZone);
+  });
 
   if (current) {
     return { status: 'occupied', reservation: current };
@@ -39,7 +50,7 @@ export function getTableStatus(
     return (
       isAfter(start, now) &&
       diff <= 30 &&
-      (isSameDay(start, now) || diff <= 30) &&
+      (sameDay(start, now, timeZone) || diff <= 30) &&
       ['PENDING', 'CONFIRMED'].includes(r.state)
     );
   });
@@ -51,7 +62,9 @@ export function getTableStatus(
   const reserved = tableRes.find((r) => {
     const start = parseISO(r.startsAt);
     return (
-      isAfter(start, now) && isSameDay(start, now) && ['PENDING', 'CONFIRMED'].includes(r.state)
+      isAfter(start, now) &&
+      sameDay(start, now, timeZone) &&
+      ['PENDING', 'CONFIRMED'].includes(r.state)
     );
   });
 
@@ -70,6 +83,7 @@ export function getFreeUntil(
   table: FloorPlanTable,
   reservations: PlanningReservation[],
   now: Date,
+  timeZone?: string,
 ): Date | null {
   const starts = reservations
     .filter(
@@ -77,7 +91,7 @@ export function getFreeUntil(
         r.tableId === table.id &&
         ['PENDING', 'CONFIRMED'].includes(r.state) &&
         isAfter(parseISO(r.startsAt), new Date(now.getTime() - 60 * 60_000)) &&
-        isSameDay(parseISO(r.startsAt), now),
+        sameDay(parseISO(r.startsAt), now, timeZone),
     )
     .map((r) => parseISO(r.startsAt).getTime());
   return starts.length ? new Date(Math.min(...starts)) : null;

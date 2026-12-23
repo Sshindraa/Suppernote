@@ -81,6 +81,8 @@ const CODE_MESSAGES: Record<string, string> = {
   MARKETING_SENDS_DISABLED: 'L’envoi de messages n’est pas encore ouvert sur votre compte.',
   RESERVATION_PAYMENTS_DISABLED:
     'Le paiement des réservations n’est pas encore ouvert sur votre compte.',
+  GUARANTEE_PENDING:
+    'Empreinte bancaire attendue : la réservation pourra être confirmée une fois l’empreinte enregistrée.',
   REACTIVATION_AUTOMATION_ACTIVE:
     'La relance automatique des clients dormants est déjà active dans Marketing : ces clients y sont déjà pris en charge.',
   REACTIVATION_EMAIL_INVALID: 'Vérifiez l’objet et le texte de l’e-mail.',

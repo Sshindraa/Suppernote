@@ -87,6 +87,17 @@ describe('forwardedHeaders — proxy Next.js', () => {
     expect(headers['X-Identity-Token']).toBeUndefined();
   });
 
+  it('forwarde la recherche Appels encodée sans la placer dans l’URL', () => {
+    const headers = forwardedHeaders(
+      mockReq(
+        { 'x-calls-query': 'Camille%2006%2012' },
+        'https://dashboard.test/api/proxy/calls/history',
+      ),
+    );
+    expect(headers['X-Calls-Query']).toBe('Camille%2006%2012');
+    expect(JSON.stringify(headers)).not.toContain('?');
+  });
+
   it('omet les headers absents (pas de valeur vide)', () => {
     const headers = forwardedHeaders(mockReq({}));
     expect(headers).toEqual({});

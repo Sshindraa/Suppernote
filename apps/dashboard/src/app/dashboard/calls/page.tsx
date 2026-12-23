@@ -1,503 +1,381 @@
 'use client';
 
-import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { formatPhone } from '@/lib/utils';
-import { formatDuration, formatRelativeDateTime } from '@/lib/format';
-import { StatusBadge } from '@/components/StatusBadge';
-import { useApi } from '../../../lib/api';
-import { getErrorMessage, type Call, type CallListResponse } from '@/types/api';
-import { useMediaQuery } from '@/lib/useMediaQuery';
-import MobileDataCard from '@/components/MobileDataCard';
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { DataFetchError } from '@/components/DataFetchError';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { CallDetailPanel } from './CallDetailPanel';
+import { CallsKpiBand, CallsKpiBandSkeleton, buildCallsKpiItems } from './CallsKpiBand';
+import { DoneMessagesDialog } from './DoneMessagesDialog';
+import { HistoryTab } from './HistoryTab';
+import { PeriodMenu, type PeriodSelection } from './PeriodMenu';
+import { PerformanceSection } from './PerformanceSection';
+import { RequestsPanel } from './RequestsPanel';
+import { PERIOD_VALUES, defaultCustomPeriod } from './call-format';
+import type { CallsPeriodKey, CallsSummary, CallsTab } from './types';
 
-interface CallItem extends Call {}
+const LEGACY_TAB_VALUES = new Set<string>(['historique', 'a-traiter', 'performances']);
 
-interface LeaMessage {
-  id: string;
-  customerName: string;
-  customerPhone: string | null;
-  content: string;
-  status: 'PENDING' | 'DONE';
-  createdAt: string;
+function readLegacyTab(searchParams: URLSearchParams): CallsTab | null {
+  const raw = searchParams.get('tab');
+  return raw && LEGACY_TAB_VALUES.has(raw) ? (raw as CallsTab) : null;
 }
 
-const PAGE_SIZE = 100;
-const TRANSCRIPT_PREVIEW_LENGTH = 60;
-
-function transcriptPreview(transcript: string): string {
-  return transcript.length > TRANSCRIPT_PREVIEW_LENGTH
-    ? `${transcript.slice(0, TRANSCRIPT_PREVIEW_LENGTH)}…`
-    : transcript;
+function readPeriod(searchParams: URLSearchParams): PeriodSelection {
+  const raw = searchParams.get('periode');
+  const periode = (raw && PERIOD_VALUES.has(raw) ? raw : '7d') as CallsPeriodKey;
+  return {
+    periode,
+    du: periode === 'custom' ? (searchParams.get('du') ?? undefined) : undefined,
+    au: periode === 'custom' ? (searchParams.get('au') ?? undefined) : undefined,
+  };
 }
 
-// Niveau par sens : réservé = terminé ; transféré et message = à suivre ; erreur = erreur.
-function OutcomeBadge({ outcome }: { outcome: string | null }) {
-  switch (outcome) {
-    case 'RESERVED':
-      return <StatusBadge level="done">Réservé</StatusBadge>;
-    case 'INFO':
-      return <StatusBadge level="neutral">Info</StatusBadge>;
-    case 'HANDOFF':
-      return <StatusBadge level="action">Transféré</StatusBadge>;
-    case 'MESSAGE':
-      return <StatusBadge level="action">Message</StatusBadge>;
-    case 'NO_ACTION':
-      return <StatusBadge level="neutral">Aucune action</StatusBadge>;
-    case 'ERROR':
-      return <StatusBadge level="error">Erreur</StatusBadge>;
-    default:
-      return <StatusBadge level="neutral">{outcome || 'Inconnu'}</StatusBadge>;
-  }
-}
-
-function IntentLabel({ intent }: { intent: string | null }) {
-  switch (intent) {
-    case 'RESERVATION':
-      return 'Réservation';
-    case 'HOURS':
-      return 'Horaires';
-    case 'MENU':
-      return 'Menu';
-    case 'CANCEL':
-      return 'Annulation';
-    case 'OTHER':
-      return 'Autre';
-    default:
-      return intent || '—';
-  }
-}
-
-function RecordingPlayer({ call, siteId }: { call: CallItem; siteId?: string }) {
-  if (call.recordingStatus === 'PENDING') {
-    return <span className="text-xs text-muted-foreground">Traitement…</span>;
-  }
-  if (call.recordingStatus === 'FAILED') {
-    return <span className="text-xs text-muted-foreground">Enregistrement indisponible</span>;
-  }
-  if (call.recordingStatus === 'DELETED') {
-    return <span className="text-xs text-muted-foreground">Expiré</span>;
-  }
-  if (call.recordingStatus !== 'AVAILABLE') {
-    return <span className="text-muted-foreground opacity-50">—</span>;
-  }
-
-  return (
-    <audio
-      controls
-      preload="none"
-      aria-label={`Réécouter l'appel du ${formatRelativeDateTime(call.createdAt)}`}
-      className="h-9 w-full min-w-[220px] max-w-[300px]"
-      src={`/api/proxy/calls/${call.id}/recording${siteId ? `?siteId=${encodeURIComponent(siteId)}` : ''}`}
-    >
-      Votre navigateur ne permet pas la lecture audio.
-    </audio>
-  );
-}
-
-// Messages laissés à Léa : consultation seulement, le gérant rappelle lui-même.
-function MessagesBlock() {
-  const { get, patch, orgId } = useApi();
-  const [messages, setMessages] = useState<LeaMessage[]>([]);
-  const [pending, setPending] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState('');
-
-  const load = useCallback(async () => {
-    if (!orgId) return;
-    setLoading(true);
-    setError('');
-    try {
-      const data = await get<{ data: LeaMessage[]; pending: number }>('calls/messages?limit=50');
-      setMessages(Array.isArray(data?.data) ? data.data : []);
-      setPending(typeof data?.pending === 'number' ? data.pending : 0);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Impossible de charger les messages'));
-    } finally {
-      setLoading(false);
-    }
-  }, [get, orgId]);
+/**
+ * Mesure la largeur réelle du conteneur de travail (pas la fenêtre) : la navigation
+ * latérale ouverte ou réduite change la place disponible pour les deux colonnes.
+ */
+function useContainerWidth<T extends HTMLElement>(ref: RefObject<T | null>): number {
+  const [width, setWidth] = useState(0);
 
   useEffect(() => {
-    void load();
-  }, [load]);
-
-  const toggle = async (message: LeaMessage) => {
-    const status = message.status === 'PENDING' ? 'DONE' : 'PENDING';
-    setBusyId(message.id);
-    setActionError('');
-    try {
-      await patch(`calls/messages/${message.id}`, { status });
-      setMessages((current) =>
-        current.map((item) => (item.id === message.id ? { ...item, status } : item)),
-      );
-      setPending((count) => Math.max(0, count + (status === 'DONE' ? -1 : 1)));
-    } catch (err: unknown) {
-      setActionError(getErrorMessage(err, 'Impossible de modifier le message'));
-    } finally {
-      setBusyId(null);
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => {
+      const next = element.getBoundingClientRect().width;
+      setWidth((previous) => (previous === next ? previous : next));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
     }
-  };
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
 
-  const todo = messages.filter((message) => message.status === 'PENDING');
-  const done = messages.filter((message) => message.status === 'DONE');
-
-  const renderMessage = (message: LeaMessage) => (
-    <li
-      key={message.id}
-      className={`flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between ${
-        message.status === 'DONE' ? 'opacity-70' : ''
-      }`}
-    >
-      <div className="min-w-0 space-y-1">
-        <p className="text-sm font-medium">
-          {message.customerName}
-          {message.customerPhone && (
-            <>
-              {' · '}
-              <a
-                href={`tel:${message.customerPhone}`}
-                className="underline underline-offset-4 transition-all duration-200 hover:text-primary"
-              >
-                {formatPhone(message.customerPhone)}
-              </a>
-            </>
-          )}
-        </p>
-        <p className="whitespace-pre-wrap text-sm">{message.content}</p>
-        <p className="text-xs text-muted-foreground">
-          {formatRelativeDateTime(message.createdAt)}
-          {message.status === 'DONE' && ' · Traité'}
-        </p>
-      </div>
-      <Button
-        type="button"
-        size="sm"
-        variant={message.status === 'PENDING' ? 'default' : 'outline'}
-        disabled={busyId === message.id}
-        onClick={() => void toggle(message)}
-        className="shrink-0 transition-all duration-200"
-      >
-        {message.status === 'PENDING' ? 'Marquer traité' : 'Remettre à traiter'}
-      </Button>
-    </li>
-  );
-
-  return (
-    <section aria-labelledby="calls-messages-title" className="suppernote-card space-y-4 p-6">
-      <div className="flex items-center justify-between">
-        <h2 id="calls-messages-title" className="text-lg font-semibold tracking-tight">
-          Messages à traiter
-        </h2>
-        {!loading && !error && (
-          <span className="text-sm text-muted-foreground">{pending} à traiter</span>
-        )}
-      </div>
-      {loading ? (
-        <Skeleton className="h-16 w-full rounded-xl" />
-      ) : error ? (
-        <DataFetchError message={error} onRetry={load} retrying={loading} />
-      ) : messages.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Aucun message laissé à l’assistante.</p>
-      ) : (
-        <>
-          {actionError && (
-            <p role="alert" className="text-sm text-destructive">
-              {actionError}
-            </p>
-          )}
-          {todo.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Aucun message à traiter.</p>
-          ) : (
-            <ul className="divide-y divide-border">{todo.map(renderMessage)}</ul>
-          )}
-          {done.length > 0 && (
-            <details className="group">
-              <summary className="cursor-pointer text-sm text-muted-foreground transition-all duration-200 hover:text-foreground">
-                Messages traités ({done.length})
-              </summary>
-              <ul className="mt-3 divide-y divide-border">{done.map(renderMessage)}</ul>
-            </details>
-          )}
-        </>
-      )}
-    </section>
-  );
+  return width;
 }
 
 export default function CallsPage() {
-  const { get, orgId, siteId } = useApi();
-  // Sous 1024 px (iPad compris), un tableau de colonnes larges déborde : la liste en cartes prend le relais.
-  const isCompact = useMediaQuery('(max-width: 1023px)');
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const searchString = searchParams.toString();
+  const currentParams = new URLSearchParams(searchString);
+  const period = readPeriod(currentParams);
+  const selectedCallId = searchParams.get('appel');
 
-  const [calls, setCalls] = useState<CallItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreError, setMoreError] = useState('');
-  const [transcriptCall, setTranscriptCall] = useState<CallItem | null>(null);
+  const [initialLegacyTab] = useState<CallsTab | null>(() =>
+    readLegacyTab(new URLSearchParams(searchString)),
+  );
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statsOpen, setStatsOpen] = useState(() => initialLegacyTab === 'performances');
+  const [statsMounted, setStatsMounted] = useState(() => initialLegacyTab === 'performances');
+  const [forceRequestsExpanded] = useState(() => initialLegacyTab === 'a-traiter');
+  const [summary, setSummary] = useState<CallsSummary | null | undefined>(undefined);
+  const [todayKey, setTodayKey] = useState<string | undefined>(undefined);
+  const [messageVersion, setMessageVersion] = useState(0);
+  const [doneCount, setDoneCount] = useState<number | null>(null);
+  const [doneDialogOpen, setDoneDialogOpen] = useState(false);
 
-  const fetchCalls = useCallback(async () => {
-    if (!orgId) return;
-    setLoading(true);
-    setError('');
-    try {
-      const data = await get<CallListResponse>(`calls?restaurantId=${orgId}&limit=${PAGE_SIZE}`);
-      setCalls(Array.isArray(data?.data) ? data.data : []);
-      setTotal(typeof data?.total === 'number' ? data.total : 0);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Impossible de charger les appels'));
-    } finally {
-      setLoading(false);
-    }
-  }, [get, orgId]);
+  const detailPushedRef = useRef(false);
+  const originFocusRef = useRef<HTMLElement | null>(null);
+  const focusRetryRef = useRef<number | null>(null);
+  const hadSelectionRef = useRef(Boolean(selectedCallId));
+  const legacyDoneHandledRef = useRef(initialLegacyTab !== 'a-traiter');
+  const pageStateRef = useRef<{
+    page: number;
+    totalPages: number;
+    ids: string[];
+  } | null>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const containerWidth = useContainerWidth(workspaceRef);
+  const twoColumns = containerWidth >= 1024 && Boolean(selectedCallId);
+
+  // Compatibilité des anciens liens à onglets : on applique l'état puis on retire `tab`.
+  useEffect(() => {
+    const params = new URLSearchParams(searchString);
+    if (!params.has('tab')) return;
+    params.delete('tab');
+    const query = params.toString();
+    // Next 16 ignore replaceState quand le state contient `__NA` (état interne du routeur) :
+    // sans `null`, l'URL change mais useSearchParams garde l'ancien appel.
+    window.history.replaceState(null, '', query ? `${pathname}?${query}` : pathname);
+  }, [pathname, searchString]);
 
   useEffect(() => {
-    void fetchCalls();
-  }, [fetchCalls]);
-
-  // L'en-tête annonce le total réel : sans suite, les appels plus anciens seraient inaccessibles.
-  const loadMore = useCallback(async () => {
-    if (!orgId) return;
-    setLoadingMore(true);
-    setMoreError('');
-    try {
-      const data = await get<CallListResponse>(
-        `calls?restaurantId=${orgId}&limit=${PAGE_SIZE}&offset=${calls.length}`,
-      );
-      const next = Array.isArray(data?.data) ? data.data : [];
-      setCalls((current) => {
-        const known = new Set(current.map((call) => call.id));
-        return [...current, ...next.filter((call) => !known.has(call.id))];
-      });
-      if (typeof data?.total === 'number') setTotal(data.total);
-    } catch (err: unknown) {
-      setMoreError(getErrorMessage(err, 'Impossible de charger les appels suivants'));
-    } finally {
-      setLoadingMore(false);
+    if (selectedCallId) {
+      hadSelectionRef.current = true;
+      if (focusRetryRef.current !== null) {
+        window.clearTimeout(focusRetryRef.current);
+        focusRetryRef.current = null;
+      }
+      return;
     }
-  }, [get, orgId, calls.length]);
+    detailPushedRef.current = false;
+    if (!hadSelectionRef.current) return;
+    hadSelectionRef.current = false;
+    const origin = originFocusRef.current;
+    const originTrigger = origin?.dataset.callTrigger ?? null;
+    originFocusRef.current = null;
+    let attempts = 0;
+    const tryRestoreFocus = () => {
+      if (origin && origin.isConnected) {
+        origin.focus({ preventScroll: true });
+        return;
+      }
+      if (originTrigger) {
+        const candidate = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-call-trigger]'),
+        ).find((element) => element.dataset.callTrigger === originTrigger);
+        if (candidate) {
+          candidate.focus({ preventScroll: true });
+          return;
+        }
+      }
+      if (attempts < 12) {
+        attempts += 1;
+        focusRetryRef.current = window.setTimeout(tryRestoreFocus, 80);
+      }
+    };
+    focusRetryRef.current = window.setTimeout(tryRestoreFocus, 0);
+  }, [selectedCallId]);
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <Skeleton className="h-8 w-32 rounded-full" />
-          <Skeleton className="h-4 w-24" />
-        </div>
-        <div className="space-y-2">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <Skeleton key={i} className="h-12 w-full rounded-xl" />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  useEffect(
+    () => () => {
+      if (focusRetryRef.current !== null) window.clearTimeout(focusRetryRef.current);
+    },
+    [],
+  );
+
+  const buildUrl = useCallback(
+    (mutate: (params: URLSearchParams) => void) => {
+      const params = new URLSearchParams(searchString);
+      mutate(params);
+      const query = params.toString();
+      return query ? `${pathname}?${query}` : pathname;
+    },
+    [pathname, searchString],
+  );
+
+  const changePeriod = useCallback(
+    (next: PeriodSelection) => {
+      let selection = next;
+      if (next.periode === 'custom' && (!next.du || !next.au)) {
+        const baseToday = todayKey ?? new Date().toISOString().slice(0, 10);
+        const defaults = defaultCustomPeriod(baseToday);
+        selection = { periode: 'custom', du: defaults.du, au: defaults.au };
+      }
+      router.push(
+        buildUrl((params) => {
+          params.delete('tab');
+          params.set('periode', selection.periode);
+          if (selection.periode === 'custom') {
+            params.set('du', selection.du ?? '');
+            params.set('au', selection.au ?? '');
+          } else {
+            params.delete('du');
+            params.delete('au');
+          }
+          params.delete('page');
+          params.delete('appel');
+        }),
+        { scroll: false },
+      );
+    },
+    [buildUrl, router, todayKey],
+  );
+
+  const openDetail = useCallback(
+    (callId: string, origin?: HTMLElement | null) => {
+      if (!selectedCallId) {
+        const active = document.activeElement;
+        originFocusRef.current = origin ?? (active instanceof HTMLElement ? active : null);
+        const url = buildUrl((params) => {
+          params.delete('tab');
+          params.set('appel', callId);
+        });
+        detailPushedRef.current = true;
+        window.history.pushState(null, '', url);
+        return;
+      }
+      const url = buildUrl((params) => {
+        params.delete('tab');
+        params.set('appel', callId);
+      });
+      window.history.replaceState(null, '', url);
+    },
+    [buildUrl, selectedCallId],
+  );
+
+  const navigateDetail = useCallback(
+    (callId: string, direction: 'previous' | 'next') => {
+      const pageState = pageStateRef.current;
+      const url = buildUrl((params) => {
+        params.delete('tab');
+        params.set('appel', callId);
+        if (pageState && !pageState.ids.includes(callId)) {
+          const nextPage =
+            direction === 'previous'
+              ? Math.max(1, pageState.page - 1)
+              : Math.min(pageState.totalPages, pageState.page + 1);
+          if (nextPage !== pageState.page) {
+            if (nextPage <= 1) params.delete('page');
+            else params.set('page', String(nextPage));
+          }
+        }
+      });
+      window.history.replaceState(null, '', url);
+    },
+    [buildUrl],
+  );
+
+  const closeDetail = useCallback(() => {
+    if (detailPushedRef.current) {
+      detailPushedRef.current = false;
+      window.history.back();
+      return;
+    }
+    const url = buildUrl((params) => {
+      params.delete('appel');
+    });
+    window.history.replaceState(null, '', url);
+  }, [buildUrl]);
+
+  const toggleStats = useCallback(() => {
+    setStatsOpen((open) => {
+      if (!open) setStatsMounted(true);
+      return !open;
+    });
+  }, []);
+
+  const onSummary = useCallback((next: CallsSummary | null) => {
+    setSummary(next);
+  }, []);
+
+  const onMeta = useCallback((meta: { todayKey: string; timeZone: string }) => {
+    setTodayKey(meta.todayKey);
+  }, []);
+
+  const onPageState = useCallback((state: { page: number; totalPages: number; ids: string[] }) => {
+    pageStateRef.current = state;
+  }, []);
+
+  const onMessageChanged = useCallback(() => {
+    setMessageVersion((version) => version + 1);
+  }, []);
+
+  const handleCounts = useCallback((counts: { pending: number; done: number }) => {
+    setDoneCount(counts.done);
+    if (!legacyDoneHandledRef.current) {
+      legacyDoneHandledRef.current = true;
+      if (counts.pending === 0) setDoneDialogOpen(true);
+    }
+  }, []);
+
+  const openDoneDialog = useCallback(() => setDoneDialogOpen(true), []);
 
   return (
-    <div className="space-y-4 md:space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl md:text-2xl font-semibold tracking-tight">Appels</h1>
-        {!error && (
-          <span className="text-sm text-muted-foreground">
-            {total} appel{total > 1 ? 's' : ''}
-          </span>
+    <div className="space-y-3 md:space-y-4">
+      <header className="flex min-h-10 items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-3xl">
+          Appels
+        </h1>
+        <div className="flex min-h-10 items-center justify-end">
+          <PeriodMenu
+            periode={period.periode}
+            du={period.du}
+            au={period.au}
+            todayKey={todayKey}
+            onChange={changePeriod}
+          />
+        </div>
+      </header>
+
+      {summary ? (
+        <CallsKpiBand items={buildCallsKpiItems(summary)} />
+      ) : summary === undefined ? (
+        <CallsKpiBandSkeleton />
+      ) : null}
+
+      <div className="flex justify-center">
+        <button
+          type="button"
+          aria-expanded={statsOpen}
+          aria-controls="calls-stats-section"
+          onClick={toggleStats}
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-all duration-200 hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {statsOpen ? 'Réduire les statistiques' : 'Voir les statistiques'}
+          {statsOpen ? (
+            <ChevronUp size={14} aria-hidden="true" />
+          ) : (
+            <ChevronDown size={14} aria-hidden="true" />
+          )}
+        </button>
+      </div>
+
+      <div id="calls-stats-section" hidden={!statsOpen}>
+        {statsMounted && (
+          <PerformanceSection period={period} onMeta={onMeta} onPeriodChange={changePeriod} />
         )}
       </div>
 
-      <MessagesBlock />
+      <RequestsPanel
+        openDetail={openDetail}
+        onMessageChanged={onMessageChanged}
+        onCounts={handleCounts}
+        refreshKey={messageVersion}
+        forceExpanded={forceRequestsExpanded}
+      />
 
-      {error && <DataFetchError message={error} onRetry={fetchCalls} retrying={loading} />}
-      {calls.length === 0 ? (
-        error ? null : (
-          <p className="text-sm text-muted-foreground">
-            Aucun appel.{' '}
-            <Link
-              href="/dashboard/settings#settings-agent"
-              className="font-medium text-foreground underline underline-offset-4 transition-all duration-200 hover:text-primary"
-            >
-              Vérifier l’assistant
-            </Link>
-          </p>
-        )
-      ) : isCompact ? (
-        /* ========== MOBILE: Card List ========== */
-        <div className="space-y-2.5">
-          {calls.map((call) => (
-            <div
-              key={call.id}
-              role="button"
-              tabIndex={0}
-              className="rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  setTranscriptCall(call);
-                }
-              }}
-            >
-              <MobileDataCard
-                onClick={() => setTranscriptCall(call)}
-                title={call.callerPhone ? formatPhone(call.callerPhone) : 'Numéro masqué'}
-                subtitle={
-                  call.intent
-                    ? `${IntentLabel({ intent: call.intent })} · ${formatRelativeDateTime(call.createdAt)}`
-                    : formatRelativeDateTime(call.createdAt)
-                }
-                badge={<OutcomeBadge outcome={call.outcome} />}
-                details={[{ label: 'Durée', value: formatDuration(call.durationSec) }]}
-              />
-            </div>
-          ))}
-        </div>
-      ) : (
-        /* ========== DESKTOP: Table ========== */
-        <div className="suppernote-card overflow-hidden">
-          <div className="mobile-table-wrapper">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Appelant</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Durée</TableHead>
-                  <TableHead>Intention</TableHead>
-                  <TableHead>Issue</TableHead>
-                  <TableHead>Transcription</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {calls.map((call) => (
-                  <TableRow
-                    key={call.id}
-                    className="cursor-pointer transition-all duration-200 hover:bg-accent"
-                    tabIndex={0}
-                    onClick={() => setTranscriptCall(call)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        setTranscriptCall(call);
-                      }
-                    }}
-                  >
-                    <TableCell className="font-medium">
-                      {call.callerPhone ? formatPhone(call.callerPhone) : 'Numéro masqué'}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {formatRelativeDateTime(call.createdAt)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {formatDuration(call.durationSec)}
-                    </TableCell>
-                    <TableCell>
-                      <IntentLabel intent={call.intent} />
-                    </TableCell>
-                    <TableCell>
-                      <OutcomeBadge outcome={call.outcome} />
-                    </TableCell>
-                    <TableCell className="max-w-xs text-muted-foreground">
-                      <span className="block max-w-[200px] truncate">
-                        {call.transcript ? transcriptPreview(call.transcript) : '—'}
-                      </span>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+      <div ref={workspaceRef} className="w-full">
+        <div
+          className="grid items-start gap-3 md:gap-4"
+          style={
+            twoColumns
+              ? { gridTemplateColumns: 'minmax(0, 1fr) clamp(400px, 38%, 520px)' }
+              : undefined
+          }
+        >
+          <div className="min-w-0">
+            <HistoryTab
+              period={period}
+              selectedCallId={selectedCallId}
+              openDetail={openDetail}
+              search={searchQuery}
+              onSearchChange={setSearchQuery}
+              refreshKey={messageVersion}
+              compact={twoColumns}
+              doneCount={doneCount}
+              onOpenDone={openDoneDialog}
+              onMeta={onMeta}
+              onSummary={onSummary}
+              onPageState={onPageState}
+            />
           </div>
-        </div>
-      )}
 
-      {calls.length > 0 && calls.length < total && (
-        <div className="flex flex-col items-center gap-2">
-          {moreError && <p className="text-sm text-destructive">{moreError}</p>}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => void loadMore()}
-            disabled={loadingMore}
-            className="transition-all duration-200"
-          >
-            {loadingMore ? 'Chargement…' : `Afficher plus d'appels (${calls.length} sur ${total})`}
-          </Button>
-        </div>
-      )}
-
-      <Dialog open={!!transcriptCall} onOpenChange={(open) => !open && setTranscriptCall(null)}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Appel</DialogTitle>
-            <DialogDescription className="sr-only">
-              Informations et transcription de l’appel.
-            </DialogDescription>
-          </DialogHeader>
-          {transcriptCall && (
-            <div className="space-y-4 text-sm">
-              <dl className="grid grid-cols-2 gap-4">
-                <div>
-                  <dt className="text-muted-foreground">Appelant</dt>
-                  <dd>
-                    {transcriptCall.callerPhone
-                      ? formatPhone(transcriptCall.callerPhone)
-                      : 'Numéro masqué'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Date</dt>
-                  <dd>{formatRelativeDateTime(transcriptCall.createdAt)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Durée</dt>
-                  <dd>{formatDuration(transcriptCall.durationSec)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Intention</dt>
-                  <dd>
-                    <IntentLabel intent={transcriptCall.intent} />
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Issue</dt>
-                  <dd>
-                    <OutcomeBadge outcome={transcriptCall.outcome} />
-                  </dd>
-                </div>
-              </dl>
-              {transcriptCall.recordingStatus !== 'NOT_REQUESTED' && (
-                <div>
-                  <p className="mb-2 text-muted-foreground">Enregistrement</p>
-                  <RecordingPlayer call={transcriptCall} siteId={siteId} />
-                </div>
-              )}
-              <div>
-                <p className="mb-2 text-muted-foreground">Transcription</p>
-                <div className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap rounded-xl border border-border bg-background p-4 leading-relaxed">
-                  {transcriptCall.transcript || '—'}
-                </div>
-              </div>
-            </div>
+          {selectedCallId && (
+            <CallDetailPanel
+              callId={selectedCallId}
+              searchQuery={searchQuery}
+              variant={twoColumns ? 'inline' : 'fullscreen'}
+              onClose={closeDetail}
+              onNavigate={navigateDetail}
+              onMessageChanged={onMessageChanged}
+            />
           )}
-        </DialogContent>
-      </Dialog>
+        </div>
+      </div>
+
+      <DoneMessagesDialog
+        open={doneDialogOpen}
+        onOpenChange={setDoneDialogOpen}
+        openDetail={openDetail}
+        onMessageChanged={onMessageChanged}
+        refreshKey={messageVersion}
+      />
     </div>
   );
 }

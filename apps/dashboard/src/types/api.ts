@@ -131,6 +131,21 @@ export type ReservationState =
 /** Retard annoncé par le client au téléphone (dernier signalement, arrivée prévue). */
 export type ReportedDelay = { minutes: number; reportedAt: string; expectedAt: string };
 
+/** Conditions de confirmation exposées par l'API (additif, aucune donnée bancaire). */
+export type ConfirmationGuaranteeState =
+  | 'NONE'
+  | 'AWAITING'
+  | 'SATISFIED'
+  | 'FAILED'
+  | 'EXPIRED'
+  | 'CANCELLED';
+
+export type ConfirmationRequirements = {
+  requiresManualValidation: boolean;
+  requiresCardGuarantee: boolean;
+  guaranteeState: ConfirmationGuaranteeState;
+};
+
 export interface Reservation {
   id: string;
   reportedDelay?: ReportedDelay | null;
@@ -138,6 +153,8 @@ export interface Reservation {
   isVip?: boolean;
   restaurantId: string;
   reservedAt: string;
+  /** Créneau réel ; absent des anciennes lignes. Voir `reservationTime`. */
+  startsAt?: string | null;
   partySize: number;
   customerName: string;
   customerPhone: string | null;
@@ -150,6 +167,7 @@ export interface Reservation {
   channel?: 'PHONE' | 'WEB' | 'MCP' | 'OPENAI_RESERVE' | 'ADMIN' | 'API' | null;
   tableId: string | null;
   table?: { name: string } | null;
+  confirmationRequirements?: ConfirmationRequirements | null;
 }
 
 // ─── Call ───────────────────────────────────────────────────────────────
@@ -394,6 +412,8 @@ export interface PlanningReservation {
   reportedDelay?: ReportedDelay | null;
   /** Client marqué VIP dans le fichier client. */
   isVip?: boolean;
+  /** Conditions de confirmation (additif, aucune donnée bancaire sensible). */
+  confirmationRequirements?: ConfirmationRequirements | null;
 }
 
 // ─── ReactivationCampaign ───────────────────────────────────────────────

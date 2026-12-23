@@ -31,6 +31,15 @@ import type {
 } from '@/types/api';
 
 const accessMocks = vi.hoisted(() => ({ allowed: true }));
+// Les commandes de service attendent un rôle connu : ici un responsable, sites chargés.
+vi.mock('@/features/sites/site-context', () => ({
+  useSiteSelection: () => ({
+    activeSiteId: 'org_test',
+    // Même fuseau que l'appareil du test.
+    activeSite: { id: 'org_test', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    status: 'ready',
+  }),
+}));
 vi.mock('@/lib/use-service-copilot-access', () => ({
   useServiceCopilotAccess: () => ({ allowed: accessMocks.allowed }),
 }));

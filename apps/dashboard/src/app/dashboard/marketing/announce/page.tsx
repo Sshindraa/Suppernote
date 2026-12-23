@@ -352,7 +352,7 @@ function Composer({
   const categories = [...new Set(dishes.map((item) => item.category))];
   return (
     // Sur téléphone l'aperçu précède le bouton d'envoi ; sur grand écran il reste à droite.
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+    <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr]">
       <div className="min-w-0">
         {/* Une annonce enregistrée ne change plus : on la renvoie telle quelle. */}
         <fieldset disabled={sending || !!created} className="min-w-0 space-y-8">
@@ -470,7 +470,7 @@ function Composer({
       </div>
 
       {house && (
-        <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <MailPreview
             subject={subject}
             html={previewHtml(house, body, restaurant, {
@@ -482,7 +482,7 @@ function Composer({
       )}
 
       {dish && (
-        <div className="min-w-0 space-y-3 border-t border-border pt-4 lg:col-start-1">
+        <div className="min-w-0 space-y-3 border-t border-border pt-4 xl:col-start-1">
           {problem && problem !== audience.problem && problem !== dateProblem && (
             <p role="status" className="text-sm text-muted-foreground">
               {problem}

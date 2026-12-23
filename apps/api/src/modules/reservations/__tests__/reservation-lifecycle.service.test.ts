@@ -3,6 +3,7 @@ import type { PrismaClient, Reservation } from '@prisma/client';
 import { CapacityAwareAvailabilityService } from '../../floor-plan/availability-capacity-aware.service';
 import { TableAllocationService } from '../../floor-plan/table-allocation.service';
 import {
+  ReservationConfirmationBlockedError,
   ReservationLifecycleService,
   ReservationNotFoundError,
 } from '../reservation-lifecycle.service';
@@ -59,8 +60,13 @@ function makePrisma() {
     },
     reservationAuditLog: {
       create: vi.fn(),
+      findFirst: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
     },
-    reservationPayment: { findFirst: vi.fn().mockResolvedValue(null) },
+    reservationPayment: {
+      findFirst: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     agenticHold: {
       findUnique: vi.fn(),
     },
@@ -326,5 +332,258 @@ describe('ReservationLifecycleService', () => {
         actor: 'dashboard',
       }),
     ).rejects.toBeInstanceOf(ReservationNotFoundError);
+  });
+
+  describe('garde-fou validation humaine × empreinte', () => {
+    const future = () => new Date(Date.now() + 30 * 60 * 1000);
+    const pendingRow = () =>
+      makeReservation({
+        state: 'PENDING',
+        status: 'CONFIRMED',
+        channel: 'WEB',
+        isTest: false,
+        customerPhone: '+33600000001',
+        customerEmail: 'client@example.invalid',
+      });
+
+    function mockConditions(
+      tx: ReturnType<typeof makePrisma>['tx'],
+      audit: Record<string, unknown> | null,
+      payments: Array<Record<string, unknown>>,
+    ) {
+      vi.mocked(tx.reservationAuditLog.findFirst).mockResolvedValue(
+        audit ? ({ metadata: audit } as never) : null,
+      );
+      vi.mocked(tx.reservationPayment.findMany).mockResolvedValue(payments as never);
+    }
+
+    it('refuse la confirmation manuelle avant empreinte (409 GUARANTEE_PENDING, aucune mutation)', async () => {
+      const { prisma, tx } = makePrisma();
+      const previous = pendingRow();
+      vi.mocked(tx.reservation.findUnique).mockResolvedValue(previous);
+      mockConditions(tx, { requiresManualValidation: true, awaitingCardGuarantee: true }, [
+        {
+          status: 'REQUIRES_PAYMENT_METHOD',
+          expiresAt: future(),
+          policySnapshot: { type: 'CARD_GUARANTEE' },
+        },
+      ]);
+
+      await expect(
+        new ReservationLifecycleService(prisma).transition({
+          reservationId: previous.id,
+          restaurantId: previous.restaurantId,
+          toState: 'CONFIRMED',
+          actor: 'dashboard',
+        }),
+      ).rejects.toMatchObject({
+        name: ReservationConfirmationBlockedError.name,
+        code: 'GUARANTEE_PENDING',
+        statusCode: 409,
+      });
+      expect(tx.reservation.update).not.toHaveBeenCalled();
+      expect(tx.reservationAuditLog.create).not.toHaveBeenCalled();
+      expect(tx.outboxEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('refuse la confirmation manuelle quand l’empreinte est expirée ou échouée (jamais satisfaite)', async () => {
+      for (const status of ['EXPIRED', 'FAILED', 'CANCELLED'] as const) {
+        const { prisma, tx } = makePrisma();
+        const previous = pendingRow();
+        vi.mocked(tx.reservation.findUnique).mockResolvedValue(previous);
+        mockConditions(tx, { requiresManualValidation: true, awaitingCardGuarantee: true }, [
+          {
+            status,
+            expiresAt: new Date(Date.now() - 60_000),
+            policySnapshot: { type: 'CARD_GUARANTEE' },
+          },
+        ]);
+
+        await expect(
+          new ReservationLifecycleService(prisma).transition({
+            reservationId: previous.id,
+            restaurantId: previous.restaurantId,
+            toState: 'CONFIRMED',
+            actor: 'dashboard',
+          }),
+        ).rejects.toMatchObject({ code: 'GUARANTEE_PENDING', statusCode: 409 });
+        expect(tx.reservation.update).not.toHaveBeenCalled();
+        expect(tx.reservationAuditLog.create).not.toHaveBeenCalled();
+        expect(tx.outboxEvent.create).not.toHaveBeenCalled();
+      }
+    });
+
+    it('refuse la confirmation manuelle sur empreinte FAILED/EXPIRED/CANCELLED sans clé d’audit (demande historique)', async () => {
+      for (const status of ['EXPIRED', 'FAILED', 'CANCELLED'] as const) {
+        const { prisma, tx } = makePrisma();
+        const previous = pendingRow();
+        vi.mocked(tx.reservation.findUnique).mockResolvedValue(previous);
+        // Audit historique : seule la validation humaine est prouvée, pas `awaitingCardGuarantee`.
+        mockConditions(tx, { requiresManualValidation: true }, [
+          {
+            status,
+            expiresAt: new Date(Date.now() - 60_000),
+            policySnapshot: { type: 'CARD_GUARANTEE' },
+          },
+        ]);
+
+        await expect(
+          new ReservationLifecycleService(prisma).transition({
+            reservationId: previous.id,
+            restaurantId: previous.restaurantId,
+            toState: 'CONFIRMED',
+            actor: 'dashboard',
+          }),
+        ).rejects.toMatchObject({
+          name: ReservationConfirmationBlockedError.name,
+          code: 'GUARANTEE_PENDING',
+          statusCode: 409,
+        });
+        expect(tx.reservation.update).not.toHaveBeenCalled();
+        expect(tx.reservationAuditLog.create).not.toHaveBeenCalled();
+        expect(tx.outboxEvent.create).not.toHaveBeenCalled();
+      }
+    });
+
+    it('le webhook ne confirme pas une demande historique dont l’empreinte est FAILED sans clé d’audit', async () => {
+      const { prisma, tx } = makePrisma();
+      const previous = pendingRow();
+      vi.mocked(tx.reservation.findUnique).mockResolvedValue(previous);
+      mockConditions(tx, { requiresManualValidation: true }, [
+        {
+          status: 'FAILED',
+          expiresAt: null,
+          policySnapshot: { type: 'CARD_GUARANTEE' },
+        },
+      ]);
+
+      const result = await new ReservationLifecycleService(prisma).transition({
+        reservationId: previous.id,
+        restaurantId: previous.restaurantId,
+        toState: 'CONFIRMED',
+        onlyIfFromState: 'PENDING',
+        actor: 'payment:provider-webhook',
+        confirmationAuthority: 'payment',
+      });
+
+      expect(result.mutated).toBe(false);
+      expect(result.confirmationBlocked).toBe('AWAITING_CARD_GUARANTEE');
+      expect(tx.reservation.update).not.toHaveBeenCalled();
+      expect(tx.reservationAuditLog.create).not.toHaveBeenCalled();
+      expect(tx.outboxEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('confirme manuellement après empreinte, une seule fois (double clic idempotent)', async () => {
+      const { prisma, tx } = makePrisma();
+      const previous = pendingRow();
+      const confirmed = { ...previous, state: 'CONFIRMED' as const };
+      vi.mocked(tx.reservation.findUnique)
+        .mockResolvedValueOnce(previous)
+        .mockResolvedValueOnce(confirmed as never);
+      vi.mocked(tx.reservation.update).mockResolvedValue(confirmed);
+      vi.spyOn(CapacityAwareAvailabilityService, 'invalidateAvailability').mockResolvedValue(
+        undefined,
+      );
+      mockConditions(tx, { requiresManualValidation: true, awaitingCardGuarantee: true }, [
+        { status: 'AUTHORIZED', expiresAt: null, policySnapshot: { type: 'CARD_GUARANTEE' } },
+      ]);
+
+      const service = new ReservationLifecycleService(prisma);
+      const first = await service.transition({
+        reservationId: previous.id,
+        restaurantId: previous.restaurantId,
+        toState: 'CONFIRMED',
+        actor: 'dashboard',
+      });
+      const second = await service.transition({
+        reservationId: previous.id,
+        restaurantId: previous.restaurantId,
+        toState: 'CONFIRMED',
+        actor: 'dashboard',
+        allowAlreadyInTarget: true,
+      });
+
+      expect(first.mutated).toBe(true);
+      expect(second.mutated).toBe(false);
+      expect(tx.reservation.update).toHaveBeenCalledTimes(1);
+      expect(tx.outboxEvent.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('le webhook (autorité payment) ne franchit jamais une validation humaine requise', async () => {
+      const { prisma, tx } = makePrisma();
+      const previous = pendingRow();
+      vi.mocked(tx.reservation.findUnique).mockResolvedValue(previous);
+      mockConditions(tx, { requiresManualValidation: true, awaitingCardGuarantee: true }, [
+        { status: 'AUTHORIZED', expiresAt: null, policySnapshot: { type: 'CARD_GUARANTEE' } },
+      ]);
+
+      const result = await new ReservationLifecycleService(prisma).transition({
+        reservationId: previous.id,
+        restaurantId: previous.restaurantId,
+        toState: 'CONFIRMED',
+        onlyIfFromState: 'PENDING',
+        actor: 'payment:provider-webhook',
+        confirmationAuthority: 'payment',
+      });
+
+      expect(result.mutated).toBe(false);
+      expect(result.confirmationBlocked).toBe('AWAITING_MANUAL_VALIDATION');
+      expect(tx.reservation.update).not.toHaveBeenCalled();
+      expect(tx.reservationAuditLog.create).not.toHaveBeenCalled();
+      expect(tx.outboxEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('le webhook confirme automatiquement une empreinte seule enregistrée', async () => {
+      const { prisma, tx } = makePrisma();
+      const previous = pendingRow();
+      const confirmed = { ...previous, state: 'CONFIRMED' as const };
+      vi.mocked(tx.reservation.findUnique).mockResolvedValue(previous);
+      vi.mocked(tx.reservation.update).mockResolvedValue(confirmed);
+      vi.spyOn(CapacityAwareAvailabilityService, 'invalidateAvailability').mockResolvedValue(
+        undefined,
+      );
+      mockConditions(tx, { requiresManualValidation: false, awaitingCardGuarantee: true }, [
+        { status: 'AUTHORIZED', expiresAt: null, policySnapshot: { type: 'CARD_GUARANTEE' } },
+      ]);
+
+      const result = await new ReservationLifecycleService(prisma).transition({
+        reservationId: previous.id,
+        restaurantId: previous.restaurantId,
+        toState: 'CONFIRMED',
+        onlyIfFromState: 'PENDING',
+        actor: 'payment:provider-webhook',
+        confirmationAuthority: 'payment',
+      });
+
+      expect(result.mutated).toBe(true);
+      expect(tx.reservation.update).toHaveBeenCalledTimes(1);
+      expect(tx.outboxEvent.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('le webhook ne confirme pas si l’empreinte est encore attendue', async () => {
+      const { prisma, tx } = makePrisma();
+      const previous = pendingRow();
+      vi.mocked(tx.reservation.findUnique).mockResolvedValue(previous);
+      mockConditions(tx, { requiresManualValidation: false, awaitingCardGuarantee: true }, [
+        {
+          status: 'REQUIRES_PAYMENT_METHOD',
+          expiresAt: future(),
+          policySnapshot: { type: 'CARD_GUARANTEE' },
+        },
+      ]);
+
+      const result = await new ReservationLifecycleService(prisma).transition({
+        reservationId: previous.id,
+        restaurantId: previous.restaurantId,
+        toState: 'CONFIRMED',
+        onlyIfFromState: 'PENDING',
+        actor: 'payment:provider-webhook',
+        confirmationAuthority: 'payment',
+      });
+
+      expect(result.mutated).toBe(false);
+      expect(result.confirmationBlocked).toBe('AWAITING_CARD_GUARANTEE');
+      expect(tx.reservation.update).not.toHaveBeenCalled();
+    });
   });
 });

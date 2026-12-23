@@ -1,5 +1,10 @@
 import { Prisma } from '@prisma/client';
 import { reportedDelaysFor, type ReportedDelay } from '../reservations/reported-delay';
+import {
+  confirmationRequirementsOf,
+  loadConfirmationConditionsForReservations,
+  type ConfirmationRequirements,
+} from '../reservations/reservation-confirmation-conditions';
 import type {
   PrismaClient,
   Section,
@@ -104,6 +109,8 @@ export type PlanningReservation = {
   reportedDelay: ReportedDelay | null;
   /** Client marqué VIP dans le fichier client. */
   isVip: boolean;
+  /** Conditions de confirmation (additif, aucune donnée bancaire sensible). */
+  confirmationRequirements: ConfirmationRequirements;
 };
 
 /**
@@ -656,10 +663,15 @@ export class FloorPlanService {
     }
 
     const delays = await reportedDelaysFor(this.prisma, reservations);
+    const conditions = await loadConfirmationConditionsForReservations(this.prisma, {
+      restaurantId,
+      reservationIds: reservations.map((reservation) => reservation.id),
+    });
 
     return reservations.map((r) => {
       const table = r.tableId ? (tableMap.get(r.tableId) ?? null) : null;
       const section = table?.sectionId ? (sectionMap.get(table.sectionId) ?? null) : null;
+      const resolved = conditions.get(r.id);
       return {
         id: r.id,
         tableId: r.tableId,
@@ -674,6 +686,13 @@ export class FloorPlanService {
         paidAt: paidAtByReservation.get(r.id) ?? null,
         reportedDelay: delays.get(r.id) ?? null,
         isVip: r.customer?.isVip ?? false,
+        confirmationRequirements: resolved
+          ? confirmationRequirementsOf(resolved)
+          : {
+              requiresManualValidation: false,
+              requiresCardGuarantee: false,
+              guaranteeState: 'NONE',
+            },
       };
     });
   }

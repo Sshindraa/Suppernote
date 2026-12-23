@@ -7,6 +7,12 @@ vi.mock('../../../shared/db/client', () => ({
     reservation: {
       findMany: vi.fn(),
     },
+    reservationAuditLog: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    reservationPayment: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
   },
 }));
 
@@ -61,8 +67,46 @@ describe('ReservationService.findByRestaurant', () => {
         ...reservation,
         overbooked: auditLog.length > 0,
         isVip: false,
+        confirmationRequirements: {
+          requiresManualValidation: false,
+          requiresCardGuarantee: false,
+          guaranteeState: 'NONE',
+        },
       })),
     );
+  });
+
+  it('expose les conditions de confirmation (audit de création + empreinte)', async () => {
+    vi.mocked(db.reservation.findMany).mockResolvedValue([
+      {
+        id: 'r-pending',
+        reservedAt: new Date('2099-06-05T19:00:00'),
+        partySize: 4,
+        table: null,
+        auditLog: [],
+      },
+    ] as unknown as Awaited<ReturnType<typeof db.reservation.findMany>>);
+    vi.mocked(db.reservationAuditLog.findMany).mockResolvedValue([
+      {
+        reservationId: 'r-pending',
+        metadata: { requiresManualValidation: true, awaitingCardGuarantee: true },
+      },
+    ] as never);
+    vi.mocked(db.reservationPayment.findMany).mockResolvedValue([
+      {
+        reservationId: 'r-pending',
+        status: 'AUTHORIZED',
+        expiresAt: null,
+        policySnapshot: { type: 'CARD_GUARANTEE' },
+      },
+    ] as never);
+
+    const rows = await ReservationService.findByRestaurant('rest-123');
+    expect(rows[0]?.confirmationRequirements).toEqual({
+      requiresManualValidation: true,
+      requiresCardGuarantee: true,
+      guaranteeState: 'SATISFIED',
+    });
   });
 
   it('applique la pagination à la requête du restaurant', async () => {

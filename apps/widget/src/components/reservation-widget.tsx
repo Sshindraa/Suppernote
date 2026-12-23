@@ -62,7 +62,9 @@ type HoldResponse = {
 type ConfirmResponse = {
   managementUrl?: string;
   reservationId: string;
-  status: 'confirmed';
+  status: 'confirmed' | 'awaiting_card_guarantee' | 'awaiting_validation';
+  customerStatus?: string;
+  state?: string;
   restaurantName: string;
   date: string;
   time: string;
@@ -446,6 +448,10 @@ export function ReservationWidget() {
 
   // Étape 4 : confirmation
   if (step === 'confirmed' && confirmation) {
+    const awaitingValidation =
+      confirmation.status === 'awaiting_validation' ||
+      confirmation.customerStatus === 'AWAITING_RESTAURANT_VALIDATION' ||
+      confirmation.customerStatus === 'AWAITING_CARD_GUARANTEE';
     const dateLabel = new Date(`${confirmation.date}T${confirmation.time}`).toLocaleString(
       'fr-FR',
       {
@@ -462,10 +468,22 @@ export function ReservationWidget() {
         role="status"
         aria-live="polite"
       >
-        <div className="flex items-center gap-2 text-primary">
-          <CheckCircle2 size={20} />
-          <p className="font-semibold">C&apos;est réservé !</p>
+        <div
+          className={cn(
+            'flex items-center gap-2',
+            awaitingValidation ? 'text-foreground' : 'text-primary',
+          )}
+        >
+          {awaitingValidation ? <Clock size={20} /> : <CheckCircle2 size={20} />}
+          <p className="font-semibold">
+            {awaitingValidation ? 'Demande enregistrée' : 'C\u2019est réservé !'}
+          </p>
         </div>
+        {awaitingValidation && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Votre demande est en attente de validation par le restaurant.
+          </p>
+        )}
         <p className="mt-2 text-sm text-muted-foreground">
           {confirmation.restaurantName || input.restaurant_name || 'Le restaurant'} vous attend le{' '}
           <strong className="text-foreground">{dateLabel}</strong> pour{' '}

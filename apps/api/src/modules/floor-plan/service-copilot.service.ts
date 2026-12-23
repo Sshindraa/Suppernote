@@ -43,6 +43,14 @@ export interface ServiceCopilotRecommendation {
     fromServer?: string;
     toServer?: string;
     activeTables?: number;
+    /** Heure initiale de la réservation (début prévu avant tout retard annoncé). */
+    initialStartsAt?: string;
+    /** Heure d'arrivée attendue après un retard annoncé (max(début, signalement) + minutes annoncées). */
+    expectedArrivalAt?: string;
+    /** Identifiant du signalement de retard à l'origine de la recommandation. */
+    delayReportId?: string;
+    /** Minutes de retard annoncées par le client (reported-delay uniquement). */
+    reportedDelayMinutes?: number;
   };
 }
 
@@ -239,12 +247,70 @@ export class ServiceCopilotService {
     return currentRecommendations.slice(0, 3);
   }
 
+  /**
+   * Recommandations qui exigent réellement une intervention humaine immédiate :
+   * retard annoncé et réservation en retard. Contrairement à `getRecommendations`,
+   * ce sous-ensemble n'est pas plafonné à 3 et ne calcule ni les tables bientôt
+   * libres, ni la file d'attente, ni le rééquilibrage (suggestions facultatives).
+   * Les règles et l'expiration sont exactement celles de `getRecommendations`.
+   */
+  async getActionableRecommendations(
+    restaurantId: string,
+    now = new Date(),
+  ): Promise<ServiceCopilotRecommendation[]> {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { timezone: true },
+    });
+    const timeZone = restaurant?.timezone ?? 'Europe/Paris';
+    const lateThreshold = new Date(now.getTime() - LATE_THRESHOLD_MINUTES * 60_000);
+    const lateWindowStart = new Date(now.getTime() - LATE_WINDOW_AFTER_STARTS_MINUTES * 60_000);
+
+    const [lateReservations, reportedDelays] = await Promise.all([
+      this.fetchLateReservations(restaurantId, lateWindowStart, lateThreshold),
+      this.fetchReportedDelays(restaurantId, now),
+    ]);
+
+    const recommendations: ServiceCopilotRecommendation[] = [];
+    const seen = new Set<string>();
+    for (const delay of reportedDelays) {
+      this.addUnique(recommendations, seen, this.buildReportedDelayRecommendation(delay, timeZone));
+    }
+
+    // Un client qui a prévenu n'est « en retard » qu'au-delà de l'arrivée annoncée + le seuil habituel.
+    const announcedArrivalLimit = new Map<string, number>();
+    for (const delay of reportedDelays) {
+      const startsAt = delay.reservation?.startsAt;
+      if (!delay.reservationId || !startsAt) continue;
+      const delayMinutes = (delay.metadata as { delayMinutes: number }).delayMinutes;
+      const announcedAt = Math.max(startsAt.getTime(), delay.createdAt.getTime());
+      const limit = announcedAt + (delayMinutes + LATE_THRESHOLD_MINUTES) * 60_000;
+      const previous = announcedArrivalLimit.get(delay.reservationId) ?? 0;
+      announcedArrivalLimit.set(delay.reservationId, Math.max(previous, limit));
+    }
+
+    for (const reservation of lateReservations) {
+      const limit = announcedArrivalLimit.get(reservation.id);
+      if (limit !== undefined && now.getTime() < limit) continue;
+      const rec = this.buildLateReservationRecommendation(reservation, now, timeZone);
+      if (rec) this.addUnique(recommendations, seen, rec);
+    }
+
+    return recommendations
+      .filter((recommendation) => new Date(recommendation.expiresAt).getTime() > now.getTime())
+      .sort((a, b) => {
+        const priorityDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+        if (priorityDiff !== 0) return priorityDiff;
+        return new Date(a.expiresAt).getTime() - new Date(b.expiresAt).getTime();
+      });
+  }
+
   private async fetchReportedDelays(restaurantId: string, now: Date) {
     const logs = await this.prisma.reservationAuditLog.findMany({
       where: {
         event: 'reservation_delay_reported',
         createdAt: { gte: new Date(now.getTime() - 4 * 60 * 60_000) },
-        reservation: { restaurantId, state: 'CONFIRMED' },
+        reservation: { restaurantId, state: 'CONFIRMED', isTest: false },
       },
       select: {
         id: true,
@@ -254,7 +320,6 @@ export class ServiceCopilotService {
         reservation: { select: { customerName: true, startsAt: true } },
       },
       orderBy: { createdAt: 'desc' },
-      take: 20,
     });
     const reported = logs.filter(
       (log) =>
@@ -270,17 +335,23 @@ export class ServiceCopilotService {
       where: {
         event: 'reservation_delay_recovered',
         reservationId: { in: reservationIds },
+        reservation: { restaurantId, isTest: false },
       },
+      orderBy: { createdAt: 'asc' },
       select: { reservationId: true, createdAt: true },
     });
-    const recoveredAt = new Map(
-      recovered.flatMap((log) =>
-        log.reservationId ? [[log.reservationId, log.createdAt] as const] : [],
-      ),
-    );
+    // Plusieurs récupérations possibles : seule la plus récente compte pour décider si un
+    // signalement postérieur reste actif.
+    const recoveredAt = new Map<string, number>();
+    for (const log of recovered) {
+      if (!log.reservationId) continue;
+      const previous = recoveredAt.get(log.reservationId) ?? 0;
+      const at = log.createdAt.getTime();
+      if (at > previous) recoveredAt.set(log.reservationId, at);
+    }
     return reported.filter((log) => {
       const recovery = log.reservationId ? recoveredAt.get(log.reservationId) : undefined;
-      return !recovery || recovery.getTime() < log.createdAt.getTime();
+      return recovery === undefined || recovery < log.createdAt.getTime();
     });
   }
 
@@ -309,6 +380,18 @@ export class ServiceCopilotService {
       metrics: {
         minutesLate: delayMinutes,
         customerName: delay.reservation?.customerName ?? undefined,
+        ...(delay.reservation?.startsAt
+          ? { initialStartsAt: delay.reservation.startsAt.toISOString() }
+          : {}),
+        expectedArrivalAt: new Date(
+          Math.max(
+            delay.createdAt.getTime(),
+            delay.reservation?.startsAt?.getTime() ?? delay.createdAt.getTime(),
+          ) +
+            delayMinutes * 60_000,
+        ).toISOString(),
+        delayReportId: delay.id,
+        reportedDelayMinutes: delayMinutes,
       },
     };
   }
@@ -408,14 +491,15 @@ export class ServiceCopilotService {
     list.push(rec);
   }
 
-  private fetchLateReservations(
+  private async fetchLateReservations(
     restaurantId: string,
     lateWindowStart: Date,
     lateThreshold: Date,
   ): Promise<ReservationWithTable[]> {
-    return this.prisma.reservation.findMany({
+    const rows = (await this.prisma.reservation.findMany({
       where: {
         restaurantId,
+        isTest: false,
         state: 'CONFIRMED',
         startsAt: { not: null, gte: lateWindowStart, lt: lateThreshold },
       },
@@ -425,13 +509,15 @@ export class ServiceCopilotService {
         customerName: true,
         partySize: true,
         state: true,
+        isTest: true,
         startsAt: true,
         endsAt: true,
         tableId: true,
         table: { select: { name: true } },
       },
       orderBy: { startsAt: 'asc' },
-    }) as Promise<ReservationWithTable[]>;
+    })) as Array<ReservationWithTable & { isTest?: boolean }>;
+    return rows.filter((row) => row.isTest !== true);
   }
 
   private fetchSeatedReservations(
@@ -510,6 +596,7 @@ export class ServiceCopilotService {
       metrics: {
         minutesLate,
         customerName: reservation.customerName,
+        initialStartsAt: reservation.startsAt.toISOString(),
       },
     };
   }

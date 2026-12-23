@@ -1,7 +1,16 @@
-import { FastifyInstance } from 'fastify';
+import { FastifyInstance, FastifyReply } from 'fastify';
+import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { requireOrg } from '../../plugins/clerk';
 import { ReservationService, RESERVATION_REPLAY_SCOPE_MISMATCH } from './reservation.service';
+import {
+  ReservationConfirmationBlockedError,
+  StaleConfirmationError,
+} from './reservation-lifecycle.service';
+import {
+  InvalidStateInvariantError,
+  InvalidStateTransitionError,
+} from '../../shared/reservations/reservation-state-machine.js';
 import { requireReservationService } from './reservation-auth';
 import {
   AvailabilityQuerySchema,
@@ -63,6 +72,44 @@ const UpdateReservationSchema = z.object({
   customerName: z.string().min(1).max(200).optional(),
   partySize: z.number().int().min(1).max(MAX_PARTY_SIZE_HARD_LIMIT).optional(),
 });
+
+// Précondition d'une confirmation : les faits lus par la personne qui confirme.
+const ExpectedSchema = z
+  .object({
+    startsAt: z.string().datetime({ offset: true }),
+    partySize: z.number().int().min(1).max(MAX_PARTY_SIZE_HARD_LIMIT),
+  })
+  .strict();
+
+// Route dédiée : la précondition est obligatoire et rien d'autre ne passe. Une API qui ne la connaît
+// pas répond 404 : un retour arrière ne peut pas confirmer sans comparer.
+const ConfirmReservationSchema = z.object({ expected: ExpectedSchema }).strict();
+
+// Absence : même principe, l'état et le créneau affichés sont obligatoires. Une API qui ne connaît
+// pas la route répond 404 : jamais d'absence écrite sans comparaison.
+const NoShowReservationSchema = z
+  .object({
+    expected: z
+      .object({
+        startsAt: z.string().datetime({ offset: true }),
+        state: z.enum(['CONFIRMED', 'SEATED']),
+      })
+      .strict(),
+  })
+  .strict();
+
+// PATCH : précondition facultative, les anciens clients ne l'envoient pas. Hors
+// d'UpdateReservationSchema : StaffModificationSchema en dérive.
+const PatchReservationSchema = UpdateReservationSchema.extend({
+  expected: ExpectedSchema.optional(),
+}).refine(
+  (body) =>
+    !body.expected ||
+    (body.status === 'CONFIRMED' &&
+      body.partySize === undefined &&
+      body.customerName === undefined),
+  { message: 'La précondition accompagne une confirmation seule.', path: ['expected'] },
+);
 
 const StaffModificationSchema = UpdateReservationSchema.omit({ status: true }).extend({
   startsAt: z.string().datetime({ offset: true }).optional(),
@@ -410,12 +457,64 @@ export async function reservationRoutes(app: FastifyInstance) {
     },
   );
 
+  /** Écriture commune au PATCH et à la confirmation : mêmes refus métier, mêmes codes. */
+  async function updateReservation(
+    reply: FastifyReply,
+    id: string,
+    restaurantId: string,
+    data: Prisma.ReservationUpdateInput,
+    expected?: { startsAt: string; partySize?: number; state?: 'CONFIRMED' | 'SEATED' },
+  ) {
+    try {
+      const updated = expected
+        ? await ReservationService.update(id, restaurantId, data, undefined, {
+            ...expected,
+            startsAt: new Date(expected.startsAt),
+          })
+        : await ReservationService.update(id, restaurantId, data);
+      return reply.send(updated);
+    } catch (err) {
+      if (
+        err instanceof ReservationConfirmationBlockedError ||
+        err instanceof StaleConfirmationError
+      ) {
+        return reply.status(err.statusCode).send({ error: err.message, code: err.code });
+      }
+      if (err instanceof InvalidStateTransitionError || err instanceof InvalidStateInvariantError) {
+        return reply.status(409).send({ error: err.message });
+      }
+      throw err;
+    }
+  }
+
   app.patch('/reservations/:id', { preHandler: requireOrg() }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = UpdateReservationSchema.parse(req.body);
+    const { expected, ...body } = PatchReservationSchema.parse(req.body);
+    return updateReservation(reply, id, req.restaurantId!, body, expected);
+  });
+
+  app.post('/reservations/:id/confirm', { preHandler: requireOrg() }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { expected } = ConfirmReservationSchema.parse(req.body);
     const restaurantId = req.restaurantId!;
-    const updated = await ReservationService.update(id, restaurantId, body);
-    return reply.send(updated);
+    const known = await db.reservation.findFirst({
+      where: { id, restaurantId },
+      select: { id: true },
+    });
+    if (!known) return reply.status(404).send({ error: 'Réservation introuvable.' });
+    return updateReservation(reply, id, restaurantId, { status: 'CONFIRMED' }, expected);
+  });
+
+  app.post('/reservations/:id/no-show', { preHandler: requireOrg() }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { expected } = NoShowReservationSchema.parse(req.body);
+    const restaurantId = req.restaurantId!;
+    const known = await db.reservation.findFirst({
+      where: { id, restaurantId },
+      select: { id: true },
+    });
+    if (!known) return reply.status(404).send({ error: 'Réservation introuvable.' });
+    return updateReservation(reply, id, restaurantId, { status: 'NO_SHOW' }, expected);
   });
 
   app.delete('/reservations/:id', { preHandler: requireOrg() }, async (req, reply) => {

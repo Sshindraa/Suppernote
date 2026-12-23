@@ -64,6 +64,27 @@ describe('page d’empreinte bancaire', () => {
     expect(await screen.findByText('Votre réservation est confirmée')).toBeInTheDocument();
   });
 
+  it('après carte enregistrée avec validation requise : attente du restaurant, jamais « confirmée »', async () => {
+    openAt(`?r=exemple&t=${TOKEN}&retour=ok`);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          ...status,
+          status: 'awaiting_validation',
+          customerStatus: 'AWAITING_RESTAURANT_VALIDATION',
+        }),
+      ),
+    );
+    render(<CardGuaranteeView />);
+    expect(
+      await screen.findByText(
+        'Votre carte a bien été enregistrée. Votre demande est en attente de validation par le restaurant.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Votre réservation est confirmée')).not.toBeInTheDocument();
+  });
+
   it('explique un lien incomplet', async () => {
     openAt('?r=exemple');
     vi.stubGlobal('fetch', vi.fn());

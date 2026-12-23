@@ -22,7 +22,8 @@ describe('computeRoi', () => {
   it('estime les commissions uniquement sur les réservations en ligne', async () => {
     const { computeRoi } = await import('../roi.service');
     const roi = await computeRoi('r1', '2026-05');
-    expect(roi.totalCouverts).toBe(44);
+    expect(roi.totalCouverts).toBe(35);
+    expect(roi.totalReservations).toBe(7);
     expect(roi.theforkSavings).toBe(42);
     expect(roi.sokarMonthlyCost).toBe(199);
     expect(roi.roiMultiplier).toBe(0.2);

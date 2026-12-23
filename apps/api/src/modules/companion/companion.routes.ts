@@ -2,7 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireOrg } from '../../plugins/clerk';
 import { env } from '../../env';
+import { db } from '../../shared/db/client';
 import { checkRateLimit } from '../../shared/redis/rate-limit';
+import { normalizeRestaurantTimeZone } from '../../shared/timezone/restaurant-day';
 import { answerCompanion, CompanionUpstreamError, companionDayKey } from './companion.service';
 import { BRIEF_LANGUAGES, cachedBrief, computeBrief } from './brief';
 import { computeTonight } from './tonight';
@@ -77,8 +79,14 @@ export async function companionRoutes(app: FastifyInstance) {
     }
 
     const restaurantId = req.restaurantId as string;
+    const restaurant = await db.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { timezone: true },
+    });
+    const timeZone = normalizeRestaurantTimeZone(restaurant?.timezone);
+    const now = new Date();
     const withinQuota = await checkRateLimit(
-      `companion:${restaurantId}:${companionDayKey(new Date())}`,
+      `companion:${restaurantId}:${companionDayKey(now, timeZone)}`,
       DAILY_MESSAGE_LIMIT,
       DAY_SECONDS,
     );
@@ -91,7 +99,12 @@ export async function companionRoutes(app: FastifyInstance) {
 
     try {
       return reply.send(
-        await answerCompanion({ restaurantId, messages: body.messages, log: req.log }),
+        await answerCompanion({
+          restaurantId,
+          messages: body.messages,
+          log: req.log,
+          timeZone,
+        }),
       );
     } catch (error) {
       if (error instanceof CompanionUpstreamError) {

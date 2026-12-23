@@ -217,6 +217,8 @@ describe('reservation payment foundation', () => {
       paymentId: 'payment-1',
       resultingStatus: ReservationPaymentStatus.CAPTURED,
     } as never);
+    vi.mocked(db.reservationAuditLog.findFirst).mockResolvedValue(null as never);
+    vi.mocked(db.reservationPayment.findMany).mockResolvedValue([] as never);
     vi.mocked(db.reservation.findUnique).mockResolvedValue({
       id: RESERVATION_ID,
       restaurantId: RESTAURANT_ID,
@@ -267,6 +269,151 @@ describe('reservation payment foundation', () => {
         fromState: 'PENDING',
         toState: 'CONFIRMED',
       }),
+    });
+  });
+
+  it('non-régression : le webhook ne confirme pas une réservation PENDING dont l’audit de création exige une validation manuelle', async () => {
+    const pending = paymentRow({
+      status: ReservationPaymentStatus.REQUIRES_PAYMENT_METHOD,
+      lastProviderEventAt: null,
+      stripePaymentIntentId: 'pi_manual',
+    });
+    const captured = paymentRow({
+      status: ReservationPaymentStatus.CAPTURED,
+      stripePaymentIntentId: 'pi_manual',
+      lastProviderEventAt: new Date('2026-12-21T10:01:00.000Z'),
+      policySnapshot: { type: 'CARD_GUARANTEE' },
+    });
+    vi.mocked(db.reservationPaymentEvent.findUnique).mockResolvedValue(null);
+    vi.mocked(db.reservationPayment.findFirst).mockResolvedValue(pending as never);
+    vi.mocked(db.reservationPayment.update).mockResolvedValue(captured as never);
+    vi.mocked(db.reservationPaymentEvent.create).mockResolvedValue({
+      id: 'event-manual',
+      paymentId: 'payment-1',
+      resultingStatus: ReservationPaymentStatus.CAPTURED,
+    } as never);
+    vi.mocked(db.reservationAuditLog.findFirst).mockResolvedValue({
+      metadata: { requiresManualValidation: true, awaitingCardGuarantee: true },
+    } as never);
+    vi.mocked(db.reservationPayment.findMany).mockResolvedValue([
+      {
+        status: ReservationPaymentStatus.CAPTURED,
+        expiresAt: null,
+        policySnapshot: { type: 'CARD_GUARANTEE' },
+        createdAt: NOW,
+      },
+    ] as never);
+    vi.mocked(db.reservation.findUnique).mockResolvedValue({
+      id: RESERVATION_ID,
+      restaurantId: RESTAURANT_ID,
+      partySize: 4,
+      customerName: 'Client Fictif',
+      customerPhone: null,
+      reservedAt: NOW,
+      startsAt: NOW,
+      endsAt: new Date(NOW.getTime() + 2 * 60 * 60 * 1000),
+      tableId: null,
+      status: 'CONFIRMED',
+      state: 'PENDING',
+      consumedHoldId: null,
+    } as never);
+    vi.mocked(db.reservation.update).mockResolvedValue({
+      id: RESERVATION_ID,
+      restaurantId: RESTAURANT_ID,
+      status: 'CONFIRMED',
+      state: 'CONFIRMED',
+    } as never);
+    vi.mocked(db.reservationAuditLog.create).mockResolvedValue({ id: 'audit-manual' } as never);
+
+    const result = await applyReservationPaymentProviderEvent({
+      restaurantId: RESTAURANT_ID,
+      paymentId: 'payment-1',
+      providerEventId: 'evt_manual',
+      eventType: 'payment_intent.succeeded',
+      occurredAt: new Date('2026-12-21T10:01:00.000Z'),
+      payloadHash: 'b'.repeat(64),
+      amount: '25.00',
+      currency: 'EUR',
+      stripePaymentIntentId: 'pi_manual',
+    });
+
+    expect(result.reservationConfirmed).toBe(false);
+    expect(result.confirmationBlocked).toBe('AWAITING_MANUAL_VALIDATION');
+    expect(db.reservation.update).not.toHaveBeenCalled();
+    expect(db.reservationAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('cas symétrique : sans validation manuelle, le webhook confirme l’empreinte enregistrée', async () => {
+    const pending = paymentRow({
+      status: ReservationPaymentStatus.REQUIRES_PAYMENT_METHOD,
+      lastProviderEventAt: null,
+      stripePaymentIntentId: 'pi_auto',
+      policySnapshot: { type: 'CARD_GUARANTEE' },
+    });
+    const authorized = paymentRow({
+      status: ReservationPaymentStatus.AUTHORIZED,
+      stripePaymentIntentId: 'pi_auto',
+      lastProviderEventAt: new Date('2026-12-21T10:01:00.000Z'),
+      policySnapshot: { type: 'CARD_GUARANTEE' },
+    });
+    vi.mocked(db.reservationPaymentEvent.findUnique).mockResolvedValue(null);
+    vi.mocked(db.reservationPayment.findFirst).mockResolvedValue(pending as never);
+    vi.mocked(db.reservationPayment.update).mockResolvedValue(authorized as never);
+    vi.mocked(db.reservationPaymentEvent.create).mockResolvedValue({
+      id: 'event-auto',
+      paymentId: 'payment-1',
+      resultingStatus: ReservationPaymentStatus.AUTHORIZED,
+    } as never);
+    vi.mocked(db.reservationAuditLog.findFirst).mockResolvedValue({
+      metadata: { requiresManualValidation: false, awaitingCardGuarantee: true },
+    } as never);
+    vi.mocked(db.reservationPayment.findMany).mockResolvedValue([
+      {
+        status: ReservationPaymentStatus.AUTHORIZED,
+        expiresAt: null,
+        policySnapshot: { type: 'CARD_GUARANTEE' },
+        createdAt: NOW,
+      },
+    ] as never);
+    vi.mocked(db.reservation.findUnique).mockResolvedValue({
+      id: RESERVATION_ID,
+      restaurantId: RESTAURANT_ID,
+      partySize: 2,
+      customerName: 'Client Fictif',
+      customerPhone: null,
+      reservedAt: NOW,
+      startsAt: NOW,
+      endsAt: new Date(NOW.getTime() + 2 * 60 * 60 * 1000),
+      tableId: null,
+      status: 'CONFIRMED',
+      state: 'PENDING',
+      consumedHoldId: null,
+    } as never);
+    vi.mocked(db.reservation.update).mockResolvedValue({
+      id: RESERVATION_ID,
+      restaurantId: RESTAURANT_ID,
+      status: 'CONFIRMED',
+      state: 'CONFIRMED',
+    } as never);
+    vi.mocked(db.reservationAuditLog.create).mockResolvedValue({ id: 'audit-auto' } as never);
+
+    const result = await applyReservationPaymentProviderEvent({
+      restaurantId: RESTAURANT_ID,
+      paymentId: 'payment-1',
+      providerEventId: 'evt_auto',
+      eventType: 'setup_intent.succeeded',
+      occurredAt: new Date('2026-12-21T10:01:00.000Z'),
+      payloadHash: 'c'.repeat(64),
+      amount: '25.00',
+      currency: 'EUR',
+      stripeSetupIntentId: 'seti_auto',
+      stripePaymentMethodId: 'pm_auto',
+    });
+
+    expect(result.reservationConfirmed).toBe(true);
+    expect(db.reservation.update).toHaveBeenCalledWith({
+      where: { id: RESERVATION_ID, restaurantId: RESTAURANT_ID },
+      data: { state: 'CONFIRMED', status: 'CONFIRMED' },
     });
   });
 });

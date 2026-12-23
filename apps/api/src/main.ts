@@ -42,6 +42,8 @@ import { callRoutes } from './modules/calls/call.routes';
 import { voiceReadRoutes } from './modules/voice/voice-read.routes';
 import { dashboardRoutes } from './modules/dashboard/dashboard.routes';
 import { companionRoutes } from './modules/companion/companion.routes';
+import { decisionRoutes } from './modules/decisions/decision.routes';
+import { serviceContextRoutes } from './modules/service-context/service-context.routes';
 import { reactivationRoutes } from './modules/dashboard/reactivation.routes';
 import { authSyncRoutes } from './modules/auth/auth.routes';
 import { testRoutes } from './modules/test/test.routes';
@@ -270,6 +272,8 @@ export async function buildApp() {
   await app.register(voiceReadRoutes);
   await app.register(dashboardRoutes);
   await app.register(companionRoutes);
+  await app.register(decisionRoutes);
+  await app.register(serviceContextRoutes);
   await app.register(reactivationRoutes);
   await app.register(authSyncRoutes);
   await app.register(agenticAdminRoutes);

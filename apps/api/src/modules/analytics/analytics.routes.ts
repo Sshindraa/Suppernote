@@ -3,6 +3,18 @@ import { z } from 'zod';
 import { db } from '../../shared/db/client';
 import { requireOrg } from '../../plugins/clerk';
 import { computeRoi } from './roi.service';
+import {
+  normalizeRestaurantTimeZone,
+  resolveRestaurantMonth,
+} from '../../shared/timezone/restaurant-day';
+
+async function restaurantTimeZone(restaurantId: string): Promise<string> {
+  const restaurant = await db.restaurant.findUnique({
+    where: { id: restaurantId },
+    select: { timezone: true },
+  });
+  return normalizeRestaurantTimeZone(restaurant?.timezone);
+}
 
 const AnalyticsQuerySchema = z.object({
   // restaurantId comes from requireOrg() / Clerk org context. Do not accept
@@ -20,9 +32,10 @@ export async function analyticsRoutes(app: FastifyInstance) {
   app.get('/analytics/latency', { preHandler: requireOrg() }, async (req, reply) => {
     const query = AnalyticsQuerySchema.parse(req.query);
     const { period } = query;
-    const [year, month] = period.split('-').map(Number);
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 0, 23, 59, 59, 999);
+    const timeZone = await restaurantTimeZone(req.restaurantId!);
+    const month = resolveRestaurantMonth(period, timeZone);
+    const start = month.from;
+    const end = month.to;
 
     const [statistics, traces] = await Promise.all([
       db.$queryRaw<Array<{ total: number; p50: number | null; p95: number | null }>>`
@@ -30,7 +43,7 @@ export async function analyticsRoutes(app: FastifyInstance) {
           SELECT t.total_e2e_ms
           FROM latency_traces t JOIN calls c ON c.id = t.call_id
           WHERE c.restaurant_id = ${req.restaurantId!}
-            AND c.created_at >= ${start} AND c.created_at <= ${end}
+            AND c.created_at >= ${start} AND c.created_at < ${end}
         ), ranked AS (
           SELECT total_e2e_ms, row_number() OVER (ORDER BY total_e2e_ms) AS position,
             count(*) OVER () AS n
@@ -45,7 +58,7 @@ export async function analyticsRoutes(app: FastifyInstance) {
         where: {
           call: {
             restaurantId: req.restaurantId!,
-            createdAt: { gte: start, lte: end },
+            createdAt: { gte: start, lt: end },
           },
         },
         orderBy: { totalE2eMs: { sort: 'desc', nulls: 'first' } },
@@ -75,9 +88,10 @@ export async function analyticsRoutes(app: FastifyInstance) {
   app.get('/analytics/voice', { preHandler: requireOrg() }, async (req, reply) => {
     const query = AnalyticsQuerySchema.parse(req.query);
     const { period } = query;
-    const [year, month] = period.split('-').map(Number);
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 0, 23, 59, 59, 999);
+    const timeZone = await restaurantTimeZone(req.restaurantId!);
+    const month = resolveRestaurantMonth(period, timeZone);
+    const start = month.from;
+    const end = month.to;
     const [
       totalCalls,
       unfinalizedCalls,
@@ -90,14 +104,14 @@ export async function analyticsRoutes(app: FastifyInstance) {
         where: {
           restaurantId: req.restaurantId!,
           carrier: 'telnyx',
-          createdAt: { gte: start, lte: end },
+          createdAt: { gte: start, lt: end },
         },
       }),
       db.call.count({
         where: {
           restaurantId: req.restaurantId!,
           carrier: 'telnyx',
-          createdAt: { gte: start, lte: end },
+          createdAt: { gte: start, lt: end },
           outcome: null,
         },
       }),
@@ -105,7 +119,7 @@ export async function analyticsRoutes(app: FastifyInstance) {
         where: {
           restaurantId: req.restaurantId!,
           carrier: 'telnyx',
-          createdAt: { gte: start, lte: end },
+          createdAt: { gte: start, lt: end },
           outcome: 'RESERVED',
         },
       }),
@@ -113,7 +127,7 @@ export async function analyticsRoutes(app: FastifyInstance) {
         where: {
           restaurantId: req.restaurantId!,
           carrier: 'telnyx',
-          createdAt: { gte: start, lte: end },
+          createdAt: { gte: start, lt: end },
           intent: 'RESERVATION',
           OR: [{ outcome: null }, { outcome: { notIn: ['RESERVED', 'HANDOFF', 'MESSAGE'] } }],
         },
@@ -122,7 +136,7 @@ export async function analyticsRoutes(app: FastifyInstance) {
         where: {
           call: {
             restaurantId: req.restaurantId!,
-            createdAt: { gte: start, lte: end },
+            createdAt: { gte: start, lt: end },
           },
         },
         _count: { _all: true },
@@ -140,7 +154,7 @@ export async function analyticsRoutes(app: FastifyInstance) {
         where: {
           call: {
             restaurantId: req.restaurantId!,
-            createdAt: { gte: start, lte: end },
+            createdAt: { gte: start, lt: end },
           },
           reservationIntentAbandoned: true,
         },

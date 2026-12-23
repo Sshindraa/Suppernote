@@ -96,6 +96,18 @@ describe('annoncer un plat', () => {
     expect(calls('marketing/campaigns/campaign-1/send')).toHaveLength(1);
   });
 
+  it('ne laisse pas envoyer quand les envois sont désactivés', async () => {
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/providers/readiness' ? { data: { sendsEnabled: false } } : answer(path),
+    );
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    expect(await screen.findByText(/Envois désactivés/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Envoyer l’annonce' })).toBeDisabled();
+    expect(calls('marketing/campaigns')).toHaveLength(0);
+  });
   it('ne crée pas de doublon quand l’envoi est refusé', async () => {
     mockApi(async () => {
       throw toApiError(503, { error: 'MARKETING_SENDS_DISABLED' });

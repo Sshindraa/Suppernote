@@ -99,7 +99,7 @@ function Composer({
   dish?: Dish;
   onSelect: (key: string) => void;
 }) {
-  const { post } = useApi();
+  const { get, post } = useApi();
   const { activeSite } = useSiteSelection();
   const [date, setDate] = useState(parisToday);
   const [meal, setMeal] = useState<Meal>('soir');
@@ -114,6 +114,13 @@ function Composer({
   const [created, setCreated] = useState<{ id: string; prepared: boolean }>();
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<unknown>();
+  const [sendsOff, setSendsOff] = useState(false);
+  useEffect(() => {
+    get<{ data: { sendsEnabled: boolean } }>('marketing/providers/readiness')
+      .then(({ data }) => setSendsOff(data.sendsEnabled === false))
+      // Sans réponse, le serveur refuse lui-même l'envoi quand il est coupé.
+      .catch(() => {});
+  }, [get]);
 
   const audience = useAudience({
     goal: 'menu',
@@ -213,12 +220,14 @@ function Composer({
   const count = audience.group?.eligibleCount ?? 0;
   const problem = !dish
     ? ''
-    : !validDate
-      ? 'Choisissez une date à partir d’aujourd’hui.'
-      : closed ||
-        messageProblem(body, serialize(subject), 'EMAIL') ||
-        audience.problem ||
-        (audience.group && !count ? 'Aucun client de ce groupe n’accepte vos e-mails.' : '');
+    : sendsOff
+      ? 'Envois désactivés : aucun message ne part pour l’instant.'
+      : !validDate
+        ? 'Choisissez une date à partir d’aujourd’hui.'
+        : closed ||
+          messageProblem(body, serialize(subject), 'EMAIL') ||
+          audience.problem ||
+          (audience.group && !count ? 'Aucun client de ce groupe n’accepte vos e-mails.' : '');
   const lock = featureLockFromError(error);
 
   async function send() {

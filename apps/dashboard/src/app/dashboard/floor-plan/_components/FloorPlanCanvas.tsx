@@ -5,7 +5,7 @@ import { VipBadge } from '@/components/reservations/VipBadge';
 import { useServiceCopilotAccess } from '@/lib/use-service-copilot-access';
 import { useSiteSelection } from '@/features/sites/site-context';
 import { useNowAtSlots, useRestaurantTimeZone } from '@/lib/use-restaurant-time';
-import { zonedClock, zonedDayKey } from '@/lib/zoned-time';
+import { fromZonedInput, zonedClock, zonedDayKey } from '@/lib/zoned-time';
 
 import {
   useCallback,
@@ -3379,6 +3379,8 @@ export function FloorPlanCanvas({
   const [chosenDate, setLiveDate] = useState<string | null>(null);
   const liveDate = chosenDate ?? serviceToday;
   const serviceIsToday = liveDate === serviceToday;
+  // Jour à venir : la salle se lit, on n'y installe personne.
+  const serviceIsAhead = liveDate > serviceToday;
   const [serviceTab, setServiceTab] = useState<'plan' | 'waiting-list'>('plan');
   const [selectedServerFilter, setSelectedServerFilter] = useState<string | null>(null);
   const liveDateRef = useRef(liveDate);
@@ -4781,7 +4783,9 @@ export function FloorPlanCanvas({
       }
     >();
     if (!live) return map;
-    const now = new Date();
+    // Un jour à venir se lit à son ouverture : vu d'aujourd'hui, ses réservations seraient ignorées.
+    const now =
+      (serviceIsAhead && timeZone && fromZonedInput(`${liveDate}T00:00`, timeZone)) || new Date();
     const shown = releasingReservationIds.size
       ? reservations.filter((r) => !releasingReservationIds.has(r.id))
       : reservations;
@@ -4795,7 +4799,16 @@ export function FloorPlanCanvas({
       });
     }
     return map;
-  }, [live, allTables, reservations, releasingReservationIds, serverMealMinutes, timeZone]);
+  }, [
+    live,
+    allTables,
+    reservations,
+    releasingReservationIds,
+    serverMealMinutes,
+    timeZone,
+    liveDate,
+    serviceIsAhead,
+  ]);
 
   const serverSummary = useMemo(() => {
     const counts = new Map<string, number>();
@@ -8075,7 +8088,30 @@ export function FloorPlanCanvas({
     ? tableStatuses.get(selectedServiceTable.id)
     : undefined;
   const selectedServiceReservation = selectedServiceStatus?.reservation ?? null;
-  const selectedServiceTimeLabel = formatTableTimeWindow(selectedServiceStatus, timeZone);
+  const selectedServiceTimeLabel = serviceIsToday
+    ? formatTableTimeWindow(selectedServiceStatus, timeZone)
+    : null;
+  // Les autres réservations du jour sur cette table : la carte n'en montre qu'une.
+  const otherTableReservations =
+    !serviceIsToday && selectedServiceTable && loadedLiveDate === liveDate
+      ? reservations
+          .filter(
+            (reservation) =>
+              reservation.tableId === selectedServiceTable.id &&
+              reservation.id !== selectedServiceReservation?.id &&
+              !['CANCELLED', 'NO_SHOW'].includes(reservation.state),
+          )
+          .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+      : [];
+  const otherTableReservationsContent = otherTableReservations.length ? (
+    <ul aria-label="Autres réservations de la table" className="space-y-1 text-xs">
+      {otherTableReservations.map((reservation) => (
+        <li key={reservation.id} className="text-muted-foreground">
+          {formatReservationBadge(reservation, timeZone)}
+        </li>
+      ))}
+    </ul>
+  ) : null;
   // Réservée pour plus tard : la table est vide maintenant, le serveur refuse si le repas chevauche.
   const reservedLater = selectedServiceStatus?.status === 'reserved';
   const { freeUntil: nextArrival, mealMinutes, now: statusNow } = selectedServiceStatus ?? {};
@@ -8083,7 +8119,7 @@ export function FloorPlanCanvas({
     Boolean(nextArrival && statusNow && mealMinutes) &&
     differenceInMinutes(nextArrival!, statusNow!) < mealMinutes!;
   const walkInPlacement = (className?: string) =>
-    !selectedServiceTable ? null : walkInTooShort ? (
+    !selectedServiceTable || !serviceIsToday ? null : walkInTooShort ? (
       <p className={cn('w-full text-xs text-muted-foreground', className)}>
         Pas de walk-in : un repas dure {formatMinutes(mealMinutes!)} et la table est attendue à{' '}
         {clockAt(nextArrival!, timeZone)}.
@@ -8793,8 +8829,8 @@ export function FloorPlanCanvas({
 
             <div className="mt-3 flex flex-wrap gap-2">
               {canWrite && reservedLater ? walkInPlacement('basis-full') : null}
-              {!canWrite ? null : selectedServiceReservation?.state === 'SEATED' &&
-                !canRelease(selectedServiceReservation) ? (
+              {!canWrite || serviceIsAhead ? null : selectedServiceReservation?.state ===
+                  'SEATED' && !canRelease(selectedServiceReservation) ? (
                 <p className="text-sm text-muted-foreground">
                   {releaseHint(selectedServiceReservation)}
                 </p>
@@ -8832,6 +8868,7 @@ export function FloorPlanCanvas({
               ) : null}
             </div>
 
+            {otherTableReservationsContent}
             {!selectedServiceReservation ? compatibleUnassignedReservationsContent : null}
 
             {selectedServiceReservation && mobileServiceDetailsOpen ? (
@@ -8842,7 +8879,7 @@ export function FloorPlanCanvas({
                     {clockAt(selectedServiceReservation.startsAt, timeZone)}
                   </p>
                 </div>
-                <div>
+                <div hidden={!serviceIsToday}>
                   <p className="text-muted-foreground">Suivi</p>
                   <p className="mt-0.5 font-medium text-foreground">
                     {formatServiceTiming(
@@ -9116,6 +9153,7 @@ export function FloorPlanCanvas({
               </div>
             </div>
           </div>
+          {otherTableReservationsContent}
           {selectedServiceReservation ? (
             <div className="space-y-3 rounded-lg border border-border bg-background p-3">
               <div className="flex items-center gap-2 text-sm">
@@ -9135,17 +9173,20 @@ export function FloorPlanCanvas({
               <div className="flex items-center gap-2 text-sm">
                 <Clock3 size={16} className="text-muted-foreground" />
                 <span>
-                  {clockAt(selectedServiceReservation.startsAt, timeZone)} ·{' '}
-                  {formatServiceTiming(
-                    selectedServiceReservation,
-                    selectedServiceStatus?.status ?? 'upcoming',
-                    new Date(),
-                  )}
+                  {clockAt(selectedServiceReservation.startsAt, timeZone)}
+                  {serviceIsToday
+                    ? ` · ${formatServiceTiming(
+                        selectedServiceReservation,
+                        selectedServiceStatus?.status ?? 'upcoming',
+                        new Date(),
+                      )}`
+                    : ''}
                 </span>
               </div>
               {canWrite && reservedLater ? walkInPlacement('w-full') : null}
               <div className="mt-3 flex gap-2">
                 {canWrite &&
+                  !serviceIsAhead &&
                   ['PENDING', 'CONFIRMED'].includes(selectedServiceReservation.state) && (
                     <Button
                       size="sm"
@@ -9201,127 +9242,132 @@ export function FloorPlanCanvas({
                   </Button>
                 </div>
               )}
-              {copilotAllowed && canWrite && selectedServiceReservation.state === 'CONFIRMED' && (
-                <div className="space-y-2 rounded-md border border-border bg-card p-3">
-                  <p className="text-xs font-semibold text-foreground">Retard annoncé</p>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      aria-label="Retard annoncé en minutes"
-                      type="number"
-                      min={5}
-                      max={180}
-                      value={delayMinutes}
-                      disabled={Boolean(
-                        initialDelayImpact?.delayReportId &&
-                        delayImpactReservationId === selectedServiceReservation.id,
-                      )}
-                      onChange={(event) => updateDelayMinutes(Number(event.target.value))}
-                      className="h-8 bg-background text-xs"
-                    />
-                    <span className="shrink-0 text-xs text-muted-foreground">min</span>
-                  </div>
-                  {initialDelayImpact?.delayReportId &&
-                  delayImpactReservationId === selectedServiceReservation.id ? (
-                    <p className="text-xs text-muted-foreground">
-                      Durée confirmée pendant l’appel client.
-                    </p>
-                  ) : null}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="w-full"
-                    disabled={delayImpactLoading}
-                    onClick={() => void simulateDelayImpact(selectedServiceReservation.id)}
-                  >
-                    {delayImpactLoading ? 'Analyse…' : 'Analyser l’impact'}
-                  </Button>
-                  {delayImpact && delayImpactReservationId === selectedServiceReservation.id && (
-                    <div
-                      className={cn(
-                        'space-y-2 rounded-md border p-2 text-xs',
-                        delayImpact.feasible
-                          ? 'border-success/25 bg-success/[0.04]'
-                          : 'border-warning/25 bg-warning/[0.04]',
-                      )}
-                    >
-                      <p className="font-medium text-foreground">{delayImpact.summary}</p>
-                      {delayImpact.feasible &&
-                      delayImpact.alternativeTable &&
-                      delayImpact.waitingListEntry ? (
-                        <>
-                          <p className="text-muted-foreground">
-                            Plan proposé : {delayImpact.waitingListEntry.customerName} · liste
-                            d’attente, sans table →{' '}
-                            {delayImpact.delayedReservation?.originalTableName ||
-                              selectedServiceTable.displayName ||
-                              selectedServiceTable.name}
-                            {' ; '}
-                            {selectedServiceReservation.customerName || 'Client'} ·{' '}
-                            {delayImpact.delayedReservation?.originalTableName ||
-                              selectedServiceTable.displayName ||
-                              selectedServiceTable.name}{' '}
-                            → {delayImpact.alternativeTable.name}.
-                          </p>
-                          {delayImpact.delayedReservation?.customerFacingProposedStartsAt ? (
-                            <p className="text-muted-foreground">
-                              Heure à communiquer au client :{' '}
-                              {clockAt(
-                                delayImpact.delayedReservation.customerFacingProposedStartsAt,
-                                timeZone,
-                              )}
-                              .
-                            </p>
-                          ) : null}
-                          <Button
-                            size="sm"
-                            className="w-full"
-                            onClick={() => setDelayRecoveryConfirmOpen(true)}
-                          >
-                            Vérifier et appliquer
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="w-full"
-                            disabled={communicationDraftsLoading}
-                            onClick={() => void loadCommunicationDrafts()}
-                          >
-                            {communicationDraftsLoading ? 'Préparation…' : 'Préparer les messages'}
-                          </Button>
-                          {communicationDrafts.length > 0 ? (
-                            <div className="space-y-2 border-t border-border pt-2">
-                              {communicationDrafts.map((draft) => (
-                                <div
-                                  key={draft.recipient}
-                                  className="rounded border border-border p-2"
-                                >
-                                  <p className="font-medium text-foreground">
-                                    {draft.customerName} ·{' '}
-                                    {draft.eligibleChannel
-                                      ? `canal ${draft.eligibleChannel.toUpperCase()} autorisé`
-                                      : draft.deliveryBlocker === 'no-contact'
-                                        ? 'aucun contact'
-                                        : 'consentement transactionnel requis'}
-                                  </p>
-                                  <p className="mt-1 text-muted-foreground">{draft.message}</p>
-                                  <p className="mt-1 text-muted-foreground">
-                                    Brouillon uniquement — aucun envoi automatique.
-                                  </p>
-                                </div>
-                              ))}
-                            </div>
-                          ) : null}
-                        </>
-                      ) : null}
-                      <p className="text-muted-foreground">
-                        {delayImpact.feasible
-                          ? 'La confirmation reverra les conflits juste avant application.'
-                          : 'Aucune modification n’est appliquée.'}
-                      </p>
+              {copilotAllowed &&
+                canWrite &&
+                !serviceIsAhead &&
+                selectedServiceReservation.state === 'CONFIRMED' && (
+                  <div className="space-y-2 rounded-md border border-border bg-card p-3">
+                    <p className="text-xs font-semibold text-foreground">Retard annoncé</p>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        aria-label="Retard annoncé en minutes"
+                        type="number"
+                        min={5}
+                        max={180}
+                        value={delayMinutes}
+                        disabled={Boolean(
+                          initialDelayImpact?.delayReportId &&
+                          delayImpactReservationId === selectedServiceReservation.id,
+                        )}
+                        onChange={(event) => updateDelayMinutes(Number(event.target.value))}
+                        className="h-8 bg-background text-xs"
+                      />
+                      <span className="shrink-0 text-xs text-muted-foreground">min</span>
                     </div>
-                  )}
-                </div>
-              )}
+                    {initialDelayImpact?.delayReportId &&
+                    delayImpactReservationId === selectedServiceReservation.id ? (
+                      <p className="text-xs text-muted-foreground">
+                        Durée confirmée pendant l’appel client.
+                      </p>
+                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="w-full"
+                      disabled={delayImpactLoading}
+                      onClick={() => void simulateDelayImpact(selectedServiceReservation.id)}
+                    >
+                      {delayImpactLoading ? 'Analyse…' : 'Analyser l’impact'}
+                    </Button>
+                    {delayImpact && delayImpactReservationId === selectedServiceReservation.id && (
+                      <div
+                        className={cn(
+                          'space-y-2 rounded-md border p-2 text-xs',
+                          delayImpact.feasible
+                            ? 'border-success/25 bg-success/[0.04]'
+                            : 'border-warning/25 bg-warning/[0.04]',
+                        )}
+                      >
+                        <p className="font-medium text-foreground">{delayImpact.summary}</p>
+                        {delayImpact.feasible &&
+                        delayImpact.alternativeTable &&
+                        delayImpact.waitingListEntry ? (
+                          <>
+                            <p className="text-muted-foreground">
+                              Plan proposé : {delayImpact.waitingListEntry.customerName} · liste
+                              d’attente, sans table →{' '}
+                              {delayImpact.delayedReservation?.originalTableName ||
+                                selectedServiceTable.displayName ||
+                                selectedServiceTable.name}
+                              {' ; '}
+                              {selectedServiceReservation.customerName || 'Client'} ·{' '}
+                              {delayImpact.delayedReservation?.originalTableName ||
+                                selectedServiceTable.displayName ||
+                                selectedServiceTable.name}{' '}
+                              → {delayImpact.alternativeTable.name}.
+                            </p>
+                            {delayImpact.delayedReservation?.customerFacingProposedStartsAt ? (
+                              <p className="text-muted-foreground">
+                                Heure à communiquer au client :{' '}
+                                {clockAt(
+                                  delayImpact.delayedReservation.customerFacingProposedStartsAt,
+                                  timeZone,
+                                )}
+                                .
+                              </p>
+                            ) : null}
+                            <Button
+                              size="sm"
+                              className="w-full"
+                              onClick={() => setDelayRecoveryConfirmOpen(true)}
+                            >
+                              Vérifier et appliquer
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="w-full"
+                              disabled={communicationDraftsLoading}
+                              onClick={() => void loadCommunicationDrafts()}
+                            >
+                              {communicationDraftsLoading
+                                ? 'Préparation…'
+                                : 'Préparer les messages'}
+                            </Button>
+                            {communicationDrafts.length > 0 ? (
+                              <div className="space-y-2 border-t border-border pt-2">
+                                {communicationDrafts.map((draft) => (
+                                  <div
+                                    key={draft.recipient}
+                                    className="rounded border border-border p-2"
+                                  >
+                                    <p className="font-medium text-foreground">
+                                      {draft.customerName} ·{' '}
+                                      {draft.eligibleChannel
+                                        ? `canal ${draft.eligibleChannel.toUpperCase()} autorisé`
+                                        : draft.deliveryBlocker === 'no-contact'
+                                          ? 'aucun contact'
+                                          : 'consentement transactionnel requis'}
+                                    </p>
+                                    <p className="mt-1 text-muted-foreground">{draft.message}</p>
+                                    <p className="mt-1 text-muted-foreground">
+                                      Brouillon uniquement — aucun envoi automatique.
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+                          </>
+                        ) : null}
+                        <p className="text-muted-foreground">
+                          {delayImpact.feasible
+                            ? 'La confirmation reverra les conflits juste avant application.'
+                            : 'Aucune modification n’est appliquée.'}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               {canWrite && suggestions.length > 0 && (
                 <ul className="mt-2 space-y-2">
                   {suggestions.map((s, idx) => (
@@ -9360,7 +9406,9 @@ export function FloorPlanCanvas({
             <div className="space-y-2 text-left">
               <p className="text-sm font-medium">Table disponible</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Aucune réservation en cours ou imminente.
+                {serviceIsToday
+                  ? 'Aucune réservation en cours ou imminente.'
+                  : 'Aucune réservation sur cette table ce jour-là.'}
               </p>
               {canWrite && selectedServiceTable ? (
                 <div className="mt-3">{walkInPlacement('w-full flex-none')}</div>
@@ -10251,7 +10299,7 @@ export function FloorPlanCanvas({
                     </div>
                   ) : (
                     <Badge variant="outline" className="h-7 text-xs text-muted-foreground">
-                      Archive
+                      {serviceIsAhead ? 'À venir' : 'Archive'}
                     </Badge>
                   )}
                   {!serviceIsToday ? (

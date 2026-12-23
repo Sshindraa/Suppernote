@@ -2137,6 +2137,8 @@ function TableCard({
   const arrival = status?.status === 'upcoming' ? status.reservation?.startsAt : undefined;
   const arrivalTime = arrival ? clockAt(arrival, timeZone) : null;
   const statusLabel = compact && status?.status === 'late' ? 'Retard' : liveStatusLabel;
+  // Carte de service sur téléphone : le texte garde sa taille à l'écran quand le plan dézoome.
+  const screenPx = compact && status && zoom < 1 ? (px: number) => px / zoom : null;
 
   return (
     <div
@@ -2290,23 +2292,31 @@ function TableCard({
           <div
             className={cn(
               'absolute inset-0 flex flex-col',
-              isRound
-                ? 'items-center justify-center gap-1 px-3 text-center'
-                : compact
-                  ? 'items-start justify-between px-2 py-1.5 pr-3 text-left'
-                  : status
-                    ? 'items-start justify-between px-3 py-2 text-left'
-                    : 'items-start justify-between px-3 py-2 pr-5 text-left',
+              screenPx
+                ? 'items-center justify-center text-center'
+                : isRound
+                  ? 'items-center justify-center gap-1 px-3 text-center'
+                  : compact
+                    ? 'items-start justify-between px-2 py-1.5 pr-3 text-left'
+                    : status
+                      ? 'items-start justify-between px-3 py-2 text-left'
+                      : 'items-start justify-between px-3 py-2 pr-5 text-left',
             )}
           >
             <div
               className={
-                isRound ? 'contents' : 'flex w-full min-w-0 items-start justify-between gap-2'
+                isRound
+                  ? 'contents'
+                  : cn(
+                      'flex w-full min-w-0 items-start gap-2',
+                      screenPx ? 'justify-center' : 'justify-between',
+                    )
               }
             >
               <p
                 className={cn(
-                  'max-w-full truncate pr-2',
+                  'max-w-full truncate',
+                  !screenPx && 'pr-2',
                   status && !compact ? null : 'font-bold',
                   // En Live, numéro en caractères à empattements, comme un numéro de table posé.
                   roomy
@@ -2318,6 +2328,7 @@ function TableCard({
                   'leading-none',
                   liveState === 'free' ? 'text-floor-table-text/70' : liveInkClass,
                 )}
+                style={screenPx ? { fontSize: screenPx(11) } : undefined}
               >
                 {displayName}
               </p>
@@ -2337,7 +2348,8 @@ function TableCard({
                 </span>
               ) : null}
             </div>
-            {!status || liveState === 'free' || liveState === 'inactive' || compact ? (
+            {!screenPx &&
+            (!status || liveState === 'free' || liveState === 'inactive' || compact) ? (
               <p
                 className={cn(
                   'max-w-full truncate text-xs font-medium leading-none',
@@ -2425,9 +2437,13 @@ function TableCard({
                   'flex min-w-0 max-w-full items-center gap-1 text-xs font-medium leading-tight',
                   lit ? liveInkClass : liveStatusTextClass,
                 )}
+                style={screenPx ? { fontSize: screenPx(9), lineHeight: 1 } : undefined}
               >
                 {status.status === 'free' ? (
-                  <CircleCheck size={12} className="shrink-0 text-success" />
+                  <CircleCheck size={screenPx?.(8) ?? 12} className="shrink-0 text-success" />
+                ) : screenPx && liveStartTime ? (
+                  // Sur une petite carte, l'heure dit plus que le mot « Réservée ».
+                  <span className="tabular-nums">{liveStartTime}</span>
                 ) : arrival && arrivalTime ? (
                   <>
                     <Clock3 size={11} className="shrink-0" />
@@ -3676,7 +3692,13 @@ export function FloorPlanCanvas({
       const viewportHeight = viewport.clientHeight;
       if (viewportWidth < 40 || viewportHeight < 40) return null;
       const fitMinimum = 0.01;
-      const fitFloor = touchCanvasLayout ? TOUCH_FIT_FLOOR : fitMinimum;
+      // En service sur téléphone, toute la salle doit se voir : les libellés des cartes compensent.
+      const fitFloor =
+        live && compactTableCards
+          ? MIN_ZOOM_TOUCH
+          : touchCanvasLayout
+            ? TOUCH_FIT_FLOOR
+            : fitMinimum;
       // Plancher du dézoom manuel : cadrer le plan entier.
       const fullCanvasZoom = computeFitZoom({
         viewportWidth,
@@ -3733,7 +3755,7 @@ export function FloorPlanCanvas({
       setZoom(nextZoom);
       return { zoom: nextZoom, scroll };
     },
-    [canvasHeight, canvasWidth, live, serviceTab, touchCanvasLayout],
+    [canvasHeight, canvasWidth, compactTableCards, live, serviceTab, touchCanvasLayout],
   );
 
   /**

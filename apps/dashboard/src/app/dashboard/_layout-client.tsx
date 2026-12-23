@@ -266,7 +266,7 @@ export function DashboardModeSwitcher({
           <Link
             href={salleHref}
             aria-current="page"
-            className="absolute inset-0 z-0 flex min-w-0 items-center justify-center rounded-full px-10 py-2 hover:text-primary-foreground"
+            className="absolute inset-0 z-0 flex min-w-0 items-center justify-center rounded-full py-2 pl-3 pr-7 hover:text-primary-foreground sm:px-10"
           >
             <span className="max-w-full truncate">{salleLabel}</span>
           </Link>
@@ -279,7 +279,7 @@ export function DashboardModeSwitcher({
               setSallePlanOpen((open) => !open);
               setCompanionOpen(false);
             }}
-            className="relative z-10 ml-auto mr-1 flex h-8 w-8 flex-none items-center justify-center rounded-full text-primary-foreground/75 transition-all duration-200 hover:bg-primary-foreground/10 hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="relative z-10 ml-auto flex h-8 w-6 flex-none items-center justify-center rounded-full text-primary-foreground/75 sm:mr-1 sm:w-8 transition-all duration-200 hover:bg-primary-foreground/10 hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronDown
               size={15}

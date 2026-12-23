@@ -4612,4 +4612,4 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 
 - « Sans résa » affiche la table suggérée (la plus petite qui convient) avec « Installer N personnes à T… » et d'autres choix.
 - Fiche d'une table en retard (réservation confirmée) : « Absent », avec « Annuler » 5 s, puis `POST reservations/:id/no-show` (route existante).
-- Reste : agrandir les tables sur téléphone comme dans la maquette V2 (toute la salle tient déjà). Part de la PR 916.
+- Téléphone (service seulement, rien d'enregistré) : `phone-plan.ts` resserre les colonnes, étire la hauteur et grossit les rondes ; zones à toucher ≥ 44 px sur la salle d'essai. Part de la PR 916.

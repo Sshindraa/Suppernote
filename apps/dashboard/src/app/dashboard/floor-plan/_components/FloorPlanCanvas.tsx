@@ -152,6 +152,7 @@ import { PlanWriteQueue, type PlanWriteStatus } from './plan-write-queue';
 import { ServiceCopilotSimulator } from './ServiceCopilotSimulator';
 import { WALK_IN_DEFAULT_NAME, WalkInPlacement, walkInErrorMessage } from './WalkInPlacement';
 import { WalkInSuggestion } from './WalkInSuggestion';
+import { toPhonePlan } from './phone-plan';
 import { useIsMobile, useMediaQuery } from '@/lib/useMediaQuery';
 import { ServiceCardBadges, useServiceCards } from '@/components/reservation/service-card-badges';
 
@@ -3709,8 +3710,14 @@ export function FloorPlanCanvas({
   });
   const [settingsError, setSettingsError] = useState('');
 
-  const canvasWidth = floorPlan?.width ?? DEFAULT_CANVAS_WIDTH;
-  const canvasHeight = floorPlan?.height ?? DEFAULT_CANVAS_HEIGHT;
+  // En service sur téléphone, un plan resserré pour l'affichage ; l'édition garde le vrai.
+  const shownPlan = useMemo(
+    () =>
+      floorPlan && live && compactTableCards ? toPhonePlan(floorPlan, getTableSize) : floorPlan,
+    [floorPlan, live, compactTableCards],
+  );
+  const canvasWidth = shownPlan?.width ?? DEFAULT_CANVAS_WIDTH;
+  const canvasHeight = shownPlan?.height ?? DEFAULT_CANVAS_HEIGHT;
 
   // Sur écran tactile, un glissement d'un doigt doit faire défiler le plan :
   // déplacer une table demande donc une pression maintenue. À la souris, on
@@ -4801,15 +4808,15 @@ export function FloorPlanCanvas({
   }, [orgId, live, liveDate, loadReservations]);
 
   const allTables = useMemo<CanvasTable[]>(() => {
-    if (!floorPlan) return [];
-    const sectionTables = floorPlan.sections.flatMap((section) =>
+    if (!shownPlan) return [];
+    const sectionTables = shownPlan.sections.flatMap((section) =>
       section.tables.map((table) => ({
         ...table,
         sectionId: section.id,
         sectionName: section.name,
       })),
     );
-    const topTables = (floorPlan.tables ?? []).map((table) => ({
+    const topTables = (shownPlan.tables ?? []).map((table) => ({
       ...table,
       sectionName: table.sectionName ?? null,
     }));
@@ -4836,7 +4843,7 @@ export function FloorPlanCanvas({
       nextNumber += 1;
       return { ...table, displayName };
     });
-  }, [floorPlan]);
+  }, [shownPlan]);
 
   const placedTables = useMemo(
     () => allTables.filter((table) => table.positionX !== null && table.positionY !== null),
@@ -4879,11 +4886,11 @@ export function FloorPlanCanvas({
   );
   const zones = useMemo<FloorPlanZone[]>(
     () =>
-      (floorPlan?.zones ?? []).map((zone) => ({
+      (shownPlan?.zones ?? []).map((zone) => ({
         ...zone,
         sectionName: zone.sectionName ?? zone.section?.name ?? null,
       })),
-    [floorPlan?.zones],
+    [shownPlan?.zones],
   );
   const contentBounds = useMemo(() => {
     const bounds = computeLiveContentBounds(
@@ -4891,7 +4898,7 @@ export function FloorPlanCanvas({
       placedTables,
       canvasWidth,
       canvasHeight,
-      floorPlan?.walls,
+      shownPlan?.walls,
     );
     if (!bounds || !tableFocusBounds) return bounds;
     const x = Math.min(bounds.x, tableFocusBounds.x);
@@ -4902,7 +4909,7 @@ export function FloorPlanCanvas({
       width: Math.max(bounds.x + bounds.width, tableFocusBounds.x + tableFocusBounds.width) - x,
       height: Math.max(bounds.y + bounds.height, tableFocusBounds.y + tableFocusBounds.height) - y,
     };
-  }, [canvasHeight, canvasWidth, floorPlan?.walls, placedTables, tableFocusBounds, zones]);
+  }, [canvasHeight, canvasWidth, shownPlan?.walls, placedTables, tableFocusBounds, zones]);
   // Mise à jour pendant le rendu (convention du fichier, cf. zoomRef) : la
   // lecture par ref dans le cadrage évite tout recadrage automatique quand le
   // restaurateur déplace ou redimensionne une table.
@@ -11362,7 +11369,7 @@ export function FloorPlanCanvas({
                           }}
                         >
                           <g className={live ? 'pointer-events-none' : 'pointer-events-auto'}>
-                            {floorPlan?.walls?.map((w) => (
+                            {shownPlan?.walls?.map((w) => (
                               <WallSegment
                                 key={w.id}
                                 wall={w}

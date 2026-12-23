@@ -39,4 +39,31 @@ describe('gift card URL redaction', () => {
     expect(clean.breadcrumbs[0].data.url).toBe('/public/gift-cards/[REDACTED]/pdf?view=1');
     expect(clean.extra.untouched).toBe('diagnostic');
   });
+
+  it('does not overflow on a Sentry transaction, whose SDK scopes are circular', () => {
+    const client: Record<string, unknown> = {};
+    const scope = { _client: client };
+    client.scope = scope;
+    const event = {
+      transaction: 'GET /gift-card/FAKE123',
+      sdkProcessingMetadata: {
+        capturedSpanScope: scope,
+        dynamicSamplingContext: { transaction: '/gift-card/FAKE123' },
+      },
+    };
+    const clean = redactGiftCardEvent(event);
+    expect(clean.transaction).toBe('GET /gift-card/[REDACTED]');
+    expect(clean.sdkProcessingMetadata.dynamicSamplingContext.transaction).toBe(
+      '/gift-card/[REDACTED]',
+    );
+    expect(clean.sdkProcessingMetadata.capturedSpanScope).toBe(scope);
+  });
+
+  it('redacts circular data without overflowing', () => {
+    const data: Record<string, unknown> = { url: '/gift-card/FAKE123' };
+    data.self = data;
+    const clean = redactGiftCardEvent({ data });
+    expect(clean.data.url).toBe('/gift-card/[REDACTED]');
+    expect(clean.data.self).toBe(clean.data);
+  });
 });

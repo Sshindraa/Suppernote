@@ -13,6 +13,21 @@ export function redactGiftCardUrls(value: string): string {
 
 /** Nettoie aussi les URLs imbriquées dans les événements et breadcrumbs Sentry. */
 export function redactGiftCardEvent<T>(value: T): T {
+  const meta = (value as { sdkProcessingMetadata?: Record<string, unknown> } | null)
+    ?.sdkProcessingMetadata;
+  if (!meta) return redact(value);
+  // Ces métadonnées portent les scopes du SDK (objets internes, jamais envoyés) : on les rend
+  // intactes. Seul le contexte d'échantillonnage part avec l'événement, donc on le masque.
+  const { event, dsc } = redact({
+    event: { ...value, sdkProcessingMetadata: undefined },
+    dsc: meta.dynamicSamplingContext,
+  });
+  return { ...event, sdkProcessingMetadata: { ...meta, dynamicSamplingContext: dsc } } as T;
+}
+
+function redact<T>(value: T): T {
+  const seen = new WeakSet<object>();
+  const copies = new WeakMap<object, unknown>();
   const codes = new Set<string>();
   const collect = (item: unknown): void => {
     if (typeof item === 'string') {
@@ -30,7 +45,8 @@ export function redactGiftCardEvent<T>(value: T): T {
           return match;
         },
       );
-    } else if (item && typeof item === 'object') {
+    } else if (item && typeof item === 'object' && !seen.has(item)) {
+      seen.add(item);
       Object.values(item).forEach(collect);
     }
   };
@@ -46,11 +62,16 @@ export function redactGiftCardEvent<T>(value: T): T {
       }
       return result;
     }
-    if (Array.isArray(item)) return item.map(clean);
-    if (item && typeof item === 'object') {
-      return Object.fromEntries(Object.entries(item).map(([key, child]) => [key, clean(child)]));
-    }
-    return item;
+    if (!item || typeof item !== 'object') return item;
+    if (copies.has(item)) return copies.get(item);
+    // La copie est enregistrée avant ses enfants, pour qu'un cycle retombe dessus.
+    const copy: Record<string, unknown> = (Array.isArray(item) ? [] : {}) as Record<
+      string,
+      unknown
+    >;
+    copies.set(item, copy);
+    for (const [key, child] of Object.entries(item)) copy[key] = clean(child);
+    return copy;
   };
   collect(value);
   return clean(value) as T;

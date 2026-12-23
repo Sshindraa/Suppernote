@@ -2007,6 +2007,28 @@ describe('FloorPlanCanvas — actions Live service', () => {
       expect(document.body.textContent).not.toMatch(/⚡/);
     });
 
+    it('propose le walk-in sur une table réservée pour plus tard, sans retirer l’installation', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-02T12:00:00Z'));
+      const later = {
+        ...makeReservation('CONFIRMED'),
+        tableId: 'table-t4-minimum-round',
+        startsAt: '2026-11-02T15:00:00Z',
+        endsAt: '2026-11-02T17:00:00Z',
+      };
+      apiMocks.get.mockImplementation(async (path: string) => {
+        if (path.includes('/floor-plan/reservations')) return [later];
+        if (path.includes('/waiting-list')) return [];
+        return floorPlan;
+      });
+      render(<FloorPlanCanvas orgId="org_test" mode="service" />);
+      fireEvent.click((await screen.findByText('T4')).closest('[role="button"]')!);
+      expect(await screen.findAllByRole('button', { name: 'Walk-in' })).not.toHaveLength(0);
+      expect(screen.getByRole('button', { name: 'Installer' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Installer à table' })).toBeInTheDocument();
+      vi.useRealTimers();
+    });
+
     it('envoie le nombre de personnes et le nom saisis', async () => {
       apiMocks.post.mockResolvedValue({ id: 'seated-2' });
       render(<FloorPlanCanvas orgId="org_test" mode="service" />);

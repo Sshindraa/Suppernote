@@ -263,6 +263,8 @@ export interface ReservationPaymentProviderEventResult {
   reservationConfirmed: boolean;
   /** Réservation confirmée par cet événement, pour les notifications après la transaction. */
   reservationId?: string;
+  /** Condition obligatoire qui a empêché la confirmation automatique (aucune mutation). */
+  confirmationBlocked?: 'AWAITING_CARD_GUARANTEE' | 'AWAITING_MANUAL_VALIDATION';
   ignoredReason?: 'UNSUPPORTED_EVENT' | 'STALE_EVENT';
 }
 
@@ -979,6 +981,7 @@ export async function applyReservationPaymentProviderEvent(
         auditEvent: 'reservation_confirmed',
         operation: 'confirmation',
         observationSource: 'direct',
+        confirmationAuthority: 'payment',
         metadata: {
           paymentId: payment.id,
           providerEventId,
@@ -996,12 +999,15 @@ export async function applyReservationPaymentProviderEvent(
         stale: false,
         reservationConfirmed: lifecycle?.mutated === true,
         reservationId: payment.reservationId,
+        ...(lifecycle?.confirmationBlocked
+          ? { confirmationBlocked: lifecycle.confirmationBlocked }
+          : {}),
       },
       lifecycle,
       reservationId: payment.reservationId,
     };
   });
-  if (outcome.lifecycle && outcome.reservationId) {
+  if (outcome.lifecycle?.mutated && outcome.reservationId) {
     await reservationLifecycle.finalizeTransition(
       {
         reservationId: outcome.reservationId,

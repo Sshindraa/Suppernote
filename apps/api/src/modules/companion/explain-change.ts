@@ -265,8 +265,14 @@ export function explainChangeParameters() {
         enum: unique(all.flatMap((source) => Object.keys(source.dates))),
       },
       compare: { type: 'string', enum: [...COMPARE_MODES] },
-      from: { type: 'string', description: 'Premier jour inclus, AAAA-MM-JJ (heure de Paris).' },
-      to: { type: 'string', description: 'Dernier jour inclus, AAAA-MM-JJ (heure de Paris).' },
+      from: {
+        type: 'string',
+        description: 'Premier jour inclus, AAAA-MM-JJ (fuseau horaire du restaurant).',
+      },
+      to: {
+        type: 'string',
+        description: 'Dernier jour inclus, AAAA-MM-JJ (fuseau horaire du restaurant).',
+      },
     },
     required: ['source', 'compare', 'from', 'to'],
     additionalProperties: false,

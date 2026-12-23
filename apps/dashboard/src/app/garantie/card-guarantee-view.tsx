@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { SuppernoteLogo } from '@/components/SuppernoteLogo';
 
 type GuaranteeStatus = {
-  status: 'awaiting_card' | 'confirmed' | 'expired' | 'cancelled';
+  status: 'awaiting_card' | 'awaiting_validation' | 'confirmed' | 'expired' | 'cancelled';
+  customerStatus?: string;
   restaurantName: string;
   date: string;
   time: string;
@@ -178,6 +179,14 @@ export default function CardGuaranteeView() {
                   icon={<CheckCircle2 className="h-5 w-5 text-primary" aria-hidden="true" />}
                   title="Votre réservation est confirmée"
                   text={`Votre carte est enregistrée, aucun montant n’a été débité. Vous pouvez annuler gratuitement jusqu’au ${formatInstant(data.freeCancellationUntil)}.`}
+                />
+              )}
+
+              {data.status === 'awaiting_validation' && (
+                <Message
+                  icon={<CheckCircle2 className="h-5 w-5 text-primary" aria-hidden="true" />}
+                  title="Carte enregistrée"
+                  text="Votre carte a bien été enregistrée. Votre demande est en attente de validation par le restaurant."
                 />
               )}
 

@@ -29,6 +29,10 @@ import {
   verifyReservationManagementToken,
 } from './reservation-management';
 import { resolveReservationShortCode } from './reservation-short-code';
+import {
+  loadConfirmationConditions,
+  publicCustomerStatus,
+} from './reservation-confirmation-conditions';
 
 export async function reservationManagementRoutes(app: FastifyInstance) {
   // Résout un code court du SMS (/r/<code>) vers le fragment signé, sans exposer le code au-delà.
@@ -238,6 +242,10 @@ export async function reservationManagementRoutes(app: FastifyInstance) {
             return reply.code(409).send({ error: 'La réservation a changé. Veuillez réessayer.' });
         }
         const local = utcToZonedParts(row.startsAt ?? row.reservedAt, row.restaurant.timezone);
+        const conditions = await loadConfirmationConditions(db, {
+          reservationId: row.id,
+          restaurantId: row.restaurantId,
+        });
         return reply.send({
           restaurantName: row.restaurant.name,
           restaurantAddress: row.restaurant.formattedAddress ?? null,
@@ -250,6 +258,7 @@ export async function reservationManagementRoutes(app: FastifyInstance) {
           time: local.time,
           partySize: row.partySize,
           state: row.state,
+          customerStatus: publicCustomerStatus(row.state, conditions),
           test: row.isTest === true,
           cancellation: cancellationOffer(row, input.data.token, row.restaurant.timezone),
           modification: modificationAccess(

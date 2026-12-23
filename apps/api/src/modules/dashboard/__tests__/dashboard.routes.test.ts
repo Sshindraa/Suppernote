@@ -17,7 +17,8 @@ describe('dashboard.routes tenant isolation', () => {
     vi.mocked(db.call.count)
       .mockResolvedValueOnce(10)
       .mockResolvedValueOnce(8)
-      .mockResolvedValueOnce(3);
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(1);
     vi.mocked(db.reservation.findMany).mockResolvedValue([
       {
         partySize: 2,
@@ -84,13 +85,14 @@ describe('dashboard.routes tenant isolation', () => {
     expect(db.call.count).toHaveBeenNthCalledWith(1, {
       where: {
         restaurantId: 'test-rest-1',
-        createdAt: { gte: expect.any(Date) },
+        createdAt: { gte: expect.any(Date), lt: expect.any(Date) },
       },
     });
     expect(db.reservation.findMany).toHaveBeenCalledWith({
       where: {
         restaurantId: 'test-rest-1',
-        createdAt: { gte: expect.any(Date) },
+        isTest: false,
+        createdAt: { gte: expect.any(Date), lt: expect.any(Date) },
       },
       select: {
         partySize: true,
@@ -101,20 +103,28 @@ describe('dashboard.routes tenant isolation', () => {
         channel: true,
         source: true,
         callId: true,
+        isTest: true,
       },
     });
     expect(db.call.count).toHaveBeenNthCalledWith(2, {
       where: {
         restaurantId: 'test-rest-1',
-        createdAt: { gte: expect.any(Date) },
+        createdAt: { gte: expect.any(Date), lt: expect.any(Date) },
         outcome: { not: null },
       },
     });
     expect(db.call.count).toHaveBeenNthCalledWith(3, {
       where: {
         restaurantId: 'test-rest-1',
-        createdAt: { gte: expect.any(Date) },
+        createdAt: { gte: expect.any(Date), lt: expect.any(Date) },
         outcome: { in: ['NO_ACTION', 'HANDOFF', 'ERROR'] },
+      },
+    });
+    expect(db.call.count).toHaveBeenNthCalledWith(4, {
+      where: {
+        restaurantId: 'test-rest-1',
+        createdAt: { gte: expect.any(Date), lt: expect.any(Date) },
+        reservation: { is: { isTest: false, state: { in: ['CONFIRMED', 'SEATED', 'HONORED'] } } },
       },
     });
   });
@@ -151,13 +161,17 @@ describe('dashboard.routes tenant isolation', () => {
       ]),
     );
     expect(db.call.findMany).toHaveBeenCalledWith({
-      where: { restaurantId: 'test-rest-1', createdAt: { gte: expect.any(Date) } },
+      where: {
+        restaurantId: 'test-rest-1',
+        createdAt: { gte: expect.any(Date), lt: expect.any(Date) },
+      },
       select: { createdAt: true },
     });
     expect(db.reservation.findMany).toHaveBeenCalledWith({
       where: {
         restaurantId: 'test-rest-1',
-        createdAt: { gte: expect.any(Date) },
+        isTest: false,
+        createdAt: { gte: expect.any(Date), lt: expect.any(Date) },
         state: { in: ['CONFIRMED', 'SEATED', 'HONORED'] },
       },
       select: {
@@ -174,7 +188,8 @@ describe('dashboard.routes tenant isolation', () => {
     vi.mocked(db.call.count)
       .mockResolvedValueOnce(4)
       .mockResolvedValueOnce(4)
-      .mockResolvedValueOnce(0);
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(3);
     const base = { estimatedRevenue: 100, confirmedRevenue: null, createdAt: new Date() };
     vi.mocked(db.reservation.findMany).mockResolvedValue([
       { ...base, partySize: 2, state: 'CONFIRMED', channel: 'PHONE', source: null, callId: 'c1' },
@@ -198,6 +213,7 @@ describe('dashboard.routes tenant isolation', () => {
     vi.mocked(db.call.count)
       .mockResolvedValueOnce(10)
       .mockResolvedValueOnce(10)
+      .mockResolvedValueOnce(0)
       .mockResolvedValueOnce(0);
     const online = Array.from({ length: 40 }, () => ({
       partySize: 2,
@@ -233,6 +249,7 @@ describe('dashboard.routes tenant isolation', () => {
     vi.setSystemTime(new Date('2026-10-17T08:00:00Z'));
     try {
       vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+        timezone: 'Europe/Paris',
         openingHours: {
           sat: { open: '12:00', close: '23:00' },
           sun: { open: '12:00', close: '22:00' },
@@ -288,6 +305,7 @@ describe('dashboard.routes tenant isolation', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           restaurantId: 'test-rest-1',
+          isTest: false,
           state: { in: ['CONFIRMED', 'SEATED', 'HONORED', 'NO_SHOW'] },
         }),
       }),

@@ -183,13 +183,41 @@ export async function openCardGuaranteeCheckout(input: {
   });
 }
 
-export type PublicCardGuaranteeStatus = 'awaiting_card' | 'confirmed' | 'expired' | 'cancelled';
+export type PublicCardGuaranteeStatus =
+  | 'awaiting_card'
+  | 'awaiting_validation'
+  | 'confirmed'
+  | 'expired'
+  | 'cancelled';
 
+/**
+ * Statut public d'une empreinte. Sans contexte de réservation, conserve la projection
+ * historique sur le paiement seul. Avec le contexte (`state` + validation manuelle exigée),
+ * une carte enregistrée dont la réservation reste `PENDING` n'est jamais présentée comme
+ * confirmée : elle attend la validation du restaurant (`awaiting_validation`).
+ */
 export function publicCardGuaranteeStatus(
   status: ReservationPaymentStatus,
   expiresAt: Date | null,
   now = new Date(),
+  reservation?: { state: string; requiresManualValidation?: boolean } | null,
 ): PublicCardGuaranteeStatus {
+  if (reservation) {
+    switch (reservation.state) {
+      case 'CANCELLED':
+      case 'FAILED':
+        return 'cancelled';
+      case 'EXPIRED':
+        return 'expired';
+      case 'CONFIRMED':
+      case 'SEATED':
+      case 'HONORED':
+      case 'NO_SHOW':
+        return 'confirmed';
+      default:
+        break;
+    }
+  }
   switch (status) {
     case ReservationPaymentStatus.REQUIRES_PAYMENT_METHOD:
     case ReservationPaymentStatus.REQUIRES_ACTION:
@@ -200,6 +228,6 @@ export function publicCardGuaranteeStatus(
     case ReservationPaymentStatus.FAILED:
       return 'expired';
     default:
-      return 'confirmed';
+      return reservation?.state === 'PENDING' ? 'awaiting_validation' : 'confirmed';
   }
 }

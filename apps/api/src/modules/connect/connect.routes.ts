@@ -109,6 +109,10 @@ import {
   verifyCardGuaranteeToken,
   type CardGuaranteeTerms,
 } from '../reservation-payments/reservation-guarantee.public';
+import {
+  loadConfirmationConditions,
+  publicCustomerStatus,
+} from '../reservations/reservation-confirmation-conditions';
 import { ConnectKpiService } from './connect-kpis.service';
 import { recordBookingMarketingConsent } from '../marketing/marketing-consent.service';
 import { canConfirm, recordFailedConfirm } from './connect-rate-limit';
@@ -944,12 +948,22 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
           hold.slotStart,
           restaurantTz?.timezone ?? DEFAULT_RESTAURANT_TIMEZONE,
         );
+        const replayConditions = await loadConfirmationConditions(db, {
+          reservationId: existing.id,
+          restaurantId: restaurant.id,
+        });
+        const replayStatus = pendingToken
+          ? 'awaiting_card_guarantee'
+          : existing.state === 'PENDING'
+            ? 'awaiting_validation'
+            : 'confirmed';
         return reply.send({
           reservationId: existing.id,
           ...(isReservationManagementEnabled()
             ? { managementUrl: reservationManagementUrl(existing) }
             : {}),
-          status: pendingToken ? 'awaiting_card_guarantee' : 'confirmed',
+          status: replayStatus,
+          customerStatus: publicCustomerStatus(existing.state, replayConditions),
           ...(pendingGuarantee && pendingToken
             ? {
                 cardGuarantee: {
@@ -1254,10 +1268,19 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
                 terms: guaranteeTerms,
               })
             : null;
+        const responseConditions = await loadConfirmationConditions(db, {
+          reservationId: result.reservationId,
+          restaurantId: restaurant.id,
+        });
         return reply.send({
           reservationId: result.reservationId,
           ...(managed ? { managementUrl: reservationManagementUrl(managed) } : {}),
-          status: cardGuarantee ? 'awaiting_card_guarantee' : 'confirmed',
+          status: cardGuarantee
+            ? 'awaiting_card_guarantee'
+            : result.state === 'PENDING'
+              ? 'awaiting_validation'
+              : 'confirmed',
+          customerStatus: publicCustomerStatus(result.state, responseConditions),
           ...(cardGuarantee ? { cardGuarantee } : {}),
           state: result.state,
           reused: result.reused,
@@ -1362,11 +1385,14 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
       select: {
         id: true,
         restaurantId: true,
+        reservationId: true,
         status: true,
         amount: true,
         expiresAt: true,
         policySnapshot: true,
-        reservation: { select: { partySize: true, startsAt: true, reservedAt: true } },
+        reservation: {
+          select: { partySize: true, startsAt: true, reservedAt: true, state: true },
+        },
       },
     });
     if (!payment) return null;
@@ -1397,8 +1423,22 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
         startsAt,
         restaurantTz?.timezone ?? DEFAULT_RESTAURANT_TIMEZONE,
       );
+      const conditions = await loadConfirmationConditions(db, {
+        reservationId: payment.reservationId,
+        restaurantId: restaurant.id,
+      });
+      const reservationContext = {
+        state: payment.reservation.state,
+        requiresManualValidation: conditions.requiresManualValidation,
+      };
       return reply.send({
-        status: publicCardGuaranteeStatus(payment.status, payment.expiresAt),
+        status: publicCardGuaranteeStatus(
+          payment.status,
+          payment.expiresAt,
+          new Date(),
+          reservationContext,
+        ),
+        customerStatus: publicCustomerStatus(payment.reservation.state, conditions),
         restaurantName: restaurant.name,
         date: local.date,
         time: local.time,
@@ -1423,8 +1463,15 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
       }
       const found = await loadGuaranteeByToken(req.params);
       if (!found) return reply.status(404).send({ error: 'card_guarantee_not_found' });
+      const checkoutConditions = await loadConfirmationConditions(db, {
+        reservationId: found.payment.reservationId,
+        restaurantId: found.restaurant.id,
+      });
       if (
-        publicCardGuaranteeStatus(found.payment.status, found.payment.expiresAt) !== 'awaiting_card'
+        publicCardGuaranteeStatus(found.payment.status, found.payment.expiresAt, new Date(), {
+          state: found.payment.reservation.state,
+          requiresManualValidation: checkoutConditions.requiresManualValidation,
+        }) !== 'awaiting_card'
       ) {
         return reply.status(409).send({ error: 'card_guarantee_closed' });
       }

@@ -16,7 +16,12 @@ import type { MessagingUsageContext } from '../../../modules/usage/messaging-usa
 import { env } from '../../../env';
 import { getBillingStatus } from '../../../modules/billing/billing.service';
 import { COUNTED_RESERVATION_STATES } from '../../reservations/reservation-state';
-import { utcToZonedParts, zonedTimeToUtc } from '../../timezone/restaurant-time';
+import { utcToZonedParts } from '../../timezone/restaurant-time';
+import {
+  dayKeyInRestaurantTimeZone,
+  normalizeRestaurantTimeZone,
+  restaurantDayRange,
+} from '../../timezone/restaurant-day';
 import {
   acquireNotificationClaim,
   buildNotificationClaimKey,
@@ -76,51 +81,10 @@ export function resolveEveningReportJobData(
   };
 }
 
-function getLegacyReportDayRange(
-  dayKey: string | undefined,
-  now: Date,
-): { start: Date; end: Date; label: string } {
-  const base = dayKey ? new Date(`${dayKey}T00:00:00.000Z`) : new Date(now);
-  if (Number.isNaN(base.getTime())) {
-    throw new Error(`Invalid evening report dayKey: ${dayKey}`);
-  }
-
-  const start = new Date(base);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(base);
-  end.setHours(23, 59, 59, 999);
-
-  return { start, end, label: start.toLocaleDateString('fr-FR') };
-}
-
 function isValidDayKey(dayKey: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return false;
   const parsed = new Date(`${dayKey}T00:00:00.000Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === dayKey;
-}
-
-function nextDayKey(dayKey: string): string {
-  const next = new Date(`${dayKey}T00:00:00.000Z`);
-  next.setUTCDate(next.getUTCDate() + 1);
-  return next.toISOString().slice(0, 10);
-}
-
-function getCommercialReportDayRange(
-  dayKey: string | undefined,
-  now: Date,
-): { dayKey: string; start: Date; end: Date } {
-  const resolvedDayKey = dayKey ?? utcToZonedParts(now, REPORT_TIME_ZONE).date;
-  if (!isValidDayKey(resolvedDayKey)) {
-    throw new Error(`Invalid evening report dayKey: ${resolvedDayKey}`);
-  }
-
-  const start = zonedTimeToUtc(resolvedDayKey, '00:00', REPORT_TIME_ZONE);
-  const nextStart = zonedTimeToUtc(nextDayKey(resolvedDayKey), '00:00', REPORT_TIME_ZONE);
-  return {
-    dayKey: resolvedDayKey,
-    start,
-    end: new Date(nextStart.getTime() - 1),
-  };
 }
 
 function isValidManagerEmail(value: string | null | undefined): value is string {
@@ -225,14 +189,8 @@ async function processLegacyEveningReport(
   deps: EveningReportDependencies,
   log: Pick<ReturnType<typeof jobLogger>, 'info' | 'warn'>,
 ): Promise<void> {
-  const { start, end, label } = getLegacyReportDayRange(data.dayKey, deps.now());
   const { restaurantId } = data;
-  const [calls, reservations, restaurant] = await Promise.all([
-    deps.db.call.findMany({ where: { restaurantId, createdAt: { gte: start, lte: end } } }),
-    deps.db.reservation.findMany({ where: { restaurantId, createdAt: { gte: start, lte: end } } }),
-    deps.db.restaurant.findUnique({ where: { id: restaurantId } }),
-  ]);
-
+  const restaurant = await deps.db.restaurant.findUnique({ where: { id: restaurantId } });
   if (!restaurant) {
     log.warn('restaurant not found, skipping evening report');
     return;
@@ -241,13 +199,37 @@ async function processLegacyEveningReport(
     log.warn('restaurant manager email missing, skipping evening report');
     return;
   }
+  const timeZone = normalizeRestaurantTimeZone(
+    (restaurant as { timezone?: string | null }).timezone,
+  );
+  const resolvedDayKey = data.dayKey ?? dayKeyInRestaurantTimeZone(deps.now(), timeZone);
+  if (!isValidDayKey(resolvedDayKey)) {
+    throw new Error(`Invalid evening report dayKey: ${resolvedDayKey}`);
+  }
+  const { gte: start, lt: end } = restaurantDayRange(resolvedDayKey, timeZone);
+  const label = new Date(`${resolvedDayKey}T12:00:00.000Z`).toLocaleDateString('fr-FR', {
+    timeZone: 'UTC',
+  });
+  const [calls, reservations] = await Promise.all([
+    deps.db.call.findMany({ where: { restaurantId, createdAt: { gte: start, lt: end } } }),
+    deps.db.reservation.findMany({
+      where: { restaurantId, isTest: false, createdAt: { gte: start, lt: end } },
+    }),
+  ]);
 
-  const reserved = reservations.filter((reservation) => reservation.state === 'CONFIRMED').length;
-  const cancelled = reservations.filter((reservation) => reservation.status === 'CANCELLED').length;
-  const estimatedRevenue = reservations
+  const realReservations = reservations.filter(
+    (reservation) => (reservation as { isTest?: boolean }).isTest !== true,
+  );
+  const reserved = realReservations.filter(
+    (reservation) => reservation.state === 'CONFIRMED',
+  ).length;
+  const cancelled = realReservations.filter(
+    (reservation) => reservation.status === 'CANCELLED',
+  ).length;
+  const estimatedRevenue = realReservations
     .filter((reservation) => reservation.estimatedRevenue)
     .reduce((sum, reservation) => sum + Number(reservation.estimatedRevenue), 0);
-  const sourceDate = data.dayKey ?? start.toISOString().slice(0, 10);
+  const sourceDate = resolvedDayKey;
   const usage: MessagingUsageContext = {
     restaurantId,
     sourceType: 'evening_report',
@@ -264,13 +246,13 @@ async function processLegacyEveningReport(
       reserved,
       cancelled,
       estimatedRevenue,
-      reservations,
+      reservations: realReservations,
     }),
     usage,
   });
 
   log.info(
-    { totalCalls: calls.length, reserved, cancelled, dayKey: data.dayKey },
+    { totalCalls: calls.length, reserved, cancelled, dayKey: resolvedDayKey },
     'evening report sent',
   );
 }
@@ -301,30 +283,41 @@ async function processCommercialEveningReport(
     return;
   }
 
-  const { dayKey, start, end } = getCommercialReportDayRange(data.dayKey, now);
+  const timeZone = normalizeRestaurantTimeZone(
+    (restaurant as { timezone?: string | null }).timezone,
+  );
+  const dayKey = data.dayKey ?? dayKeyInRestaurantTimeZone(now, timeZone);
+  if (!isValidDayKey(dayKey)) throw new Error(`Invalid evening report dayKey: ${dayKey}`);
+  const { gte: start, lt: end } = restaurantDayRange(dayKey, timeZone);
   const [calls, reservations] = await Promise.all([
     deps.db.call.findMany({
-      where: { restaurantId, createdAt: { gte: start, lte: end } },
+      where: { restaurantId, createdAt: { gte: start, lt: end } },
       select: { outcome: true },
     }),
     deps.db.reservation.findMany({
-      where: { restaurantId, createdAt: { gte: start, lte: end } },
+      where: { restaurantId, isTest: false, createdAt: { gte: start, lt: end } },
       select: {
         state: true,
         partySize: true,
         confirmedRevenue: true,
         estimatedRevenue: true,
+        isTest: true,
       },
     }),
   ]);
 
   // Preserve dashboard answered_rate semantics: any non-null outcome is counted.
   const answeredCalls = calls.filter((call) => call.outcome !== null).length;
-  const countedReservations = reservations.filter((reservation) =>
+  const realReservations = reservations.filter(
+    (reservation) => (reservation as { isTest?: boolean }).isTest !== true,
+  );
+  const countedReservations = realReservations.filter((reservation) =>
     (COUNTED_RESERVATION_STATES as readonly string[]).includes(reservation.state),
   );
   const reserved = countedReservations.length;
-  const cancelled = reservations.filter((reservation) => reservation.state === 'CANCELLED').length;
+  const cancelled = realReservations.filter(
+    (reservation) => reservation.state === 'CANCELLED',
+  ).length;
   const estimatedRevenue = countedReservations.reduce(
     (sum, reservation) =>
       sum + Number(reservation.confirmedRevenue ?? reservation.estimatedRevenue ?? 0),

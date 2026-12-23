@@ -34,6 +34,8 @@ describe('équipe de service (STAFF)', () => {
   it.each([
     ['POST', '/reservations'],
     ['PATCH', '/reservations/:id'],
+    ['POST', '/reservations/:id/confirm'],
+    ['POST', '/reservations/:id/no-show'],
     ['POST', '/reservations/:id/allocate-table'],
     ['POST', '/restaurants/:id/floor-plan/walk-ins'],
     ['PATCH', '/restaurants/:id/floor-plan/reservations/:reservationId/state'],

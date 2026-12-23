@@ -4599,3 +4599,5 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 2026-12-23 — [deps] Alertes de dépendances sur `main` : correctifs forcés par `pnpm.overrides` (vite 8.1.7, effect 3.22.1, es-toolkit 1.53.1, parse5 8.1.1, hono 4.13.x, semver, postcss-selector-parser). Reste `cron-parser` 4.9.0 (modérée) : corrigé seulement en 5.x, aucune version de BullMQ 5 ne l’utilise. Nos expressions cron sont écrites en dur, donc non exploitable ici.
 
 2026-12-23 — [essai gérant] Points 1 à 9 de l'essai « La Cantine du Coin » corrigés sur `claude/project-thread-wfladp` (PR en brouillon, non fusionnée) : Salle d'un autre jour et sur téléphone, brouillon d'« Annoncer un plat », date proposée, en-tête, erreur de chargement des établissements, aperçu e-mail, adresse publique en double, accord « réservé ». La double attribution de table est déjà refusée par la base (`reservations_no_overlap_active`, lu dans les migrations). Points 10 à 16 en attente du choix de Hamza.
+
+2026-12-23 — [essai gérant] PR 915 : la Salle du jour garde les tables assises la veille (`carrySeated=1`, jusqu’à 12 h avant minuit) ; sur téléphone, table occupée avec heure de fin et prénom.

@@ -508,7 +508,8 @@ export function estimateFillCost(args: {
   const body = renderMarketingTemplate(DEFAULT_FILL_BODY, {
     customer: { firstName: 'Client', name: 'Client' },
     restaurant: { name: args.restaurantName ?? 'Votre restaurant' },
-    ...costSampleLinks('restaurant'),
+    // Toute date donne la même longueur : ces invitations visent toujours un service.
+    ...costSampleLinks('restaurant', args.now),
   });
   return estimateCampaignCost({
     channel: args.channel,

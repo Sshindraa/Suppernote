@@ -21,6 +21,8 @@ import {
   type MarketingChannelCode,
 } from './marketing-permission.service';
 import { countSmsSegments, countSmsUnits } from '../usage/messaging-usage.service';
+import { SERVICE_SPLIT_HOUR } from '../companion/tonight';
+import { utcToZonedParts } from '../../shared/timezone/restaurant-time';
 import { resolveUsageTariff } from '../usage/usage-tariff.service';
 import { sendEmail } from '../../shared/email';
 import { normalizeCustomerEmail } from '../customers/customer-crm.service';
@@ -197,6 +199,7 @@ export function marketingEmailFooter(restaurant: {
 export function buildMarketingReservationLink(
   slug: string | null | undefined,
   attributionToken?: string,
+  targetServiceStart?: Date | null,
 ): string {
   // `/book/:slug` is the canonical public booking URL. The dashboard
   // middleware rewrites it to the reservation widget while preserving query
@@ -207,14 +210,18 @@ export function buildMarketingReservationLink(
     process.env.PUBLIC_URL?.trim() ||
     'https://suppernote.com';
   const path = slug ? `/book/${encodeURIComponent(slug)}` : '/';
+  const params = new URLSearchParams();
+  if (attributionToken) params.set('marketingAttributionToken', attributionToken);
+  // Une invitation à un service ouvre la page sur son jour et son service, pas sur aujourd'hui.
+  if (slug && targetServiceStart) {
+    const { date, time } = utcToZonedParts(targetServiceStart);
+    params.set('date', date);
+    params.set('service', time < `${SERVICE_SPLIT_HOUR}:00` ? 'midi' : 'soir');
+  }
+  const suffix = params.size ? `?${params}` : '';
   try {
-    const url = new URL(path, base);
-    if (attributionToken) url.searchParams.set('marketingAttributionToken', attributionToken);
-    return url.toString();
+    return `${new URL(path, base)}${suffix}`;
   } catch {
-    const suffix = attributionToken
-      ? `?marketingAttributionToken=${encodeURIComponent(attributionToken)}`
-      : '';
     return `${base.replace(/\/$/, '')}${path}${suffix}`;
   }
 }
@@ -686,7 +693,10 @@ export async function estimateCampaignCost(args: {
  */
 const ATTRIBUTION_TOKEN_LENGTH = 279;
 const UNSUBSCRIBE_TOKEN_LENGTH = 242;
-export function costSampleLinks(slug: string | null | undefined): {
+export function costSampleLinks(
+  slug: string | null | undefined,
+  targetServiceStart?: Date | null,
+): {
   reservationLink: string;
   unsubscribeUrl: string;
 } {
@@ -694,6 +704,7 @@ export function costSampleLinks(slug: string | null | undefined): {
     reservationLink: buildMarketingReservationLink(
       slug,
       slug ? 'x'.repeat(ATTRIBUTION_TOKEN_LENGTH) : undefined,
+      targetServiceStart,
     ),
     unsubscribeUrl: buildMarketingUnsubscribeUrl('x'.repeat(UNSUBSCRIBE_TOKEN_LENGTH)),
   };
@@ -744,6 +755,7 @@ export async function previewMarketingCampaign(args: {
       scheduledAt: true,
       timezone: true,
       audienceCount: true,
+      targetServiceStart: true,
       restaurant: { select: { name: true, slug: true } },
     },
   });
@@ -772,7 +784,7 @@ export async function previewMarketingCampaign(args: {
   const isSms = campaign.channel === 'SMS';
   const billedBody = renderMarketingTemplate(content.bodyTemplate, {
     ...rendered.context,
-    ...costSampleLinks(campaign.restaurant.slug),
+    ...costSampleLinks(campaign.restaurant.slug, campaign.targetServiceStart),
   });
   const smsUnits = isSms ? countSmsUnits(billedBody) : null;
   const unitsPerMessage = isSms ? countSmsSegments(billedBody) : 1;

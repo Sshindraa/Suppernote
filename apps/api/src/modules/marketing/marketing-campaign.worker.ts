@@ -391,6 +391,7 @@ async function sendOne(
     channel: MarketingChannelCode;
     subject: string | null;
     bodyTemplate: string;
+    targetServiceStart?: Date | null;
     visual?: { photoDataUrl: string | null; house: unknown } | null;
     restaurant: {
       name: string;
@@ -427,7 +428,11 @@ async function sendOne(
   const context = {
     customer: { firstName: displayName.split(/\s+/)[0] || displayName, name: displayName },
     restaurant: { name: campaign.restaurant.name, slug: campaign.restaurant.slug },
-    reservationLink: buildMarketingReservationLink(campaign.restaurant.slug, attributionToken),
+    reservationLink: buildMarketingReservationLink(
+      campaign.restaurant.slug,
+      attributionToken,
+      campaign.targetServiceStart,
+    ),
     unsubscribeUrl: buildMarketingUnsubscribeUrl(unsubscribeToken),
   };
   const rendered = renderMarketingTemplate(campaign.bodyTemplate, context);

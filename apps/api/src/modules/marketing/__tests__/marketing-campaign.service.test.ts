@@ -469,6 +469,17 @@ describe('marketing campaign control plane', () => {
     ).resolves.toMatchObject({ status: MarketingCampaignStatus.READY });
   });
 
+  it.each([
+    ['2027-01-06T23:00:00.000Z', 'date=2027-01-07&service=midi'],
+    ['2027-01-07T15:00:00.000Z', 'date=2027-01-07&service=soir'],
+    ['2027-06-10T14:00:00.000Z', 'date=2027-06-10&service=soir'],
+  ])('ouvre la réservation sur le jour et le service invités (%s)', (start, expected) => {
+    expect(buildMarketingReservationLink('chez-suppernote', 'jeton', new Date(start))).toContain(
+      `/book/chez-suppernote?marketingAttributionToken=jeton&${expected}`,
+    );
+    expect(buildMarketingReservationLink('chez-suppernote', 'jeton')).not.toContain('date=');
+  });
+
   it('chiffre le SMS avec des liens aussi longs que les vrais jetons', async () => {
     vi.stubEnv('MARKETING_ATTRIBUTION_SECRET', 'a'.repeat(48));
     vi.stubEnv('MARKETING_UNSUBSCRIBE_SECRET', 'u'.repeat(48));

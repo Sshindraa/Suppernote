@@ -265,27 +265,24 @@ export async function deactivateMarketingConversions(args: {
 export async function recordMarketingHonoredConversions(args: {
   restaurantId: string;
   reservationId: string;
-  customerId?: string | null;
   honoredAt?: Date;
 }): Promise<number> {
-  if (!args.customerId) return 0;
   const honoredAt = validDate(args.honoredAt, 'honoredAt');
   const created = await db.marketingConversion.findMany({
     where: {
       reservationId: args.reservationId,
-      customerId: args.customerId,
       conversionType: MarketingConversionType.RESERVATION_CREATED,
       active: true,
       campaign: { restaurantId: args.restaurantId },
     },
-    select: { campaignId: true, windowEndsAt: true },
+    select: { campaignId: true, customerId: true, windowEndsAt: true },
   });
   let count = 0;
   for (const conversion of created) {
     const result = await recordMarketingConversion({
       restaurantId: args.restaurantId,
       campaignId: conversion.campaignId,
-      customerId: args.customerId,
+      customerId: conversion.customerId,
       reservationId: args.reservationId,
       conversionType: MarketingConversionType.RESERVATION_HONORED,
       attributedAt: honoredAt,

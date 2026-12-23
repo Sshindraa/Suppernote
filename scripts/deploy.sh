@@ -372,6 +372,13 @@ else
     build_dashboard_connect "$NEED_DASHBOARD" "$NEED_CONNECT"
 fi
 
+# Version indiquée par Sentry sur chaque erreur de l'API. Rangée dans dist, elle suit le
+# rollback. Le staging commite un instantané local : le SHA GitHub est dans son message.
+if [ "$SKIP_ALL_BUILDS" = false ] && [ -d apps/api/dist ]; then
+    release_sha=$(git log -1 --format=%s | grep -oE 'snapshot [0-9a-f]{40}' | cut -d' ' -f2 || true)
+    echo "${release_sha:-$(git rev-parse HEAD)}" > apps/api/dist/RELEASE
+fi
+
 # ── 16. Copy static assets to standalone ─────────────────
 if [ "$SKIP_ALL_BUILDS" = true ]; then
     log info ""

@@ -1,5 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as Sentry from '@sentry/node';
-import { redactGiftCardEvent, stripSentryRequestData } from '@suppernote/shared';
+import {
+  groupSentryByEnvironment,
+  redactGiftCardEvent,
+  stripSentryRequestData,
+} from '@suppernote/shared';
 
 /**
  * Centralized Sentry client for the Suppernote API.
@@ -31,12 +37,21 @@ export function __resetSentryForTests(): void {
   isInitialized = false;
 }
 
+/** `dist/RELEASE`, écrit par `scripts/deploy.sh` : il suit le build, y compris au rollback. */
+function deployedRelease(): string | undefined {
+  try {
+    return readFileSync(join(__dirname, '../../RELEASE'), 'utf8').trim() || undefined;
+  } catch {
+    return undefined; // hors déploiement (dev, tests)
+  }
+}
+
 function getRelease(): string | undefined {
   return (
     process.env.SENTRY_RELEASE ??
     process.env.VERCEL_GIT_COMMIT_SHA ??
     process.env.GIT_COMMIT_SHA ??
-    undefined
+    deployedRelease()
   );
 }
 
@@ -72,7 +87,7 @@ export function initSentry(): void {
       if (status && status >= 400 && status < 500) {
         return null;
       }
-      return scrub(event);
+      return groupSentryByEnvironment(scrub(event));
     },
     beforeSendTransaction: scrub,
     beforeBreadcrumb: scrub,

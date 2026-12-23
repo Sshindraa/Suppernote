@@ -5,7 +5,7 @@
  * Next.js calls this on the client side.
  */
 import * as Sentry from '@sentry/nextjs';
-import { stripSentryRequestData } from '@suppernote/shared';
+import { groupSentryByEnvironment, stripSentryRequestData } from '@suppernote/shared';
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
 
@@ -33,7 +33,7 @@ Sentry.init({
   replaysOnErrorSampleRate: parseFloat(
     process.env.NEXT_PUBLIC_SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE ?? '0',
   ),
-  beforeSend: stripSentryRequestData,
+  beforeSend: (event) => groupSentryByEnvironment(stripSentryRequestData(event)),
   beforeSendTransaction: stripSentryRequestData,
   beforeBreadcrumb: stripSentryRequestData,
   debug: false,

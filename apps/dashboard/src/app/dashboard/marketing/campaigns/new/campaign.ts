@@ -131,8 +131,11 @@ export const GOALS = {
 };
 
 export type Meal = 'midi' | 'soir';
+export const SERVICE_OVER = 'Les réservations pour ce service sont closes.';
+
 export type ServicePreview = {
   status: 'CAPACITY_UNKNOWN' | 'SERVICE_CLOSED' | 'SERVICE_FULL' | 'PLANNED';
+  over?: boolean;
   freePlaces?: number;
   emptyPlaces?: number;
   excludedSameDay?: number;
@@ -150,7 +153,8 @@ export function serviceProblem(plan: ServicePreview) {
   if (plan.status === 'SERVICE_CLOSED') return 'Le restaurant est fermé pour ce service.';
   if (plan.emptyPlaces === 0 && plan.status === 'PLANNED')
     return 'Ce service devrait se remplir sans relance.';
-  if (plan.status === 'SERVICE_FULL') return 'Ce service est déjà complet.';
+  if (plan.status === 'SERVICE_FULL')
+    return plan.over ? SERVICE_OVER : 'Ce service est déjà complet.';
   if (plan.budgetExhausted) return 'Le budget de cette campagne est épuisé.';
   if (!plan.audience || plan.sends === 0)
     return 'Aucun client à contacter pour ce service. Essayez une autre date.';

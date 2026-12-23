@@ -133,6 +133,7 @@ jobs:
           node --test scripts/ops/__tests__/*.test.mjs
           bash scripts/ops/test-sync-env.sh
           bash scripts/ops/test-deploy-common.sh
+          bash scripts/ops/test-watchdog.sh
           bash scripts/ops/test-apply-redis-config.sh
           bash scripts/ops/test-apply-staging-demo-fixtures.sh
           bash scripts/ops/test-rename-sokar-to-suppernote.sh

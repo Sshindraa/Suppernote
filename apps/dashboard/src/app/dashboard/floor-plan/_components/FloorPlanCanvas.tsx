@@ -59,7 +59,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { getFreeUntil, getMealMinutes, getTableStatus, type TableStatus } from './table-status';
+import {
+  getFreeUntil,
+  getNextArrival,
+  getMealMinutes,
+  getTableStatus,
+  type TableStatus,
+} from './table-status';
 import { format, parseISO, differenceInMinutes, formatDistanceToNow, addDays } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import {
@@ -3468,7 +3474,20 @@ export function FloorPlanCanvas({
   const [releasingReservationIds, setReleasingReservationIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const pendingReleasesRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const pendingReleasesRef = useRef(
+    new Map<
+      string,
+      {
+        timer: ReturnType<typeof setTimeout>;
+        tableId: string | null;
+        nextId?: string;
+        /** Envoie sans attendre la fin de la fenêtre « Annuler ». */
+        commit: () => Promise<void>;
+      }
+    >(),
+  );
+  // Clients installés « en un geste » : montrés à table pendant la fenêtre « Annuler ».
+  const [arrivingIds, setArrivingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [releaseAllOpen, setReleaseAllOpen] = useState(false);
   const [confirmingIds, setConfirmingIds] = useState<ReadonlySet<string>>(() => new Set());
   const confirmingRef = useRef(new Set<string>());
@@ -4158,7 +4177,9 @@ export function FloorPlanCanvas({
       } catch (err) {
         if (pollAbortRef.current !== controller) return;
         if (controller.signal.aborted) return;
-        setReservationsError(getErrorMessage(err, 'Impossible de charger les réservations'));
+        setReservationsError(
+          `${getErrorMessage(err, 'Impossible de charger les réservations.')} La salle affichée n’est peut-être plus à jour.`,
+        );
       } finally {
         if (pollAbortRef.current === controller) {
           setWaitingListLoading(false);
@@ -4179,10 +4200,23 @@ export function FloorPlanCanvas({
   const releaseHint = (reservation: PlanningReservation) =>
     `Fin possible à ${clockAt(reservation.startsAt, timeZone).replace(':', ' h ')}`;
 
+  // Réutiliser une table pendant sa fenêtre « Annuler » : la libération part d'abord, sinon le
+  // serveur la voit encore occupée.
+  const flushReleases = useCallback(async (tableId: string, seatingId?: string) => {
+    for (const release of pendingReleasesRef.current.values()) {
+      if (release.tableId === tableId && (!seatingId || release.nextId !== seatingId)) {
+        await release.commit();
+      }
+    }
+  }, []);
+
   const updateReservationState = useCallback(
     async (reservationId: string, state: 'SEATED' | 'HONORED') => {
       if (!orgId) return;
+      const tableId = reservations.find((r) => r.id === reservationId)?.tableId;
+      if (state === 'SEATED' && tableId) await flushReleases(tableId, reservationId);
       setUpdatingReservationStateId(reservationId);
+      setError('');
       try {
         await patchRef.current<void>(
           `restaurants/${orgId}/floor-plan/reservations/${reservationId}/state`,
@@ -4198,11 +4232,13 @@ export function FloorPlanCanvas({
         setUpdatingReservationStateId(null);
       }
     },
-    [orgId, loadReservations],
+    [orgId, loadReservations, reservations, flushReleases],
   );
 
   const stopReleasing = useCallback((reservationId: string) => {
+    const nextId = pendingReleasesRef.current.get(reservationId)?.nextId;
     pendingReleasesRef.current.delete(reservationId);
+    if (nextId) setArrivingIds((prev) => new Set([...prev].filter((id) => id !== nextId)));
     setReleasingReservationIds((prev) => {
       const next = new Set(prev);
       next.delete(reservationId);
@@ -4212,25 +4248,32 @@ export function FloorPlanCanvas({
 
   // « Libérée » (HONORED) est définitif côté API : l'envoi attend la fin de la fenêtre « Annuler ».
   const releaseTableWithUndo = useCallback(
-    (reservation: PlanningReservation, tableName: string) => {
+    (reservation: PlanningReservation, tableName: string, next?: PlanningReservation) => {
       if (pendingReleasesRef.current.has(reservation.id)) return;
       if (Date.parse(reservation.startsAt) > Date.now()) return;
-      // Le relâchement qui suit l'appui long ne doit pas ouvrir la fiche de la table.
-      justDraggedRef.current = true;
-      window.addEventListener(
-        'pointerup',
-        () => setTimeout(() => (justDraggedRef.current = false), 0),
-        { once: true },
-      );
-      const timer = setTimeout(() => {
-        void updateReservationState(reservation.id, 'HONORED').finally(() =>
-          stopReleasing(reservation.id),
-        );
-      }, RELEASE_UNDO_MS);
-      pendingReleasesRef.current.set(reservation.id, timer);
+      let sent: Promise<void> | undefined;
+      const commit = () => {
+        clearTimeout(timer);
+        sent ??= updateReservationState(reservation.id, 'HONORED')
+          .then(async (released) => {
+            if (!released) toast.error(`${tableName} n’a pas été libérée`);
+            else if (next) await updateReservationState(next.id, 'SEATED');
+          })
+          .finally(() => stopReleasing(reservation.id));
+        return sent;
+      };
+      const timer = setTimeout(() => void commit(), RELEASE_UNDO_MS);
+      pendingReleasesRef.current.set(reservation.id, {
+        timer,
+        tableId: reservation.tableId,
+        nextId: next?.id,
+        commit,
+      });
       setReleasingReservationIds((prev) => new Set(prev).add(reservation.id));
+      if (next) setArrivingIds((prev) => new Set(prev).add(next.id));
       setSelectedServiceTableId(null);
-      toast(`${tableName} libérée`, {
+      const seated = next ? `, ${next.customerName || 'le client suivant'} à table` : '';
+      toast(`${tableName} libérée${seated}`, {
         duration: RELEASE_UNDO_MS,
         action: {
           label: 'Annuler',
@@ -4248,12 +4291,15 @@ export function FloorPlanCanvas({
   useEffect(() => {
     const pending = pendingReleasesRef.current;
     return () => {
-      for (const [reservationId, timer] of pending) {
+      const send = (reservationId: string, state: 'SEATED' | 'HONORED') =>
+        patchRef.current<void>(
+          `restaurants/${orgId}/floor-plan/reservations/${reservationId}/state`,
+          { state },
+        );
+      for (const [reservationId, { timer, nextId }] of pending) {
         clearTimeout(timer);
-        void patchRef
-          .current<void>(`restaurants/${orgId}/floor-plan/reservations/${reservationId}/state`, {
-            state: 'HONORED',
-          })
+        void send(reservationId, 'HONORED')
+          .then(() => (nextId ? send(nextId, 'SEATED') : undefined))
           .catch(() => undefined);
       }
       pending.clear();
@@ -4268,6 +4314,7 @@ export function FloorPlanCanvas({
       const table = floorPlan?.tables?.find((t) => t.id === tableId);
       const resolvedCustomerName = customerName?.trim() || WALK_IN_DEFAULT_NAME;
       let created: { id: string };
+      await flushReleases(tableId);
       try {
         created = await postRef.current<{ id: string }>(
           `restaurants/${orgId}/floor-plan/walk-ins`,
@@ -4299,7 +4346,7 @@ export function FloorPlanCanvas({
       ]);
       await loadReservations({ force: true });
     },
-    [orgId, floorPlan?.tables, loadReservations],
+    [orgId, floorPlan?.tables, loadReservations, flushReleases],
   );
 
   const promoteWaitingListEntry = useCallback(
@@ -4629,6 +4676,7 @@ export function FloorPlanCanvas({
   const assignTable = useCallback(
     async (reservationId: string, tableId: string) => {
       if (!orgId) return;
+      await flushReleases(tableId);
       try {
         await patchRef.current<void>(
           `restaurants/${orgId}/floor-plan/reservations/${reservationId}/assign-table`,
@@ -4645,7 +4693,7 @@ export function FloorPlanCanvas({
         return false;
       }
     },
-    [orgId, loadReservations],
+    [orgId, loadReservations, flushReleases],
   );
 
   useEffect(() => {
@@ -4828,7 +4876,13 @@ export function FloorPlanCanvas({
     const now =
       (serviceIsAhead && timeZone && fromZonedInput(`${liveDate}T00:00`, timeZone)) || new Date();
     const shown = releasingReservationIds.size
-      ? reservations.filter((r) => !releasingReservationIds.has(r.id))
+      ? reservations
+          .filter((r) => !releasingReservationIds.has(r.id))
+          .map((r) =>
+            arrivingIds.has(r.id)
+              ? { ...r, state: 'SEATED' as const, startsAt: now.toISOString() }
+              : r,
+          )
       : reservations;
     const mealMinutes = serverMealMinutes ?? getMealMinutes(shown);
     for (const table of allTables) {
@@ -4845,6 +4899,7 @@ export function FloorPlanCanvas({
     allTables,
     reservations,
     releasingReservationIds,
+    arrivingIds,
     serverMealMinutes,
     timeZone,
     liveDate,
@@ -8153,6 +8208,60 @@ export function FloorPlanCanvas({
       ))}
     </ul>
   ) : null;
+  const releaseSelectedTable = (next?: PlanningReservation) => {
+    if (!selectedServiceTable || !selectedServiceReservation) return;
+    releaseTableWithUndo(
+      selectedServiceReservation,
+      selectedServiceTable.displayName ?? selectedServiceTable.name,
+      next,
+    );
+  };
+  // Table occupée : le client attendu ensuite n'a pas sa place sur la carte, il a la sienne ici.
+  const nextParty =
+    serviceIsToday && selectedServiceTable && selectedServiceStatus?.status === 'occupied'
+      ? getNextArrival(selectedServiceTable, reservations, selectedServiceStatus.now, timeZone)
+      : null;
+  const nextPartyName = nextParty?.customerName?.split(' ')[0] || 'le suivant';
+  // « Libérer et installer » seulement si ce client est attendu dans la demi-heure ou déjà en retard.
+  const nextPartyDue =
+    nextParty !== null &&
+    differenceInMinutes(parseISO(nextParty.startsAt), selectedServiceStatus!.now) <=
+      NEXT_PRESSING_MINUTES;
+  const nextPartyContent = nextParty ? (
+    <div className="space-y-2 rounded-lg border border-border bg-background p-3">
+      <div className="text-xs">
+        <p className="text-muted-foreground">Ensuite sur cette table</p>
+        <p className="mt-0.5 font-medium text-foreground">
+          {nextParty.customerName || 'Sans nom'} · {nextParty.partySize} pers. ·{' '}
+          {clockAt(nextParty.startsAt, timeZone)}
+        </p>
+      </div>
+      {canWrite ? (
+        <div className="space-y-2">
+          {nextPartyDue && selectedServiceReservation && canRelease(selectedServiceReservation) ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-10 w-full transition-all duration-200"
+              disabled={updatingReservationStateId !== null}
+              onClick={() => releaseSelectedTable(nextParty)}
+            >
+              Libérer et installer {nextPartyName}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-10 w-full transition-all duration-200"
+            onClick={() => void openHeaderAssignment(nextParty)}
+          >
+            Changer la table de {nextPartyName}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  ) : null;
   // Réservée pour plus tard : la table est vide maintenant, le serveur refuse si le repas chevauche.
   const reservedLater = selectedServiceStatus?.status === 'reserved';
   const { freeUntil: nextArrival, mealMinutes, now: statusNow } = selectedServiceStatus ?? {};
@@ -8784,7 +8893,11 @@ export function FloorPlanCanvas({
               ? `Actions pour ${selectedServiceTable.displayName ?? selectedServiceTable.name}`
               : 'Réservations à placer'
         }
-        className="floor-plan-mobile-service-sheet pointer-events-auto max-h-[18rem] overflow-y-auto rounded-2xl border border-border bg-card/95 p-3 shadow-2xl backdrop-blur-md lg:hidden"
+        className={cn(
+          'floor-plan-mobile-service-sheet pointer-events-auto overflow-y-auto rounded-2xl border border-border bg-card/95 p-3 shadow-2xl backdrop-blur-md lg:hidden',
+          // Plus haute quand un client attend la table : ses boutons doivent se voir sans défiler.
+          nextParty ? 'max-h-[28rem]' : 'max-h-[18rem]',
+        )}
       >
         <div
           className="mx-auto mb-2 h-1 w-10 rounded-full bg-muted-foreground/25"
@@ -8883,10 +8996,9 @@ export function FloorPlanCanvas({
                   className="h-10 min-w-0 flex-1 transition-all duration-200"
                   disabled={updatingReservationStateId === selectedServiceReservation.id}
                   onClick={() =>
-                    void updateReservationState(
-                      selectedServiceReservation.id,
-                      selectedServiceReservation.state === 'SEATED' ? 'HONORED' : 'SEATED',
-                    )
+                    selectedServiceReservation.state === 'SEATED'
+                      ? releaseSelectedTable()
+                      : void updateReservationState(selectedServiceReservation.id, 'SEATED')
                   }
                 >
                   {selectedServiceReservation.state === 'SEATED' ? 'Libérer la table' : 'Installer'}
@@ -8910,6 +9022,7 @@ export function FloorPlanCanvas({
             </div>
 
             {otherTableReservationsContent}
+            {nextPartyContent ? <div className="mt-3">{nextPartyContent}</div> : null}
             {!selectedServiceReservation ? compatibleUnassignedReservationsContent : null}
 
             {selectedServiceReservation && mobileServiceDetailsOpen ? (
@@ -9195,6 +9308,7 @@ export function FloorPlanCanvas({
             </div>
           </div>
           {otherTableReservationsContent}
+          {nextPartyContent}
           {selectedServiceReservation ? (
             <div className="space-y-3 rounded-lg border border-border bg-background p-3">
               <div className="flex items-center gap-2 text-sm">
@@ -9260,9 +9374,7 @@ export function FloorPlanCanvas({
                       className="flex-1"
                       title="Clôture la réservation et rend la table disponible"
                       disabled={updatingReservationStateId === selectedServiceReservation.id}
-                      onClick={() =>
-                        void updateReservationState(selectedServiceReservation.id, 'HONORED')
-                      }
+                      onClick={() => releaseSelectedTable()}
                     >
                       <CircleCheck size={15} className="mr-1.5" />
                       {updatingReservationStateId === selectedServiceReservation.id
@@ -10531,7 +10643,20 @@ export function FloorPlanCanvas({
         {live && (error || reservationsError) ? (
           <div className="suppernote-error m-4 text-sm">
             <AlertCircle size={16} />
-            {error || reservationsError}
+            <p className="min-w-0 flex-1">{error || reservationsError}</p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="size-8 shrink-0 rounded-full p-0 transition-all duration-200"
+              aria-label="Fermer le message"
+              onClick={() => {
+                setError('');
+                setReservationsError('');
+              }}
+            >
+              <X size={16} />
+            </Button>
           </div>
         ) : null}
 
@@ -11423,11 +11548,20 @@ export function FloorPlanCanvas({
                               onClick={(e) => handleTableClick(table, e)}
                               onReservationLongPress={
                                 live && serviceIsToday && status?.reservation
-                                  ? () =>
+                                  ? () => {
+                                      // Le relâchement qui suit l'appui long ne doit pas ouvrir
+                                      // la fiche de la table.
+                                      justDraggedRef.current = true;
+                                      window.addEventListener(
+                                        'pointerup',
+                                        () => setTimeout(() => (justDraggedRef.current = false), 0),
+                                        { once: true },
+                                      );
                                       releaseTableWithUndo(
                                         status.reservation!,
                                         table.displayName ?? table.name,
-                                      )
+                                      );
+                                    }
                                   : undefined
                               }
                               onDoubleClick={() => handleTableDoubleClick(table)}

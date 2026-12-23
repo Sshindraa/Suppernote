@@ -1063,7 +1063,7 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
             return reply.status(404).send({ error: err.message });
           }
           if (err.code === 'TABLE_NOT_AVAILABLE') {
-            return reply.status(409).send({ error: err.message });
+            return reply.status(409).send({ error: err.message, code: err.code });
           }
           return reply.status(400).send({ error: err.message });
         }

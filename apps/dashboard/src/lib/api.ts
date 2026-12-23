@@ -75,6 +75,14 @@ export function useApi(options: { requireSession?: boolean } = {}) {
           // successful operator capability probe from being reused after a
           // restaurant user signs in on the same browser.
           cache: 'no-store',
+        }).catch((error: unknown) => {
+          // Reste une TypeError : c'est à cela qu'on reconnaît un envoi resté sans réponse.
+          if (error instanceof TypeError) {
+            throw new TypeError('Connexion impossible. Vérifiez votre réseau, puis réessayez.', {
+              cause: error,
+            });
+          }
+          throw error;
         });
 
         let data: Record<string, unknown> = {};

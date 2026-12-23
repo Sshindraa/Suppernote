@@ -296,7 +296,9 @@ export class ReservationLifecycleService {
       }
       const now = new Date();
       if (previous.endsAt && previous.endsAt <= now) {
-        throw new InvalidStateInvariantError('Cannot seat a reservation that has already ended');
+        throw new InvalidStateInvariantError(
+          'Le créneau de cette réservation est terminé : elle ne peut plus être installée.',
+        );
       }
       const startsAt = now;
       const endsAt = previous.endsAt ?? new Date(now.getTime() + 2 * 60 * 60 * 1000);
@@ -308,6 +310,7 @@ export class ReservationLifecycleService {
           startsAt,
           endsAt,
           excludeReservationId: previous.id,
+          seatingNow: true,
         },
         tx,
       );

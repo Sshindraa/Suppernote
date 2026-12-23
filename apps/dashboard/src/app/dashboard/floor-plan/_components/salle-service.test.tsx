@@ -1,0 +1,211 @@
+/** Salle en service : client suivant, « Annuler » après une libération, messages d'erreur. */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { json } from '@/test/fake-api';
+import type { FloorPlan, PlanningReservation } from '@/types/api';
+import { FloorPlanCanvas, TABLE_LAYOUT } from './FloorPlanCanvas';
+
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
+vi.mock('@/features/sites/site-context', () => ({
+  useSiteSelection: () => ({
+    activeSiteId: 'site_a',
+    activeSite: { id: 'site_a', timezone: 'Europe/Paris' },
+    status: 'ready',
+  }),
+}));
+vi.mock('@/lib/use-service-copilot-access', () => ({
+  useServiceCopilotAccess: () => ({ allowed: false }),
+}));
+vi.mock('@/lib/useMediaQuery', () => ({ useIsMobile: () => false, useMediaQuery: () => false }));
+
+const plan: FloorPlan = {
+  id: 'plan',
+  name: 'Plan test',
+  isDefault: true,
+  isActive: true,
+  width: 700,
+  height: 420,
+  sections: [],
+  walls: [],
+  tables: [
+    {
+      id: 't4',
+      name: 'T4',
+      capacity: 4,
+      minCapacity: 1,
+      isActive: true,
+      positionX: 64,
+      positionY: 64,
+      width: TABLE_LAYOUT.minimumDimension,
+      height: TABLE_LAYOUT.minimumDimension,
+      rotation: 0,
+      shape: 'round',
+    },
+  ],
+};
+const booking = (over: Partial<PlanningReservation>): PlanningReservation => ({
+  id: 'r1',
+  tableId: 't4',
+  tableName: 'T4',
+  sectionName: null,
+  startsAt: '2027-01-15T17:30:00.000Z',
+  endsAt: '2027-01-15T19:00:00.000Z',
+  partySize: 2,
+  customerName: 'Alice Martin',
+  state: 'SEATED',
+  seatedAt: '2027-01-15T17:30:00.000Z',
+  ...over,
+});
+const alice = booking({});
+const paul = booking({
+  id: 'r2',
+  customerName: 'Paul Girard',
+  state: 'CONFIRMED',
+  seatedAt: null,
+  startsAt: '2027-01-15T20:00:00.000Z',
+  endsAt: '2027-01-15T21:30:00.000Z',
+});
+
+let reservations: PlanningReservation[];
+let writes: string[];
+let offline: boolean;
+let refusal: string | null;
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date('2027-01-15T19:45:00.000Z'));
+  reservations = [alice, paul];
+  writes = [];
+  offline = false;
+  refusal = null;
+  toast.mockClear();
+  toast.error.mockClear();
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.replace('/api/proxy/', '');
+    if (offline) throw new TypeError('Failed to fetch');
+    if (init?.method && init.method !== 'GET') {
+      writes.push(`${path} ${String(init.body)}`);
+      return refusal ? json(409, { error: refusal }) : json(200, {});
+    }
+    if (path.includes('/floor-plan/reservations')) return json(200, reservations);
+    if (path.includes('/waiting-list')) return json(200, []);
+    if (path.includes('/service-copilot')) return json(200, { recoveries: [] });
+    return json(200, plan);
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const openTable = async (name: RegExp) => {
+  render(<FloorPlanCanvas orgId="site_a" mode="service" />);
+  fireEvent.click(await screen.findByRole('button', { name }));
+};
+const press = async (name: string) =>
+  fireEvent.click((await screen.findAllByRole('button', { name }))[0]);
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const undo = () => act(async () => toast.mock.calls.at(-1)![1].action.onClick());
+const statePatch = (id: string, state: string) =>
+  `restaurants/site_a/floor-plan/reservations/${id}/state {"state":"${state}"}`;
+
+describe('Salle : table qui déborde', () => {
+  it('nomme le client suivant, puis libère et l’installe en un geste', async () => {
+    await openTable(/Alice/);
+    expect((await screen.findAllByText('Paul Girard · 2 pers. · 21:00')).length).toBeGreaterThan(0);
+    await press('Libérer et installer Paul');
+    expect(writes).toEqual([]);
+    // Pendant « Annuler », Paul est déjà montré à table : rien à installer une seconde fois.
+    fireEvent.click(screen.getByRole('button', { name: /Paul/ }));
+    expect(screen.queryByRole('button', { name: 'Installer à table' })).toBeNull();
+    await wait(5_000);
+    expect(writes).toEqual([statePatch('r1', 'HONORED'), statePatch('r2', 'SEATED')]);
+  });
+
+  it('« Annuler » ne libère ni n’installe personne', async () => {
+    await openTable(/Alice/);
+    await press('Libérer et installer Paul');
+    await undo();
+    await wait(6_000);
+    expect(writes).toEqual([]);
+  });
+
+  it('client attendu bien plus tard : nommé, sans « Libérer et installer »', async () => {
+    reservations = [
+      alice,
+      { ...paul, startsAt: '2027-01-15T21:30:00.000Z', endsAt: '2027-01-15T23:00:00.000Z' },
+    ];
+    await openTable(/Alice/);
+    expect((await screen.findAllByText('Paul Girard · 2 pers. · 22:30')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Libérer et installer Paul' })).toBeNull();
+  });
+
+  it('propose une autre table au client suivant', async () => {
+    await openTable(/Alice/);
+    await press('Changer la table de Paul');
+    expect(await screen.findByText('Attribuer une table')).toBeTruthy();
+    expect(screen.getByText('Paul Girard · 2 couverts')).toBeTruthy();
+  });
+});
+
+describe('Salle : « Libérer la table »', () => {
+  it('attend la fin d’« Annuler » avant d’envoyer', async () => {
+    await openTable(/Alice/);
+    await press('Libérer la table');
+    expect(writes).toEqual([]);
+    await wait(5_000);
+    expect(writes).toEqual([statePatch('r1', 'HONORED')]);
+  });
+
+  it('placer un client pendant « Annuler » envoie d’abord la libération', async () => {
+    reservations = [alice];
+    await openTable(/Alice/);
+    await press('Libérer la table');
+    fireEvent.click(screen.getByRole('button', { name: /^T4/ }));
+    await press('Walk-in');
+    await press('Placer le client');
+    await wait(100);
+    expect(writes.map((w) => w.split(' ')[0])).toEqual([
+      'restaurants/site_a/floor-plan/reservations/r1/state',
+      'restaurants/site_a/floor-plan/walk-ins',
+    ]);
+  });
+
+  it('« Annuler » garde la table occupée, et la fiche se rouvre au premier toucher', async () => {
+    await openTable(/Alice/);
+    await press('Libérer la table');
+    await undo();
+    await wait(6_000);
+    expect(writes).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /Alice/ }));
+    expect(
+      (await screen.findAllByRole('button', { name: 'Libérer la table' })).length,
+    ).toBeGreaterThan(0);
+  });
+});
+
+describe('Salle : messages', () => {
+  it('réseau coupé : le dit en français et prévient que le plan n’est plus à jour', async () => {
+    render(<FloorPlanCanvas orgId="site_a" mode="service" />);
+    await screen.findByRole('button', { name: /Alice/ });
+    offline = true;
+    await wait(10_000);
+    expect(
+      await screen.findByText(
+        /Connexion impossible\. Vérifiez votre réseau, puis réessayez\. La salle affichée n’est peut-être plus à jour\./,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('un refus du serveur s’affiche tel quel et se ferme', async () => {
+    reservations = [{ ...paul, startsAt: '2027-01-15T19:30:00.000Z' }];
+    refusal = 'Cette table est encore occupée. Libérez-la d’abord.';
+    await openTable(/Paul/);
+    await press('Installer à table');
+    expect(await screen.findByText(refusal)).toBeTruthy();
+    await press('Fermer le message');
+    expect(screen.queryByText(refusal)).toBeNull();
+  });
+});

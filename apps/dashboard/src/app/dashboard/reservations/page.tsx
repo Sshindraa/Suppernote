@@ -749,7 +749,9 @@ export default function ReservationsPage() {
       if (err instanceof ApiError && err.kind === 'conflict') {
         // La liste affichée est périmée (autre appareil) ou le créneau est terminé : on la rafraîchit.
         toast.error(
-          'Cette réservation a changé entre-temps ou son créneau est terminé. Liste actualisée.',
+          err.code === 'TABLE_NOT_AVAILABLE'
+            ? err.message
+            : 'Cette réservation a changé entre-temps ou son créneau est terminé. Liste actualisée.',
         );
         try {
           const data = await getDayReservations(get, dateParam);

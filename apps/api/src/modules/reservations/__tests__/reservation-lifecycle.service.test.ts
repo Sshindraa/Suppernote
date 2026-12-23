@@ -204,9 +204,9 @@ describe('ReservationLifecycleService', () => {
     const lock = vi
       .spyOn(TableAllocationService.prototype, 'lockRestaurantCapacity')
       .mockResolvedValue(undefined);
-    vi.spyOn(TableAllocationService.prototype, 'assertTableAvailableForSeating').mockResolvedValue(
-      undefined,
-    );
+    const seatingCheck = vi
+      .spyOn(TableAllocationService.prototype, 'assertTableAvailableForSeating')
+      .mockResolvedValue(undefined);
     vi.spyOn(CapacityAwareAvailabilityService, 'invalidateAvailability').mockResolvedValue(
       undefined,
     );
@@ -221,6 +221,7 @@ describe('ReservationLifecycleService', () => {
     });
 
     expect(lock).toHaveBeenCalledWith(tx, previous.restaurantId);
+    expect(seatingCheck).toHaveBeenCalledWith(expect.objectContaining({ seatingNow: true }), tx);
     expect(rowLock).toHaveBeenCalled();
     expect(lock.mock.invocationCallOrder[0]).toBeLessThan(rowLock.mock.invocationCallOrder[0]);
   });

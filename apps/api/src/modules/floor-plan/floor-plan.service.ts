@@ -740,6 +740,7 @@ export class FloorPlanService {
           partySize: args.partySize,
           startsAt: now,
           endsAt,
+          seatingNow: true,
         },
         tx,
       );

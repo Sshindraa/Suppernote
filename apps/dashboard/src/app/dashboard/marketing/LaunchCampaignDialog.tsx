@@ -31,7 +31,7 @@ export function recipientsLabel(count: number): string {
   return `${count} destinataire${count > 1 ? 's' : ''}`;
 }
 
-function withinHours(localTime: string): boolean {
+export function withinHours(localTime: string): boolean {
   const hour = Number(localTime.slice(11, 13));
   return hour >= SEND_HOURS.start && hour < SEND_HOURS.end;
 }

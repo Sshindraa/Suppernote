@@ -154,7 +154,7 @@ function emptyDraft(type: AutomationType): Draft {
     channel: 'EMAIL',
     bodyTemplate:
       type === 'AFTER_FIRST_HONORED'
-        ? 'Merci {{customer.firstName}} pour votre visite chez {{restaurant.name}}. {{unsubscribeUrl}}'
+        ? 'Merci {{customer.firstName}} pour votre visite. À bientôt, {{restaurant.name}}. {{unsubscribeUrl}}'
         : type === 'DORMANT'
           ? 'Bonjour {{customer.firstName}}, vous nous manquez. {{unsubscribeUrl}}'
           : 'Joyeux anniversaire {{customer.firstName}} ! {{unsubscribeUrl}}',
@@ -674,10 +674,21 @@ export default function MarketingPage() {
           <Button asChild variant="outline" size="sm" className="transition-all duration-200">
             <Link href="/dashboard/marketing/fill-service">Remplir un service</Link>
           </Button>
-          <Button asChild size="sm" className="transition-all duration-200">
+          {/* Envois coupés : une annonce ne peut pas partir, elle n'est pas mise en avant. */}
+          <Button
+            asChild
+            variant={providerReadiness?.sendsEnabled === false ? 'outline' : 'default'}
+            size="sm"
+            className="transition-all duration-200"
+          >
             <Link href="/dashboard/marketing/announce">Annoncer un plat</Link>
           </Button>
-          <Button asChild variant="outline" size="sm" className="transition-all duration-200">
+          <Button
+            asChild
+            variant={providerReadiness?.sendsEnabled === false ? 'default' : 'outline'}
+            size="sm"
+            className="transition-all duration-200"
+          >
             <Link href="/dashboard/marketing/campaigns/new">Nouvelle campagne</Link>
           </Button>
           <Button asChild variant="outline" size="sm" className="transition-all duration-200">

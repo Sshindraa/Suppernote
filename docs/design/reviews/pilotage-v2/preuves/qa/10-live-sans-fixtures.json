@@ -1,0 +1,39 @@
+{
+  "generatedAt": "2026-12-21T20:15:09.324Z",
+  "note": "Aucune interception réseau : dashboard local :3000 → API :4000 (sokar_preview, lecture seule).",
+  "viewports": {
+    "1440x900-dark": {
+      "name": "live-sans-fixtures-1440x900-dark",
+      "consoleErrors": [],
+      "title": "Pilotage",
+      "dateLine": "lundi 21 décembre",
+      "dayBanner": "Accompagner | · | Service en cours | · | Service de 18:15 – 22:15.",
+      "serviceSection": "Accompagner | · | Service en cours | · | Service de 18:15 – 22:15. | 0 | couvert encore attendu | Aucune arrivée prévue pour ce service. | Services | Service 11:45 – 14:00 | Terminé | 0 | couvert réservé | Service 18:15 – 22:15 | En cours | 0 | couvert réservé",
+      "healthText": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 0 | Couverts réservés | des réservations prises sur la période | 0 | CA estimé | sur la période | 0 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "mainTextSample": "Pilotage | Démo | Lundi 21 décembre | Appels | Réservations | Accompagner | · | Service en cours | · | Service de 18:15 – 22:15. | 0 | couvert encore attendu | Aucune arrivée prévue pour ce service. | Services | Service 11:45 – 14:00 | Terminé | 0 | couvert réservé | Service 18:15 – 22:15 | En cours | 0 | couvert réservé | Ce qui mérite mon attention | Action requise | Réputation · Priorité haute | Avis 1/5 à traiter | Un avis négatif a créé une tâche de récupération ouverte. | Ouvrir la réputation | Voir les 61 autres interventions | Avec Suppernote | Journal | Aucun appel reçu depuis minuit. | Dernière activité | dim. 15 nov. · 20:25 | Réservation enregistrée | 2 personnes · via le site ou un lien en ligne | dim. 15 nov. · 20:22 | Réservation enregistrée | 2 personnes · via le site ou un lien en ligne | La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 0 | Couverts réservés | des réservations prises sur la période | 0 | CA estimé | sur la période | 0 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "hasOldDemoKpi": false
+    },
+    "390x844-dark": {
+      "name": "live-sans-fixtures-390x844-dark",
+      "consoleErrors": [],
+      "title": "Pilotage",
+      "dateLine": "lundi 21 décembre",
+      "dayBanner": "Accompagner | · | Service en cours | · | Service de 18:15 – 22:15.",
+      "serviceSection": "Accompagner | · | Service en cours | · | Service de 18:15 – 22:15. | 0 | couvert encore attendu | Aucune arrivée prévue pour ce service. | Services | Service 11:45 – 14:00 | Terminé | 0 | couvert réservé | Service 18:15 – 22:15 | En cours | 0 | couvert réservé",
+      "healthText": "La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 0 | Couverts réservés | des réservations prises sur la période | 0 | CA estimé | sur la période | 0 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "mainTextSample": "Pilotage | Démo | Lundi 21 décembre | Réservations | Accompagner | · | Service en cours | · | Service de 18:15 – 22:15. | 0 | couvert encore attendu | Aucune arrivée prévue pour ce service. | Services | Service 11:45 – 14:00 | Terminé | 0 | couvert réservé | Service 18:15 – 22:15 | En cours | 0 | couvert réservé | Ce qui mérite mon attention | Action requise | Réputation · Priorité haute | Avis 1/5 à traiter | Un avis négatif a créé une tâche de récupération ouverte. | Ouvrir la réputation | Voir les 61 autres interventions | Avec Suppernote | Journal | Aucun appel reçu depuis minuit. | Dernière activité | dim. 15 nov. · 20:25 | Réservation enregistrée | 2 personnes · via le site ou un lien en ligne | dim. 15 nov. · 20:22 | Réservation enregistrée | 2 personnes · via le site ou un lien en ligne | La santé de mon restaurant | Aujourd’hui | 7 jours | 30 jours | Activité · 7 derniers jours | Réservations prises | créées sur la période | 0 | Couverts réservés | des réservations prises sur la période | 0 | CA estimé | sur la période | 0 € | Comparaison avec la période précédente indisponible. | Approfondir",
+      "timeControls": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "hasOldDemoKpi": false
+    }
+  },
+  "checks": {
+    "overflow": [],
+    "timeControls": 0,
+    "oldDemoKpiPresent": false
+  }
+}

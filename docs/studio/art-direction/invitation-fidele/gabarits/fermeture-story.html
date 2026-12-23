@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1080">
+<title>{{nom}}</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+  html,body{width:1080px;height:1920px;margin:0;overflow:hidden;}
+  body{display:flex;flex-direction:column;background:#f6f0e3;color:#22201c;font-family:'Karla',Arial,sans-serif;text-align:center;overflow-wrap:anywhere;}
+  h1,h2,p{margin:0;}
+  .linteau{background:#1f3d35;color:#f6f0e3;padding:270px 70px 36px;border-bottom:14px solid #b4532f;}
+  .nom{font-family:'Young Serif',Georgia,serif;font-weight:400;font-size:64px;line-height:1.12;}
+  .annonce{padding:44px 70px 36px;}
+  .quand{font-size:36px;line-height:1.3;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8d3e21;margin-bottom:14px;}
+  .titre{font-family:'Young Serif',Georgia,serif;font-weight:400;font-size:80px;line-height:1.1;color:#1f3d35;hyphens:auto;}
+  .porte{flex:1 1 0;min-height:300px;display:flex;align-items:stretch;}
+  .vantail{flex:0 0 280px;width:280px;height:100%;}
+  .date{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;}
+  .jour,.mois{font-size:34px;line-height:1.2;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#1f3d35;}
+  .num{font-family:'Young Serif',Georgia,serif;font-weight:400;font-size:150px;line-height:1.05;color:#1f3d35;margin-bottom:.14em;}
+  .heure{padding:36px 70px 30px;}
+  .libelle{font-size:40px;line-height:1.3;font-weight:700;}
+  .fermeture{font-family:'Young Serif',Georgia,serif;font-weight:400;font-size:220px;line-height:1.1;color:#b4532f;}
+  .phrase{font-size:38px;line-height:1.35;}
+  /* seuil sans texte : zone basse réservée de la story */
+  .seuil{flex:0 0 220px;background:#1f3d35;}
+</style>
+</head>
+<body>
+<header class="linteau"><h1 class="nom">{{nom}}</h1></header>
+<div class="annonce">
+  <p class="quand">{{quand}}</p>
+  <h2 class="titre">{{titre}}</h2>
+</div>
+<div class="porte">
+  <svg class="vantail" viewBox="0 0 96 210" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,0 96,18 96,192 0,210" fill="#2d554a"/><path d="M32 6V204M64 12V198" stroke="#1f3d35" stroke-width="3" fill="none"/><path d="M0 34L96 46M0 176L96 164M0 176L96 46" stroke="#173029" stroke-width="10" fill="none"/></svg>
+  <div class="date">
+    <p class="jour">{{jour}}</p>
+    <p class="num">{{jour_num}}</p>
+    <p class="mois">{{mois}}</p>
+  </div>
+  <svg class="vantail" viewBox="0 0 96 210" preserveAspectRatio="none" aria-hidden="true"><polygon points="96,0 0,18 0,192 96,210" fill="#2d554a"/><path d="M64 6V204M32 12V198" stroke="#1f3d35" stroke-width="3" fill="none"/><path d="M96 34L0 46M96 176L0 164M96 176L0 46" stroke="#173029" stroke-width="10" fill="none"/></svg>
+</div>
+<main class="heure">
+  <p class="libelle">Fermeture à</p>
+  <p class="fermeture">{{fermeture}}</p>
+  <p class="phrase">La porte se ferme plus tôt {{moment}}.</p>
+</main>
+<div class="seuil"></div>
+</body>
+</html>

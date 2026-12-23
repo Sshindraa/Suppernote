@@ -1,0 +1,6 @@
+ÉCHEC  1. précision modifiée retrouvée — affichée : Avec un riz pilaf.
+ÉCHEC  2. aucune confirmation inventée — Confirmé par vous
+ÉCHEC  3. avertissement après « Préparer quand même » — 
+ÉCHEC  3. avertissement à la reprise depuis la photothèque — 
+
+0/4 réussis

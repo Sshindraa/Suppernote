@@ -1,0 +1,406 @@
+{
+  "generatedAt": "2026-12-21T20:19:01.446Z",
+  "scenario": "tres-charge",
+  "slots": [
+    {
+      "label": "12:00 · 24 couverts · 6 réservations",
+      "num": "24",
+      "caps": ["+12"],
+      "capRects": [
+        {
+          "text": "+12",
+          "top": 480,
+          "bottom": 495,
+          "left": 159,
+          "right": 192,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "24",
+        "top": 435,
+        "bottom": 459,
+        "left": 168,
+        "right": 184,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 129,
+        "right": 222
+      }
+    },
+    {
+      "label": "12:30 · 34 couverts · 8 réservations",
+      "num": "34",
+      "caps": ["+22"],
+      "capRects": [
+        {
+          "text": "+22",
+          "top": 480,
+          "bottom": 495,
+          "left": 253,
+          "right": 285,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "34",
+        "top": 435,
+        "bottom": 459,
+        "left": 261,
+        "right": 277,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 222,
+        "right": 316
+      }
+    },
+    {
+      "label": "13:00 · 32 couverts · 7 réservations",
+      "num": "32",
+      "caps": ["+20"],
+      "capRects": [
+        {
+          "text": "+20",
+          "top": 480,
+          "bottom": 495,
+          "left": 346,
+          "right": 379,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "32",
+        "top": 435,
+        "bottom": 459,
+        "left": 355,
+        "right": 370,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 316,
+        "right": 409
+      }
+    },
+    {
+      "label": "13:30 · 28 couverts · 6 réservations",
+      "num": "28",
+      "caps": ["+16"],
+      "capRects": [
+        {
+          "text": "+16",
+          "top": 480,
+          "bottom": 495,
+          "left": 439,
+          "right": 472,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "28",
+        "top": 435,
+        "bottom": 459,
+        "left": 448,
+        "right": 464,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 409,
+        "right": 503
+      }
+    },
+    {
+      "label": "14:00 · 22 couverts · 5 réservations",
+      "num": "22",
+      "caps": ["+10"],
+      "capRects": [
+        {
+          "text": "+10",
+          "top": 480,
+          "bottom": 495,
+          "left": 533,
+          "right": 566,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "22",
+        "top": 435,
+        "bottom": 459,
+        "left": 541,
+        "right": 557,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 503,
+        "right": 596
+      }
+    },
+    {
+      "label": "19:00 · 40 couverts · 10 réservations",
+      "num": "40",
+      "caps": ["+28"],
+      "capRects": [
+        {
+          "text": "+28",
+          "top": 480,
+          "bottom": 495,
+          "left": 658,
+          "right": 691,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "40",
+        "top": 435,
+        "bottom": 459,
+        "left": 667,
+        "right": 683,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 628,
+        "right": 721
+      }
+    },
+    {
+      "label": "19:30 · 48 couverts · 12 réservations",
+      "num": "48",
+      "caps": ["+36"],
+      "capRects": [
+        {
+          "text": "+36",
+          "top": 480,
+          "bottom": 495,
+          "left": 752,
+          "right": 784,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "48",
+        "top": 435,
+        "bottom": 459,
+        "left": 760,
+        "right": 776,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 721,
+        "right": 815
+      }
+    },
+    {
+      "label": "20:00 · 36 couverts · 9 réservations",
+      "num": "36",
+      "caps": ["+24"],
+      "capRects": [
+        {
+          "text": "+24",
+          "top": 480,
+          "bottom": 495,
+          "left": 845,
+          "right": 878,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "36",
+        "top": 435,
+        "bottom": 459,
+        "left": 853,
+        "right": 869,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 815,
+        "right": 908
+      }
+    },
+    {
+      "label": "20:30 · 30 couverts · 8 réservations · 20 couverts en attente",
+      "num": "30",
+      "caps": ["+20", "+18"],
+      "capRects": [
+        {
+          "text": "+20",
+          "top": 459,
+          "bottom": 474,
+          "left": 938,
+          "right": 971,
+          "cls": "absolute left-1/2 top-0 flex h-[15px] -translate-x-1/2 items-center rounded-full"
+        },
+        {
+          "text": "+18",
+          "top": 480,
+          "bottom": 495,
+          "left": 938,
+          "right": 971,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 0,
+      "numRect": {
+        "text": "30",
+        "top": 435,
+        "bottom": 459,
+        "left": 947,
+        "right": 963,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 908,
+        "right": 1001
+      }
+    },
+    {
+      "label": "21:00 · 28 couverts · 7 réservations",
+      "num": "28",
+      "caps": ["+16"],
+      "capRects": [
+        {
+          "text": "+16",
+          "top": 480,
+          "bottom": 495,
+          "left": 1032,
+          "right": 1064,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "28",
+        "top": 435,
+        "bottom": 459,
+        "left": 1040,
+        "right": 1056,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 1001,
+        "right": 1095
+      }
+    },
+    {
+      "label": "21:30 · 26 couverts · 6 réservations",
+      "num": "26",
+      "caps": ["+14"],
+      "capRects": [
+        {
+          "text": "+14",
+          "top": 480,
+          "bottom": 495,
+          "left": 1125,
+          "right": 1158,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "26",
+        "top": 435,
+        "bottom": 459,
+        "left": 1134,
+        "right": 1149,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 1095,
+        "right": 1188
+      }
+    },
+    {
+      "label": "22:00 · 22 couverts · 5 réservations",
+      "num": "22",
+      "caps": ["+10"],
+      "capRects": [
+        {
+          "text": "+10",
+          "top": 480,
+          "bottom": 495,
+          "left": 1219,
+          "right": 1251,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "22",
+        "top": 435,
+        "bottom": 459,
+        "left": 1227,
+        "right": 1243,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 1188,
+        "right": 1282
+      }
+    },
+    {
+      "label": "22:30 · 20 couverts · 5 réservations",
+      "num": "20",
+      "caps": ["+8"],
+      "capRects": [
+        {
+          "text": "+8",
+          "top": 480,
+          "bottom": 495,
+          "left": 1316,
+          "right": 1341,
+          "cls": "flex h-[15px] min-w-[24px] items-center justify-center rounded-full border borde"
+        }
+      ],
+      "gap": 21,
+      "numRect": {
+        "text": "20",
+        "top": 435,
+        "bottom": 459,
+        "left": 1320,
+        "right": 1336,
+        "cls": "flex h-5 items-end justify-center text-xs leading-none tabular-nums sm:h-6 font-"
+      },
+      "buttonRect": {
+        "top": 435,
+        "bottom": 603,
+        "left": 1282,
+        "right": 1375
+      }
+    }
+  ],
+  "minGap": 0,
+  "overlaps": []
+}

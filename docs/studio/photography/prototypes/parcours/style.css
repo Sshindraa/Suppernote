@@ -1,0 +1,47 @@
+:root{--bg:#090909;--card:#131313;--ivory:#f5f5f2;--muted:#a6a197;--line:#2a2a2a;--cta:#f3f1ec}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ivory);font:16px/1.45 Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:430px;margin:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:22px;font-weight:600;line-height:1.25;letter-spacing:-.01em;margin:4px 0 12px}
+h2{font-size:17px;margin:28px 0 6px}
+p{margin:6px 0;color:var(--muted)}
+.small{font-size:14px}
+.stack{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+button,.btn{font:inherit;display:flex;align-items:center;justify-content:center;min-height:52px;width:100%;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ivory);cursor:pointer;text-align:center}
+.primary{background:var(--cta);color:#111;border-color:var(--cta);font-weight:600}
+.quiet{border-color:transparent;color:var(--muted);min-height:44px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.btn:focus-within,button:focus-visible{outline:2px solid #8e877b;outline-offset:2px}
+.note{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px;color:var(--ivory);font-size:15px}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:15px;margin-top:12px}
+.check input{width:24px;height:24px;flex:none}
+.photo{display:block;width:100%;height:auto;max-height:52vh;object-fit:contain;border-radius:12px;background:#000}
+.formats{display:flex;gap:6px;margin:6px 0 10px}
+.formats button{min-height:44px;font-size:14px;padding:6px}
+.formats button[aria-pressed=true]{background:var(--cta);color:#111;border-color:var(--cta)}
+/* La création porte l'identité de la maison, pas celle de l'interface. */
+.invite{container-type:inline-size;background:#f3efe6;color:#1c2a4a;border-radius:12px;overflow:hidden;font-family:Georgia,serif;margin:0 auto}
+.invite p{color:inherit;margin:0}
+.invite .subject{font:600 14px/1.35 system-ui,sans-serif;padding:10px 14px;border-bottom:1px solid #ddd3bf}
+.invite .media{display:block;width:100%;object-fit:contain;background:#e7dfcd}
+.invite .media.email{aspect-ratio:3/2}
+.invite .words{padding:6cqw 7cqw 7cqw}
+.invite .when{font-size:17px;font-weight:600;color:#7a5c2e}
+.invite .dish{font-size:clamp(26px,10cqw,44px);line-height:1.05;font-weight:600;margin:4px 0 10px;overflow-wrap:anywhere}
+.invite .hours{font:600 16px/1.3 system-ui,sans-serif;padding-top:10px;border-top:1px solid #cfc3a8}
+.invite .note-line{font-size:15px;font-style:italic;line-height:1.45;margin-top:6px}
+.invite .sign{font-size:14px;margin-top:14px;padding-top:10px;border-top:2px solid #8a6d3b;display:inline-block;align-self:flex-start}
+.invite.typo .words{display:flex;flex-direction:column;justify-content:center;min-height:62cqw}
+.invite.typo .dish{font-size:clamp(34px,14cqw,60px)}
+/* Publication et story gardent leur format : la photo entière prend la place que le texte laisse.
+   overflow visible : un nom de plat très long agrandit la création au lieu d'être coupé. */
+.invite.instagram_post,.invite.story{display:flex;flex-direction:column;overflow:visible}
+.invite.instagram_post{max-width:380px;aspect-ratio:4/5}
+.invite.story{max-width:320px;aspect-ratio:9/16}
+.invite.instagram_post .media,.invite.story .media{flex:1 1 0;min-height:160px;border-radius:12px 12px 0 0}
+.invite.instagram_post .words,.invite.story .words{flex:none}
+.invite.instagram_post .dish{font-size:clamp(24px,8cqw,34px)}
+.invite.typo.instagram_post .words,.invite.typo.story .words{flex:1}
+[hidden]{display:none!important}
+.shot{position:relative;margin:0}
+.shot figcaption{position:absolute;left:10px;bottom:10px;background:rgba(9,9,9,.82);color:var(--ivory);border-radius:999px;padding:4px 10px;font-size:13px}

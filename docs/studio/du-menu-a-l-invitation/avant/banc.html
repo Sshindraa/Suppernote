@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Banc · de la carte à l’invitation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;color:#1b1b1b;display:grid;grid-template-columns:300px minmax(0,1fr);height:100dvh}
+nav{overflow:auto;padding:12px;border-right:1px solid #ccc}h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:16px 0 4px}
+button{display:block;width:100%;min-height:40px;margin-top:6px;font:inherit;text-align:left;padding:6px 10px}
+.avis{background:#fff6e5;border-left:3px solid #9a5b00;padding:8px 10px;font-size:13px}iframe{border:0;width:100%;height:100%}
+#journal{font-size:13px;white-space:pre-wrap}
+@media (max-width:820px){body{grid-template-columns:1fr;grid-template-rows:auto 80dvh;height:auto}}
+</style></head><body>
+<nav><h1>Banc de test (pas pour le gérant)</h1>
+<p class="avis">Toutes les liaisons avec Connect sont simulées : les données sont fictives, au format réel. La lecture d’une ligne collée est scénarisée (quelques repères).</p>
+<h2>Entrée et maison</h2>
+<button data-envoi='{"vue":"connect"}'>Entrer par Connect (la carte)</button>
+<button data-envoi='{"vue":"studio","service":0}'>Studio, jeudi midi</button>
+<button data-envoi='{"service":2}'>Passer à vendredi midi</button>
+<button data-envoi='{"maison":"le-comptoir","service":0}'>Autre restaurant : Le Comptoir</button>
+<button data-envoi='{"maison":"la-remise","service":0}'>Revenir à La Remise</button>
+<h2>Le site de La Remise change</h2>
+<button data-site="prix">Republier la joue à 19 €</button>
+<button data-site="retire">Retirer la joue et republier</button>
+<button data-site="autre">Modifier un autre plat et republier</button>
+<button data-site="ordre">Réordonner la carte et republier</button>
+<button data-site="nom">Renommer la joue et republier</button>
+<button data-site="brouillon">Changer le brouillon Connect sans publier</button>
+<button data-site="masque">Masquer la rubrique carte</button>
+<button data-site="lien">Remplacer la carte par un lien</button>
+<button data-site="jamais">Site jamais publié</button>
+<button data-site="origine">Revenir à la carte d’origine</button>
+<p id="journal" aria-live="polite"></p></nav>
+<iframe id="parcours" src="parcours.html" title="Parcours"></iframe>
+<script>window.Studio=(()=>{
+// Produit par moteurs/build.mjs, ne pas modifier à la main.
+// source 9d65897cd298f471 apps/dashboard/src/features/studio/draft-changes.ts
+// source 1d0f65931af78209 apps/dashboard/src/features/studio/invitation.ts
+// source 8e20f1d598bfdc1b apps/dashboard/src/lib/format.ts
+// euros:euros
+var eurFormat = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+
+// apps/dashboard/src/features/studio/invitation.ts
+function formatDay(date, options) {
+  return (/* @__PURE__ */ new Date(`${date}T12:00:00`)).toLocaleDateString("fr-FR", options);
+}
+var capitalize = (value) => value.charAt(0).toUpperCase() + value.slice(1);
+function formatPrice(priceCents) {
+  if (typeof priceCents !== "number") return null;
+  return new Intl.NumberFormat("fr-FR", {
+    style: "currency",
+    currency: "EUR",
+    minimumFractionDigits: priceCents % 100 === 0 ? 0 : 2
+  }).format(priceCents / 100);
+}
+function composeInvitation(args) {
+  const moment = `${formatDay(args.date, { weekday: "long" })} ${args.period}`;
+  const dish = args.menu.charAt(0).toLowerCase() + args.menu.slice(1);
+  const price = formatPrice(args.priceCents);
+  const subject = !price ? `${capitalize(moment)} : ${dish}` : args.order === "PRICE_FIRST" ? `${price} la formule · ${args.menu} ${moment}` : `${capitalize(moment)} : ${dish}, formule à ${price}`;
+  return { subject, body: "" };
+}
+
+// apps/dashboard/src/features/studio/draft-changes.ts
+function mentionedPrices(text) {
+  return Array.from(
+    text.matchAll(/(\d+(?:[.,]\d{1,2})?)\s*(?:€|euros?\b)/gi),
+    (match) => Math.round(Number(match[1].replace(",", ".")) * 100)
+  );
+}
+var FORMULA_PRICE = /(?:formule|menu)(?:\s+(?:du\s+(?:jour|midi)|midi))?(?:\s+(?:est|reste|passe))?\s*(?:à|:)?\s*\d+(?:[.,]\d{1,2})?\s*(?:€|euros?\b)|\d+(?:[.,]\d{1,2})?\s*(?:€|euros?\b)\s*(?:la|le|pour la|pour le)\s+(?:formule|menu)/gi;
+function unrecordedFacts(saved, now) {
+  const formula = mentionedPrices((saved.match(FORMULA_PRICE) ?? []).join("\n"));
+  const announced = formula.length > 0 ? formula : mentionedPrices(saved);
+  return {
+    prices: [...new Set(announced)].filter((price) => price !== now.priceCents),
+    dishes: []
+  };
+}
+var normalize = (value) => value.toLocaleLowerCase("fr-FR").replace(/’/g, "'");
+function citedDish(text, former, current) {
+  const haystack = normalize(text);
+  if (haystack.includes(normalize(former))) return normalize(former);
+  const head = normalize(former).split(" ")[0];
+  return head.length >= 5 && !normalize(current).includes(head) && haystack.includes(head) ? head : null;
+}
+function formerFacts(saved, now) {
+  if (!saved || saved.facts.date !== now.date) return { prices: [], dishes: [] };
+  const prices = [...saved.former.prices, saved.facts.priceCents].filter(
+    (price) => price !== null && price !== now.priceCents
+  );
+  const dishes = [...saved.former.dishes, saved.facts.dish].filter(
+    (dish) => normalize(dish) !== normalize(now.dish)
+  );
+  return { prices: [...new Set(prices)], dishes: [...new Set(dishes)] };
+}
+function staleIn(text, former, now) {
+  const cited = mentionedPrices(text);
+  return {
+    prices: former.prices.filter((price) => cited.includes(price)),
+    dishes: former.dishes.filter((dish) => citedDish(text, dish, now.dish) !== null)
+  };
+}
+var hasStale = (stale) => stale.prices.length + stale.dishes.length > 0;
+function staleSentence(owner, text, stale, now) {
+  if (!hasStale(stale)) return null;
+  const parts = stale.prices.map(
+    (price) => now.priceCents === null ? `${formatPrice(price)}, qui n’est pas confirmé pour ce service` : `${formatPrice(price)}, le tarif confirmé est ${formatPrice(now.priceCents)}`
+  );
+  for (const dish of stale.dishes) {
+    parts.push(`« ${citedDish(text, dish, now.dish)} », le plat confirmé est « ${now.dish} »`);
+  }
+  return `${owner} mentionne ${parts.join(" et ")}.`;
+}
+function factChanges(saved, now) {
+  if (!saved || saved.facts.date !== now.date) return [];
+  const before = saved.facts;
+  const changes = [];
+  if (before.priceCents !== now.priceCents) {
+    if (now.priceCents === null) {
+      changes.push(
+        `Le prix n’est plus confirmé. ${formatPrice(before.priceCents)} a été retiré de l’invitation.`
+      );
+    } else if (before.priceCents === null) {
+      changes.push(`Formule désormais confirmée à ${formatPrice(now.priceCents)}.`);
+    } else {
+      changes.push(
+        `Formule actualisée : ${formatPrice(now.priceCents)} au lieu de ${formatPrice(before.priceCents)}.`
+      );
+    }
+  }
+  if (normalize(before.dish) !== normalize(now.dish)) {
+    changes.push(`Plat actualisé : ${now.dish} au lieu de ${before.dish}.`);
+  }
+  return changes;
+}
+
+
+// Faits publiables d'une offre datée. Tout ce qui part chez le client vient d'ici ;
+// ce qui ne peut pas partir devient une note pour le gérant, jamais un texte pour le client.
+
+
+const TYPES = { plat: 'Plat seul', formule: 'Formule', personne: 'Prix par personne', groupe: 'Tarif de groupe' };
+const jourLong = (d) => formatDay(d, { weekday: 'long', day: 'numeric', month: 'long' });
+const socle = (date, service, maison) => ({
+  maisonId: maison.id, nom: maison.nom, adresse: maison.adresse, service, date: jourLong(date), jour: formatDay(date, { weekday: 'long' }),
+  jour_num: String(Number(date.slice(8))), mois: formatDay(date, { month: 'long' }), moment: service === 'midi' ? 'au déjeuner' : 'au dîner',
+});
+// Un libellé n'est gardé que s'il nomme le type actuel : « Plat du jour » ne survit pas au passage en formule.
+const libelleDuType = ({ type, libelle }) => (libelle && ((type === 'formule' && /formule|menu/i.test(libelle)) || (type === 'plat' && !/formule|menu/i.test(libelle))) ? libelle : null);
+const insecable = (t) => (t.length <= 24 ? t.replace(/ /g, '\u00a0') : t);
+
+function faitsPublies({ offre, maison, lien = { etat: 'ok' } }) {
+  const s = maison.services[offre.service], notes = [], libelle = libelleDuType(offre);
+  let prix = null, unite = null;
+  const montant = offre.prixConfirme && offre.prixCents != null ? formatPrice(offre.prixCents) : null;
+  if (!montant) notes.push('Le prix n’est pas confirmé : aucun montant ne figure dans l’invitation.');
+  else if (!TYPES[offre.type] || (offre.type === 'groupe' && !offre.groupeMin)) notes.push(`${montant} est confirmé, mais on ne sait pas ce qu’il couvre. Précisez-le pour l’afficher.`);
+  else {
+    prix = montant;
+    unite = offre.type === 'plat' ? insecable(libelle || 'le plat')
+      : offre.type === 'formule' ? insecable(libelle || 'la formule') + (offre.composition ? ` : ${offre.composition}` : '')
+      : offre.type === 'personne' ? 'par\u00a0personne'
+      : `par personne, à partir de ${offre.groupeMin} personnes`;
+  }
+  return {
+    etat: 'ok', notes,
+    faits: { ...socle(offre.date, offre.service, maison), plat: offre.plat, type: offre.type ?? null, libelle, groupeMin: offre.groupeMin ?? null, prix, unite, heures: `de ${s.debut} à ${s.fin}`, reservation: Boolean(maison.reservation && lien.etat === 'ok') },
+  };
+}
+
+/** Sans offre pour ce service : on demande de compléter, rien n'est hérité d'un autre jour. */
+function offreDuService(offres, date, service) {
+  const o = offres.filter((x) => x.date === date && x.service === service);
+  if (o.length === 1) return { etat: 'ok', offre: o[0] };
+  return o.length ? { etat: 'bloque', raison: 'Deux offres différentes pour ce service.' } : { etat: 'a_completer', raison: 'Aucun plat enregistré pour ce service.' };
+}
+
+const minutes = (h) => { const [a, b] = h.split(' h'); return Number(a) * 60 + Number(b.trim() || 0); };
+function faitsFermeture({ fermetures, date, service, maison }) {
+  const f = fermetures.filter((x) => x.date === date && x.service === service);
+  if (f.length !== 1) return { etat: f.length ? 'bloque' : 'a_completer', raison: f.length ? 'Deux heures de fermeture différentes pour ce jour.' : 'Aucune fermeture enregistrée.' };
+  const s = maison.services[service];
+  if (minutes(f[0].heure) <= minutes(s.debut) || minutes(f[0].heure) >= minutes(s.fin)) return { etat: 'bloque', raison: `L’heure de fermeture (${f[0].heure}) ne tombe pas pendant le service.` };
+  return { etat: 'ok', notes: [], faits: { ...socle(date, service, maison), titre: 'Fermeture anticipée', quand: jourLong(date), fermeture: f[0].heure.replace(' ', '\u00a0'), reservation: false } };
+}
+
+// Ce que Studio a le droit d'écrire : des faits, des formules d'invitation sans promesse vérifiable,
+// des formulations liées à une preuve datée, et les mots que la maison a approuvés.
+// C'est une liste de ce qui est permis, pas une liste d'interdits.
+
+
+const FORMULES = [
+  // invitations sans fait nouveau
+  { t: 'Nous vous invitons à notre table', role: 'accroche' },
+  { t: 'Nous vous invitons {moment}', role: 'accroche' },
+  { t: 'Nous serions heureux de vous recevoir', role: 'accroche' },
+  { t: 'Au plaisir de vous accueillir', role: 'accroche' },
+  { t: 'Voici ce que nous vous proposons', role: 'accroche' },
+  { t: 'À bientôt', role: 'accroche' },
+  { t: 'À {jour} ?', role: 'accroche' },
+  { t: 'À {jour}, peut-être ?', role: 'accroche' },
+  { t: 'Au menu', role: 'rubrique' },
+  { t: 'Réserver', role: 'action', si: ['reservation'] },
+  { t: 'Je réserve', role: 'action', si: ['reservation'] },
+  { t: 'Réserver une table', role: 'action', si: ['reservation'] },
+  { t: 'Réserver ma table', role: 'action', si: ['reservation'] },
+  { t: 'Réserver votre table', role: 'action', si: ['reservation'] },
+  { t: 'Réservation en ligne', role: 'mention', si: ['reservation'] },
+  { t: 'Pensez à réserver votre table', role: 'mention', si: ['reservation'] },
+  // habillage des faits
+  { t: 'Horaires : {heures}', role: 'libelle' },
+  { t: 'Heures : {heures}', role: 'libelle' },
+  { t: 'Service {moment} : {heures}', role: 'libelle' },
+  { t: 'Jusqu’à', role: 'libelle', si: ['fermeture'] },
+  { t: 'Jusqu’à {fermeture}', role: 'libelle', si: ['fermeture'] },
+  { t: 'Fermeture à', role: 'annonce', si: ['fermeture'] },
+  { t: 'Nous fermons à {fermeture}', role: 'annonce', si: ['fermeture'] },
+  // formulations qui affirment quelque chose : chacune exige sa preuve datée
+  { t: 'Servi en terrasse', role: 'accroche', preuve: 'terrasse' },
+  { t: 'On vous sert en terrasse', role: 'accroche', preuve: 'terrasse' },
+  { t: 'Les dernières places pour {jour}', role: 'accroche', preuve: 'dernieres_places' },
+  { t: 'Comme chaque {jour}', role: 'accroche', preuve: 'chaque_semaine' },
+  { t: 'Comme chaque {jour}, on vous attend', role: 'accroche', preuve: 'chaque_semaine' },
+  // pied
+  { t: 'Vous recevez cet e-mail parce que vous avez accepté nos messages', role: 'pied' },
+  { t: 'Vous recevez cet e-mail parce que vous avez accepté les messages de {nom}', role: 'pied' },
+  { t: 'Se désinscrire', role: 'pied' },
+  { t: 'Exemple de démonstration : rien n’a été envoyé', role: 'pied' },
+];
+
+const remplir = (t, faits) => t.replace(/\{+\s*([a-z_0-9]+)\s*\}+/g, (m, k) => faits[k] ?? m);
+const normaliser = (t) => t.replace(/[\u00a0\u202f]/g, ' ').replace(/['’]/g, '’').replace(/\s+/g, ' ').replace(/\s+([?!])/g, '$1').replace(/[.\s]+$/, '').trim().toLocaleLowerCase('fr-FR');
+
+/** Une preuve vaut pour une maison, un service et une date, avec une source. Sans date du jour, aucune fraîcheur. */
+function prouve(type, faits, { preuves = [], date, aujourdhui }) {
+  if (!date || !aujourdhui || aujourdhui > date) return false;
+  return preuves.some((p) => p.type === type && p.source && p.maison && p.maison === faits.maisonId && p.date === date && p.service === faits.service
+    && (!p.jusquau || p.jusquau >= aujourdhui)
+    // « dernières places » : un nombre relevé ce jour, sous le seuil fixé par la maison. Une date seule ne dit rien.
+    && (type !== 'dernieres_places' || (p.releve === aujourdhui && p.restantes > 0 && p.restantes <= p.seuil)));
+}
+
+// Contrat de réutilisation d'un texte approuvé. Une contrainte que ce code ne sait pas évaluer écarte le texte.
+const CHAMPS = ['texte', 'maison', 'portee', 'service', 'jours', 'date', 'jusquau', 'exige'];
+const PORTEES = ['style', 'preuve', 'occasion']; // formule de style, expression liée à une preuve, une seule occasion
+// Indices d'une affirmation vérifiable, cherchés même dans un texte approuvé. Filet partiel, pas une compréhension
+// du français : il n'interdit aucun mot, il demande la preuve, le jour ou le service correspondant.
+const INDICES = { terrasse: /terrasse/, dernieres_places: /\bderni[eè]re?s?\b|\bplus que\b|\breste\b|\bcomplet/, chaque_semaine: /\bchaque\b|\btou(s|tes) les\b|\bd’habitude\b/ };
+const SERVICES = { midi: /\b(midi|déjeuner)\b/, soir: /\b(soir|soirée|dîner)\b/ };
+const INSTANT = /\b(demain|aujourd’hui|ce soir|ce midi|cette semaine|ce week-end)\b/;
+
+function applicable(a, faits, contexte) {
+  const { date, aujourdhui } = contexte, n = normaliser(a.texte);
+  if (Object.keys(a).some((k) => !CHAMPS.includes(k))) return false;
+  if (!PORTEES.includes(a.portee) || !a.maison || a.maison !== faits.maisonId) return false; // sans portée explicite : jamais
+  if (a.portee === 'preuve' && !a.exige) return false;
+  if (a.portee === 'occasion' && !(a.date && a.service)) return false;
+  if (aujourdhui && date && aujourdhui > date) return false;
+  if (a.service && a.service !== faits.service) return false;
+  if (a.jours && !a.jours.includes(faits.jour)) return false;
+  if (a.date && a.date !== date) return false;
+  if (a.jusquau && !(aujourdhui && a.jusquau >= aujourdhui)) return false;
+  if ((n.match(/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)s?\b/g) ?? []).some((j) => j.replace(/s$/, '') !== faits.jour)) return false;
+  if (Object.entries(SERVICES).some(([service, re]) => service !== faits.service && re.test(n))) return false;
+  if (a.portee !== 'occasion' && INSTANT.test(n)) return false;
+  if (/\d|€|\beuros?\b/.test(n)) return false; // montants et chiffres viennent de l'offre, jamais d'un texte repris
+  const exigees = Object.keys(INDICES).filter((t) => INDICES[t].test(n));
+  if (a.exige) exigees.push(a.exige);
+  return exigees.every((t) => prouve(t, faits, contexte)); // l'approbation ne remplace jamais la preuve
+}
+
+/** La phrase est-elle établie ici et maintenant ? Renvoie la règle qui la porte, ou null. */
+function etablir(phrase, faits, contexte = {}) {
+  const n = normaliser(phrase);
+  const f = FORMULES.find((x) => normaliser(remplir(x.t, faits)) === n);
+  // Une formulation connue est jugée par sa règle seule : les mots approuvés ne la repêchent pas.
+  if (f) {
+    if ((f.si && !f.si.every((k) => faits[k])) || (f.preuve && !prouve(f.preuve, faits, contexte))) return null;
+    return { role: f.role, source: f.preuve ? `preuve : ${f.preuve}` : 'formule sans promesse' };
+  }
+  const mot = (contexte.approuves ?? []).find((a) => normaliser(a.texte) === n && applicable(a, faits, contexte));
+  return mot ? { role: 'accroche', source: 'mots approuvés par la maison' } : null;
+}
+
+/** L'accroche de la maison utilisable ici : ses mots approuvés, sinon une de ses formules, sinon rien. */
+function accrocheMaison(faits, contexte = {}, formules = []) {
+  const siens = (contexte.approuves ?? []).filter((a) => applicable(a, faits, contexte)).map((a) => a.texte);
+  return [...siens, ...formules.map((t) => remplir(t, faits))].find((t) => etablir(t, faits, contexte)?.role === 'accroche') ?? '';
+}
+
+/** Une proposition libre (par exemple d'un modèle) n'est gardée que si elle est établie. Sinon, pas d'accroche. */
+function choisirAccroche(proposition, faits, contexte = {}) {
+  const ok = proposition && etablir(proposition, faits, contexte);
+  return ok ? { texte: proposition, gardee: true, source: ok.source } : { texte: '', gardee: false, source: 'aucune accroche' };
+}
+
+const maj = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+/** Objet composé à partir des mêmes faits que le corps. */
+function objet(faits, ordre = 'DEFAULT') {
+  const quand = `${faits.jour} ${faits.service}`;
+  if (faits.fermeture) return `${maj(faits.date)} ${faits.moment} : fermeture à ${faits.fermeture}`;
+  const simple = `${maj(quand)} : ${faits.plat.charAt(0).toLowerCase()}${faits.plat.slice(1)}`;
+  if (!faits.prix) return simple;
+  const libelle = (faits.libelle || '').toLocaleLowerCase('fr-FR');
+  const [apres, devant] = {
+    plat: [`${libelle || 'le plat'} à ${faits.prix}`, `${faits.prix} le ${libelle || 'plat'}`],
+    formule: [`formule à ${faits.prix}`, `${faits.prix} la formule`],
+    personne: [`${faits.prix} par personne`, `${faits.prix} par personne`],
+    groupe: [`${faits.prix} par personne dès ${faits.groupeMin} personnes`, `${faits.prix} par personne dès ${faits.groupeMin} personnes`],
+  }[faits.type];
+  return ordre === 'PRICE_FIRST' ? `${devant} · ${faits.plat} ${quand}` : `${simple}, ${apres}`;
+}
+
+// Sépare le dessin du texte : le gabarit garde ses formes et ses couleurs, mais chaque texte visible
+// est recomposé à partir des faits ou d'une formulation établie. Le texte fixe d'un gabarit n'a aucun privilège.
+
+
+
+const BLOCS = 'p,h1,h2,h3,h4,h5,h6,li,td,th,div,a,button,caption,figcaption,blockquote,dt,dd,label,text,body';
+const RELIANT = /^(?:le|de|à|du|[\s·,:;.\-–|])*$/i;
+const CHAMP = /\{\{\s*([a-z_0-9]+)\s*\}\}/g;
+
+/** Retire tout ce qui pourrait porter du texte hors du flux : attributs, images, CSS « content », liens. */
+function purger(doc) {
+  const w = doc.createTreeWalker(doc, 128), commentaires = [];
+  while (w.nextNode()) commentaires.push(w.currentNode);
+  commentaires.forEach((c) => c.remove());
+  doc.querySelectorAll('script,img,picture,video,audio,iframe,object,embed,canvas,noscript,template,svg title,svg desc').forEach((e) => e.remove());
+  doc.querySelectorAll('*').forEach((e) => {
+    for (const a of [...e.attributes]) if (/^(title|alt|placeholder|value|aria-label|aria-description|aria-roledescription)$/.test(a.name) || (a.name.startsWith('data-') && !/^data-(si|sans)$/.test(a.name))) e.removeAttribute(a.name);
+    if (e.hasAttribute('href') && e.tagName.toLowerCase() === 'a') e.setAttribute('href', '#');
+    if (e.hasAttribute('style')) e.setAttribute('style', propre(e.getAttribute('style')));
+  });
+  doc.querySelectorAll('style').forEach((s) => { s.textContent = propre(s.textContent); });
+}
+const propre = (css) => css.replace(/content\s*:\s*(?!(""|'')\s*[;}!])[^;}]+/gi, 'content:""').replace(/url\((?!\s*["']?(data:font\/|[\w.-]+\.woff2))[^)]*\)/gi, 'none').replace(/@import[^;]+;/gi, '');
+
+function groupes(doc) {
+  const w = doc.createTreeWalker(doc.body, 4), g = new Map();
+  while (w.nextNode()) {
+    const t = w.currentNode;
+    if (!t.textContent.trim() || t.parentElement.closest('style,[data-manuel]')) continue;
+    const bloc = t.parentElement.closest(BLOCS) ?? doc.body;
+    if (!g.has(bloc)) g.set(bloc, []);
+    g.get(bloc).push(t);
+  }
+  return [...g].map(([bloc, noeuds]) => ({ bloc, noeuds, gabarit: noeuds.map((n) => n.textContent).join(' ').replace(/\s+/g, ' ').trim() }));
+}
+
+function ecrire(groupe, texte) {
+  if (!texte) {
+    groupe.noeuds.forEach((n) => { n.textContent = ''; });
+    if (!groupe.bloc.textContent.trim() && !groupe.bloc.querySelector('svg')) groupe.bloc.remove();
+    return;
+  }
+  groupe.noeuds.forEach((n, i) => { n.textContent = i ? '' : texte; });
+}
+
+function composer(doc, { offre, fermeture, maison, lien, ordre = 'DEFAULT', contexte = {}, voix = null, allege = false, mot = '' }) {
+  const source = fermeture ? faitsFermeture({ ...fermeture, maison }) : faitsPublies({ offre, maison, lien });
+  if (source.etat !== 'ok') { doc.body.replaceChildren(); return { etat: source.etat, raison: source.raison, objet: '', journal: [], notes: [] }; }
+  const faits = source.faits, ctx = { ...contexte, date: fermeture ? fermeture.date : offre.date };
+  const journal = [], emis = new Set();
+
+  purger(doc);
+  doc.querySelectorAll('[data-si]').forEach((e) => { if (!faits[e.dataset.si]) e.remove(); });
+  doc.querySelectorAll('[data-sans]').forEach((e) => { if (faits[e.dataset.sans]) e.remove(); });
+
+  const liste = groupes(doc);
+  const dit = new Set();
+  if (liste.some((g) => /\{\{\s*jour_num\s*\}\}/.test(g.gabarit))) dit.add('date').add('quand');
+  let annonce = false, voixPosee = false;
+
+  for (const g of liste) {
+    const champs = [...g.gabarit.matchAll(CHAMP)].map((m) => m[1]);
+    const lettres = g.gabarit.replace(CHAMP, ' ').trim();
+    const action = Boolean(g.bloc.closest('[data-si="reservation"]')) && g.bloc.matches('a,button');
+    const restants = champs.filter((c) => !dit.has(c) && faits[c] != null);
+    const lesFaits = () => (restants.length ? maj(restants.map((c) => faits[c]).join(restants.includes('prix') ? ' ' : ', ')) : '');
+    if (champs.includes('titre')) annonce = true;
+
+    if (RELIANT.test(lettres)) {
+      if (restants.length === champs.length) {
+        for (const n of g.noeuds) n.textContent = n.textContent.replace(CHAMP, (m, k) => faits[k] ?? '');
+        const premier = g.noeuds[0];
+        if (champs[0] === 'moment') premier.textContent = maj(premier.textContent.trimStart());
+      } else ecrire(g, lesFaits());
+    } else {
+      const phrase = remplir(g.gabarit, faits), regle = etablir(phrase, faits, ctx);
+      const libre = !regle || ['accroche', 'rubrique', 'mention'].includes(regle.role);
+      if (voix && action) ecrire(g, voix === 'directe' ? 'Je réserve' : 'Réserver');
+      else if (voix && libre && !g.bloc.closest('.pied') && !fermeture) {
+        ecrire(g, !voixPosee && voix === 'directe' ? accrocheMaison(faits, ctx, maison.formules) : '');
+        voixPosee = true;
+      } else if (regle && !(regle.role === 'annonce' && annonce)) {
+        if (regle.role === 'annonce') annonce = true;
+        // Établie : on remplit les champs à leur place, la mise en forme et les espaces du gabarit restent.
+        for (const n of g.noeuds) n.textContent = n.textContent.replace(CHAMP, (m, k) => faits[k] ?? '');
+      } else {
+        let remplacement;
+        if (regle?.role === 'annonce') remplacement = 'Jusqu’à';
+        else if (action) remplacement = 'Réserver une table';
+        else remplacement = lesFaits();
+        journal.push({ avant: phrase, apres: remplacement, raison: regle ? 'annonce déjà faite' : 'tournure non établie' });
+        ecrire(g, remplacement);
+      }
+    }
+  }
+  const titre = objet(faits, ordre);
+  doc.title = titre;
+
+  const style = doc.createElement('style');
+  style.textContent = 'h1,h2,.plat,.titre,[data-si="prix"],[data-si="prix"] *{text-wrap:balance}h1,h2,.plat,.titre{hyphens:manual!important;overflow-wrap:break-word!important}' + (allege
+    ? '.mail,.mail *:not([data-si="reservation"] a),body>*,body>* *:not([data-si="reservation"] a){background:transparent!important;color:#22201c!important;border-color:#d8d0bd!important;box-shadow:none!important}.mail,body{background:#fbf8f1!important}[data-si="reservation"] a{border-radius:8px}'
+    : '');
+  doc.head.appendChild(style);
+  if (allege) {
+    doc.querySelectorAll('svg,[aria-hidden="true"]').forEach((e) => e.remove());
+    doc.querySelectorAll('td,div,span').forEach((e) => { if (!e.textContent.trim() && !e.children.length) e.remove(); });
+  }
+  if (mot) {
+    const p = doc.createElement('p');
+    p.setAttribute('data-manuel', '');
+    p.style.cssText = 'margin:18px 24px;font-size:17px;line-height:1.5;text-align:center;white-space:pre-wrap';
+    p.textContent = mot;
+    const avant = doc.querySelector('[data-si="reservation"], .pied');
+    if (avant) avant.before(p); else doc.body.appendChild(p);
+  }
+  for (const g of groupes(doc)) emis.add(normaliser(g.gabarit));
+  doc.__studio = { emis, objet: titre, faits, ctx, ordre };
+  return { etat: 'ok', objet: titre, journal, notes: source.notes, faits };
+}
+
+/** Le bloc n'est-il fait que de faits de l'offre, liés par de la ponctuation ou de petits mots ? */
+function queDesFaits(texte, faits) {
+  let reste = normaliser(texte);
+  const valeurs = Object.values(faits).filter((v) => typeof v === 'string' && v).map(normaliser).sort((a, b) => b.length - a.length);
+  for (const v of valeurs) reste = reste.replace(new RegExp(`(?<![\\p{L}\\p{N}])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), ' ');
+  return RELIANT.test(reste);
+}
+
+/**
+ * Contrôle du rendu final. Il ne croit pas la composition sur parole : chaque texte visible et l'objet sont
+ * rejugés d'après les faits, et les preuves à la date de `contexte` (par défaut, celle de la composition).
+ */
+function controler(doc, objetAffiche = doc.title, contexte = null) {
+  const s = doc.__studio, ecarts = [];
+  if (!s) return ['pièce non composée'];
+  const ctx = contexte ? { ...contexte, date: s.ctx.date } : s.ctx;
+  for (const g of groupes(doc)) {
+    const extrait = g.gabarit.slice(0, 60);
+    if (!etablir(g.gabarit, s.faits, ctx) && !queDesFaits(g.gabarit, s.faits)) ecarts.push(`texte non admissible : « ${extrait} »`);
+    else if (!s.emis.has(normaliser(g.gabarit))) ecarts.push(`texte ajouté après composition : « ${extrait} »`);
+  }
+  for (const e of doc.body.querySelectorAll('*')) for (const p of ['::before', '::after', '::marker']) {
+    const c = doc.defaultView?.getComputedStyle(e, p).content;
+    if (c && !['none', 'normal', '""', "''"].includes(c)) ecarts.push(`texte en CSS : ${c}`);
+  }
+  if (doc.querySelector('img,picture,video,canvas,iframe,object,embed')) ecarts.push('image ou média : son contenu ne peut pas être vérifié');
+  if (objetAffiche !== s.objet) ecarts.push('objet modifié après composition');
+  else if (objetAffiche !== objet(s.faits, s.ordre)) ecarts.push('objet non admissible : il ne vient pas des faits de l’offre');
+  return ecarts;
+}
+
+// Retouche et texte du gérant. La lecture du motif est SCÉNARISÉE : quelques mots repères, aucune compréhension.
+
+
+
+const CHARGE = /charg|trop de |fouillis|lourd|encombr|plus simple|épur/i;
+const VOIX = /\bparle|on ne dit|comme ça qu|pas notre (ton|façon|style)|les mots|la phrase|le texte|formulation/i;
+function lireMotif(motif = '') {
+  const c = CHARGE.test(motif), v = VOIX.test(motif);
+  return c === v ? 'ambigu' : c ? 'charge' : 'voix';
+}
+
+function retoucher(courant, motif, photo) {
+  const lu = lireMotif(motif);
+  if (lu === 'charge') return { gabarit: photo ? 'balance' : courant.gabarit, voix: courant.voix, allege: true, motif: lu,
+    message: 'La composition est allégée, le texte est le même.' + (photo ? ' Elle s’inspire aussi de votre photo (simulée).' : '') };
+  if (lu === 'voix') return { gabarit: courant.gabarit, voix: courant.voix === 'directe' ? 'sobre' : 'directe', allege: courant.allege, motif: lu,
+    message: 'La façon de le dire a changé, la composition est la même.' + (photo ? ' Votre photo n’a rien changé : vous parliez des mots.' : '') };
+  return { gabarit: photo ? 'balance' : courant.gabarit === 'premier-jet' ? 'second-jet' : 'premier-jet', voix: courant.voix, allege: false, motif: lu,
+    message: photo ? 'Voici une autre piste, inspirée de votre photo (simulée).' : 'Voici une autre piste. Si quelque chose vous gêne encore, dites quoi avec vos mots.' };
+}
+
+const MONTANT = /(\d+(?:[.,]\d{1,2})?)\s*(?:€|euros?\b)/gi;
+const JOURS = /\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/gi;
+const plate = (t) => t.replace(/[\u00a0\u202f]/g, ' ');
+
+/** Écarts entre un texte écrit par le gérant et l'offre. On montre, on ne modifie jamais. */
+function ecartsTexte(texte, faits, qui = 'Votre mot') {
+  const ecarts = [];
+  for (const m of texte.matchAll(MONTANT)) {
+    const cite = formatPrice(Math.round(Number(m[1].replace(',', '.')) * 100));
+    if (faits.prix && plate(cite) === plate(faits.prix)) continue;
+    ecarts.push(faits.prix
+      ? { extrait: m[0], message: `${qui} mentionne ${m[0]}, le tarif confirmé est ${faits.prix}.`, remplacement: texte.slice(0, m.index) + faits.prix + texte.slice(m.index + m[0].length) }
+      : { extrait: m[0], message: `${qui} mentionne ${m[0]}, qui n’est pas confirmé pour ce service.` });
+  }
+  const formule = texte.match(/\bformule\b|\bmenu à\b/i);
+  if (formule && faits.type && faits.type !== 'formule') ecarts.push({ extrait: formule[0], message: `${qui} parle d’une formule ; l’offre enregistrée est : ${TYPES[faits.type].toLowerCase()}.` });
+  for (const j of texte.match(JOURS) ?? []) if (j.toLowerCase() !== faits.jour) ecarts.push({ extrait: j, message: `${qui} parle de ${j.toLowerCase()} ; l’invitation est pour ${faits.jour}.` });
+  return ecarts;
+}
+
+/** Rouvre un brouillon manuel avec l'offre d'aujourd'hui, avec les règles de reprise du dashboard. */
+function reprendreBrouillon(brouillon, offre, maison = { nom: '', adresse: '', reservation: false, services: { midi: {}, soir: {} } }) {
+  const now = { date: offre.date, dish: offre.plat, priceCents: offre.prixConfirme ? offre.prixCents : null };
+  const faits = faitsPublies({ offre, maison }).faits, ecarts = [];
+  if (brouillon.facts && brouillon.facts.date !== offre.date) ecarts.push({ message: 'Ce texte avait été écrit pour un autre jour.' });
+  const anciens = brouillon.facts ? formerFacts(brouillon, now) : unrecordedFacts(brouillon.mot, now);
+  const phrase = staleSentence('Votre mot', brouillon.mot, staleIn(brouillon.mot, anciens, now), now);
+  if (phrase) ecarts.push({ message: phrase });
+  if (!brouillon.facts) ecarts.push(...ecartsTexte(brouillon.mot, faits).filter((e) => !phrase || !e.remplacement));
+  return { mot: brouillon.mot, ecarts };
+}
+
+// De la carte PUBLIÉE de Connect à l'invitation d'un service. Règles pures : rien n'est écrit sur le site.
+// Un plat n'a pas d'identifiant dans Connect : rien n'est rapproché sur le seul nom ni sur la position.
+
+
+const AMBIGU = /formule|menu|pour (deux|2)|à partager|par personne|entrée|dessert|boisson|compris/i;
+const centimes = (t) => (/^\s*\d{1,6}([.,]\d{1,2})?\s*$/.test(t ?? '') ? Math.round(Number(t.trim().replace(',', '.')) * 100) : null);
+
+/** Ce que le public voit aujourd'hui. Ni le brouillon, ni les valeurs de démonstration, ni le lien externe. */
+function cartePubliee(connect) {
+  const d = connect.published, vide = { plats: [], lien: d?.menuUrl ?? '', publieLe: connect.history?.[0]?.at ?? null };
+  if (!d) return { ...vide, etat: 'absente' };
+  if (d.hidden.includes('carte')) return { ...vide, etat: 'masquee' };
+  const plats = d.menu.flatMap((c) => c.dishes.filter((x) => x.name.trim()).map((x) => ({
+    restaurant: connect.restaurantId, categorie: c.name, nom: x.name.trim(), description: x.description.trim(), prixCents: centimes(x.price),
+    portee: AMBIGU.test(`${c.name} ${x.name} ${x.description}`) ? 'ambigue' : 'plat',
+  })));
+  if (!plats.length) return { ...vide, etat: d.menuUrl ? 'lien' : 'vide' };
+  return { ...vide, etat: 'ok', plats };
+}
+
+const meme = (a, b) => { if (a !== b) throw new Error('Ce plat vient d’un autre établissement.'); };
+const neuf = (restaurant, offre, source) => ({ restaurant, offre, source, exception: false, vu: null, mot: '', objet: null });
+const offreDe = ({ date, service }, plat, prixCents, type) => ({ date, service, plat, type, libelle: null, composition: '', groupeMin: null, prixCents, prixConfirme: prixCents != null });
+const sourceCarte = (p, publieLe) => ({ genre: 'carte', categorie: p.categorie, nom: p.nom, description: p.description, prixCents: p.prixCents, portee: p.portee, publieLe });
+
+/** Le gérant désigne un plat pour un service : ce geste vaut confirmation de sa présence ce jour-là. */
+function depuisPlat(connect, plat, service) {
+  if (!plat) return null;
+  meme(plat.restaurant, connect.restaurantId);
+  return neuf(connect.restaurantId, offreDe(service, plat.nom, plat.prixCents, plat.portee === 'plat' ? 'plat' : null), sourceCarte(plat, cartePubliee(connect).publieLe));
+}
+
+const JOUR_ECRIT = /\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/i;
+/** Lecture SCÉNARISÉE d'une ligne collée : quelques repères, aucune compréhension. */
+function lireLigne(texte, { date, service }) {
+  const ligne = texte.trim(), incertain = [];
+  if (/https?:\/\/|www\./i.test(ligne)) return { texte: ligne, plat: '', prixCents: null, type: null, incertain: ['Un lien n’est pas ouvert. Collez le texte de votre plat.'] };
+  const MONTANT = /(\d+(?:[.,]\d{1,2})?)\s*(?:€|euros?\b)/gi;
+  const montants = [...ligne.matchAll(MONTANT)].map((m) => centimes(m[1]));
+  const type = montants.length > 1 ? null : /\ble plat\b/i.test(ligne) ? 'plat' : /formule|menu/i.test(ligne) ? 'formule' : /par personne/i.test(ligne) ? 'personne' : null;
+  const plat = ligne.split(/\s*[—–|;]\s*|\s+-\s+/).map((part) => part
+    .replace(MONTANT, '').replace(/\b(le plat|la formule|formule|menu|par personne)\b/gi, '')
+    .replace(new RegExp(JOUR_ECRIT.source, 'gi'), '').replace(/\b(ce |au )?(midi|soir|déjeuner|dîner)\b/gi, '')
+    .replace(/^[\s,.:·]+|[\s,.:·]+$/g, '')).sort((a, b) => b.length - a.length)[0] ?? '';
+  const jour = ligne.match(JOUR_ECRIT)?.[1].toLowerCase(), attendu = formatDay(date, { weekday: 'long' });
+  const moment = /\b(soir|dîner)\b/i.test(ligne) ? 'soir' : /\b(midi|déjeuner)\b/i.test(ligne) ? 'midi' : null;
+  if ((jour && jour !== attendu) || (moment && moment !== service)) incertain.push(`La ligne parle de ${[jour, moment].filter(Boolean).join(' ')} : votre invitation est pour ${attendu} ${service}.`);
+  if (montants.length > 1) incertain.push('Deux montants dans la ligne : aucun n’est repris.');
+  else if (montants.length && !type) incertain.push('La ligne ne dit pas ce que couvre ce prix.');
+  if (!plat) incertain.push('Je ne trouve pas le nom du plat.');
+  return { texte: ligne, plat: plat.charAt(0).toUpperCase() + plat.slice(1), prixCents: montants.length === 1 ? montants[0] : null, type, incertain };
+}
+function depuisLigne(connect, l, service) {
+  return l.plat ? neuf(connect.restaurantId, offreDe(service, l.plat, l.prixCents, l.type), { genre: 'ligne', texte: l.texte, prixCents: l.prixCents }) : null;
+}
+
+/** Correction pour ce service seulement. La carte publiée reste ce qu'elle est. */
+function corrigerPrix(b, prixCents) {
+  return { ...b, offre: { ...b.offre, prixCents, prixConfirme: prixCents != null }, exception: prixCents !== b.source.prixCents };
+}
+function preciserPortee(b, type) {
+  return type === 'sans-prix' ? { ...b, offre: { ...b.offre, type: null, prixCents: null, prixConfirme: false } } : { ...b, offre: { ...b.offre, type } };
+}
+
+// La carte dit-elle encore ce que l'invitation reprend ? Nom, prix et portée, où que le plat soit rangé.
+const soutient = (p, s) => p.nom === s.nom && p.prixCents === s.prixCents && p.portee === s.portee && (s.portee === 'plat' || p.description === s.description);
+const empreinte = (e) => JSON.stringify([e.genre, e.plat && [e.plat.prixCents, e.plat.portee, e.plat.description], e.candidats?.map((p) => [p.categorie, p.prixCents]), e.etat]);
+function comparer(b, connect) {
+  meme(b.restaurant, connect.restaurantId);
+  if (b.source.genre !== 'carte') return null;
+  const c = cartePubliee(connect), s = b.source;
+  if (c.etat !== 'ok') return { genre: 'carte-retiree', etat: c.etat };
+  if (c.plats.some((p) => soutient(p, s))) return null;
+  const memes = c.plats.filter((p) => p.nom === s.nom), ici = memes.filter((p) => p.categorie === s.categorie);
+  if (ici.length === 1) return { genre: ici[0].prixCents !== s.prixCents ? 'prix' : 'portee', plat: ici[0], exception: b.exception };
+  return { genre: 'introuvable', candidats: memes };
+}
+/** La carte publiée dit-elle encore ce que l'invitation a repris, même si le gérant a gardé sa version ? */
+function encorePublie(b, connect) { return b.source.genre === 'carte' && !comparer(b, connect); }
+/** L'écart à montrer au gérant, ou null. Un écart déjà vu et gardé n'est pas remontré. */
+function ecart(b, connect) {
+  const e = comparer(b, connect);
+  return e && b.vu !== empreinte(e) ? e : null;
+}
+function garder(b, connect) {
+  const e = comparer(b, connect);
+  return e ? { ...b, vu: empreinte(e) } : b;
+}
+/** Sur le geste du gérant : reprendre le prix publié du même plat. */
+function reprendre(b, plat, connect) {
+  meme(b.restaurant, connect.restaurantId); meme(plat.restaurant, connect.restaurantId);
+  const x = corrigerPrix(b, plat.prixCents);
+  return { ...x, offre: { ...x.offre, type: plat.portee === 'plat' ? 'plat' : b.offre.type }, source: sourceCarte(plat, cartePubliee(connect).publieLe), exception: false, vu: null };
+}
+/** Sur le geste du gérant : « c'est ce plat-là ». Une exception de prix déjà validée reste. */
+function rattacher(b, plat, connect) {
+  meme(b.restaurant, connect.restaurantId); meme(plat.restaurant, connect.restaurantId);
+  const prix = b.exception ? b.offre.prixCents : plat.prixCents;
+  return { ...b, offre: { ...b.offre, plat: plat.nom, prixCents: prix, prixConfirme: prix != null, type: plat.portee === 'plat' ? 'plat' : null }, source: sourceCarte(plat, cartePubliee(connect).publieLe), exception: b.exception && prix !== plat.prixCents, vu: null };
+}
+
+// Données FICTIVES au format de Connect (ConnectWorkspaceData, ConnectDesign, SiteDish). Aucun site réel n'est lu.
+const plat = (name, price, description = '') => ({ name, description, price, image: '' });
+const categorie = (name, ...dishes) => ({ name, image: '', dishes });
+const site = (title, address, theme, accent, paper, menu) => ({
+  address, theme, font: 'Classique', accent, paper, logo: '', title, signature: '', cover: [], action: 'Réserver', call: false,
+  storyTitle: 'La maison', story: '', portrait: '', menu, menuUrl: '', gallery: [], groups: '', groupUrl: '', privateUrl: '',
+  groupPhoto: '', giftTitle: '', access: '', instagram: '', facebook: '',
+  sections: ['reservation', 'maison', 'carte', 'photos', 'groupes', 'experiences', 'cadeau', 'horaires'], hidden: [],
+});
+const copie = (x) => JSON.parse(JSON.stringify(x));
+
+function modifier(design, fn) { const d = copie(design); fn(d); return d; }
+/** Simule « Publier les modifications » : nouvelle version publiée, historique, révision. */
+function publier(connect, design) {
+  const at = `2027-01-12T${String(8 + connect.history.length).padStart(2, '0')}:00:00.000Z`;
+  return { ...connect, revision: connect.revision + 1, draft: copie(design), published: copie(design), history: [{ at, design: copie(design) }, ...connect.history].slice(0, 10) };
+}
+const maisonConnect = (restaurantId, design, brouillon = (d) => d) => ({
+  restaurantId, revision: 4, published: design, draft: modifier(design, brouillon), history: [{ at: '2027-01-05T09:00:00.000Z', design: copie(design) }],
+});
+
+const JOUE = 'Joue de porc braisée, purée de céleri';
+const REMISE = maisonConnect('la-remise', site('La Remise', 'la-remise', 'Comptoir', '#225541', '#fff5dc', [
+  categorie('Entrées', plat('Velouté de potimarron', '7'), plat('Œuf mayonnaise', '5,50')),
+  categorie('Plats', plat(JOUE, '17', 'Cuisson longue, jus réduit'), plat('Poisson du marché', '19'), plat('Risotto aux champignons', '16')),
+  categorie('Formules du midi', plat(JOUE, '22', 'Avec une entrée ou un dessert')),
+  categorie('Desserts', plat('Crème caramel', '7')),
+]), (d) => { d.menu.push(categorie('La semaine prochaine', plat('Formule de la semaine', '21', 'Entrée, plat, dessert'))); });
+
+const COMPTOIR = maisonConnect('le-comptoir', site('Le Comptoir des Halles', 'le-comptoir-des-halles', 'Riviera', '#124e85', '#fffae8', [
+  categorie('Plats', plat(JOUE, '18,50'), plat('Andouillette, frites', '16')),
+]));
+
+const MAISONS = {
+  'la-remise': { id: 'la-remise', nom: 'La Remise', adresse: '8 chemin des Lavoirs, Brévalle', reservation: true, formules: ['À {jour} ?'], services: { midi: { debut: '12 h', fin: '14 h' }, soir: { debut: '19 h 30', fin: '22 h' } } },
+  'le-comptoir': { id: 'le-comptoir', nom: 'Le Comptoir des Halles', adresse: '3 place des Halles, Brévalle', reservation: true, formules: [], services: { midi: { debut: '11 h 45', fin: '14 h 30' }, soir: { debut: '19 h', fin: '22 h 30' } } },
+};
+
+return{formatDay,formatPrice,TYPES,faitsPublies,offreDuService,faitsFermeture,FORMULES,remplir,normaliser,etablir,accrocheMaison,choisirAccroche,maj,objet,composer,controler,lireMotif,retoucher,ecartsTexte,reprendreBrouillon,cartePubliee,depuisPlat,lireLigne,depuisLigne,corrigerPrix,preciserPortee,encorePublie,ecart,garder,reprendre,rattacher,modifier,publier,REMISE,COMPTOIR,MAISONS};})();</script>
+<script>
+const cadre = document.querySelector('#parcours');
+let connect = Studio.REMISE;
+const tous = (d) => d.menu.flatMap((c) => c.dishes);
+const joue = (d) => d.menu.find((c) => c.name === 'Plats')?.dishes.find((x) => x.name.startsWith('Joue'));
+const publie = (fn) => Studio.publier(connect, Studio.modifier(connect.published ?? Studio.REMISE.published, fn));
+const CHANGEMENTS = {
+  prix: () => publie((d) => { const p = joue(d); if (p) p.price = '19'; }),
+  retire: () => publie((d) => { const c = d.menu.find((x) => x.name === 'Plats'); if (c) c.dishes = c.dishes.filter((x) => !x.name.startsWith('Joue')); }),
+  autre: () => publie((d) => { const p = tous(d).find((x) => x.name.startsWith('Crème')); if (p) p.price = '8'; }),
+  ordre: () => publie((d) => { d.menu.reverse(); d.menu.forEach((c) => c.dishes.reverse()); }),
+  nom: () => publie((d) => { const p = joue(d); if (p) p.name = 'Joue de porc confite, purée de céleri'; }),
+  brouillon: () => ({ ...connect, revision: connect.revision + 1, draft: Studio.modifier(connect.draft, (d) => { const p = joue(d); if (p) p.price = '20'; }) }),
+  masque: () => publie((d) => { d.hidden = ['carte']; }),
+  lien: () => publie((d) => { d.menu = []; d.menuUrl = 'https://exemple.test/carte.pdf'; }),
+  jamais: () => ({ ...connect, published: null, history: [] }),
+  origine: () => Studio.REMISE,
+};
+document.querySelectorAll('[data-envoi]').forEach((e) => (e.onclick = () => cadre.contentWindow.postMessage(JSON.parse(e.dataset.envoi), '*')));
+document.querySelectorAll('[data-site]').forEach((e) => (e.onclick = () => {
+  connect = CHANGEMENTS[e.dataset.site]();
+  cadre.contentWindow.postMessage({ connect }, '*');
+  document.querySelector('#journal').textContent = `${e.textContent} : fait. Révision ${connect.revision}.`;
+}));
+</script>
+</body></html>

@@ -1,0 +1,64 @@
+=== DATE ===
+Mon Dec 21 20:51:12 CET 2026
+
+=== BRANCHE ===
+wip/connect-19-12
+
+=== git status --short (périmètre Pilotage) ===
+ M apps/dashboard/e2e/dashboard-viewport.spec.ts
+ M apps/dashboard/e2e/dashboard.spec.ts
+ M apps/dashboard/src/app/dashboard/__tests__/DashboardJourneys.test.tsx
+ M apps/dashboard/src/app/dashboard/page.test.tsx
+ M apps/dashboard/src/app/dashboard/page.tsx
+?? apps/api/src/modules/decisions/
+?? apps/api/src/modules/service-book-memory/
+?? apps/api/src/modules/service-context/
+?? apps/api/src/shared/timezone/__tests__/restaurant-day.test.ts
+?? apps/api/src/shared/timezone/restaurant-day.ts
+?? apps/dashboard/e2e/support/pilotage-fixtures.ts
+?? apps/dashboard/src/app/dashboard/_pilotage/
+?? docs/design/reviews/pilotage-v2/
+
+=== git diff --stat (fichiers suivis du périmètre) ===
+ apps/dashboard/e2e/dashboard-viewport.spec.ts      |  24 +-
+ apps/dashboard/e2e/dashboard.spec.ts               | 168 +++---
+ .../dashboard/__tests__/DashboardJourneys.test.tsx | 217 ++++++--
+ apps/dashboard/src/app/dashboard/page.test.tsx     | 406 +++++++++++++-
+ apps/dashboard/src/app/dashboard/page.tsx          | 590 +++------------------
+ 5 files changed, 724 insertions(+), 681 deletions(-)
+
+=== Aucune dépendance ajoutée : git diff package.json / lock ===
+(vide = aucune modification)
+
+=== Fichiers P0/réservation dans le working tree (travail distinct préexistant, non modifié par Pilotage) ===
+ .../__tests__/reservation-guarantee.public.test.ts |  27 +++
+ .../reservation-guarantee.webhook.test.ts          |  19 ++
+ .../__tests__/reservation-payment.service.test.ts  | 147 ++++++++++++
+ .../reservation-guarantee.public.ts                |  32 ++-
+ .../reservation-payment.service.ts                 |   8 +-
+ .../__tests__/findByRestaurant.test.ts             |  44 ++++
+ .../reservation-lifecycle.service.test.ts          | 261 ++++++++++++++++++++-
+ .../__tests__/reservation.routes.test.ts           |  40 ++++
+ .../__tests__/reservation.service.test.ts          |  20 +-
+ .../reservations/reservation-lifecycle.service.ts  |  63 +++++
+ .../reservations/reservation-management.routes.ts  |   9 +
+ .../src/modules/reservations/reservation.routes.ts |  19 +-
+ .../modules/reservations/reservation.service.ts    |  28 ++-
+ 13 files changed, 698 insertions(+), 19 deletions(-)
+
+=== Horodatage : fichiers P0 vs fichiers Pilotage ===
+2026-12-21 13:18 apps/api/src/modules/reservations/reservation-confirmation-conditions.ts
+2026-12-21 13:49 apps/api/src/modules/service-context/service-context.routes.ts
+2026-12-21 02:19 apps/api/src/modules/decisions/decision.routes.ts
+2026-12-21 19:15 apps/dashboard/src/app/dashboard/_pilotage/service-context.ts
+2026-12-21 20:48 apps/dashboard/src/app/dashboard/_pilotage/__fixtures__/scenarios.ts
+
+=== Audit statique des interdits (_pilotage + page.tsx, fichiers de production) ===
+-- hex / classes arbitraires couleur / uppercase / tracking-wide / text-[10px] / text-[11px] --
+apps/dashboard/src/app/dashboard/page.tsx:60:            <p className="mt-1 text-sm text-muted-foreground first-letter:uppercase">
+-- console.log --
+(aucun)
+-- contrôles date/heure --
+(aucun)
+-- PII / secrets dans docs pilotage-v2 --
+docs/design/reviews/pilotage-v2/PROGRESS.md:280:- **Audit statique des interdits** (`_pilotage/*`, `page.tsx`) : aucun hex / `text-[10px]` / `text-[11px]` / `tracking-wide` / `uppercase` de bloc (seul `first-letter:uppercase` sur la date de l'en-tête, autorisé ESLint) ; aucun `console.log` hors outil d'export de fixtures ; aucun `input type=date|time|datetime-local` ni sélecteur d'heure de démo ; aucune plage horaire codée en dur (hors commentaires) ; aucun nouvel endpoint (seuls `dashboard/service-context`, `decisions*`, `dashboard/stats`, `dashboard/analytics`, `calls/performance`, `dashboard/recent-activity` sont lus) ; aucune PII/secret dans les docs/fixtures (grep téléphone/e-mail/token vide ; seuls des marqueurs factices `+336****0000` / `interdit@example.fr` dans les tests d'absence de PII) ; moteur de réservation/P0 non modifié par les lots Pilotage (fichiers P0 horodatés avant, test P0 ciblé vert) ; aucune dépendance ajoutée (`git diff` package.json/lock vide).

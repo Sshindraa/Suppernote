@@ -1,0 +1,3961 @@
+{
+  "generatedAt": "2026-12-21T20:07:46.365Z",
+  "browser": "Chromium headless Playwright 1.61.1",
+  "fixtures": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/preuves/lot-e/fixtures/scenarios.json",
+  "scenarios": {
+    "avant-dejeuner": {
+      "label": "Carmelo avant déjeuner — Préparer",
+      "description": "Rapport 1 : 13 couverts réservés aujourd’hui, premier service 12:00–14:30.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/avant-dejeuner-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30.",
+      "dayState": "before_opening",
+      "posture": "prepare",
+      "serviceSection": "Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30. 13 couverts réservés aujourd’hui Première arrivée à 12:00 · 2 couverts. 2 couverts en attente de validation humaine. 2 couverts réservés hors des horaires d’ouverture (1 réservation). Arrivées par créneau de 30 min 10:30 12:00 – 14:30 2 12:00 4 12:30 3 +2 13:00 4 13:30 14:00 19:00 – 23:00 19:00 19:30 20:00 20:30 21:00 21:30 22:00 22:30 Aucune arrivée prévue Services Service 12:00 – 14:30 À venir 13 couverts réservés Service 19:00 – 23:00 À venir 0 couvert réservé",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "13:00 · 3 couverts · 1 réservation · 2 couverts en attente",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "13:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "Service 12:00 – 14:30 À venir 13 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 À venir 0 couvert réservé",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30. 13 couverts réservés aujourd’hui Première arrivée à 12:00 · 2 couverts. 2 couverts en attente de validation humaine. 2 couverts réservés hors des horaires d’ouverture (1 réservation). Arrivées par créneau de 30 min 10:30 12:00 – 14:30 2 12:00 4 12:30 3 +2 13:00 4 13:30 14:00 19:00 – 23:00 19:00 19:30 20:00 20:30 21:00 21:30 22:00 22:30 Aucune arrivée prévue Services Service 12:00 – 14:30 À venir 13 couverts réservés Service 19:00 – 23:00 À venir 0 couvert réservé Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "avant-diner": {
+      "label": "Carmelo avant dîner — Anticiper",
+      "description": "Rapport 2 : bilan du déjeuner, 14 couverts réservés pour le dîner de 19:00–23:00.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/avant-diner-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Anticiper · Entre deux services · Prochain service : 19:00 – 23:00.",
+      "dayState": "between_services",
+      "posture": "anticipate",
+      "serviceSection": "Anticiper · Entre deux services · Prochain service : 19:00 – 23:00. 14 couverts réservés pour le service de 19:00 – 23:00 Service de 12:00 – 14:30 terminé : 16 couverts réservés. 2 couverts en attente de validation humaine · 4 couverts en attente d’empreinte bancaire. 2 couverts réservés hors des horaires d’ouverture (1 réservation). Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 17:30 19:00 – 23:00 2 19:00 4 19:30 0 +2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 À venir 14 couverts réservés",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "13:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 0 couvert · 0 réservation · 2 couverts en attente",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 0 couvert · 0 réservation · 4 couverts en attente",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "21:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "21:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "Service 12:00 – 14:30 Terminé 16 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 À venir 14 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Anticiper · Entre deux services · Prochain service : 19:00 – 23:00. 14 couverts réservés pour le service de 19:00 – 23:00 Service de 12:00 – 14:30 terminé : 16 couverts réservés. 2 couverts en attente de validation humaine · 4 couverts en attente d’empreinte bancaire. 2 couverts réservés hors des horaires d’ouverture (1 réservation). Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 17:30 19:00 – 23:00 2 19:00 4 19:30 0 +2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 À venir 14 couverts réservés Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "pendant-dejeuner": {
+      "label": "Carmelo pendant déjeuner — Accompagner",
+      "description": "Déjeuner en cours à 12:45, 14 couverts encore attendus, dîner à venir.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/pendant-dejeuner-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 12:00 – 14:30.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 12:00 – 14:30. 14 couverts encore attendus Prochaine arrivée à 14:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 9 12:00 6 12:30 2 13:00 0 +4 13:30 2 14:00 12:45 19:00 – 23:00 7 19:00 10 19:30 20:00 20:30 21:00 21:30 22:00 22:30 Services Service 12:00 – 14:30 En cours 23 couverts réservés Service 19:00 – 23:00 À venir 11 couverts réservés",
+      "attentionSectionPresent": true,
+      "attentionTitle": "Réservation à valider (4 pers.)",
+      "attentionText": "Ce qui mérite mon attention Action requise Réservations · Priorité haute · Échéance : mardi 22 décembre à 13:30 Réservation à valider (4 pers.) Demande pour 4 personnes à 13:30 23 couverts réservés pour le service de 12:00 – 14:30 Empreinte enregistrée, validation humaine attendue. Voir l’impact Ouvrir la réservation",
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 9 couverts · 3 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "13:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "13:30 · 0 couvert · 0 réservation · 4 couverts en attente",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "14:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 7 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 10 couverts · 3 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "Service 12:00 – 14:30 En cours 23 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Service 19:00 – 23:00 À venir 11 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Voir l’impact",
+          "tag": "button",
+          "w": 131,
+          "h": 36
+        },
+        {
+          "label": "Ouvrir la réservation",
+          "tag": "a",
+          "w": 160,
+          "h": 36
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Accompagner · Service en cours · Service de 12:00 – 14:30. 14 couverts encore attendus Prochaine arrivée à 14:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 9 12:00 6 12:30 2 13:00 0 +4 13:30 2 14:00 12:45 19:00 – 23:00 7 19:00 10 19:30 20:00 20:30 21:00 21:30 22:00 22:30 Services Service 12:00 – 14:30 En cours 23 couverts réservés Service 19:00 – 23:00 À venir 11 couverts réservés Ce qui mérite mon attention Action requise Réservations · Priorité haute · Échéance : mardi 22 décembre à 13:30 Réservation à valider (4 pers.) Demande pour 4 personnes à 13:30 23 couverts réservés pour le service de 12:00 – 14:30 Empreinte enregistrée, validation humaine attendue. Voir l’impact Ouvrir la réservation Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "pendant-diner": {
+      "label": "Carmelo pendant dîner — Accompagner",
+      "description": "Rapport 3 : service en cours, 14 couverts encore attendus.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/pendant-diner-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 19:00 – 23:00.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 En cours 23 couverts réservés",
+      "attentionSectionPresent": true,
+      "attentionTitle": "Réservation à valider (4 pers.)",
+      "attentionText": "Ce qui mérite mon attention Action requise Réservations · Priorité haute · Échéance : mardi 22 décembre à 21:00 Réservation à valider (4 pers.) Demande pour 4 personnes à 21:00 23 couverts réservés pour le service de 19:00 – 23:00 Empreinte enregistrée, validation humaine attendue. Voir l’impact Ouvrir la réservation Voir l’autre intervention",
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "13:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 9 couverts · 3 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 0 couvert · 0 réservation · 4 couverts en attente",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "Service 12:00 – 14:30 Terminé 16 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 En cours 23 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Voir l’impact",
+          "tag": "button",
+          "w": 131,
+          "h": 36
+        },
+        {
+          "label": "Ouvrir la réservation",
+          "tag": "a",
+          "w": 160,
+          "h": 36
+        },
+        {
+          "label": "Voir l’autre intervention",
+          "tag": "button",
+          "w": 176,
+          "h": 36
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 En cours 23 couverts réservés Ce qui mérite mon attention Action requise Réservations · Priorité haute · Échéance : mardi 22 décembre à 21:00 Réservation à valider (4 pers.) Demande pour 4 personnes à 21:00 23 couverts réservés pour le service de 19:00 – 23:00 Empreinte enregistrée, validation humaine attendue. Voir l’impact Ouvrir la réservation Voir l’autre intervention Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "brasserie-continue": {
+      "label": "Brasserie continue — Accompagner",
+      "description": "Rapport 4 : un seul service continu 08:00–24:00, 6 couverts encore attendus.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/brasserie-continue-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mercredi 23 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 08:00 – 00:00.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 08:00 – 00:00. 6 couverts encore attendus Prochaine arrivée à 13:00 · 2 couverts. 2 couverts en attente de validation humaine. Arrivées par créneau de 30 min 08:00 – 00:00 08:00 2 09:00 10:00 11:00 2 12:00 4 2 13:00 14:00 15:00 16:00 17:00 18:00 19:00 4 0 +2 20:00 21:00 22:00 23:00 12:30 Services Service 08:00 – 00:00 En cours 14 couverts réservés",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "08:30 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 39,
+          "h": 168
+        },
+        {
+          "label": "12:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 39,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 39,
+          "h": 168
+        },
+        {
+          "label": "13:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 39,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 39,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 0 couvert · 0 réservation · 2 couverts en attente",
+          "tag": "button",
+          "w": 39,
+          "h": 168
+        },
+        {
+          "label": "Service 08:00 – 00:00 En cours 14 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mercredi 23 décembre Appels Réservations Accompagner · Service en cours · Service de 08:00 – 00:00. 6 couverts encore attendus Prochaine arrivée à 13:00 · 2 couverts. 2 couverts en attente de validation humaine. Arrivées par créneau de 30 min 08:00 – 00:00 08:00 2 09:00 10:00 11:00 2 12:00 4 2 13:00 14:00 15:00 16:00 17:00 18:00 19:00 4 0 +2 20:00 21:00 22:00 23:00 12:30 Services Service 08:00 – 00:00 En cours 14 couverts réservés Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "apres-minuit": {
+      "label": "Service 02h–00h30 après minuit — Accompagner",
+      "description": "Rapport 5 : service du 18/12 en cours à 00:30 le 19/12, 4 couverts encore attendus.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/apres-minuit-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Samedi 19 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 18:00 – 02:00. Service du vendredi 18 décembre (après minuit).",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 18:00 – 02:00. Service du vendredi 18 décembre (après minuit). 4 couverts encore attendus Prochaine arrivée à 00:45 · 2 couverts. 2 couverts en attente d’empreinte bancaire. Arrivées par créneau de 30 min 18:00 – 02:00 18:00 19:00 20:00 21:00 2 22:00 23:00 2 4 00:00 2 2 +2 01:00 23:30 Services Service 18:00 – 02:00 En cours 12 couverts réservés",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "22:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 78,
+          "h": 168
+        },
+        {
+          "label": "23:30 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 78,
+          "h": 168
+        },
+        {
+          "label": "00:00 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 78,
+          "h": 168
+        },
+        {
+          "label": "00:30 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 78,
+          "h": 168
+        },
+        {
+          "label": "01:00 · 2 couverts · 1 réservation · 2 couverts en attente",
+          "tag": "button",
+          "w": 78,
+          "h": 168
+        },
+        {
+          "label": "Service 18:00 – 02:00 En cours 12 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Samedi 19 décembre Appels Réservations Accompagner · Service en cours · Service de 18:00 – 02:00. Service du vendredi 18 décembre (après minuit). 4 couverts encore attendus Prochaine arrivée à 00:45 · 2 couverts. 2 couverts en attente d’empreinte bancaire. Arrivées par créneau de 30 min 18:00 – 02:00 18:00 19:00 20:00 21:00 2 22:00 23:00 2 4 00:00 2 2 +2 01:00 23:30 Services Service 18:00 – 02:00 En cours 12 couverts réservés Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "restaurant-ferme": {
+      "label": "Restaurant fermé — Comprendre",
+      "description": "Rapport 6 : journée fermée, prochaine ouverture demain à 12:00.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/restaurant-ferme-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Comprendre",
+      "dayState": "closed",
+      "posture": "understand",
+      "serviceSection": "Comprendre Fermé aujourd’hui Prochaine ouverture : demain à 12:00. 4 couverts réservés hors le jour de fermeture (1 réservation).",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Comprendre Fermé aujourd’hui Prochaine ouverture : demain à 12:00. 4 couverts réservés hors le jour de fermeture (1 réservation). Avec Suppernote Journal 2 appels reçus depuis minuit 1 réservation rattachée à un appel sur les appels du jour 1 message laissé enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "sans-horaires-fiables": {
+      "label": "Sans horaires fiables — Horaires indisponibles",
+      "description": "Rapport 7 : horaires absents (HOURS_UNKNOWN), 6 couverts hors horaires.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/sans-horaires-fiables-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Comprendre",
+      "dayState": "hours_unknown",
+      "posture": "understand",
+      "serviceSection": "Comprendre Horaires indisponibles Les horaires d’ouverture ne permettent pas de déterminer les services du jour. Horaires d’ouverture non configurés : les services ne peuvent pas être déterminés. 6 couverts réservés hors des horaires inconnus (2 réservations). Renseigner les horaires",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 0 Couverts réservés des réservations prises sur la période 0 CA estimé sur la période 0 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "Renseigner les horaires",
+          "tag": "a",
+          "w": 180,
+          "h": 36
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Comprendre Horaires indisponibles Les horaires d’ouverture ne permettent pas de déterminer les services du jour. Horaires d’ouverture non configurés : les services ne peuvent pas être déterminés. 6 couverts réservés hors des horaires inconnus (2 réservations). Renseigner les horaires Avec Suppernote Journal Aucun appel reçu depuis minuit. Dernière activité Aucune activité enregistrée. La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 0 Couverts réservés des réservations prises sur la période 0 CA estimé sur la période 0 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "horaires-partiels": {
+      "label": "Horaires partiels — données partielles",
+      "description": "Horaires PARTIAL + avertissement de fiabilité + action Vérifier les horaires.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/horaires-partiels-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30.",
+      "dayState": "before_opening",
+      "posture": "prepare",
+      "serviceSection": "Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30. 13 couverts réservés aujourd’hui Première arrivée à 12:00 · 2 couverts. 2 couverts en attente de validation humaine. Une partie des horaires d’ouverture n’a pas pu être lue. 2 couverts réservés hors des horaires d’ouverture (1 réservation). Vérifier les horaires Arrivées par créneau de 30 min 10:30 12:00 – 14:30 2 12:00 4 12:30 3 +2 13:00 4 13:30 14:00 19:00 – 23:00 19:00 19:30 20:00 20:30 21:00 21:30 22:00 22:30 Aucune arrivée prévue Services Service 12:00 – 14:30 À venir 13 couverts réservés Service 19:00 – 23:00 À venir 0 couvert réservé",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "Vérifier les horaires",
+          "tag": "a",
+          "w": 154,
+          "h": 36
+        },
+        {
+          "label": "12:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "13:00 · 3 couverts · 1 réservation · 2 couverts en attente",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "13:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "Service 12:00 – 14:30 À venir 13 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 À venir 0 couvert réservé",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30. 13 couverts réservés aujourd’hui Première arrivée à 12:00 · 2 couverts. 2 couverts en attente de validation humaine. Une partie des horaires d’ouverture n’a pas pu être lue. 2 couverts réservés hors des horaires d’ouverture (1 réservation). Vérifier les horaires Arrivées par créneau de 30 min 10:30 12:00 – 14:30 2 12:00 4 12:30 3 +2 13:00 4 13:30 14:00 19:00 – 23:00 19:00 19:30 20:00 20:30 21:00 21:30 22:00 22:30 Aucune arrivée prévue Services Service 12:00 – 14:30 À venir 13 couverts réservés Service 19:00 – 23:00 À venir 0 couvert réservé Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "tres-charge": {
+      "label": "Journée exceptionnellement chargée",
+      "description": "250 couverts confirmés le soir, fenêtres jusqu’à 48 couverts (agrégation +N).",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/tres-charge-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 19:00 – 23:00.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 19:00 – 23:00. 126 couverts encore attendus Prochaine arrivée à 20:30 · 30 couverts. 12 couverts en attente de validation humaine · 8 couverts en attente d’empreinte bancaire. Arrivées par créneau de 30 min 12:00 – 14:30 24 +12 12:00 34 +22 12:30 32 +20 13:00 28 +16 13:30 22 +10 14:00 19:00 – 23:00 40 +28 19:00 48 +36 19:30 36 +24 20:00 30 +20 +18 20:30 28 +16 21:00 26 +14 21:30 22 +10 22:00 20 +8 22:30 20:00 Services Service 12:00 – 14:30 Terminé 140 couverts réservés Service 19:00 – 23:00 En cours 250 couverts réservés",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 24 couverts · 6 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 34 couverts · 8 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "13:00 · 32 couverts · 7 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "13:30 · 28 couverts · 6 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "14:00 · 22 couverts · 5 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 40 couverts · 10 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 48 couverts · 12 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 36 couverts · 9 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 30 couverts · 8 réservations · 20 couverts en attent",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:00 · 28 couverts · 7 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:30 · 26 couverts · 6 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "22:00 · 22 couverts · 5 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "22:30 · 20 couverts · 5 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "Service 12:00 – 14:30 Terminé 140 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 En cours 250 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Accompagner · Service en cours · Service de 19:00 – 23:00. 126 couverts encore attendus Prochaine arrivée à 20:30 · 30 couverts. 12 couverts en attente de validation humaine · 8 couverts en attente d’empreinte bancaire. Arrivées par créneau de 30 min 12:00 – 14:30 24 +12 12:00 34 +22 12:30 32 +20 13:00 28 +16 13:30 22 +10 14:00 19:00 – 23:00 40 +28 19:00 48 +36 19:30 36 +24 20:00 30 +20 +18 20:30 28 +16 21:00 26 +14 21:30 22 +10 22:00 20 +8 22:30 20:00 Services Service 12:00 – 14:30 Terminé 140 couverts réservés Service 19:00 – 23:00 En cours 250 couverts réservés Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "une-seule-reservation": {
+      "label": "Une seule réservation",
+      "description": "Un service, un couvert réservé à 19:00.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/une-seule-reservation-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Préparer · Avant l’ouverture · Premier service : 19:00 – 23:00.",
+      "dayState": "before_opening",
+      "posture": "prepare",
+      "serviceSection": "Préparer · Avant l’ouverture · Premier service : 19:00 – 23:00. 1 couvert réservé aujourd’hui Première arrivée à 19:00 · 1 couvert. Arrivées par créneau de 30 min 18:30 19:00 – 23:00 1 19:00 19:30 20:00 20:30 21:00 21:30 22:00 22:30 Services Service 19:00 – 23:00 À venir 1 couvert réservé",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "19:00 · 1 couvert · 1 réservation",
+          "tag": "button",
+          "w": 146,
+          "h": 168
+        },
+        {
+          "label": "Service 19:00 – 23:00 À venir 1 couvert réservé",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Préparer · Avant l’ouverture · Premier service : 19:00 – 23:00. 1 couvert réservé aujourd’hui Première arrivée à 19:00 · 1 couvert. Arrivées par créneau de 30 min 18:30 19:00 – 23:00 1 19:00 19:30 20:00 20:30 21:00 21:30 22:00 22:30 Services Service 19:00 – 23:00 À venir 1 couvert réservé Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "aucune-reservation": {
+      "label": "Aucune réservation",
+      "description": "Deux services, aucun couvert réservé, aucune arrivée.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/aucune-reservation-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30.",
+      "dayState": "before_opening",
+      "posture": "prepare",
+      "serviceSection": "Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30. 0 couvert réservé aujourd’hui Aucune arrivée prévue aujourd’hui. Services Service 12:00 – 14:30 À venir 0 couvert réservé Service 19:00 – 23:00 À venir 0 couvert réservé",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "Service 12:00 – 14:30 À venir 0 couvert réservé",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 À venir 0 couvert réservé",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30. 0 couvert réservé aujourd’hui Aucune arrivée prévue aujourd’hui. Services Service 12:00 – 14:30 À venir 0 couvert réservé Service 19:00 – 23:00 À venir 0 couvert réservé Avec Suppernote Journal Aucun appel reçu depuis minuit. Dernière activité Aucune activité enregistrée. La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "journee-complete": {
+      "label": "Journée complète terminée — Comprendre",
+      "description": "105 couverts réservés (58 déjeuner + 47 dîner), prochain service demain.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/journee-complete-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Vendredi 13 novembre",
+      "dayBanner": "Comprendre · Après le service · Dernier service terminé à 22:45.",
+      "dayState": "after_service",
+      "posture": "understand",
+      "serviceSection": "Comprendre · Après le service · Dernier service terminé à 22:45. 105 couverts réservés aujourd’hui Service de 18:15 – 22:45 terminé : 47 couverts réservés. Prochain service demain : 11:45 – 14:00. Demandes restantes : 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 11:45 – 14:00 10 11:30 14 +2 12:00 16 +4 12:30 10 13:00 8 13:30 18:15 – 22:45 6 18:00 10 12 19:00 10 7 20:00 2 21:00 22:00 23:30 Services Service 11:45 – 14:00 Terminé 58 couverts réservés Service 18:15 – 22:45 Terminé 47 couverts réservés",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "11:30 · 10 couverts · 3 réservations",
+          "tag": "button",
+          "w": 76,
+          "h": 168
+        },
+        {
+          "label": "12:00 · 14 couverts · 4 réservations",
+          "tag": "button",
+          "w": 76,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 16 couverts · 4 réservations",
+          "tag": "button",
+          "w": 76,
+          "h": 168
+        },
+        {
+          "label": "13:00 · 10 couverts · 3 réservations",
+          "tag": "button",
+          "w": 76,
+          "h": 168
+        },
+        {
+          "label": "13:30 · 8 couverts · 2 réservations",
+          "tag": "button",
+          "w": 76,
+          "h": 168
+        },
+        {
+          "label": "18:00 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 76,
+          "h": 168
+        },
+        {
+          "label": "18:30 · 10 couverts · 3 réservations",
+          "tag": "button",
+          "w": 76,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 12 couverts · 3 réservations",
+          "tag": "button",
+          "w": 76,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 10 couverts · 3 réservations",
+          "tag": "button",
+          "w": 76,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 7 couverts · 2 réservations",
+          "tag": "button",
+          "w": 76,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 76,
+          "h": 168
+        },
+        {
+          "label": "Service 11:45 – 14:00 Terminé 58 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 18:15 – 22:45 Terminé 47 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Vendredi 13 novembre Appels Réservations Comprendre · Après le service · Dernier service terminé à 22:45. 105 couverts réservés aujourd’hui Service de 18:15 – 22:45 terminé : 47 couverts réservés. Prochain service demain : 11:45 – 14:00. Demandes restantes : 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 11:45 – 14:00 10 11:30 14 +2 12:00 16 +4 12:30 10 13:00 8 13:30 18:15 – 22:45 6 18:00 10 12 19:00 10 7 20:00 2 21:00 22:00 23:30 Services Service 11:45 – 14:00 Terminé 58 couverts réservés Service 18:15 – 22:45 Terminé 47 couverts réservés Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "donnees-partielles": {
+      "label": "Données partielles",
+      "description": "Indicateurs du déjeuner absents, fiabilité PARTIAL, service en cours intact.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/donnees-partielles-1440x900-dark.png",
+      "net": {
+        "proxy": 24,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 19:00 – 23:00.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Les conditions de confirmation n’ont pas pu être lues pour certaines demandes. Indicateurs partiels : certains services n’ont pas fourni leurs couverts. Arrivées par créneau de 30 min 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé — Service 19:00 – 23:00 En cours 23 couverts réservés",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "19:00 · 9 couverts · 3 réservations",
+          "tag": "button",
+          "w": 156,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 156,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 156,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 0 couvert · 0 réservation · 4 couverts en attente",
+          "tag": "button",
+          "w": 156,
+          "h": 168
+        },
+        {
+          "label": "21:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 156,
+          "h": 168
+        },
+        {
+          "label": "21:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 156,
+          "h": 168
+        },
+        {
+          "label": "Service 12:00 – 14:30 Terminé —",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 En cours 23 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Les conditions de confirmation n’ont pas pu être lues pour certaines demandes. Indicateurs partiels : certains services n’ont pas fourni leurs couverts. Arrivées par créneau de 30 min 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé — Service 19:00 – 23:00 En cours 23 couverts réservés Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "indicateurs-indisponibles": {
+      "label": "Indicateurs indisponibles",
+      "description": "Contexte sans indicateurs (API additive absente) et statistiques en erreur 503.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/indicateurs-indisponibles-1440x900-dark.png",
+      "net": {
+        "proxy": 25,
+        "writes": []
+      },
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30.",
+      "dayState": "before_opening",
+      "posture": "prepare",
+      "serviceSection": "Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30. Indicateurs indisponibles Les indicateurs des services ne sont pas disponibles pour le moment. Services Service 12:00 – 14:30 À venir — Service 19:00 – 23:00 À venir —",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Indicateurs indisponibles pour le moment Le service des statistiques est momentanément indisponible. Réessayer Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "Service 12:00 – 14:30 À venir —",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 À venir —",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Réessayer",
+          "tag": "button",
+          "w": 94,
+          "h": 44
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30. Indicateurs indisponibles Les indicateurs des services ne sont pas disponibles pour le moment. Services Service 12:00 – 14:30 À venir — Service 19:00 – 23:00 À venir — Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Indicateurs indisponibles pour le moment Le service des statistiques est momentanément indisponible. Réessayer Approfondir",
+      "fixtureLeak": false
+    },
+    "aucune-activite": {
+      "label": "Aucune activité",
+      "description": "Aucun appel, aucune activité récente, statistiques à zéro.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/aucune-activite-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30.",
+      "dayState": "before_opening",
+      "posture": "prepare",
+      "serviceSection": "Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30. 0 couvert réservé aujourd’hui Aucune arrivée prévue aujourd’hui. Services Service 12:00 – 14:30 À venir 0 couvert réservé Service 19:00 – 23:00 À venir 0 couvert réservé",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 0 Couverts réservés des réservations prises sur la période 0 CA estimé sur la période 0 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "Service 12:00 – 14:30 À venir 0 couvert réservé",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 À venir 0 couvert réservé",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Préparer · Avant l’ouverture · Premier service : 12:00 – 14:30. 0 couvert réservé aujourd’hui Aucune arrivée prévue aujourd’hui. Services Service 12:00 – 14:30 À venir 0 couvert réservé Service 19:00 – 23:00 À venir 0 couvert réservé Avec Suppernote Journal Aucun appel reçu depuis minuit. Dernière activité Aucune activité enregistrée. La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 0 Couverts réservés des réservations prises sur la période 0 CA estimé sur la période 0 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "nouveau-restaurant": {
+      "label": "Restaurant nouvellement créé",
+      "description": "Horaires non configurés, aucune réservation, aucune activité, aucune décision.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/nouveau-restaurant-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Comprendre",
+      "dayState": "hours_unknown",
+      "posture": "understand",
+      "serviceSection": "Comprendre Horaires indisponibles Les horaires d’ouverture ne permettent pas de déterminer les services du jour. Horaires d’ouverture non configurés : les services ne peuvent pas être déterminés. Renseigner les horaires",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 0 Couverts réservés des réservations prises sur la période 0 CA estimé sur la période 0 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "Renseigner les horaires",
+          "tag": "a",
+          "w": 180,
+          "h": 36
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Comprendre Horaires indisponibles Les horaires d’ouverture ne permettent pas de déterminer les services du jour. Horaires d’ouverture non configurés : les services ne peuvent pas être déterminés. Renseigner les horaires Avec Suppernote Journal Aucun appel reçu depuis minuit. Dernière activité Aucune activité enregistrée. La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 0 Couverts réservés des réservations prises sur la période 0 CA estimé sur la période 0 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "aucune-decision": {
+      "label": "Aucune décision",
+      "description": "Synthèse complète sans aucune intervention : la zone attention est absente.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/aucune-decision-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 19:00 – 23:00.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 En cours 23 couverts réservés",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "13:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 9 couverts · 3 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 0 couvert · 0 réservation · 4 couverts en attente",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "Service 12:00 – 14:30 Terminé 16 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 En cours 23 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 En cours 23 couverts réservés Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "demande-validation-humaine": {
+      "label": "Demande en attente de validation humaine",
+      "description": "Décision reservations/manual_validation sans empreinte requise.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/demande-validation-humaine-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Lundi 21 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 18:15 – 22:15.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 18:15 – 22:15. 34 couverts encore attendus Prochaine arrivée à 20:00 · 4 couverts. 8 couverts en attente de validation humaine. Arrivées par créneau de 30 min 11:45 – 14:00 11:30 12 12:00 12:30 13:00 13:30 18:15 – 22:15 18:00 6 8 19:00 10 4 +8 20:00 6 21:00 22:00 20:15 Services Service 11:45 – 14:00 Terminé 12 couverts réservés Service 18:15 – 22:15 En cours 34 couverts réservés",
+      "attentionSectionPresent": true,
+      "attentionTitle": "Réservation à valider (8 pers.)",
+      "attentionText": "Ce qui mérite mon attention Action requise Réservations · Priorité haute · Échéance : lundi 21 décembre à 20:00 Réservation à valider (8 pers.) Demande pour 8 personnes à 20:00 34 couverts réservés pour le service de 18:15 – 22:15 Validation manuelle demandée à la création ; la réservation est toujours en attente. Voir l’impact Ouvrir la réservation",
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 12 couverts · 2 réservations",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "18:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 8 couverts · 2 réservations",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 10 couverts · 2 réservations",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 4 couverts · 1 réservation · 8 couverts en attente",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "Service 11:45 – 14:00 Terminé 12 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 18:15 – 22:15 En cours 34 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Voir l’impact",
+          "tag": "button",
+          "w": 131,
+          "h": 36
+        },
+        {
+          "label": "Ouvrir la réservation",
+          "tag": "a",
+          "w": 160,
+          "h": 36
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Lundi 21 décembre Appels Réservations Accompagner · Service en cours · Service de 18:15 – 22:15. 34 couverts encore attendus Prochaine arrivée à 20:00 · 4 couverts. 8 couverts en attente de validation humaine. Arrivées par créneau de 30 min 11:45 – 14:00 11:30 12 12:00 12:30 13:00 13:30 18:15 – 22:15 18:00 6 8 19:00 10 4 +8 20:00 6 21:00 22:00 20:15 Services Service 11:45 – 14:00 Terminé 12 couverts réservés Service 18:15 – 22:15 En cours 34 couverts réservés Ce qui mérite mon attention Action requise Réservations · Priorité haute · Échéance : lundi 21 décembre à 20:00 Réservation à valider (8 pers.) Demande pour 8 personnes à 20:00 34 couverts réservés pour le service de 18:15 – 22:15 Validation manuelle demandée à la création ; la réservation est toujours en attente. Voir l’impact Ouvrir la réservation Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "demande-empreinte": {
+      "label": "Demande en attente d’empreinte",
+      "description": "4 couverts en attente d’empreinte bancaire, aucune décision actionnable avant l’empreinte.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/demande-empreinte-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Lundi 21 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 18:15 – 22:15.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 18:15 – 22:15. 34 couverts encore attendus Prochaine arrivée à 20:00 · 4 couverts. 8 couverts en attente d’empreinte bancaire. Arrivées par créneau de 30 min 11:45 – 14:00 11:30 12 12:00 12:30 13:00 13:30 18:15 – 22:15 18:00 6 8 19:00 10 4 +8 20:00 6 21:00 22:00 20:15 Services Service 11:45 – 14:00 Terminé 12 couverts réservés Service 18:15 – 22:15 En cours 34 couverts réservés",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 12 couverts · 2 réservations",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "18:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 8 couverts · 2 réservations",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 10 couverts · 2 réservations",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 4 couverts · 1 réservation · 8 couverts en attente",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "Service 11:45 – 14:00 Terminé 12 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 18:15 – 22:15 En cours 34 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Lundi 21 décembre Appels Réservations Accompagner · Service en cours · Service de 18:15 – 22:15. 34 couverts encore attendus Prochaine arrivée à 20:00 · 4 couverts. 8 couverts en attente d’empreinte bancaire. Arrivées par créneau de 30 min 11:45 – 14:00 11:30 12 12:00 12:30 13:00 13:30 18:15 – 22:15 18:00 6 8 19:00 10 4 +8 20:00 6 21:00 22:00 20:15 Services Service 11:45 – 14:00 Terminé 12 couverts réservés Service 18:15 – 22:15 En cours 34 couverts réservés Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "empreinte-validee": {
+      "label": "Empreinte validée, validation humaine attendue",
+      "description": "Décision manual_validation avec empreinte enregistrée (guaranteeSatisfied).",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/empreinte-validee-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Lundi 21 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 18:15 – 22:15.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 18:15 – 22:15. 34 couverts encore attendus Prochaine arrivée à 20:00 · 4 couverts. 8 couverts en attente de validation humaine. Arrivées par créneau de 30 min 11:45 – 14:00 11:30 12 12:00 12:30 13:00 13:30 18:15 – 22:15 18:00 6 8 19:00 10 4 +8 20:00 6 21:00 22:00 20:15 Services Service 11:45 – 14:00 Terminé 12 couverts réservés Service 18:15 – 22:15 En cours 34 couverts réservés",
+      "attentionSectionPresent": true,
+      "attentionTitle": "Réservation à valider (8 pers.)",
+      "attentionText": "Ce qui mérite mon attention Action requise Réservations · Priorité haute · Échéance : lundi 21 décembre à 20:00 Réservation à valider (8 pers.) Demande pour 8 personnes à 20:00 34 couverts réservés pour le service de 18:15 – 22:15 Empreinte enregistrée, validation humaine attendue. Voir l’impact Ouvrir la réservation",
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 12 couverts · 2 réservations",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "18:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 8 couverts · 2 réservations",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 10 couverts · 2 réservations",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 4 couverts · 1 réservation · 8 couverts en attente",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 87,
+          "h": 168
+        },
+        {
+          "label": "Service 11:45 – 14:00 Terminé 12 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 18:15 – 22:15 En cours 34 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Voir l’impact",
+          "tag": "button",
+          "w": 131,
+          "h": 36
+        },
+        {
+          "label": "Ouvrir la réservation",
+          "tag": "a",
+          "w": 160,
+          "h": 36
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Lundi 21 décembre Appels Réservations Accompagner · Service en cours · Service de 18:15 – 22:15. 34 couverts encore attendus Prochaine arrivée à 20:00 · 4 couverts. 8 couverts en attente de validation humaine. Arrivées par créneau de 30 min 11:45 – 14:00 11:30 12 12:00 12:30 13:00 13:30 18:15 – 22:15 18:00 6 8 19:00 10 4 +8 20:00 6 21:00 22:00 20:15 Services Service 11:45 – 14:00 Terminé 12 couverts réservés Service 18:15 – 22:15 En cours 34 couverts réservés Ce qui mérite mon attention Action requise Réservations · Priorité haute · Échéance : lundi 21 décembre à 20:00 Réservation à valider (8 pers.) Demande pour 8 personnes à 20:00 34 couverts réservés pour le service de 18:15 – 22:15 Empreinte enregistrée, validation humaine attendue. Voir l’impact Ouvrir la réservation Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "empreinte-expiree-echouee": {
+      "label": "Empreinte expirée ou échouée",
+      "description": "2 couverts avec empreinte expirée, 1 avec empreinte échouée, aucune décision.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/empreinte-expiree-echouee-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Vendredi 13 novembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 18:15 – 22:45.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 18:15 – 22:45. 47 couverts encore attendus Prochaine arrivée à 20:30 · 10 couverts. Empreinte bancaire expirée pour 2 couverts · échouée pour 1 couvert. Arrivées par créneau de 30 min 11:45 – 14:00 11:30 17 +5 12:00 12:30 13:00 13:30 18:15 – 22:45 18:00 6 19:00 12 17 +5 20:00 10 2 21:00 22:00 20:15 Services Service 11:45 – 14:00 Terminé 58 couverts réservés Service 18:15 – 22:45 En cours 47 couverts réservés",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 17 couverts · 4 réservations",
+          "tag": "button",
+          "w": 81,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 81,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 12 couverts · 3 réservations",
+          "tag": "button",
+          "w": 81,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 17 couverts · 4 réservations",
+          "tag": "button",
+          "w": 81,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 10 couverts · 3 réservations",
+          "tag": "button",
+          "w": 81,
+          "h": 168
+        },
+        {
+          "label": "21:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 81,
+          "h": 168
+        },
+        {
+          "label": "Service 11:45 – 14:00 Terminé 58 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 18:15 – 22:45 En cours 47 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Vendredi 13 novembre Appels Réservations Accompagner · Service en cours · Service de 18:15 – 22:45. 47 couverts encore attendus Prochaine arrivée à 20:30 · 10 couverts. Empreinte bancaire expirée pour 2 couverts · échouée pour 1 couvert. Arrivées par créneau de 30 min 11:45 – 14:00 11:30 17 +5 12:00 12:30 13:00 13:30 18:15 – 22:45 18:00 6 19:00 12 17 +5 20:00 10 2 21:00 22:00 20:15 Services Service 11:45 – 14:00 Terminé 58 couverts réservés Service 18:15 – 22:45 En cours 47 couverts réservés Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "erreur-decisions": {
+      "label": "Erreur de chargement des décisions",
+      "description": "GET /decisions/summary répond 503 : erreur explicite + Réessayer, jamais un faux vide.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/erreur-decisions-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 19:00 – 23:00.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 En cours 23 couverts réservés",
+      "attentionSectionPresent": true,
+      "attentionTitle": null,
+      "attentionText": "Ce qui mérite mon attention Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. Réessayer",
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [
+        "Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. Réessayer"
+      ],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "13:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 9 couverts · 3 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 0 couvert · 0 réservation · 4 couverts en attente",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "Service 12:00 – 14:30 Terminé 16 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 En cours 23 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Réessayer",
+          "tag": "button",
+          "w": 118,
+          "h": 36
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 En cours 23 couverts réservés Ce qui mérite mon attention Impossible de vérifier les décisions. Le moteur de décisions est momentanément indisponible. Réessayer Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "abonnement": {
+      "label": "Fonctionnalité non incluse dans l’abonnement",
+      "description": "Décisions hors formule (CAPABILITY_NOT_INCLUDED) : FeatureLockCard calme.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/abonnement-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+      ],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 19:00 – 23:00.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 En cours 23 couverts réservés",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": true,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "13:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 9 couverts · 3 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 0 couvert · 0 réservation · 4 couverts en attente",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "Service 12:00 – 14:30 Terminé 16 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 En cours 23 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Voir les formules",
+          "tag": "a",
+          "w": 136,
+          "h": 36
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 En cours 23 couverts réservés Ce qui mérite mon attention Cette fonctionnalité n’est pas incluse dans votre formule. Voir les formules Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "staff": {
+      "label": "Rôle STAFF",
+      "description": "Équipe de service : contexte et décisions refusés (403), aucune action, aucun faux vide.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/staff-1440x900-dark.png",
+      "net": {
+        "proxy": 25,
+        "writes": []
+      },
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+      ],
+      "url": "/dashboard/reservations",
+      "title": null,
+      "dateLine": null,
+      "dayBanner": null,
+      "dayState": null,
+      "posture": null,
+      "serviceSection": null,
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": null,
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 85,
+          "h": 20
+        },
+        {
+          "label": "Briefing",
+          "tag": "a",
+          "w": 50,
+          "h": 20
+        },
+        {
+          "label": "+ Réservation",
+          "tag": "button",
+          "w": 123,
+          "h": 40
+        },
+        {
+          "label": "Réservations 0",
+          "tag": "button",
+          "w": 106,
+          "h": 32
+        },
+        {
+          "label": "File d'attente 0",
+          "tag": "button",
+          "w": 108,
+          "h": 32
+        },
+        {
+          "label": "Jour précédent",
+          "tag": "button",
+          "w": 40,
+          "h": 40
+        },
+        {
+          "label": "Choisir une date dans le calendrier",
+          "tag": "button",
+          "w": 146,
+          "h": 44
+        },
+        {
+          "label": "Jour suivant",
+          "tag": "button",
+          "w": 40,
+          "h": 40
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 100,
+          "h": 36
+        },
+        {
+          "label": "Ouvrir le widget",
+          "tag": "a",
+          "w": 105,
+          "h": 17
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Réservations Briefing Réservations + Réservation 0 réservations · 0 couverts Réservations 0 File d'attente 0 21 déc. 2026 Aujourd’hui Aucune réservation le lundi 21 décembre Ouvrir le widget",
+      "fixtureLeak": false
+    },
+    "read-only": {
+      "label": "Rôle READ_ONLY",
+      "description": "Lecture seule : contexte et décisions refusés (403), activité et santé visibles, aucune action.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/read-only-1440x900-dark.png",
+      "net": {
+        "proxy": 22,
+        "writes": []
+      },
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+      ],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": null,
+      "dayBanner": null,
+      "dayState": null,
+      "posture": null,
+      "serviceSection": "Le contexte du jour est réservé aux responsables de l’établissement.",
+      "attentionSectionPresent": true,
+      "attentionTitle": null,
+      "attentionText": "Ce qui mérite mon attention Le centre de décisions est réservé aux responsables de l’établissement.",
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Appels Réservations Le contexte du jour est réservé aux responsables de l’établissement. Ce qui mérite mon attention Le centre de décisions est réservé aux responsables de l’établissement. Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    },
+    "connexion-lente": {
+      "label": "Connexion lente",
+      "description": "Réponses retardées de 1800 ms : squelettes stables, aucun spinner plein écran.",
+      "screenshot": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/qa-etats/connexion-lente-1440x900-dark.png",
+      "net": {
+        "proxy": 23,
+        "writes": []
+      },
+      "consoleErrors": [],
+      "url": "/dashboard",
+      "title": "Pilotage",
+      "dateLine": "Mardi 22 décembre",
+      "dayBanner": "Accompagner · Service en cours · Service de 19:00 – 23:00.",
+      "dayState": "in_service",
+      "posture": "accompany",
+      "serviceSection": "Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 En cours 23 couverts réservés",
+      "attentionSectionPresent": false,
+      "attentionTitle": null,
+      "attentionText": null,
+      "activityText": null,
+      "healthSection": "La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "alerts": [],
+      "lockCards": false,
+      "buttons": [
+        {
+          "label": "Voir les appels",
+          "tag": "a",
+          "w": 96,
+          "h": 40
+        },
+        {
+          "label": "Réservations",
+          "tag": "a",
+          "w": 133,
+          "h": 40
+        },
+        {
+          "label": "12:00 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "12:30 · 4 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "13:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:00 · 9 couverts · 3 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "19:30 · 6 couverts · 2 réservations",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "20:30 · 0 couvert · 0 réservation · 4 couverts en attente",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:00 · 2 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "21:30 · 6 couverts · 1 réservation",
+          "tag": "button",
+          "w": 93,
+          "h": 168
+        },
+        {
+          "label": "Service 12:00 – 14:30 Terminé 16 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 46
+        },
+        {
+          "label": "Service 19:00 – 23:00 En cours 23 couverts réservés",
+          "tag": "button",
+          "w": 1246,
+          "h": 48
+        },
+        {
+          "label": "Comprendre la synthèse Avec Suppernote",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Journal",
+          "tag": "button",
+          "w": 99,
+          "h": 44
+        },
+        {
+          "label": "Comprendre la santé de mon restaurant",
+          "tag": "button",
+          "w": 36,
+          "h": 36
+        },
+        {
+          "label": "Aujourd’hui",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "7 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "30 jours",
+          "tag": "button",
+          "w": 98,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Réservations prises",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre Couverts réservés",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Comprendre CA estimé",
+          "tag": "button",
+          "w": 32,
+          "h": 32
+        },
+        {
+          "label": "Approfondir",
+          "tag": "button",
+          "w": 109,
+          "h": 44
+        }
+      ],
+      "timeControls": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "mainText": "Pilotage Démo Mardi 22 décembre Appels Réservations Accompagner · Service en cours · Service de 19:00 – 23:00. 14 couverts encore attendus Prochaine arrivée à 21:00 · 2 couverts. 4 couverts en attente de validation humaine. Arrivées par créneau de 30 min 12:00 – 14:30 6 12:00 4 12:30 13:00 6 13:30 14:00 19:00 – 23:00 9 19:00 6 19:30 2 20:00 0 +4 20:30 2 21:00 6 21:30 22:00 22:30 20:15 Services Service 12:00 – 14:30 Terminé 16 couverts réservés Service 19:00 – 23:00 En cours 23 couverts réservés Avec Suppernote Journal 7 appels reçus depuis minuit 3 réservations rattachées à un appel sur les appels du jour 2 messages laissés enregistrés par l’assistant vocal Dernière activité mar. 22 déc. · 18:35 Réservation enregistrée 4 personnes · par téléphone, rattachée à un appel mar. 22 déc. · 18:33 Appel reçu Réservation enregistrée · 48 s La santé de mon restaurant Aujourd’hui 7 jours 30 jours Activité · 7 derniers jours Réservations prises créées sur la période 25 Couverts réservés des réservations prises · 4,1 / réservation 102 CA estimé 122 € / réservation 3 060 € Comparaison avec la période précédente indisponible. Approfondir",
+      "fixtureLeak": false
+    }
+  },
+  "checks": {
+    "totalWrites": 0,
+    "overflow": [],
+    "timeControls": 0,
+    "fixtureLeak": [],
+    "consoleErrorScenarios": [
+      {
+        "id": "indicateurs-indisponibles",
+        "errors": [
+          "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+        ]
+      },
+      {
+        "id": "erreur-decisions",
+        "errors": [
+          "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+        ]
+      },
+      {
+        "id": "abonnement",
+        "errors": ["Failed to load resource: the server responded with a status of 403 (Forbidden)"]
+      },
+      {
+        "id": "staff",
+        "errors": [
+          "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+          "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+          "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+        ]
+      },
+      {
+        "id": "read-only",
+        "errors": [
+          "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+          "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,187 @@
+{
+  "capturedAt": "2026-12-21T14:11:44.633Z",
+  "log": [
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/nouvelle-campagne-1440x900-dark.png",
+      "interface": "nouvelle-campagne",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "metrics": {
+        "title": "Nouvelle campagne",
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/appels-v2-1440x900-dark.png",
+      "interface": "appels-v2",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "metrics": {
+        "title": "Appels",
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/reservations-en-ligne-1440x900-dark.png",
+      "interface": "reservations-en-ligne",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "metrics": {
+        "title": "Réservations en ligne",
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/experiences-1440x900-dark.png",
+      "interface": "experiences",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "metrics": {
+        "title": "Expériences à réserver",
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/salle-1440x900-dark.png",
+      "interface": "salle",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "metrics": {
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/nouvelle-campagne-390x844-dark.png",
+      "interface": "nouvelle-campagne",
+      "viewport": "390x844",
+      "theme": "dark",
+      "metrics": {
+        "title": "Nouvelle campagne",
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/appels-v2-390x844-dark.png",
+      "interface": "appels-v2",
+      "viewport": "390x844",
+      "theme": "dark",
+      "metrics": {
+        "title": "Appels",
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/reservations-en-ligne-390x844-dark.png",
+      "interface": "reservations-en-ligne",
+      "viewport": "390x844",
+      "theme": "dark",
+      "metrics": {
+        "title": "Réservations en ligne",
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/experiences-390x844-dark.png",
+      "interface": "experiences",
+      "viewport": "390x844",
+      "theme": "dark",
+      "metrics": {
+        "title": "Expériences à réserver",
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/salle-390x844-dark.png",
+      "interface": "salle",
+      "viewport": "390x844",
+      "theme": "dark",
+      "metrics": {
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/companion-1440x900-dark.png",
+      "interface": "companion",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "clicked": true,
+      "metrics": {
+        "companionExpanded": "Companion",
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "file": "/Users/hamza/Projects/Suppernote/docs/design/reviews/pilotage-v2/captures/avant/reference/companion-390x844-dark.png",
+      "interface": "companion",
+      "viewport": "390x844",
+      "theme": "dark",
+      "clicked": true,
+      "metrics": {
+        "companionExpanded": "Companion",
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    }
+  ]
+}

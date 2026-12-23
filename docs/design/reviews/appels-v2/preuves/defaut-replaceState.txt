@@ -1,0 +1,34 @@
+# Preuve — défaut replaceState / consultation successive (V2 Appels)
+Date: 2026-12-21 01:56:17 CET
+Commande: node pw-diag-hybrid.mjs ; node pw-diag-replacestate.mjs
+
+## Diagnostic consultation successive (pw-diag-hybrid)
+RESP 200 /api/proxy/calls/history?periode=all&page=1&limit=25
+--- click reservation ---
+RESP 200 /api/proxy/calls/f0a43ec1-273c-4525-911c-09150e9a14f4/detail?context=1&periode=all
+URL1: http://localhost:3000/dashboard/calls?periode=all&appel=f0a43ec1-273c-4525-911c-09150e9a14f4
+PANEL1: Nathan Durand | +33 6 39 98 10 37 |  | Samedi 31 octobre 2026 à 13:21 | · | Durée 22 s |  | Voir la fiche client | Résultat de l’appel |  | Réservation confirmée |  | Date | sam. 14 nov. 2026 | Heure | 11:45 | Couverts | 3 couverts | Recette estimée | 141,00 € | Consulter la réservation | Informations client
+--- click message ---
+msg btn visible: true box: { x: 840.453125, y: 702, width: 36, height: 36 }
+URL2: http://localhost:3000/dashboard/calls?periode=all&appel=22967717-417b-4d65-adcb-614e23e2cfb0
+PANEL2: Nathan Durand | +33 6 39 98 10 37 |  | Samedi 31 octobre 2026 à 13:21 | · | Durée 22 s |  | Voir la fiche client | Résultat de l’appel |  | Réservation confirmée |  | Date | sam. 14 nov. 2026 | Heure | 11:45 | Couverts | 3 couverts | Recette estimée | 141,00 € | Consulter la réservation | Informations client
+PANEL COUNT: 1
+
+## Diagnostic fermeture / navigation (pw-diag-replacestate)
+1 URL before: http://localhost:3000/dashboard/calls?appel=f0a43ec1-273c-4525-911c-09150e9a14f4&periode=all
+1 URL after ×: http://localhost:3000/dashboard/calls?periode=all | panel count: 1
+2 next disabled: false
+2 URL after next: http://localhost:3000/dashboard/calls?appel=195c342a-8895-46d7-a679-0d7184d9cc9e&periode=all
+2 panel before: Nathan Durand | +33 6 39 98 10 37 |  | Samedi 31 octobre 2026 à 13:21 | · | Durée 22 s |  | Voir la fiche client | Résultat de l’appel |  | Réservation confirmée |  | Date | sam. 14 nov.
+2 panel after : Nathan Durand | +33 6 39 98 10 37 |  | Samedi 31 octobre 2026 à 13:21 | · | Durée 22 s |  | Voir la fiche client | Résultat de l’appel |  | Réservation confirmée |  | Date | sam. 14 nov.
+3 mobile URL before: http://localhost:3000/dashboard/calls?appel=f0a43ec1-273c-4525-911c-09150e9a14f4&periode=all
+3 mobile URL after Retour: http://localhost:3000/dashboard/calls?periode=all | dialog count: 1
+4 mobile click URL: http://localhost:3000/dashboard/calls?periode=all&appel=f0a43ec1-273c-4525-911c-09150e9a14f4
+4 mobile after Retour URL: http://localhost:3000/dashboard/calls?periode=all | dialog count: 0
+
+## Confirmation de la cause racine (pw-diag-fix-hypothesis)
+state keys: ["__NA","__PRIVATE_NEXTJS_INTERNALS_TREE"]
+after replaceState(null) URL: http://localhost:3000/dashboard/calls?appel=22967717-417b-4d65-adcb-614e23e2cfb0&periode=all
+panel text: Vincent Fournier | +33 6 39 98 10 27 |  | Samedi 31 octobre 2026 à 20:29 | · | Durée 1 min 2 s |  | Voir la fiche client | Résultat de l’appel |  | Message laissé | ...
+# Next 16.4.6 app-router.js:302-312 : if (data?.__NA || data?._N) return originalReplaceState(...)
+# → replaceState(window.history.state) saute applyUrlFromHistoryPushReplace ; replaceState(null, ...) met à jour useSearchParams.

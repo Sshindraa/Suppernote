@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio · la photo dans la proposition (maquettes)</title>
+<style>
+  :root{--bg:#090909;--card:#131313;--ivory:#f5f5f2;--muted:#9b968c;--line:#262626;--cta:#f3f1ec;--metal:#8e877b}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ivory);font:15px/1.45 Inter,system-ui,sans-serif;padding:24px 16px 60px}
+  h1{font:500 24px/1.2 Fraunces,Georgia,serif;margin:0 auto 6px;max-width:1240px}
+  .intro{color:var(--muted);max-width:1240px;margin:0 auto 24px}
+  .states{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:20px;max-width:1240px;margin:auto}
+  article{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:14px;display:flex;flex-direction:column;gap:10px}
+  h2{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--metal);margin:0}
+  .mail{background:#f7f4ee;color:#1d2766;border-radius:10px;overflow:hidden}
+  .mail .t{padding:14px}.mail b{display:block;font:600 24px/1.1 Fraunces,Georgia,serif}
+  .shot{aspect-ratio:3/2;display:grid;place-items:center;color:#5a5142;font-size:13px;text-align:center;padding:12px}
+  .house{background:repeating-linear-gradient(135deg,#d9d0bf,#d9d0bf 10px,#d3c9b6 10px,#d3c9b6 20px)}
+  .why{color:var(--muted);font-size:14px;margin:0}
+  .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+  button{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ivory);padding:0 14px}
+  button.p{background:var(--cta);color:#111;border-color:var(--cta);font-weight:600}
+  details{font-size:13px;color:var(--muted)}summary{min-height:32px;cursor:pointer}
+</style>
+<h1>Une décision proposée, une sortie, rien d’autre</h1>
+<p class="intro">Maquettes statiques dans l’étape « Message » existante. Les cadres hachurés tiennent la place des photos de la maison. Aucun nom de modèle, de fournisseur ni de réglage.</p>
+<div class="states">
+  <article>
+    <h2>Une photo convient</h2>
+    <div class="mail"><div class="shot house">Votre photo de la blanquette</div><div class="t">Jeudi midi<b>Blanquette de volaille</b>Formule à 16 €</div></div>
+    <p class="why">Votre photo du 3 décembre. Pas envoyée depuis 3 semaines.</p>
+    <div class="acts"><button class="p">Vérifier la campagne</button><button>Changer la photo</button></div>
+  </article>
+  <article>
+    <h2>Photo ajustée</h2>
+    <div class="mail"><div class="shot house">Votre photo, éclaircie et recadrée</div><div class="t">Ce soir<b>Tagliatelle alla bolognese</b></div></div>
+    <p class="why">Éclaircie et recadrée. Le plat n’est pas retouché.</p>
+    <div class="acts"><button class="p">Vérifier la campagne</button><button>Utiliser la version originale</button></div>
+  </article>
+  <article>
+    <h2>Il manque une photo, et il est temps</h2>
+    <div class="mail"><div class="t">Vendredi<b>Paleron confit aux carottes</b>Au dîner</div></div>
+    <p class="why">Le plat est servi demain. Une photo près de la fenêtre suffira.</p>
+    <div class="acts"><button class="p">Prendre une photo</button><button>Sans photo</button></div>
+  </article>
+  <article>
+    <h2>Pas de photo, et c’est un choix</h2>
+    <div class="mail" style="background:#1d2766;color:#f7f4ee"><div class="t" style="padding:36px 18px">Jeudi 21 janvier<b>La cantine reste fermée</b>Reprise vendredi à 12 h</div></div>
+    <p class="why">Une fermeture se lit mieux sans image.</p>
+    <div class="acts"><button class="p">Vérifier la campagne</button></div>
+  </article>
+  <article>
+    <h2>On montre la maison, pas le plat</h2>
+    <div class="mail"><div class="shot house">Votre photo de la salle</div><div class="t">Samedi soir<b>Le menu de saison</b></div></div>
+    <p class="why">Nous n’avons pas de photo de ce menu. La salle est montrée sans la présenter comme le plat.</p>
+    <div class="acts"><button class="p">Vérifier la campagne</button><button>Sans photo</button></div>
+  </article>
+  <article>
+    <h2>Le plat a changé</h2>
+    <div class="mail"><div class="t">Jeudi midi<b>Sauté de dinde au citron</b>Formule à 16 €</div></div>
+    <p class="why">La photo de la blanquette a été retirée : ce n’est plus le plat servi.</p>
+    <div class="acts"><button class="p">Vérifier la campagne</button><button>Prendre une photo</button></div>
+    <details><summary>Pourquoi cette proposition ?</summary>Une image ne suit jamais un changement de plat. Votre texte est conservé.</details>
+  </article>
+</div>
+</html>

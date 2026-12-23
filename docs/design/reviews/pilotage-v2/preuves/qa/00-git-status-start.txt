@@ -1,0 +1,127 @@
+ M AGENTS.md
+ M apps/api/.env.example
+ M apps/api/src/env.ts
+ M apps/api/src/main.ts
+ M apps/api/src/modules/agentic-reservations/core/reservation.service.ts
+ M apps/api/src/modules/agentic-reservations/mcp/tools/registry.ts
+ M apps/api/src/modules/agentic-reservations/mcp/tools/schemas.ts
+ M apps/api/src/modules/analytics/__tests__/analytics.routes.test.ts
+ M apps/api/src/modules/analytics/__tests__/roi.service.test.ts
+ M apps/api/src/modules/analytics/analytics.routes.ts
+ M apps/api/src/modules/analytics/roi.service.ts
+ M apps/api/src/modules/calls/call-stats.ts
+ M apps/api/src/modules/calls/call.routes.ts
+ M apps/api/src/modules/companion/__tests__/tonight.test.ts
+ M apps/api/src/modules/companion/catalog.ts
+ M apps/api/src/modules/companion/companion.routes.ts
+ M apps/api/src/modules/companion/companion.service.ts
+ M apps/api/src/modules/companion/companion.tools.ts
+ M apps/api/src/modules/companion/explain-change.ts
+ M apps/api/src/modules/companion/query-data.ts
+ M apps/api/src/modules/companion/tonight.ts
+ M apps/api/src/modules/connect/__tests__/card-guarantee.routes.test.ts
+ M apps/api/src/modules/connect/connect.routes.ts
+ M apps/api/src/modules/dashboard/__tests__/dashboard.routes.test.ts
+ M apps/api/src/modules/dashboard/dashboard.routes.ts
+ M apps/api/src/modules/floor-plan/__tests__/floor-plan.service.test.ts
+ M apps/api/src/modules/floor-plan/floor-plan.service.ts
+ M apps/api/src/modules/floor-plan/service-copilot.service.ts
+ M apps/api/src/modules/reservation-payments/__tests__/reservation-guarantee.public.test.ts
+ M apps/api/src/modules/reservation-payments/__tests__/reservation-guarantee.webhook.test.ts
+ M apps/api/src/modules/reservation-payments/__tests__/reservation-payment.service.test.ts
+ M apps/api/src/modules/reservation-payments/reservation-guarantee.public.ts
+ M apps/api/src/modules/reservation-payments/reservation-payment.service.ts
+ M apps/api/src/modules/reservations/__tests__/findByRestaurant.test.ts
+ M apps/api/src/modules/reservations/__tests__/reservation-lifecycle.service.test.ts
+ M apps/api/src/modules/reservations/__tests__/reservation.routes.test.ts
+ M apps/api/src/modules/reservations/__tests__/reservation.service.test.ts
+ M apps/api/src/modules/reservations/reservation-lifecycle.service.ts
+ M apps/api/src/modules/reservations/reservation-management.routes.ts
+ M apps/api/src/modules/reservations/reservation.routes.ts
+ M apps/api/src/modules/reservations/reservation.service.ts
+ M apps/api/src/modules/restaurants/role-policy.ts
+ M apps/api/src/shared/logger/__tests__/pino.test.ts
+ M apps/api/src/shared/observability/metrics.ts
+ M apps/api/src/shared/queue/queues.ts
+ M apps/api/src/shared/queue/schedulers.ts
+ M apps/api/src/shared/queue/workers/__tests__/evening-report.worker.test.ts
+ M apps/api/src/shared/queue/workers/evening-report.worker.ts
+ M apps/api/src/test/setup.ts
+ M apps/api/src/workers/index.ts
+ M apps/dashboard/e2e/dashboard-viewport.spec.ts
+ M apps/dashboard/e2e/dashboard.spec.ts
+ M apps/dashboard/next-env.d.ts
+ M apps/dashboard/src/app/api/proxy/forwarded-headers.ts
+ D apps/dashboard/src/app/dashboard/ServiceToday.test.tsx
+ D apps/dashboard/src/app/dashboard/ServiceToday.tsx
+ M apps/dashboard/src/app/dashboard/__tests__/DashboardJourneys.test.tsx
+ M apps/dashboard/src/app/dashboard/calls/page.test.tsx
+ M apps/dashboard/src/app/dashboard/calls/page.tsx
+ M apps/dashboard/src/app/dashboard/floor-plan/_components/FloorPlanCanvas.tsx
+ M apps/dashboard/src/app/dashboard/page.test.tsx
+ M apps/dashboard/src/app/dashboard/page.tsx
+ M apps/dashboard/src/app/dashboard/reservations/page.test.tsx
+ M apps/dashboard/src/app/dashboard/reservations/page.tsx
+ M apps/dashboard/src/app/garantie/card-guarantee-view.test.tsx
+ M apps/dashboard/src/app/garantie/card-guarantee-view.tsx
+ M apps/dashboard/src/app/r/page.test.tsx
+ M apps/dashboard/src/app/r/reservation-view.tsx
+ M apps/dashboard/src/components/reservation/reservation-widget.tsx
+ M apps/dashboard/src/features/card-guarantee/card-guarantee.test.tsx
+ M apps/dashboard/src/features/card-guarantee/reservation-card-guarantee.tsx
+ M apps/dashboard/src/lib/api-error.ts
+ M apps/dashboard/src/lib/api.ts
+ M apps/dashboard/src/test/proxy.test.ts
+ M apps/dashboard/src/types/api.ts
+ M apps/widget/next-env.d.ts
+ M apps/widget/src/components/reservation-widget.tsx
+ M docs/architecture/dashboard.md
+ M docs/architecture/reservation-state-semantics.md
+ M docs/obsidian/Journal.md
+ M packages/database/prisma/schema.prisma
+?? .audit-tmp/
+?? apps/api/src/modules/calls/__tests__/call-insights.routes.test.ts
+?? apps/api/src/modules/calls/__tests__/call-insights.test.ts
+?? apps/api/src/modules/calls/__tests__/call-period.test.ts
+?? apps/api/src/modules/calls/__tests__/fixtures.ts
+?? apps/api/src/modules/calls/call-insights.ts
+?? apps/api/src/modules/calls/call-period.ts
+?? apps/api/src/modules/dashboard/__tests__/indicator-reliability.test.ts
+?? apps/api/src/modules/decisions/
+?? apps/api/src/modules/floor-plan/__tests__/service-copilot-actionable.test.ts
+?? apps/api/src/modules/reservations/__tests__/reservation-confirmation-conditions.test.ts
+?? apps/api/src/modules/reservations/reservation-confirmation-conditions.ts
+?? apps/api/src/modules/service-book-memory/
+?? apps/api/src/modules/service-context/
+?? apps/api/src/shared/timezone/__tests__/restaurant-day.test.ts
+?? apps/api/src/shared/timezone/restaurant-day.ts
+?? apps/dashboard/.next-qa-build-lotg/
+?? apps/dashboard/.next-qa-build/
+?? apps/dashboard/.next-qa-build2/
+?? apps/dashboard/.next-qa-build3/
+?? apps/dashboard/e2e/support/pilotage-fixtures.ts
+?? apps/dashboard/src/app/dashboard/_pilotage/
+?? apps/dashboard/src/app/dashboard/calls/CallDetailPanel.tsx
+?? apps/dashboard/src/app/dashboard/calls/CallsHeatmap.tsx
+?? apps/dashboard/src/app/dashboard/calls/CallsKpiBand.tsx
+?? apps/dashboard/src/app/dashboard/calls/DoneMessagesDialog.tsx
+?? apps/dashboard/src/app/dashboard/calls/HistoryTab.tsx
+?? apps/dashboard/src/app/dashboard/calls/PerformanceSection.tsx
+?? apps/dashboard/src/app/dashboard/calls/PeriodMenu.tsx
+?? apps/dashboard/src/app/dashboard/calls/RequestsPanel.tsx
+?? apps/dashboard/src/app/dashboard/calls/__tests__/
+?? apps/dashboard/src/app/dashboard/calls/call-format.ts
+?? apps/dashboard/src/app/dashboard/calls/types.ts
+?? docs/architecture/decision-center.md
+?? docs/architecture/indicator-dictionary.md
+?? docs/architecture/outbox-crm-topic-diagnosis.md
+?? docs/architecture/reservation-confirmation-conditions.md
+?? docs/architecture/service-book-memory.md
+?? docs/architecture/service-context.md
+?? docs/audits/2026-12-21-service-context/
+?? docs/design/
+?? docs/intelligence-audit/
+?? docs/restaurant-memory-audit/
+?? mailbox.json
+?? packages/database/prisma/migrations/20261221163000_service_book_snapshots/
+?? resp.json

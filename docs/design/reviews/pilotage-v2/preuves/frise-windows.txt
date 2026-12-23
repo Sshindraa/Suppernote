@@ -1,0 +1,14 @@
+2026-11-20 dîner (faible) : service svc:2026-11-20:1 2026-11-20T18:15–2026-11-20T22:45 · 1 fenêtres · covers confirmed=2
+  2026-11-20T20:00 → covers=2 arrivals=1
+2026-11-14 dîner (moyen) : service svc:2026-11-14:1 2026-11-14T18:15–2026-11-14T22:45 · 5 fenêtres · covers confirmed=43
+  2026-11-14T18:00 → covers=7 arrivals=2
+  2026-11-14T18:30 → covers=11 arrivals=3
+  2026-11-14T19:00 → covers=6 arrivals=2
+  2026-11-14T19:30 → covers=8 arrivals=1
+  2026-11-14T20:30 → covers=11 arrivals=2
+2026-11-13 dîner (élevé) : service svc:2026-11-13:1 2026-11-13T18:15–2026-11-13T22:45 · 5 fenêtres · covers confirmed=47
+  2026-11-13T19:00 → covers=6 arrivals=2
+  2026-11-13T19:30 → covers=12 arrivals=3
+  2026-11-13T20:00 → covers=17 arrivals=4
+  2026-11-13T20:30 → covers=10 arrivals=3
+  2026-11-13T21:00 → covers=2 arrivals=1

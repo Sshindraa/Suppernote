@@ -1,0 +1,10 @@
+ÉCHEC  1. originale affichée puis gardée → originale — gardée : corrigee
+ok     1. retour à la version ajustée puis gardée → ajustée
+ÉCHEC  2. verticale 2160×3840 affichée en story — Cette photo est trop petite pour ce format.
+ok     2. verticale 3024×4032 affichée en story
+ÉCHEC  2. résolution gardée pour la story (3024×4032) — 1200×1600
+ÉCHEC  3. jour et service dits une fois — Jeudi midi | Blanquette de volaille | Jeudi midi, au menu : blanquette de volaille. Réservez auprès du restaurant. | Les Tilleuls
+ÉCHEC  3. plat dit une fois — Jeudi midi | Blanquette de volaille | Jeudi midi, au menu : blanquette de volaille. Réservez auprès du restaurant. | Les Tilleuls
+ÉCHEC  3. horaires présents, une fois — Jeudi midi | Blanquette de volaille | Jeudi midi, au menu : blanquette de volaille. Réservez auprès du restaurant. | Les Tilleuls
+
+2/8 réussis

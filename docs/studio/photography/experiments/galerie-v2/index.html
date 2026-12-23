@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Essai à l’aveugle · photos et invitations</title>
+<style>
+  :root{--bg:#090909;--card:#131313;--ivory:#f5f5f2;--muted:#a6a197;--line:#2a2a2a;--cta:#f3f1ec}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ivory);font:16px/1.5 Inter,system-ui,sans-serif}
+  main{max-width:1000px;margin:auto;padding:20px 16px 80px}
+  h1{font-size:24px;line-height:1.25;margin:0 0 8px}h2{font-size:18px;margin:36px 0 8px}
+  p{color:var(--muted);margin:6px 0 10px;max-width:70ch}a{color:var(--ivory)}
+  button,input,textarea{font:inherit;color:var(--ivory);background:transparent;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 14px}
+  button{cursor:pointer}button[aria-pressed=true],button.primary{background:var(--cta);color:#111;border-color:var(--cta)}
+  button:disabled{opacity:.45;cursor:default}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0}
+  .row{display:grid;gap:10px;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+  @media(max-width:640px){.row{grid-template-columns:1fr}}
+  figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}
+  figure canvas{width:100%;height:auto;display:block;border-radius:6px}
+  figcaption{color:var(--muted);font-size:14px;padding-top:6px}
+  .pick{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+  .banner{border:1px solid #5a4a2a;color:#e0c48a;border-radius:10px;padding:10px 12px}
+  .credit{font-size:13px}.reveal{color:var(--ivory)}
+  textarea{width:100%;min-height:120px}input[type=text]{width:100%}input[type=checkbox]{min-height:0;width:20px;height:20px;vertical-align:-4px}
+  [hidden]{display:none!important}
+</style>
+<main>
+  <h1>Essai à l’aveugle</h1>
+  <p class="banner">Photos d’exercice prises ailleurs (Wikimedia Commons). Elles ne montrent aucune des maisons d’essai ci-dessous, qui sont fictives. Une connexion est nécessaire.</p>
+
+  <section id="start">
+    <p>Un numéro par personne. Reprendre le même numéro redonne le même essai, dans le même ordre.</p>
+    <div class="bar"><label for="who">Participant n°</label><input id="who" type="number" min="1" step="1" inputmode="numeric" style="width:100px"><button class="primary" id="go">Commencer</button></div>
+  </section>
+
+  <section id="test" hidden>
+    <div class="bar">
+      <button id="tab1" aria-pressed="true">1. Quelle photo ?</button>
+      <button id="tab2" aria-pressed="false">2. Quelle invitation ?</button>
+      <button id="reveal" disabled>Révéler</button>
+      <span id="left" role="status"></span>
+    </div>
+    <div id="q1"></div>
+    <div id="q2" hidden></div>
+    <h2>Réponses</h2>
+    <p>Rien n’est envoyé. Copiez ce texte pour le garder.</p>
+    <textarea id="out" readonly aria-label="Réponses"></textarea>
+  </section>
+</main>
+<script src="../../prototypes/photo-core.js"></script>
+<script src="balance.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const T = (path) => `https://thumb.wikimedia.org/wikipedia/commons/thumb/${path}`;
+const PAGE = (name) => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(name)}`;
+
+// Maisons d'essai : indépendantes des maisons de l'étude, une identité chacune.
+const HOUSES = {
+  tilleuls: { name: 'Les Tilleuls', bg: '#f3efe6', ink: '#1c2a4a', accent: '#8a6d3b', font: 'Georgia, serif', layout: 'haut' },
+  marceau: { name: 'Comptoir Marceau', bg: '#17352c', ink: '#f2ead8', accent: '#d9a441', font: 'system-ui, sans-serif', layout: 'cadre' },
+  noor: { name: 'Chez Noor', bg: '#a8442a', ink: '#fdf3e7', accent: '#f0c27b', font: '"Palatino Linotype", Palatino, serif', layout: 'bas' },
+};
+const CASES = [
+  { id: 'c1', house: 'tilleuls', when: 'Jeudi midi', dish: 'Blanquette de veau', focus: [0.5, 0.5], src: T('b/bd/Blanquette_de_Veau_%283%29.JPG/960px-Blanquette_de_Veau_%283%29.JPG'), credit: 'Dr. Bernd Gross', licence: 'CC BY-SA 3.0 DE', page: PAGE('Blanquette_de_Veau_(3).JPG') },
+  { id: 'c2', house: 'marceau', when: 'Ce soir', dish: 'Tagliatelle à la bolognaise', focus: [0.45, 0.45], src: T('2/28/Tagliatelle_Bolognese_at_restaurant_We_Pasta.jpg/960px-Tagliatelle_Bolognese_at_restaurant_We_Pasta.jpg'), credit: 'JIP', licence: 'CC BY-SA 4.0', page: PAGE('Tagliatelle_Bolognese_at_restaurant_We_Pasta.jpg') },
+  { id: 'c3', house: 'noor', when: 'Plat du jour', dish: 'Poulet, pommes grenaille', focus: [0.45, 0.55], src: T('c/cb/Poulet_en_plat_du_jour_servi_%C3%A0_l%27Isle-sur-la-Sorgue.jpg/960px-Poulet_en_plat_du_jour_servi_%C3%A0_l%27Isle-sur-la-Sorgue.jpg'), credit: 'anniejay', licence: 'CC BY-SA 2.0', page: PAGE("Poulet_en_plat_du_jour_servi_à_l'Isle-sur-la-Sorgue.jpg") },
+  { id: 'c4', house: 'tilleuls', when: 'Vendredi soir', dish: 'Steak-frites', focus: [0.5, 0.6], src: T('8/8d/Steak-frites_as_served_at_Le_Relais_de_Venise_-_L%27Entrecote.jpg/960px-Steak-frites_as_served_at_Le_Relais_de_Venise_-_L%27Entrecote.jpg'), credit: 'Dcollard', licence: 'domaine public', page: PAGE("Steak-frites_as_served_at_Le_Relais_de_Venise_-_L'Entrecote.jpg") },
+  { id: 'c5', house: 'marceau', when: 'Menu de saison', dish: 'Pappardelle au renne', focus: [0.5, 0.55], src: T('c/c4/Reindeer_pasta_at_restaurant_Wanda%27s.jpg/960px-Reindeer_pasta_at_restaurant_Wanda%27s.jpg'), credit: 'JIP', licence: 'CC BY-SA 4.0', page: PAGE("Reindeer_pasta_at_restaurant_Wanda's.jpg") },
+  { id: 'c6', house: 'noor', when: 'Aujourd’hui', dish: 'Ragoût de porc', focus: [0.45, 0.45], ambiance: true, src: 'https://upload.wikimedia.org/wikipedia/commons/0/02/Rago%C3%BBt_de_porc_en_plat_du_jour.jpg', credit: 'Timur Saglambilek', licence: 'CC0', page: PAGE('Ragoût_de_porc_en_plat_du_jour.jpg') },
+];
+
+const load = (src) => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('image indisponible')); i.src = src; });
+
+function lines(ctx, text, width) {
+  const out = [''];
+  for (const word of text.split(' ')) {
+    const next = out[out.length - 1] ? `${out[out.length - 1]} ${word}` : word;
+    if (ctx.measureText(next).width > width && out[out.length - 1]) out.push(word); else out[out.length - 1] = next;
+  }
+  return out;
+}
+function write(ctx, text, x, y, { size, font, color, width = 912, weight = 400, align = 'left', leading = 1.12 }) {
+  ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+  ctx.font = `${weight} ${size}px ${font}`;
+  const all = lines(ctx, text, width);
+  all.forEach((l, i) => ctx.fillText(l, x, y + i * size * leading));
+  return y + (all.length - 1) * size * leading;
+}
+
+/** Une invitation 1080 × 1350. Mêmes faits et même texte avec ou sans photo ; seule la composition s'adapte. */
+function invitation(c, photo) {
+  const h = HOUSES[c.house], cv = el('canvas', { width: 1080, height: 1350 }), x = cv.getContext('2d');
+  x.fillStyle = h.bg; x.fillRect(0, 0, 1080, 1350);
+  const centre = h.layout === 'cadre', align = centre ? 'center' : 'left', left = centre ? 540 : 84;
+  const small = (text, y, color = h.ink) => write(x, text, left, y, { size: 36, font: h.font, color, align });
+  if (photo) {
+    const box = h.layout === 'haut' ? [0, 0, 1080, 840] : h.layout === 'cadre' ? [56, 56, 968, 780] : [0, 510, 1080, 840];
+    const cut = PhotoCore.crop(photo, box[2] / box[3], c.focus, box[2]);
+    x.drawImage(cut, box[0], box[1], box[2], box[3]);
+    const top = h.layout === 'bas' ? 0 : h.layout === 'haut' ? 840 : 836;
+    small(c.when, top + 96, h.accent);
+    write(x, c.dish, left, top + 190, { size: 76, weight: 600, font: h.font, color: h.ink, align });
+    small(`${h.name} · sur réservation`, top + 456);
+  } else if (h.layout === 'haut') {
+    x.strokeStyle = h.accent; x.lineWidth = 4; x.strokeRect(48, 48, 984, 1254);
+    small(c.when, 180, h.accent);
+    write(x, c.dish, left, 450, { size: 144, weight: 600, font: h.font, color: h.ink, leading: 1.04 });
+    x.fillStyle = h.accent; x.fillRect(84, 1080, 220, 8);
+    small(`${h.name} · sur réservation`, 1200);
+  } else if (h.layout === 'cadre') {
+    x.strokeStyle = h.accent; x.lineWidth = 3;
+    for (const r of [470, 446]) { x.beginPath(); x.arc(540, 675, r, 0, 7); x.stroke(); }
+    small(c.when, 420, h.accent);
+    write(x, c.dish, 540, 600, { size: 100, weight: 700, font: h.font, color: h.ink, align, width: 700 });
+    small(`${h.name} · sur réservation`, 1290);
+  } else {
+    x.fillStyle = h.accent;
+    for (let i = 0; i < 9; i++) { x.beginPath(); x.arc(60 + i * 120, 1350, 60, Math.PI, 0); x.fill(); }
+    small(c.when, 150, h.accent);
+    write(x, c.dish, left, 420, { size: 150, font: h.font, color: h.ink, leading: 1.02 });
+    small(`${h.name} · sur réservation`, 1180);
+  }
+  cv.setAttribute('role', 'img');
+  cv.setAttribute('aria-label', `Invitation : ${c.dish}, ${c.when}, ${h.name}`);
+  return cv;
+}
+
+let person, store, loaded;
+const KEY = 'e8-galerie';
+const readAll = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
+function save() {
+  const all = readAll(); all[person] = store;
+  try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* navigation privée : l'export reste disponible */ }
+  refresh();
+}
+const required = () => loaded.flatMap((c) => [`${c.id}.photo`, `${c.id}.invitation`]);
+function refresh() {
+  const missing = required().filter((k) => !store.answers[k]).length;
+  $('#reveal').disabled = missing > 0 || store.revealed;
+  $('#left').textContent = store.revealed ? 'Réponses figées.' : missing ? `${missing} réponses à donner avant de révéler` : 'Tout est répondu.';
+  const mapping = store.revealed ? Object.fromEntries(loaded.map((c) => [c.id, { photo: positions(c, ['originale', 'corrigee']), invitation: positions(c, ['originale', 'corrigee', 'typographique']) }])) : undefined;
+  $('#out').value = JSON.stringify({ participant: person, reponses: store.answers, revele: store.revealed, correspondance: mapping }, null, 1);
+}
+const positions = (c, variants) => Balance.order(person, CASES.indexOf(c), variants);
+
+function choice(key, options, fallback) {
+  const box = el('div', { className: 'pick', role: 'group' });
+  for (const [value, label] of options) {
+    const b = el('button', { type: 'button', textContent: label, disabled: store.revealed });
+    b.dataset.value = value;
+    b.setAttribute('aria-pressed', String((store.answers[key] ?? fallback) === value));
+    b.onclick = () => { store.answers[key] = value; box.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); save(); };
+    box.append(b);
+  }
+  return box;
+}
+const figure = (cv, label) => el('figure', {}, cv, el('figcaption', { textContent: label }));
+const credit = (c) => el('p', { className: 'credit' }, 'Photo d’exercice : ', el('a', { href: c.page, target: '_blank', rel: 'noreferrer', textContent: c.credit }), ` · ${c.licence} · recadrée, parfois corrigée.`);
+
+function fidelity(c) {
+  const key = `${c.id}.fidelite`, box = el('div');
+  const known = el('input', { type: 'checkbox', checked: Boolean(store.answers[`${c.id}.connait`]), disabled: store.revealed });
+  const paint = () => box.replaceChildren(choice(key, known.checked
+    ? [['deux', 'Les deux sont fidèles'], ['1', 'La 1 la trahit'], ['2', 'La 2 la trahit'], ['aucune', 'Les deux la trahissent'], ['impossible', 'Impossible à juger']]
+    : [['impossible', 'Impossible à juger']], 'impossible'));
+  known.onchange = () => { store.answers[`${c.id}.connait`] = known.checked; delete store.answers[key]; paint(); save(); };
+  paint();
+  return el('div', {}, el('p', { textContent: 'Fidélité à l’assiette servie' }), el('label', {}, known, ' J’ai vu cette assiette en vrai'), box);
+}
+
+async function build() {
+  const q1 = $('#q1'), q2 = $('#q2'); q1.replaceChildren(); q2.replaceChildren(); loaded = [];
+  for (const [index, c] of CASES.entries()) {
+    try {
+      const img = await load(c.src);
+      const fixed = PhotoCore.correct(img, PhotoCore.measure(img), 1600, { ambiance: c.ambiance });
+      const versions = { originale: img, corrigee: fixed };
+      loaded.push(c);
+
+      const pair = el('div', { className: 'row' }); pair.style.setProperty('--n', 2);
+      positions(c, ['originale', 'corrigee']).forEach((v, i) => pair.append(figure(PhotoCore.crop(versions[v], 4 / 5, c.focus, 540), `Photo ${i + 1}`)));
+      const note1 = el('p', { className: 'reveal', hidden: true });
+      q1.append(el('h2', { textContent: `${index + 1}. ${c.dish}` }), pair, el('p', { textContent: 'Quelle photo donne le plus envie ?' }),
+        choice(`${c.id}.photo`, [['1', 'Photo 1'], ['2', 'Photo 2'], ['pareil', 'Aucune différence'], ['aucune', 'Aucune des deux']]), fidelity(c), note1, credit(c));
+
+      const three = el('div', { className: 'row' }); three.style.setProperty('--n', 3);
+      positions(c, ['originale', 'corrigee', 'typographique']).forEach((v, i) => three.append(figure(invitation(c, versions[v]), `Invitation ${i + 1}`)));
+      const why = el('input', { type: 'text', placeholder: 'Pourquoi ? (facultatif)', value: store.answers[`${c.id}.motif`] || '', disabled: store.revealed });
+      why.setAttribute('aria-label', 'Motif, facultatif');
+      why.oninput = () => { store.answers[`${c.id}.motif`] = why.value; save(); };
+      const note2 = el('p', { className: 'reveal', hidden: true });
+      q2.append(el('h2', { textContent: `${index + 1}. ${HOUSES[c.house].name}` }), three, el('p', { textContent: 'Quelle invitation publieriez-vous ?' }),
+        choice(`${c.id}.invitation`, [['1', 'Invitation 1'], ['2', 'Invitation 2'], ['3', 'Invitation 3'], ['aucune', 'Aucune']]), why, note2, credit(c));
+
+      c.reveal = () => {
+        const gap = PhotoCore.difference(img, fixed);
+        note1.textContent = positions(c, ['originale', 'corrigée']).map((v, i) => `Photo ${i + 1} : ${v}`).join(' · ') + (gap < 4 ? ' · la correction se voit à peine ici' : '');
+        note2.textContent = positions(c, ['photo originale', 'photo corrigée', 'typographique']).map((v, i) => `Invitation ${i + 1} : ${v}`).join(' · ');
+        note1.hidden = note2.hidden = false;
+      };
+      if (store.revealed) c.reveal();
+    } catch (e) {
+      q1.append(el('p', { textContent: `${c.dish} : ${e.message}` }));
+    }
+  }
+  refresh();
+}
+
+$('#who').value = Math.max(0, ...Object.keys(readAll()).map(Number)) + 1;
+$('#go').onclick = () => {
+  person = Number($('#who').value);
+  if (!Number.isInteger(person) || person < 1) return $('#who').focus();
+  store = readAll()[person] ?? { answers: {}, revealed: false };
+  $('#start').hidden = true; $('#test').hidden = false;
+  build();
+};
+for (const [tab, panel] of [['#tab1', '#q1'], ['#tab2', '#q2']]) $(tab).onclick = () => {
+  for (const [t, p] of [['#tab1', '#q1'], ['#tab2', '#q2']]) { $(t).setAttribute('aria-pressed', String(t === tab)); $(p).hidden = p !== panel; }
+  scrollTo(0, 0);
+};
+$('#reveal').onclick = () => {
+  store.revealed = true;
+  loaded.forEach((c) => c.reveal());
+  document.querySelectorAll('.pick button, #q1 input, #q2 input').forEach((b) => (b.disabled = true));
+  save();
+};
+</script>
+</html>

@@ -1,0 +1,22 @@
+{
+  "h1": { "fs": "24px", "fw": "600", "cls": "text-xl md:text-2xl font-semibold tracking-tight" },
+  "total": { "text": "942 appels", "cls": "text-sm text-muted-foreground", "fs": "14px" },
+  "rows": 100,
+  "row0": { "tag": "TR", "tabindex": "0", "role": null, "aria": null, "style": "pointer", "h": 55 },
+  "inputs": 0,
+  "messageCard": {
+    "text": "Messages à traiter | 0 à traiter | Aucun message laissé à l’assistante.",
+    "h": 114
+  },
+  "iconBtns": [
+    { "aria": "Envoyer", "title": "Envoyer" },
+    { "aria": "Déployer le menu", "title": "" },
+    { "aria": "Service", "title": "Service" },
+    { "aria": "Clients", "title": "Clients" },
+    { "aria": "Marketing", "title": "Marketing" },
+    { "aria": "Offres", "title": "Offres" },
+    { "aria": "Canaux", "title": "Canaux" },
+    { "aria": "Passer en mode clair", "title": "Passer en mode clair" }
+  ],
+  "tableWrapOverflow": "auto"
+}

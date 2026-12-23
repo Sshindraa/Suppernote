@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Votre invitation</title>
+<link rel="stylesheet" href="style.css">
+<main id="app" aria-live="polite"></main>
+<input id="camera" type="file" accept="image/*" capture="environment" hidden>
+<input id="library" type="file" accept="image/*" hidden>
+<script src="../photo-core.js"></script>
+<script type="module">
+import { decide, resolveDraft } from '../../experiments/decision/decide.mjs';
+import { HOUSE_ID, HOUSE_NAME, today, read, write, track, savePhoto, loadPhotos, photoUrl, deletePhoto } from './store.js';
+import { SUPPORTS, ADVICE, analyse } from './photo.js';
+import { card } from './invitation.js';
+
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.filter(Boolean));
+  return n;
+};
+const FOR = { email: 'par e-mail', instagram_post: 'en publication', story: 'en story' };
+
+let state = read();
+if (!state.log.length) { track(state, 'ouverture'); write(state); }
+let pending = null; // photo en cours de décision, pas encore gardée
+
+const scenario = () => state.scenario;
+const subject = () => ({ kind: 'plat', dishId: scenario().dishId, dishVersion: scenario().dishVersion });
+const context = () => ({ houseId: HOUSE_ID, assets: state.assets, today: today(), subject: subject() });
+const lower = (s) => s.charAt(0).toLocaleLowerCase('fr-FR') + s.slice(1);
+
+function proposal(support = 'email') {
+  return decide({
+    ...context(), intent: 'faim', support, aspect: SUPPORTS[support][1],
+    photoRequest: {
+      subjectAvailableBeforeSend: scenario().availableBeforeSend, inServiceRush: scenario().serviceRush,
+      daysSinceLastAsk: scenario().daysSinceLastAsk ?? 999, declinedThisSubject: state.declined,
+    },
+  });
+}
+const newDraft = (assetId) => ({
+  houseId: HOUSE_ID, subject: subject(), support: 'email', aspect: '3:2', assetId,
+  variants: Object.entries(SUPPORTS).map(([support, [, aspect]]) => ({ support, aspect, assetId })),
+  thumbnails: [{ support: 'email', aspect: '3:2', assetId }],
+});
+const invitation = (support, asset) => card(support, scenario(), HOUSE_NAME, asset && photoUrl(asset.id, asset.choice));
+
+function screen(title, ...kids) {
+  $('#app').replaceChildren(el('p', { className: 'small', textContent: HOUSE_NAME }), el('h1', { textContent: title }), ...kids.filter(Boolean));
+  scrollTo(0, 0);
+}
+const button = (label, onclick, className = '') => el('button', { type: 'button', textContent: label, onclick, className });
+
+function pickers(label, className, message) {
+  const camera = !scenario().cameraUnavailable && button(label, () => $('#camera').click(), className);
+  const library = button('Choisir dans mes photos', () => $('#library').click(), camera ? '' : className);
+  const help = el('p', { id: 'camera-help', className: 'note', hidden: !(message || !camera), textContent: message || 'L’appareil photo n’est pas disponible. Choisissez une photo déjà prise.' });
+  return [help, camera, library];
+}
+
+/* 1. L'invitation au bon plat */
+function open() {
+  if (state.draft) return review();
+  const p = proposal();
+  const asset = state.assets.find((a) => a.id === p.assetId);
+  if (asset) { state.draft = newDraft(asset.id); write(state); return review(); }
+  if (p.decision === 'demander_photo') {
+    return screen(`Votre invitation de ${lower(scenario().when)}`,
+      invitation('email', null),
+      el('p', { textContent: 'Une photo de l’assiette, près de la fenêtre, suffira.' }),
+      el('div', { className: 'stack' }, ...pickers('Prendre la photo', 'primary'), button('Continuer sans photo', without, 'quiet')));
+  }
+  return screen(`Votre invitation de ${lower(scenario().when)}`,
+    invitation('email', null),
+    el('div', { className: 'stack' },
+      button('Relire l’invitation', () => { state.draft = newDraft(null); write(state); review(); }, 'primary'),
+      button('Ajouter une photo', addPhoto, 'quiet')));
+}
+
+function addPhoto() {
+  screen('Ajouter une photo', el('p', { textContent: 'L’assiette entière, près de la fenêtre.' }),
+    el('div', { className: 'stack' }, ...pickers('Prendre la photo', 'primary'), button('Revenir à l’invitation', () => open(), 'quiet')));
+}
+
+function without() {
+  state.declined = true;
+  state.draft = newDraft(null);
+  track(state, 'sans_photo');
+  write(state);
+  review();
+}
+
+/* 2. La photo : une décision, au plus un conseil */
+async function handle(file, provenance) {
+  if (!file) return;
+  track(state, provenance === 'prise_dans_la_maison' ? 'prise' : 'import');
+  write(state);
+  screen('Un instant', el('p', { textContent: 'La photo reste sur ce téléphone.', role: 'status' }));
+  try { pending = { provenance, ...(await analyse(file)) }; } catch {
+    return screen('Cette photo ne s’ouvre pas', el('p', { textContent: 'Choisissez-en une autre, ou reprenez-la.' }),
+      el('div', { className: 'stack' }, ...pickers('Reprendre', 'primary'), button('Continuer sans photo', without, 'quiet')));
+  }
+  pending.urls = { original: URL.createObjectURL(pending.original), corrected: pending.corrected && URL.createObjectURL(pending.corrected) };
+  result();
+}
+
+function result() {
+  const p = pending, goodMoment = !scenario().serviceRush && scenario().availableBeforeSend;
+  const img = el('img', { className: 'photo', src: p.urls.corrected ?? p.urls.original, alt: 'Votre photo du plat' });
+
+  if (p.block) {
+    return screen(goodMoment ? 'Il vaut mieux la reprendre' : 'Cette photo ne peut pas servir', img,
+      el('p', { className: 'note', textContent: goodMoment ? ADVICE[p.block] : 'Ce n’est pas le moment d’en refaire une : l’invitation reste complète sans elle.' }),
+      el('div', { className: 'stack' },
+        ...(goodMoment ? [...pickers('Reprendre', 'primary'), button('Continuer sans photo', without, 'quiet')]
+          : [button('Continuer sans photo', without, 'primary'), ...pickers('Reprendre', 'quiet')])));
+  }
+
+  const rights = el('input', { type: 'checkbox', id: 'rights' });
+  const warn = el('p', { className: 'note', hidden: true, textContent: 'Cochez la case pour garder la photo, ou continuez sans photo.' });
+  // La version gardée est toujours celle qui est à l'écran au moment du toucher.
+  let shown = p.corrected ? 'corrigee' : 'originale';
+  const tag = el('figcaption', { textContent: 'Version ajustée' });
+  const keep = () => {
+    if (!rights.checked) { warn.hidden = false; rights.focus(); return; }
+    store(shown);
+  };
+  const toggle = p.corrected && button('Voir l’originale', () => {
+    shown = shown === 'corrigee' ? 'originale' : 'corrigee';
+    img.src = shown === 'corrigee' ? p.urls.corrected : p.urls.original;
+    tag.textContent = shown === 'corrigee' ? 'Version ajustée' : 'Originale';
+    toggle.textContent = shown === 'corrigee' ? 'Voir l’originale' : 'Voir la version ajustée';
+  }, 'quiet');
+
+  screen(p.corrected ? 'Lumière ajustée' : 'Votre photo est bien telle quelle',
+    el('figure', { className: 'shot' }, img, p.corrected && tag), toggle,
+    goodMoment && p.hint && el('p', { className: 'note', textContent: ADVICE[p.hint] }),
+    el('label', { className: 'check' }, rights, el('span', { textContent: 'C’est bien le plat servi et j’ai le droit d’utiliser cette photo pour cet e-mail.' })),
+    warn,
+    el('div', { className: 'stack' },
+      button('Garder cette photo', keep, 'primary'),
+      goodMoment && button('Reprendre', () => { track(state, 'reprise'); write(state); addPhoto(); }),
+      button('Continuer sans photo', without, 'quiet')));
+}
+
+async function store(choice) {
+  const s = scenario();
+  const asset = {
+    id: `p${Date.now().toString(36)}`, houseId: HOUSE_ID, provenance: pending.provenance,
+    subject: 'plat', dishId: s.dishId, dishVersion: s.dishVersion,
+    origin: choice === 'corrigee' ? 'corrigee' : 'original',
+    aspect: null, subjectFitsAspects: [], // on ne sait pas où est l'assiette : jamais de recadrage
+    quality: pending.quality, rights: { email: 'allowed' }, choice,
+  };
+  const keptByPhone = await savePhoto(asset.id, pending);
+  const kept = state.assets.filter((a) => !a.withdrawn).slice(-1); // place limitée sur le téléphone
+  state.assets.filter((a) => !kept.includes(a)).forEach((a) => deletePhoto(a.id));
+  state.assets = [...kept, asset];
+  state.draft = newDraft(asset.id);
+  state.declined = false;
+  track(state, choice === 'corrigee' ? 'garde_ajustee' : 'garde_originale');
+  const saved = write(state) && keptByPhone;
+  Object.values(pending.urls).forEach((u) => u && URL.revokeObjectURL(u));
+  pending = null;
+  review(saved ? '' : 'Ce navigateur refuse de garder la photo : elle sera perdue si vous rechargez la page.');
+}
+
+/* 3. La relecture : les droits sont relus à chaque affichage et à chaque format */
+function review(message = '') {
+  const view = resolveDraft(state.draft, context());
+  const support = state.draft.support;
+  const shown = view.variants.find((v) => v.support === support);
+  const asset = shown?.assetId && state.assets.find((a) => a.id === shown.assetId);
+  const signal = view.signals.find((s) => s.support === support);
+  const kept = state.draft.assetId && state.assets.find((a) => a.id === state.draft.assetId && !a.withdrawn);
+
+  const formats = el('div', { className: 'formats', role: 'group' }, ...Object.entries(SUPPORTS).map(([key, [label]]) => {
+    const b = button(label, () => {
+      state.draft = { ...state.draft, support: key, aspect: SUPPORTS[key][1] };
+      write(state); review();
+    });
+    b.setAttribute('aria-pressed', String(key === support));
+    return b;
+  }));
+
+  const allow = signal?.code === 'droit' && kept && button(`J’ai le droit de l’utiliser ${FOR[support]}`, () => {
+    kept.rights = { ...kept.rights, [support]: 'allowed' };
+    write(state); review();
+  });
+
+  screen('Relisez votre invitation', formats,
+    message && el('p', { className: 'note', textContent: message }),
+    signal && el('p', { className: 'note', textContent: signal.message }),
+    invitation(support, asset),
+    el('div', { className: 'stack' },
+      button('C’est prêt', ready, 'primary'),
+      allow,
+      button(asset ? 'Changer la photo' : 'Ajouter une photo', addPhoto),
+      asset && button('Sans photo', without, 'quiet'),
+      asset && button('Retirer cette photo', () => {
+        kept.withdrawn = true;
+        deletePhoto(kept.id);
+        track(state, 'retrait'); write(state); review('La photo est retirée de tous les formats.');
+      }, 'quiet')));
+}
+
+function ready() {
+  track(state, 'pret');
+  write(state);
+  const view = resolveDraft(state.draft, context());
+  const shown = view.variants.find((v) => v.support === state.draft.support);
+  const asset = shown?.assetId && state.assets.find((a) => a.id === shown.assetId);
+  screen('Invitation prête', el('p', { className: 'note', textContent: 'Rien n’a été envoyé.' }),
+    invitation(state.draft.support, asset),
+    el('div', { className: 'stack' }, button('Modifier', () => review())));
+}
+
+for (const [id, provenance] of [['#camera', 'prise_dans_la_maison'], ['#library', 'importee_par_la_maison']]) {
+  $(id).addEventListener('change', (e) => { const file = e.target.files[0]; e.target.value = ''; handle(file, provenance); });
+}
+// Appareil refusé ou refermé : l'import reste proposé, et on le dit.
+$('#camera').addEventListener('cancel', () => {
+  const help = $('#camera-help');
+  if (help) { help.hidden = false; help.textContent = 'L’appareil photo ne s’est pas ouvert ? Choisissez une photo déjà prise, ou continuez sans photo.'; }
+});
+const start = async () => { state = read(); await loadPhotos(state.assets.map((a) => a.id)); open(); };
+addEventListener('pageshow', (e) => { if (e.persisted) start(); });
+start();
+</script>
+</html>

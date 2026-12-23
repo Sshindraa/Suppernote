@@ -1,0 +1,19 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>coin · 5-habitues</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../assets/coin.css"><style>*{box-sizing:border-box;margin:0;padding:0}img,svg{display:block}
+body{-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+a{text-decoration:none;color:inherit}.n{white-space:nowrap}
+.mask .nom{visibility:hidden}body{background:#d9d6cf}.mail{max-width:600px;margin:0 auto;overflow:hidden}body,.mail{font-family:'Coin',Arial,sans-serif;color:#17130F}
+.gros{font-weight:850;font-stretch:122%;text-transform:uppercase;line-height:.92;letter-spacing:-.012em}
+.moy{font-weight:600;font-stretch:112%;line-height:1.22}
+.a{position:absolute}
+.pied{font-size:13px;line-height:1.55;padding:20px 30px 26px 96px;background:#17130F;color:#FFF7E8}body{background:#17130F}.mail{background:#F4A915}
+.bouton{display:block;text-align:center;background:#F4A915;color:#17130F;font-weight:800;font-stretch:112%;font-size:18px;padding:16px 10px}
+@media(max-width:480px){.h{font-size:28px!important}.p{font-size:50px!important}}</style></head><body><main class="mail" style="background:#F4A915">
+<div style="position:relative;padding:44px 30px 60px 96px">
+<div class="a" style="left:0;top:0;bottom:0;width:60px;background:#17130F"></div><p class="gros" style="font-size:25px">Aux habitués</p>
+<h1 class="gros h" style="font-size:54px;margin-top:26px"><span data-neutre="Titre,<br>en trois<br>lignes.">Lundi,<br>on remet<br>ça.</span></h1>
+<p class="moy" style="font-size:23px;margin-top:28px"><span data-neutre="Deux phrases de la maison aux habitués, sur la date et les heures de reprise.">Les fêtes sont passées, la cuisine rouvre. Passez à midi, de 12&nbsp;h à 14&nbsp;h : on sera là.</span></p></div>
+<div style="position:relative;background:#17130F;display:flex;align-items:center;gap:26px;padding:28px 30px;min-height:170px;color:#F4A915"><svg class="a" style="left:60px;bottom:100%" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><path d="M0 0Q0 56 56 56H0Z" fill="#17130F"/></svg><div><p class="gros p n" style="font-size:66px">4</p><p class="moy" style="font-size:17px;margin-top:4px">janvier</p></div><div style="flex:1"><a class="bouton" href="#lien-simule">Voir les disponibilités</a></div></div>
+<div class="pied" style="background:#17130F;color:#F4A915;padding-left:30px"><p class="nom">La Cantine du Coin · [adresse à renseigner]</p><p>Vous recevez ce message parce que vous avez accepté les invitations de la maison. <u>Se désinscrire</u><br>Exemple de démonstration : rien n’a été envoyé.</p></div></main><script>const q=new URLSearchParams(location.search);
+if(q.has('mask'))document.body.classList.add('mask');
+if(q.has('neutre')){document.body.classList.add('mask');
+document.querySelectorAll('[data-neutre]').forEach(e=>e.innerHTML=e.dataset.neutre)}</script></body></html>

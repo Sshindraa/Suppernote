@@ -102,9 +102,7 @@ describe('MarketingPage', () => {
     expect(screen.getByText('Anniversaire')).toBeInTheDocument();
     expect(screen.getByText('Merci première visite')).toBeInTheDocument();
     expect(screen.getByText('Envoyée')).toBeInTheDocument();
-    expect(
-      screen.getByText('E-mail prêt — SMS et WhatsApp bientôt disponibles'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('E-mail prêt')).toBeInTheDocument();
     expect(
       screen.getByText("Envois désactivés : aucun message ne part pour l'instant."),
     ).toBeInTheDocument();
@@ -552,12 +550,12 @@ describe('MarketingPage', () => {
     );
   });
 
-  it('envois coupés : « Annoncer un plat » n’est pas le bouton mis en avant', async () => {
+  it('met « Annoncer un plat » en avant, même envois coupés', async () => {
     render(<MarketingPage />);
 
     const announce = await screen.findByRole('link', { name: 'Annoncer un plat' });
-    expect(announce.className).not.toContain('bg-primary');
-    expect(screen.getByRole('link', { name: 'Nouvelle campagne' }).className).toContain(
+    expect(announce.className).toContain('bg-primary');
+    expect(screen.getByRole('link', { name: 'Nouvelle campagne' }).className).not.toContain(
       'bg-primary',
     );
   });

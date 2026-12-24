@@ -190,6 +190,20 @@ describe('DashboardPage — chargement initial et états', () => {
     mocks.del.mockResolvedValue(undefined);
   });
 
+  it('annonce les couverts confirmés de demain, avec un lien vers ce jour', async () => {
+    const [row] = referenceSheetReservations();
+    answer({
+      reservations: [
+        { ...row!, state: 'CONFIRMED', partySize: 4 },
+        { ...row!, id: 'annulee', state: 'CANCELLED', partySize: 9 },
+      ],
+    });
+    render(<DashboardPage />);
+
+    const link = await screen.findByRole('link', { name: 'Demain : 4 couverts réservés' });
+    expect(link).toHaveAttribute('href', '/dashboard/reservations?date=2026-12-23');
+  });
+
   it('affiche date et chiffre du restaurant ; les quatre dimensions partent en parallèle, sans cascade', async () => {
     const started: string[] = [];
     const pending = new Map<string, (value: unknown) => void>();

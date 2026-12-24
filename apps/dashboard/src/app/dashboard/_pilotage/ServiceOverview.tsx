@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { DataFetchError } from '@/components/DataFetchError';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
 import { Card } from '@/components/ui/card';
@@ -9,7 +10,7 @@ import { ContextualHeadline } from './ContextualHeadline';
 import { ServiceSummary } from './ServiceSummary';
 import { ServiceTimeline } from './ServiceTimeline';
 import { resolveDayPresentation, type DayPresentation } from './day-presentation';
-import type { ServiceContextResponse } from './service-context';
+import { coversReserved, type ServiceContextResponse } from './service-context';
 import type { TimelineSimulation } from './decisions';
 import type { ServiceSheetRequest, SheetReservationsState } from './service-sheet';
 import type { ServiceContextStatus } from './use-service-context';
@@ -37,6 +38,8 @@ export type ServiceOverviewProps = {
   onRetryReservations?: () => void;
   /** Emplacement de l'examen d'une demande, sous les heures de la frise. */
   sheetRef?: (node: HTMLDivElement | null) => void;
+  /** Couverts déjà confirmés pour demain ; null tant qu'on ne les connaît pas. */
+  tomorrow?: { date: string; covers: number } | null;
 };
 
 /**
@@ -63,6 +66,7 @@ export function ServiceOverview({
   onCompare,
   onRetryReservations,
   sheetRef,
+  tomorrow = null,
 }: ServiceOverviewProps) {
   if (lock) {
     return <FeatureLockCard lock={lock} feature="Mon restaurant aujourd’hui" />;
@@ -135,6 +139,14 @@ export function ServiceOverview({
           <div className="mt-6 min-w-0 border-t border-border pt-4 sm:mt-7 sm:pt-5">
             <ServiceSummary services={data.services} />
           </div>
+        )}
+        {tomorrow && (
+          <Link
+            href={`/dashboard/reservations?date=${tomorrow.date}`}
+            className="mt-4 flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-all duration-200 hover:text-foreground"
+          >
+            Demain : {coversReserved(tomorrow.covers)}
+          </Link>
         )}
       </Card>
     </section>

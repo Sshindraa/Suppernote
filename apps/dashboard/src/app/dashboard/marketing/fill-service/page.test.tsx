@@ -77,8 +77,7 @@ describe('FillServicePage', () => {
     renderPage();
 
     expect(await screen.findByText('116')).toBeInTheDocument();
-    expect(screen.getByText('Clients candidats')).toBeInTheDocument();
-    expect(screen.getAllByText('108', { selector: 'dd' })).toHaveLength(2);
+    expect(screen.getAllByText('108', { selector: 'dd' })).toHaveLength(1);
     expect(screen.getByText('Témoin (sans message)')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(
       'Bonjour {{customer.firstName}}, une table est disponible. {{reservationLink}} {{unsubscribeUrl}}',

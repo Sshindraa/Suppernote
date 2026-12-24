@@ -13,6 +13,20 @@
 
   padding: 20px 24px;
 }
+/* Depuis le site du restaurant : mêmes teintes que le formulaire qui précède. */
+.page[data-surface='connect'] {
+  --background: 40 52% 95%;
+  --foreground: 353 58% 27%;
+  --primary: 353 58% 27%;
+  --primary-foreground: 40 52% 95%;
+  --muted-foreground: 17 11% 37%;
+  --border: 27 24% 76%;
+  --input: 27 24% 76%;
+  --accent: 40 30% 89%;
+  --accent-foreground: 353 58% 27%;
+  --ring: 353 58% 27%;
+  --paper: 353 58% 27%;
+}
 .shell {
   max-width: 740px;
   margin: 0 auto;

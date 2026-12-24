@@ -4607,3 +4607,11 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - Le serveur refuse d'installer un groupe (« Installer », sans résa, déplacement d'un groupe assis) sur une table qui porte encore un groupe assis depuis moins de 12 h : `seatingNow` dans `assertTableAvailableForSeating`. Les réservations à venir et les holds ne sont pas bloqués.
 - Salle : fiche d'une table occupée = client suivant, « Libérer et installer » (s'il est attendu sous 30 min) et « Changer la table ». « Libérer la table » a « Annuler » partout ; réutiliser la table pendant ces 5 s envoie d'abord la libération.
 - Erreurs : « Failed to fetch » remplacé par un message français (reste une `TypeError`, les écrans de confirmation s'en servent), bandeau fermable, messages de table en français.
+
+## 2026-12-24 — Essai gérant, points 10 à 16 (PR en brouillon)
+
+- Marketing : « N clients recevront votre e-mail », « Annoncer un plat » en premier, « Messages automatiques ».
+- SMS et WhatsApp masqués à l'écran seulement (`marketing/offered-channels.ts`) : un brouillon ou une règle qui les utilise les montre encore ; code et données intacts.
+- Brouillon : la confirmation vient sous les yeux, liens d'aperçu lisibles, « Simuler l'envoi » retiré (la route API reste).
+- Pilotage : « Demain : N couverts réservés ». Confirmation client depuis le site : mêmes couleurs que le formulaire.
+- Reste : « Walk-in » dans les écrans de la Salle (PR 917).

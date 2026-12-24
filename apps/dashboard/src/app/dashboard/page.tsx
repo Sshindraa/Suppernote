@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { addDays, format, parseISO } from 'date-fns';
 import { CalendarDays, Phone } from 'lucide-react';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -52,6 +53,15 @@ export default function DashboardPage() {
     enabled: reservationsEnabled,
     includeNextDay: serviceContext.data?.services.some((service) => service.crossesMidnight),
   });
+  // Demain : la même lecture que la page Réservations. En échec, la ligne n'apparaît pas.
+  const tomorrow = serviceContext.data
+    ? format(addDays(parseISO(serviceContext.data.civilDate), 1), 'yyyy-MM-dd')
+    : null;
+  const tomorrowReservations = useDayReservations({ date: tomorrow, enabled: reservationsEnabled });
+  // shortcut: jour civil ; les arrivées après minuit d'un service de ce soir y sont comptées.
+  const tomorrowCovers = tomorrowReservations.rows
+    ?.filter((row) => row.state === 'CONFIRMED')
+    .reduce((sum, row) => sum + row.partySize, 0);
   const reservationsState = useMemo(
     () => ({
       status: dayReservations.status,
@@ -147,6 +157,11 @@ export default function DashboardPage() {
         onCompare={setCompareSlotIndex}
         onRetryReservations={dayReservations.retry}
         sheetRef={setSheetSlot}
+        tomorrow={
+          tomorrow && tomorrowCovers !== undefined
+            ? { date: tomorrow, covers: tomorrowCovers }
+            : null
+        }
       />
 
       {/* Dimension 2 — Ce qui mérite mon attention (source unique : /decisions/summary + /decisions) */}

@@ -29,6 +29,8 @@ type Target = {
 };
 type Result = { plan?: ServicePreview; group?: AudiencePreview; error?: unknown };
 
+const MESSAGE_NOUN = { EMAIL: 'e-mail', SMS: 'SMS', WHATSAPP: 'message WhatsApp' };
+
 export function useAudience({ goal, date, meal, channel, selectedId, active }: Target) {
   const { orgId, get, post } = useApi();
   const [attempt, retry] = useState(0);
@@ -115,6 +117,7 @@ export function useAudience({ goal, date, meal, channel, selectedId, active }: T
   const problem = getProblem();
   return {
     goal,
+    channel,
     segments,
     segment,
     plan,
@@ -252,7 +255,7 @@ export function Recipients({
   onSelect?: (id: string) => void;
   chooseGroup?: () => void;
 }) {
-  const { segments, segment, group, plan, loading, error, problem, retry } = audience;
+  const { channel, segments, segment, group, plan, loading, error, problem, retry } = audience;
   const lock = featureLockFromError(error);
   if (lock) return <FeatureLockCard lock={lock} feature="Campagnes" />;
   const reasons = Object.entries(group?.excludedByReason ?? plan?.excludedByReason ?? {}).filter(
@@ -310,18 +313,6 @@ export function Recipients({
           )}
         </div>
       )}
-      {group && (
-        <div className="grid grid-cols-2 gap-2 text-sm">
-          <div className="rounded-lg border border-border bg-muted/30 p-3">
-            <p className="text-xs text-muted-foreground">Clients candidats</p>
-            <p className="mt-1 text-xl font-semibold">{group.candidateCount}</p>
-          </div>
-          <div className="rounded-lg border border-border bg-muted/30 p-3">
-            <p className="text-xs text-muted-foreground">Éligibles</p>
-            <p className="mt-1 text-xl font-semibold">{group.eligibleCount}</p>
-          </div>
-        </div>
-      )}
       {count != null && (
         <div className="space-y-2 rounded-xl bg-muted/50 p-4" aria-live="polite">
           <p className="text-sm font-medium">
@@ -330,11 +321,13 @@ export function Recipients({
             ) : (
               <>
                 <span className="mr-1 text-2xl font-semibold">{count}</span>{' '}
-                {count <= 1 ? 'destinataire' : 'destinataires'}{' '}
-                {group &&
-                  'sur ' +
-                    group.candidateCount +
-                    (group.candidateCount === 1 ? ' client' : ' clients')}
+                {count <= 1 ? 'client recevra' : 'clients recevront'} votre {MESSAGE_NOUN[channel]}
+                {group && group.candidateCount > count && (
+                  <span className="font-normal text-muted-foreground">
+                    {' '}
+                    (sur {group.candidateCount} dans ce groupe)
+                  </span>
+                )}
               </>
             )}
           </p>
@@ -347,8 +340,8 @@ export function Recipients({
             {group?.candidateCount === 0
               ? 'Choisissez un autre groupe ou gardez un brouillon.'
               : count === 0
-                ? 'Aucun client ne peut recevoir ce message sur ce canal. Essayez un autre canal ou un autre groupe.'
-                : 'Seuls les clients ayant accepté ce canal sont retenus.'}
+                ? 'Aucun client de ce groupe n’a accepté de recevoir ce message. Essayez un autre groupe.'
+                : 'Seuls les clients ayant accepté vos messages sont retenus.'}
           </p>
           {(reasons.length > 0 ||
             !!group?.sample.length ||

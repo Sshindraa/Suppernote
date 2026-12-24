@@ -22,6 +22,10 @@ vi.mock('@/lib/api', () => ({
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+// SMS et WhatsApp sont masqués à l’écran : on les rouvre ici pour garder leur code testé.
+vi.mock('../../offered-channels', () => ({
+  channelChoices: () => ['EMAIL', 'SMS', 'WHATSAPP'],
+}));
 
 const segment = {
   id: 'segment-1',
@@ -99,17 +103,6 @@ describe('NewMarketingCampaignPage', () => {
       if (path === 'marketing/campaigns/campaign-1/preview') {
         return Promise.resolve({ data: campaignPreview });
       }
-      if (path === 'marketing/campaigns/campaign-1/test') {
-        return Promise.resolve({
-          data: {
-            mode: 'DRY_RUN',
-            providerContacted: false,
-            recipient: 'MANAGER',
-            reason: 'PROVIDER_TEST_NOT_WIRED',
-            preview: campaignPreview,
-          },
-        });
-      }
       if (path === 'marketing/campaigns/campaign-1/test-send') {
         return Promise.resolve({ data: { sentTo: 'gerant@example.test' } });
       }
@@ -139,7 +132,7 @@ describe('NewMarketingCampaignPage', () => {
     expect(apiMocks.post).not.toHaveBeenCalled();
   });
 
-  it('vérifie les destinataires, crée un brouillon unique et simule sans envoyer', async () => {
+  it('vérifie les destinataires et crée un brouillon unique sans envoyer', async () => {
     render(<NewMarketingCampaignPage />);
     await chooseGroup();
     expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/audience-preview', {
@@ -173,13 +166,10 @@ describe('NewMarketingCampaignPage', () => {
     expect(screen.getByText(/12 segments SMS/)).toHaveTextContent('SMS standard');
     expect(screen.getByText(/Estimation indisponible/)).toBeVisible();
     expect(screen.queryByText('Enregistrer le brouillon')).toBeNull();
-    click('Simuler l’envoi');
-    expect(await screen.findByText(/Simulation réussie/)).toBeVisible();
     expect(apiMocks.post.mock.calls.map(([url]) => url)).toEqual([
       'marketing/campaigns/audience-preview',
       'marketing/campaigns',
       'marketing/campaigns/campaign-1/preview',
-      'marketing/campaigns/campaign-1/test',
     ]);
   });
 
@@ -312,7 +302,7 @@ describe('NewMarketingCampaignPage', () => {
     expect(screen.getByRole('radio', { name: /Habitués/ })).toBeChecked();
     expect(screen.queryByText('Première visite récente')).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: /Une seule visite ces 30 derniers jours/ }));
-    expect(await screen.findByText(/Aucun client ne peut recevoir ce message/)).toBeVisible();
+    expect(await screen.findByText(/Aucun client de ce groupe n’a accepté/)).toBeVisible();
     expect(screen.queryByText(/Aucun client dans ce groupe/)).toBeNull();
   });
 
@@ -482,8 +472,7 @@ describe('NewMarketingCampaignPage', () => {
     expect(await screen.findByRole('heading', { name: 'Nouvelle campagne' })).toBeInTheDocument();
     await chooseCustomGroup();
 
-    expect(await screen.findByText('Clients candidats')).toBeInTheDocument();
-    expect(screen.getByText('12', { selector: 'p' })).toBeInTheDocument();
+    expect(await screen.findByText(/clients? recevr(a|ont) votre e-mail/)).toBeInTheDocument();
     expect(screen.getByText('Consentement non recueilli')).toBeInTheDocument();
     expect(screen.queryByText('NO_CONSENT')).toBeNull();
     expect(apiMocks.post).toHaveBeenCalledWith(

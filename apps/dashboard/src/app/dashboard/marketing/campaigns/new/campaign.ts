@@ -228,6 +228,6 @@ export function messageProblem(body: string, subject: string | null, channel: Ma
   if (/[{}«»]/.test(readable(content).replace(/«[^«»]+»/g, '')))
     return 'Vérifiez les champs de personnalisation du message.';
   if (withOptOut(body, channel).length > MAX_BODY_LENGTH[channel])
-    return 'Votre message est trop long. Raccourcissez-le ou changez de canal.';
+    return 'Votre message est trop long. Raccourcissez-le.';
   return '';
 }

@@ -177,7 +177,6 @@
       "REGULIER": "{count, plural, one {# cliente frecuente} other {# clientes frecuentes}}",
       "CONNU": "{count, plural, one {# cliente que ya vino} other {# clientes que ya vinieron}}"
     },
-    "candidates": "Clientes candidatos",
     "audience": "Destinatarios",
     "holdout": "Grupo de control (sin mensaje)",
     "sends": "Mensajes a enviar",
@@ -189,7 +188,7 @@
     "noCandidate": "Ningún cliente localizable para este servicio.",
     "noCandidateReasons": "Sin consentimiento: {noConsent} · Dados de baja: {optedOut} · Ya reservados ese día: {sameDay} · Reserva cercana: {nearby} · Límite de frecuencia: {frequency} · Baja probabilidad: {lowProbability}",
     "noEmptyPlaces": "Ninguna plaza libre probable: este servicio debería llenarse sin mensaje.",
-    "budgetExhausted": "El presupuesto de correos de hoy está agotado: elija el SMS o inténtelo mañana.",
+    "budgetExhausted": "El presupuesto de correos de hoy se ha agotado: inténtelo de nuevo mañana.",
     "subject": "Asunto",
     "body": "Mensaje",
     "bodyHelp": "Mantenga {reservationLink} y {unsubscribeUrl}: son obligatorios para enviar.",

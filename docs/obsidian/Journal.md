@@ -4609,3 +4609,11 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - Erreurs : « Failed to fetch » remplacé par un message français (reste une `TypeError`, les écrans de confirmation s'en servent), bandeau fermable, messages de table en français.
 - **2026-12-23 — [staging, essai gérant]** « La Cantine du Coin » ajoutée comme établissement du compte démo (staging en mode démo : une inscription n'y crée rien). Données fictives en `@example.com`, envois coupés, vérifiée à l'écran. Retrait : `retrait-essai-demo.sql` (fichiers du projet). Constat : après un 429 sur la liste des établissements, les écrans retombent sur le restaurant démo sans le signaler.
 - **2026-12-24 — [dépôt]** Ajout du banc d'évaluation des textes d'e-mails et SMS (`evals/`, jamais poussé jusqu'ici, sans les deux prompts copiés d'un outil tiers) et du guide `docs/runbooks/pilot-restaurant-launch.md` (rédigé le 8/12, non revérifié depuis). `mailbox.json` et `resp.json` ignorés par git.
+
+## 2026-12-24 — Essai gérant, points 10 à 16 (PR en brouillon)
+
+- Marketing : « N clients recevront votre e-mail », « Annoncer un plat » en premier, « Messages automatiques ».
+- SMS et WhatsApp masqués à l'écran seulement (`marketing/offered-channels.ts`) : un brouillon ou une règle qui les utilise les montre encore ; code et données intacts.
+- Brouillon : la confirmation vient sous les yeux, liens d'aperçu lisibles, « Simuler l'envoi » retiré (la route API reste).
+- Pilotage : « Demain : N couverts réservés ». Confirmation client depuis le site : mêmes couleurs que le formulaire.
+- Reste : « Walk-in » dans les écrans de la Salle (PR 917).

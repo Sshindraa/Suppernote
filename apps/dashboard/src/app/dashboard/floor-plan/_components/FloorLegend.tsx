@@ -5,12 +5,12 @@ const ENTRIES = [
   {
     table: 'border-2 border-floor-status-free/50 bg-floor-table-idle',
     label: 'Libre',
-    hint: 'Un repas a le temps de tenir.',
+    hint: 'Contour vert : un repas entier tient, même avant une résa.',
   },
   {
     table: 'border border-floor-table-muted/25 bg-floor-table-held',
     label: 'Résa',
-    hint: 'Libre pour l’instant, réservée à l’heure indiquée.',
+    hint: 'Sans contour : plus le temps d’un repas avant cette heure.',
   },
   {
     table: 'border-2 border-floor-status-upcoming bg-floor-table-held',

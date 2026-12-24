@@ -2426,11 +2426,17 @@ function TableCard({
                         : blocking
                           ? `Suivant ${nextTime}`
                           : endingSoon
-                            ? `Fin dans ${-overrunMinutes!} min`
+                            ? overrunMinutes === 0
+                              ? 'Fin maintenant'
+                              : `Fin dans ${-overrunMinutes!} min`
                             : `Fin ${liveEndTime}`
                       : liveState === 'late'
-                        ? `Retard ${formatMinutes(liveMinutes ?? 0)}`
-                        : `Dans ${liveMinutes ?? 0} min`}
+                        ? liveMinutes
+                          ? `Retard ${formatMinutes(liveMinutes)}`
+                          : 'Attendu maintenant'
+                        : liveMinutes
+                          ? `Dans ${liveMinutes} min`
+                          : 'Maintenant'}
                   </span>
                 )}
                 {isRound ? (

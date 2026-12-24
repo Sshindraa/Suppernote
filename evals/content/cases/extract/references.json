@@ -1,0 +1,84 @@
+{
+  "essai-j3-bilan": {
+    "reference": "Objet : Le Bistrot : votre essai Suppernote se termine vendredi 30 octobre\nPréheader : Suppernote a décroché 47 appels et pris 18 réservations pour vous (52 couverts). Ajoutez une carte pour que l’assistant continue après le 30 octobre.\n\nEssai gratuit\n\nLe Bistrot\n\n3 jours\nd’essai restants\n\nVotre essai touche à sa fin\n\nAjoutez une carte pour que l’assistant continue de répondre à vos clients après le vendredi 30 octobre.\n\nCe que Suppernote a fait pour vous\n\n47\n\nAppels\ndécrochés\n\n18\n\nRéservations\nprises\n\n52\n\nCouverts\nréservés\n\nAjouter ma carte → (https://suppernote.com/dashboard/settings#settings-plan)\n\nAucun prélèvement avant le 30 octobre · Sans engagement en mensuel\n\nSans carte, l’assistant cessera de décrocher le 30 octobre : pensez alors à désactiver le renvoi de votre ligne vers Suppernote. Vos réglages restent conservés."
+  },
+  "essai-j3-aucun-appel": {
+    "reference": "Objet : Le Bistrot : votre essai Suppernote se termine vendredi 30 octobre\nPréheader : Votre numéro Suppernote n’a encore reçu aucun appel : vérifiez le renvoi de votre ligne.\n\nEssai gratuit\n\nLe Bistrot\n\n3 jours\nd’essai restants\n\nVotre assistant attend son premier appel\n\nVotre essai se termine vendredi 30 octobre, et votre numéro Suppernote n’a encore reçu aucun appel.\n\nÀ faire maintenant\n\nActivez le renvoi de votre ligne\n\nLe plus souvent, le renvoi de votre numéro vers Suppernote n’est pas encore activé. Une fois fait, l’assistant décroche à votre place pendant le service, dès le premier appel.\n\nAjouter ma carte → (https://suppernote.com/dashboard/settings#settings-plan)\n\nAucun prélèvement avant le 30 octobre · Sans engagement en mensuel"
+  },
+  "essai-termine-service-suspendu": {
+    "reference": "Objet : Le Bistrot : votre assistant Suppernote ne répond plus\nPréheader : Votre essai gratuit est terminé. Vos réglages sont conservés : réactivez l’assistant en deux minutes.\n\nAssistant en pause\n\nLe Bistrot\n\nVotre assistant ne répond plus aux appels\n\nVotre essai gratuit est terminé : l’assistant ne décroche plus et vos clients ne peuvent plus réserver par téléphone avec Suppernote.\n\nPendant votre essai, voici ce qu’il a fait pour vous\n\n47\n\nAppels\ndécrochés\n\n18\n\nRéservations\nprises\n\n52\n\nCouverts\nréservés\n\nVotre ligne est-elle encore renvoyée vers Suppernote ?\n\nSi oui, vos clients entendent désormais un court message leur demandant de rappeler. Pour qu’ils vous joignent directement, désactivez ce renvoi chez votre opérateur, ou réactivez l’assistant.\n\nTout est conservé\n\nVos réglages, votre salle et votre fichier client restent en place. Choisissez une formule et l’assistant reprend immédiatement, sans rien reconfigurer.\n\nRéactiver mon assistant → (https://suppernote.com/pricing)\n\nReprise immédiate · Sans engagement en mensuel"
+  },
+  "abonnement-termine-service-suspendu": {
+    "reference": "Objet : Le Bistrot : votre assistant Suppernote ne répond plus\nPréheader : Votre abonnement Suppernote est terminé. Vos réglages sont conservés : réactivez l’assistant en deux minutes.\n\nAssistant en pause\n\nLe Bistrot\n\nVotre assistant ne répond plus aux appels\n\nVotre abonnement Suppernote est terminé : l’assistant ne décroche plus et vos clients ne peuvent plus réserver par téléphone avec Suppernote.\n\nVotre ligne est-elle encore renvoyée vers Suppernote ?\n\nSi oui, vos clients entendent désormais un court message leur demandant de rappeler. Pour qu’ils vous joignent directement, désactivez ce renvoi chez votre opérateur, ou réactivez l’assistant.\n\nTout est conservé\n\nVos réglages, votre salle et votre fichier client restent en place. Choisissez une formule et l’assistant reprend immédiatement, sans rien reconfigurer.\n\nRéactiver mon assistant → (https://suppernote.com/pricing)\n\nReprise immédiate · Sans engagement en mensuel"
+  },
+  "onboarding-salle-horaires": {
+    "reference": "Objet : Chez Suppernote : terminez la configuration de votre salle\n\nChez Suppernote, votre salle n’est pas encore prête\n\nVous avez commencé à configurer Chez Suppernote sur Suppernote. La prochaine étape : vos horaires de réservation.\n\nVotre salle (horaires, tables et règles) sert ensuite au téléphone comme à la réservation en ligne : vous la réglez une seule fois.\n\nReprendre la configuration → (https://suppernote.com/onboarding)"
+  },
+  "onboarding-deux-canaux": {
+    "reference": "Objet : Chez Suppernote : il vous reste deux canaux à activer\n\nChez Suppernote, votre salle est prête\n\nIl reste à activer deux canaux pour ouvrir votre espace Suppernote : le téléphone et la réservation en ligne. Vous les faites dans l’ordre de votre choix.\n\nChoisir mon canal → (https://suppernote.com/onboarding?step=canaux)"
+  },
+  "onboarding-un-canal-en-ligne": {
+    "reference": "Objet : Chez Suppernote : il vous reste un canal à activer\n\nChez Suppernote, votre salle est prête\n\nIl reste à activer la réservation en ligne pour ouvrir votre espace Suppernote.\n\nReprendre la configuration → (https://suppernote.com/onboarding?step=connect-identity)"
+  },
+  "onboarding-assistant-attend": {
+    "reference": "Objet : Chez Suppernote : entendez votre assistant\n\nVotre assistant vous attend\n\nLa configuration de Chez Suppernote est terminée. Pour entendre votre assistant, appelez votre numéro Suppernote depuis votre téléphone : 04 51 22 19 99.\n\nPour que vos clients tombent sur lui, renvoyez les appels de votre ligne vers ce numéro depuis votre opérateur.\n\nOuvrir mon espace → (https://suppernote.com/dashboard)"
+  },
+  "reputation-retour-prive": {
+    "reference": "Objet : Votre retour sur votre visite au restaurant Bistrot\n\nBonjour,\n\nComment s’est passée votre visite au restaurant Bistrot ? Votre retour privé aidera son équipe à améliorer votre accueil.\n\nPartager mon retour (https://api.suppernote.com/reputation/respond#TOKEN_EXEMPLE)\n\nCe retour est transmis uniquement à l’équipe du restaurant.\n\nNe plus recevoir ces demandes de retour (https://api.suppernote.com/reputation/unsubscribe#TOKEN_EXEMPLE)"
+  },
+  "confirmation-reservation-email": {
+    "reference": "Objet : Votre réservation au restaurant Chez Suppernote est confirmée\n\nVotre réservation est confirmée\n\nVous avez réservé une table au restaurant Chez Suppernote le mardi 27 octobre 2099 à 19:30 pour 2 personnes.\n\nPour modifier ou annuler, ouvrez votre réservation (https://suppernote.com/r#EXEMPLE_JETON.EXEMPLE_SIGNATURE), ou appelez le restaurant.\n\nRecevoir les offres et actualités du restaurant Chez Suppernote (https://api.suppernote.com/marketing/consent#TOKEN_EXEMPLE)"
+  },
+  "cadeau-recu-expediteur": {
+    "reference": "Objet : Reçu de votre carte cadeau — Chez Suppernote\n\nReçu de votre achat\n\nBonjour Alice,\n\nNous confirmons l'achat de votre carte cadeau chez Chez Suppernote.\n\nMontant 100€\nDestinataire Bob\nOccasion Anniversaire\n\nMessage : « Bon anniversaire ! »\n\nMerci pour votre achat."
+  },
+  "cadeau-recu-destinataire": {
+    "reference": "Objet : Vous avez reçu une carte cadeau de 100€ — Chez Suppernote\n\nVous avez reçu une carte cadeau ! 🎁\n\nBonjour Bob,\n\nAlice vous offre une carte cadeau de 100€ chez Chez Suppernote.\n\n« Bon anniversaire ! »\n\nVotre code cadeau\n\nSKR-TEST-01\n\nRéférence : gc_full_long_id_123\n\nTélécharger la carte cadeau (PDF) (https://cdn.example.com/gc-1.pdf)\n\nConsulter votre solde et réserver une table (https://suppernote.com/gift-card/SKR-TEST-01)\n\nLa réservation ne débite pas votre carte. Présentez ce code au restaurant pour régler votre addition."
+  },
+  "cadeau-cagnotte-prete": {
+    "reference": "Objet : Votre cagnotte est prête — 114€ chez Chez Suppernote\n\nVotre cagnotte est prête ! 🎁\n\nBonjour Bob,\n\nLa cagnotte « Cagnotte Bob » a été clôturée.\n\nTotal collecté 120€\nCommission Suppernote 6€\nMontant de votre carte cadeau 114€\n\nVotre code cadeau\n\nSKR-TEST-02\n\nRéférence : cg-full\n\nTélécharger la carte cadeau (PDF) (https://cdn.example.com/cg.pdf)\n\nConsulter votre solde et réserver une table (https://suppernote.com/gift-card/SKR-TEST-02)\n\nLa réservation ne débite pas votre carte. Présentez ce code au restaurant pour régler votre addition."
+  },
+  "cadeau-expiration-proche": {
+    "reference": "Objet : Votre carte cadeau Chez Suppernote expire bientôt\n\nVotre carte cadeau expire bientôt\n\nBonjour Bob,\n\nNous vous rappelons que votre carte cadeau chez Chez Suppernote expire le 31 décembre 2026.\n\nSolde restant 75€\nCode SKR-TEST-01\nExpire le 31 décembre 2026\n\nUtilisez votre code lors de votre prochaine réservation pour profiter de votre carte cadeau.\n\nTélécharger la carte (https://api.suppernote.com/public/gift-cards/SKR-TEST-01/pdf)\n\nSi vous ne pouvez pas utiliser votre carte cadeau avant l'expiration, contactez directement le restaurant."
+  },
+  "cadeau-remboursement-expediteur": {
+    "reference": "Objet : Remboursement carte cadeau Chez Suppernote\n\nRemboursement de votre carte cadeau\n\nBonjour Alice,\n\nNous vous confirmons le remboursement de votre carte cadeau chez Chez Suppernote.\n\nCarte SKR-TEST-01\nMontant remboursé 50€\n\nLe remboursement sera effectué sur votre moyen de paiement d'origine sous 5 à 10 jours ouvrés."
+  },
+  "cadeau-contribution-confirmee": {
+    "reference": "Objet : Confirmation de votre contribution — Cagnotte Bob\n\nMerci pour votre contribution ! 🎁\n\nBonjour Charlie,\n\nNous confirmons votre contribution de 25€ à la cagnotte « Cagnotte Bob » pour Bob chez Chez Suppernote.\n\nLe créateur de la cagnotte décidera quand la clôturer. À ce moment, le montant total collecté sera transformé en carte cadeau utilisable par Bob."
+  },
+  "cadeau-contribution-createur": {
+    "reference": "Objet : Nouvelle contribution — Cagnotte Bob (+30€)\n\nNouvelle contribution à votre cagnotte ! 🎉\n\nBonjour Bob,\n\nAlice vient de contribuer 30€ à votre cagnotte « Cagnotte Bob » pour Bob.\n\nVous pouvez clôturer la cagnotte à tout moment depuis votre dashboard Suppernote."
+  },
+  "liste-attente-sms": {
+    "reference": "Chez Suppernote : une table s'est libérée, votre réservation est confirmée le mercredi 14 janvier à 20:30 (4 pers.). Modifier ou annuler : +33123456789",
+    "vars": {
+      "restaurantName": "Chez Suppernote",
+      "date": "mercredi 14 janvier",
+      "time": "20:30",
+      "partySize": 4,
+      "restaurantPhone": "+33123456789"
+    }
+  },
+  "liste-attente-email": {
+    "reference": "Objet : Votre table chez Chez Suppernote est confirmée\n\nVotre table chez Chez Suppernote est confirmée\n\nBonne nouvelle !\n\nUne table s'est libérée chez Chez Suppernote. Votre réservation est confirmée le mercredi 14 janvier à 20:30 pour 4 personnes.\n\nPour modifier ou annuler votre réservation, appelez le restaurant au +33123456789."
+  },
+  "sms-confirmation-sans-lien": {
+    "reference": "Reservation confirmee - Chez Suppernote 18/10/2026 19:00 4pers. Annulation: appelez le restaurant."
+  },
+  "sms-recuperation-appel-lien": {
+    "reference": "Bonjour Jean, votre réservation chez Chez Suppernote n'est pas confirmée. Réservez ici : https://suppernote.com/restaurant/chez-sokar-demo/book"
+  },
+  "sms-recuperation-appel-telephone": {
+    "reference": "Bonjour, votre réservation chez Chez Suppernote n'est pas confirmée. Appelez le +33123456789 ou rappelez-nous."
+  },
+  "sms-garantie-carte-expiree": {
+    "reference": "Chez Test : sans carte enregistrée à temps, votre réservation du 20/11/2026 à 19h30 est annulée et la table libérée. Pour réserver, contactez le restaurant."
+  },
+  "sms-reactivation-modele": {
+    "reference": "Bonjour {{customer.firstName}}, cela fait un moment qu'on ne vous a pas vu chez {{restaurant.name}}. On serait ravis de vous revoir ! Réservez ici : {{reservationLink}} {{unsubscribeUrl}}"
+  },
+  "sms-places-libres-modele": {
+    "reference": "Bonjour {{customer.firstName}}, une table est disponible chez {{restaurant.name}} pour ce service. Réservez ici : {{reservationLink}} STOP : {{unsubscribeUrl}}"
+  }
+}

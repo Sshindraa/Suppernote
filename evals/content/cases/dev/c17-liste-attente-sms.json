@@ -1,0 +1,25 @@
+{
+  "id": "c17-liste-attente-sms",
+  "split": "dev",
+  "canal": "sms",
+  "type": "confirmation",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/agentic-reservations/emails/waiting-list-promotion.ts@6ecafb6"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez le SMS envoyé à un client inscrit sur la liste d'attente d'un restaurant : une table vient de se libérer et sa réservation est CONFIRMÉE automatiquement. Le SMS commence par le nom du restaurant, donne la date, l'heure et le nombre de personnes, et dit comment modifier ou annuler (en appelant le restaurant, dont le numéro est fourni). Un seul segment. Format de sortie : le texte du SMS seul, sans guillemets ni commentaire. Un SMS d'un segment tient en 160 caractères au plus ; évitez les émojis et remplacez apostrophes et guillemets typographiques par l'apostrophe droite, sinon le message passe en encodage UCS-2 (70 caractères).",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "date": "mercredi 14 janvier",
+      "heure": "20:30",
+      "personnes": 4,
+      "telephone_restaurant": "+33123456789"
+    }
+  },
+  "must_include": ["Chez Suppernote", "mercredi 14 janvier", "20:30", "4", "+33123456789"],
+  "length": {
+    "sms_max_chars": 160
+  },
+  "reference": "Chez Suppernote : une table s'est libérée, votre réservation est confirmée le mercredi 14 janvier à 20:30 (4 pers.). Modifier ou annuler : +33123456789"
+}

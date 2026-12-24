@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# reprise de run (un fichier par cas × run) : état de travail, pas un livrable
+runs/
+# Les sorties et preuves restent locales (dev et held-out).
+results/

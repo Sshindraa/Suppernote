@@ -1,0 +1,27 @@
+{
+  "id": "c21-sms-recuperation-appel-lien",
+  "split": "heldout",
+  "canal": "sms",
+  "type": "relance",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/shared/queue/workers/call-recovery.worker.ts@6ecafb6"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez le SMS unique envoyé à un appelant qui voulait réserver mais dont la réservation n'a pas abouti pendant l'appel (l'assistant n'a pas pu la finaliser). Il commence par une salutation avec le prénom, dit que la réservation chez le restaurant n'est pas confirmée et donne le lien de réservation en ligne pour la finaliser. Un seul segment. Ton : poli, direct, sans excuse excessive. Format de sortie : le texte du SMS seul, sans guillemets ni commentaire. Un SMS d'un segment tient en 160 caractères au plus ; évitez les émojis et remplacez apostrophes et guillemets typographiques par l'apostrophe droite, sinon le message passe en encodage UCS-2 (70 caractères).",
+  "data": {
+    "variables": {
+      "prenom_client": "Jean",
+      "restaurant": "Chez Suppernote",
+      "lien_reservation_en_ligne": "https://suppernote.com/restaurant/chez-sokar-demo/book"
+    }
+  },
+  "must_include": [
+    "Jean",
+    "Chez Suppernote",
+    "https://suppernote.com/restaurant/chez-sokar-demo/book"
+  ],
+  "length": {
+    "sms_max_chars": 160
+  },
+  "reference": "Bonjour Jean, votre réservation chez Chez Suppernote n'est pas confirmée. Réservez ici : https://suppernote.com/restaurant/chez-sokar-demo/book"
+}

@@ -1,0 +1,35 @@
+{
+  "id": "c14-cadeau-expiration-proche",
+  "split": "dev",
+  "canal": "email",
+  "type": "cadeau",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/gift-cards/gift-card-email.service.ts@795e07d"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail de rappel envoyé au bénéficiaire d'une carte cadeau lorsque sa date d'expiration approche et qu'il lui reste du solde. Il rappelle le restaurant, la date d'expiration, le solde restant et le code, invite à utiliser le code lors d'une prochaine réservation, propose de télécharger la carte et indique quoi faire s'il ne peut pas l'utiliser avant l'expiration (contacter directement le restaurant). Ton : aimable, informatif, sans pression. L'objet signale l'expiration prochaine et nomme le restaurant. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "destinataire": "Bob",
+      "date_expiration": "31 décembre 2026",
+      "solde_restant": "75€",
+      "montant_initial": "100€",
+      "code_court": "SKR-TEST-01",
+      "lien_pdf": "https://api.suppernote.com/public/gift-cards/SKR-TEST-01/pdf"
+    }
+  },
+  "must_include": [
+    "Bob",
+    "Chez Suppernote",
+    "31 décembre 2026",
+    "75€",
+    "SKR-TEST-01",
+    "https://api.suppernote.com/public/gift-cards/SKR-TEST-01/pdf"
+  ],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 800
+  },
+  "reference": "Objet : Votre carte cadeau Chez Suppernote expire bientôt\n\nVotre carte cadeau expire bientôt\n\nBonjour Bob,\n\nNous vous rappelons que votre carte cadeau chez Chez Suppernote expire le 31 décembre 2026.\n\nSolde restant 75€\nCode SKR-TEST-01\nExpire le 31 décembre 2026\n\nUtilisez votre code lors de votre prochaine réservation pour profiter de votre carte cadeau.\n\nTélécharger la carte (https://api.suppernote.com/public/gift-cards/SKR-TEST-01/pdf)\n\nSi vous ne pouvez pas utiliser votre carte cadeau avant l'expiration, contactez directement le restaurant."
+}

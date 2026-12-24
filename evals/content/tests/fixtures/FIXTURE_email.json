@@ -1,0 +1,16 @@
+{
+  "id": "FIXTURE-email-essai",
+  "split": "dev",
+  "canal": "email",
+  "type": "autre",
+  "source": { "kind": "test-fixture", "ref": "tests/fixtures (pas un cas d'éval)" },
+  "brief": "FIXTURE DE TEST. Prévenir le restaurateur que son essai se termine bientôt et lui demander de choisir une formule.",
+  "data": {
+    "restaurant": "Chez Marco",
+    "jours_restants": 3,
+    "lien": "https://app.example.test/essai"
+  },
+  "must_include": ["Chez Marco"],
+  "length": { "subject_max": 60, "body_max_chars": 260, "sms_max_chars": 160 },
+  "reference": "FIXTURE DE TEST — texte de référence factice qui ne doit jamais être montré au producteur."
+}

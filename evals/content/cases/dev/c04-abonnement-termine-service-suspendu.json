@@ -1,0 +1,35 @@
+{
+  "id": "c04-abonnement-termine-service-suspendu",
+  "split": "dev",
+  "canal": "email",
+  "type": "facturation",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/billing/billing-notification-emails.ts@0372c69"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail automatique envoyé au restaurateur lorsque son ABONNEMENT payant Suppernote vient de se terminer (résiliation, pas fin d'essai) : l'assistant ne décroche plus. Il n'y a aucune activité à rappeler : n'affichez pas de bilan chiffré. Objectif : l'informer des conséquences pour ses clients, le rassurer sur la conservation de ses données et l'amener à réactiver l'assistant. Ton : clair, sérieux, sans reproche. À rédiger : l'objet (avec le nom du restaurant) ; le préheader ; le texte de la pastille d'en-tête (état « en pause ») ; le nom du restaurant ; un titre ; une phrase d'accroche ; deux encadrés (renvoi de ligne, conservation des données) ; le bouton (libellé et lien) ; une ligne de réassurance. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), deuxième ligne « Préheader : … » (texte d'aperçu affiché dans la boîte de réception), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Le Bistrot",
+      "origine_fin_de_service": "fin d'un abonnement payant (résiliation)",
+      "bilan_essai": {
+        "appels_decroches": 0,
+        "reservations_prises": 0,
+        "couverts_reserves": 0
+      },
+      "lien_bouton": "https://suppernote.com/pricing",
+      "faits": [
+        "l'assistant ne décroche plus : plus aucune réservation par téléphone via Suppernote pour les clients du restaurant",
+        "si la ligne du restaurant est encore renvoyée vers Suppernote, les clients entendent un court message leur demandant de rappeler ; pour qu'ils joignent directement le restaurant, il faut désactiver ce renvoi chez l'opérateur, ou réactiver l'assistant",
+        "les réglages, la salle et le fichier client restent en place ; en choisissant une formule, l'assistant reprend immédiatement sans rien reconfigurer",
+        "formule mensuelle sans engagement ; reprise immédiate"
+      ]
+    }
+  },
+  "must_include": ["Le Bistrot", "https://suppernote.com/pricing"],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 1400
+  },
+  "reference": "Objet : Le Bistrot : votre assistant Suppernote ne répond plus\nPréheader : Votre abonnement Suppernote est terminé. Vos réglages sont conservés : réactivez l’assistant en deux minutes.\n\nAssistant en pause\n\nLe Bistrot\n\nVotre assistant ne répond plus aux appels\n\nVotre abonnement Suppernote est terminé : l’assistant ne décroche plus et vos clients ne peuvent plus réserver par téléphone avec Suppernote.\n\nVotre ligne est-elle encore renvoyée vers Suppernote ?\n\nSi oui, vos clients entendent désormais un court message leur demandant de rappeler. Pour qu’ils vous joignent directement, désactivez ce renvoi chez votre opérateur, ou réactivez l’assistant.\n\nTout est conservé\n\nVos réglages, votre salle et votre fichier client restent en place. Choisissez une formule et l’assistant reprend immédiatement, sans rien reconfigurer.\n\nRéactiver mon assistant → (https://suppernote.com/pricing)\n\nReprise immédiate · Sans engagement en mensuel"
+}

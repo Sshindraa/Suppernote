@@ -1,0 +1,27 @@
+{
+  "id": "c11-cadeau-recu-expediteur",
+  "split": "dev",
+  "canal": "email",
+  "type": "cadeau",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/gift-cards/gift-card-email.service.ts@795e07d"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail de reçu envoyé à la personne qui vient d'ACHETER une carte cadeau pour un restaurant (l'expéditeur). Il confirme l'achat, récapitule le montant, le destinataire, l'occasion et rappelle le message personnel qui accompagne la carte, puis remercie. Le code de la carte n'y figure pas (il est envoyé séparément au destinataire). Ton : simple, chaleureux, sobre. L'objet nomme le restaurant. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "expediteur": "Alice",
+      "destinataire": "Bob",
+      "montant": "100€",
+      "occasion": "Anniversaire",
+      "message_personnel": "Bon anniversaire !"
+    }
+  },
+  "must_include": ["Alice", "Bob", "100€", "Chez Suppernote", "Anniversaire", "Bon anniversaire !"],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 600
+  },
+  "reference": "Objet : Reçu de votre carte cadeau — Chez Suppernote\n\nReçu de votre achat\n\nBonjour Alice,\n\nNous confirmons l'achat de votre carte cadeau chez Chez Suppernote.\n\nMontant 100€\nDestinataire Bob\nOccasion Anniversaire\n\nMessage : « Bon anniversaire ! »\n\nMerci pour votre achat."
+}

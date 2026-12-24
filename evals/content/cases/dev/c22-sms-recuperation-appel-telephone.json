@@ -1,0 +1,23 @@
+{
+  "id": "c22-sms-recuperation-appel-telephone",
+  "split": "dev",
+  "canal": "sms",
+  "type": "relance",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/shared/queue/workers/call-recovery.worker.ts@6ecafb6"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez le SMS unique envoyé à un appelant qui voulait réserver mais dont la réservation n'a pas abouti pendant l'appel. Le prénom de l'appelant est inconnu (salutation sans prénom) et le restaurant n'a pas de page de réservation en ligne : le SMS dit que la réservation n'est pas confirmée et invite à appeler le restaurant au numéro fourni ou à rappeler. Un seul segment. Format de sortie : le texte du SMS seul, sans guillemets ni commentaire. Un SMS d'un segment tient en 160 caractères au plus ; évitez les émojis et remplacez apostrophes et guillemets typographiques par l'apostrophe droite, sinon le message passe en encodage UCS-2 (70 caractères).",
+  "data": {
+    "variables": {
+      "prenom_client": null,
+      "restaurant": "Chez Suppernote",
+      "telephone_restaurant": "+33123456789"
+    }
+  },
+  "must_include": ["Chez Suppernote", "+33123456789"],
+  "length": {
+    "sms_max_chars": 160
+  },
+  "reference": "Bonjour, votre réservation chez Chez Suppernote n'est pas confirmée. Appelez le +33123456789 ou rappelez-nous."
+}

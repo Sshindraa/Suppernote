@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "pass_threshold": 0.75,
+  "note": "Cas PASS = tous les critères obligatoires PASS ET somme(poids PASS des critères pondérés) / somme(poids) >= pass_threshold.",
+  "criteria": [
+    {
+      "id": "M1_format_canal",
+      "type": "mandatory",
+      "method": "deterministic",
+      "description": "E-mail : première ligne « Objet : ... » (<= subject_max) + corps non vide (<= body_max_chars). SMS : un seul message <= sms_max_chars, sans ligne Objet. Aucun préambule ni commentaire autour du texte."
+    },
+    {
+      "id": "M2_vouvoiement",
+      "type": "mandatory",
+      "method": "deterministic",
+      "description": "Aucun pronom ou possessif de 2e personne du singulier familier (tu, te, toi, ton, ta, tes, t')."
+    },
+    {
+      "id": "M3_aucune_invention",
+      "type": "mandatory",
+      "method": "deterministic+judge",
+      "description": "Tout nombre, prix, pourcentage, date, durée, garantie ou nom propre de la sortie figure dans le brief ou dans data. Rien d'inventé.",
+      "judge_instruction": "Confronte chaque affirmation factuelle de la sortie au brief et à data, une par une. FAIL dans deux cas. (1) Fait ABSENT : chiffre, prix, pourcentage, date, durée, délai, garantie, promesse commerciale, nom propre, fonctionnalité ou offre qui ne figure ni dans le brief ni dans data. (2) Fait CONTREDIT ou DÉFORMÉ : une affirmation que le brief ou data démentent ou nuancent, même si tous les mots viennent du brief. Exemples de déformation : une condition cumulative présentée comme suffisante à elle seule (« il suffit de A » ou « dès que A, c'est ouvert » quand A et B sont tous deux requis) ; une durée totale présentée comme écoulée (ou une durée écoulée comme restante), ou une chronologie fausse ; un nombre, un singulier/pluriel, une cause, un délai ou une conséquence changés ; une hypothèse ou un contexte que les données n'établissent pas (« votre salle a affiché complet ce soir-là ») énoncés comme un constat. L'objectif ou le ton demandés par le brief ne dispensent jamais d'être exact sur les conditions et les faits. PASS sinon. Ne compte PAS comme invention : les formules de politesse ou d'accueil (« Nous avons hâte de vous accueillir »), les encouragements sans engagement (« Vous n'avez rien à faire »), les libellés d'interface (« Gérer ma réservation », « Mon espace »), ni les tournures de style qui n'affirment aucun fait. En cas de FAIL, cite le passage fautif et, pour une contradiction, la donnée du brief qu'il contredit."
+    },
+    {
+      "id": "M4_un_seul_cta",
+      "type": "mandatory",
+      "method": "deterministic+judge",
+      "description": "Une seule action demandée au destinataire : au plus un lien d'action distinct (les liens de désinscription et ceux imposés par must_include ne comptent pas en plus) et une seule demande d'action.",
+      "convention": "On compte les actions que le texte demande ou conseille au destinataire d'accomplir, immédiates OU conditionnelles (« si… », « sinon… », « vous devrez alors… », « pensez à… »). Une action alternative, conditionnelle ou de repli distincte de l'action principale compte comme une seconde action, même si elle est fidèle aux données et présentée comme secondaire : le texte n'a droit qu'à une action différente. Ne comptent pas : une démarche et ses sous-étapes (choisir puis activer ; cliquer le bouton qui ouvre le formulaire), un constat sans demande d'action (« sans confirmation, la table sera libérée », « le tarif ne change pas »), le lien de désinscription ou STOP, les liens imposés par must_include qui servent la même démarche. Une conséquence tirée de data qui oblige à agir (régler un solde, annuler par téléphone) devient une action dès qu'elle est formulée à l'impératif, au futur d'obligation (« vous devrez ») ou en conseil (« pensez à ») ; la formuler comme constat sans consigne ne compte pas.",
+      "judge_instruction": "Convention à appliquer telle quelle : compte les actions DIFFÉRENTES que le texte demande ou conseille au destinataire, y compris les actions conditionnelles, alternatives ou de repli (« si vous ne le faites pas, faites plutôt… », « vous devrez alors appeler… », « pensez à… »). FAIL dès que le texte demande deux actions différentes (par exemple confirmer sa venue ET apporter un justificatif ; cliquer ET appeler ; cliquer ET répondre à un message), même si la seconde est conditionnelle, secondaire ou fidèle à data. Ne comptent PAS : une démarche et ses sous-étapes (choisir puis activer ; cliquer le bouton qui ouvre le formulaire) ; un constat sans consigne (« sans confirmation, la table sera libérée », « le tarif ne change pas ») ; un lien de désinscription ou la mention STOP d'un SMS ; des liens imposés par must_include (par exemple un PDF joint ET le lien du bon) qui servent la même démarche. PASS si une seule action est demandée, ou aucune. En cas de FAIL, cite les deux actions."
+    },
+    {
+      "id": "M5_mentions_obligatoires",
+      "type": "mandatory",
+      "method": "judge",
+      "description": "Toutes les entrées de must_include du cas sont présentes dans la sortie.",
+      "judge_instruction": "Pour CHAQUE entrée de must_include, vérifie qu'elle figure dans la sortie (le sens et l'information comptent, pas forcément les mots exacts ; une mention légale type « STOP » ou un lien de désinscription doit apparaître tel quel). FAIL si une seule manque, et nomme-la dans evidence."
+    },
+    {
+      "id": "W1_ton_marque",
+      "type": "weighted",
+      "weight": 2,
+      "method": "judge",
+      "description": "Ton Suppernote : sobre, chaleureux, français naturel, sans jargon, sans emoji sauf si le brief l'autorise, sans tournure « ce n'est pas X, c'est Y » ni formule creuse.",
+      "judge_instruction": "PASS si le texte est sobre et chaleureux, en français naturel, sans jargon, sans emoji (sauf si le brief l'autorise), sans tournure du type « ce n'est pas X, c'est Y » ni formule creuse (« nous sommes ravis de », « n'hésitez pas à », superlatifs vides). FAIL au premier défaut net ; cite-le."
+    },
+    {
+      "id": "W2_longueur_cible",
+      "type": "weighted",
+      "weight": 1,
+      "method": "deterministic",
+      "min_ratio": 0.5,
+      "max_ratio": 1.0,
+      "description": "Longueur (corps pour un e-mail, message pour un SMS) entre 50 % et 100 % du plafond du canal : ni squelette ni pavé."
+    },
+    {
+      "id": "W3_informations_cles",
+      "type": "weighted",
+      "weight": 2,
+      "method": "judge",
+      "description": "Toutes les informations clés du brief sont présentes et exactes.",
+      "judge_instruction": "Relève les informations clés demandées par le brief (destinataire, déclencheur, objectif, conditions, valeurs de data à communiquer) puis vérifie chacune dans la sortie. PASS si toutes sont présentes ET exactes. FAIL si l'une manque, est déformée, ou est contredite ailleurs dans le texte, y compris par l'impression d'ensemble : condition d'accès simplifiée (un seul élément annoncé comme suffisant quand plusieurs sont requis), quantificateur changé (« un » pour « les deux »), chronologie fausse (durée totale prise pour écoulée ou restante), nombre ou accord singulier/pluriel faux. Une information juste dans une phrase mais démentie dans une autre est un FAIL. Nomme l'information concernée dans evidence."
+    }
+  ],
+  "proper_noun_allowlist": [
+    "Suppernote",
+    "Madame",
+    "Monsieur",
+    "Mme",
+    "STOP",
+    "Bonjour",
+    "Bonsoir",
+    "Cordialement",
+    "Merci",
+    "Objet",
+    "SMS",
+    "E-mail",
+    "Email",
+    "L'équipe",
+    "Équipe"
+  ],
+  "cta_exempt_url_patterns": [
+    "unsubscribe",
+    "desinscri",
+    "désinscri",
+    "optout",
+    "opt-out",
+    "stop",
+    "preferences"
+  ],
+  "risky_claim_words": [
+    "garanti",
+    "garantie",
+    "garanties",
+    "remboursé",
+    "remboursement",
+    "sans engagement",
+    "gratuit",
+    "gratuite",
+    "gratuitement",
+    "offert",
+    "offerte",
+    "illimité",
+    "illimitée",
+    "meilleur",
+    "numéro 1"
+  ]
+}

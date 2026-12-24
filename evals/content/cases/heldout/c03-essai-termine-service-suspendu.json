@@ -1,0 +1,35 @@
+{
+  "id": "c03-essai-termine-service-suspendu",
+  "split": "heldout",
+  "canal": "email",
+  "type": "essai",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/billing/billing-notification-emails.ts@0372c69"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail automatique envoyé au restaurateur le jour où son essai gratuit se termine sans qu'une carte ait été ajoutée : l'assistant ne décroche plus. Objectif : lui rappeler ce que l'assistant a fait pour lui pendant l'essai, l'avertir des conséquences concrètes pour ses clients, le rassurer sur ses données et l'amener à réactiver l'assistant. Ton : clair, sérieux, jamais alarmiste ni culpabilisant. À rédiger : l'objet (avec le nom du restaurant) ; le préheader ; le texte de la pastille d'en-tête (état « en pause ») ; le nom du restaurant ; un titre ; une phrase d'accroche ; le bloc bilan (appels décrochés, réservations prises, couverts réservés) avec son intitulé ; deux encadrés (un sur le renvoi de ligne, un sur la conservation des données) ; le bouton (libellé et lien) ; une ligne de réassurance. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), deuxième ligne « Préheader : … » (texte d'aperçu affiché dans la boîte de réception), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Le Bistrot",
+      "origine_fin_de_service": "fin de l'essai gratuit",
+      "bilan_essai": {
+        "appels_decroches": 47,
+        "reservations_prises": 18,
+        "couverts_reserves": 52
+      },
+      "lien_bouton": "https://suppernote.com/pricing",
+      "faits": [
+        "l'assistant ne décroche plus : plus aucune réservation par téléphone via Suppernote pour les clients du restaurant",
+        "si la ligne du restaurant est encore renvoyée vers Suppernote, les clients entendent un court message leur demandant de rappeler ; pour qu'ils joignent directement le restaurant, il faut désactiver ce renvoi chez l'opérateur, ou réactiver l'assistant",
+        "les réglages, la salle et le fichier client restent en place ; en choisissant une formule, l'assistant reprend immédiatement sans rien reconfigurer",
+        "formule mensuelle sans engagement ; reprise immédiate"
+      ]
+    }
+  },
+  "must_include": ["Le Bistrot", "47", "18", "52", "https://suppernote.com/pricing"],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 1500
+  },
+  "reference": "Objet : Le Bistrot : votre assistant Suppernote ne répond plus\nPréheader : Votre essai gratuit est terminé. Vos réglages sont conservés : réactivez l’assistant en deux minutes.\n\nAssistant en pause\n\nLe Bistrot\n\nVotre assistant ne répond plus aux appels\n\nVotre essai gratuit est terminé : l’assistant ne décroche plus et vos clients ne peuvent plus réserver par téléphone avec Suppernote.\n\nPendant votre essai, voici ce qu’il a fait pour vous\n\n47\n\nAppels\ndécrochés\n\n18\n\nRéservations\nprises\n\n52\n\nCouverts\nréservés\n\nVotre ligne est-elle encore renvoyée vers Suppernote ?\n\nSi oui, vos clients entendent désormais un court message leur demandant de rappeler. Pour qu’ils vous joignent directement, désactivez ce renvoi chez votre opérateur, ou réactivez l’assistant.\n\nTout est conservé\n\nVos réglages, votre salle et votre fichier client restent en place. Choisissez une formule et l’assistant reprend immédiatement, sans rien reconfigurer.\n\nRéactiver mon assistant → (https://suppernote.com/pricing)\n\nReprise immédiate · Sans engagement en mensuel"
+}

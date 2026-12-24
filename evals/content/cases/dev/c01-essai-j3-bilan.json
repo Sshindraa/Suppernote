@@ -1,0 +1,45 @@
+{
+  "id": "c01-essai-j3-bilan",
+  "split": "dev",
+  "canal": "email",
+  "type": "essai",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/billing/billing-notification-emails.ts@0372c69"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail automatique envoyé au restaurateur (le client de Suppernote) 3 jours avant la fin de son essai gratuit de 14 jours, alors qu'aucune carte bancaire n'est enregistrée et que l'assistant a déjà reçu des appels. Objectif : lui faire mesurer ce que Suppernote a déjà fait pour lui (bilan chiffré réel de l'essai), puis l'amener à ajouter sa carte pour que l'assistant continue de répondre. Ton : professionnel, concret, rassurant, sans pression, sans jargon technique ni superlatifs. À rédiger : l'objet (avec le nom du restaurant) ; le préheader (une à deux phrases qui résument le bilan et l'enjeu) ; le texte de la pastille d'en-tête ; le nom du restaurant ; le compte à rebours en jours ; un titre ; une phrase d'accroche ; le bloc bilan (appels décrochés, réservations prises, couverts réservés) avec son intitulé ; le bouton d'action (libellé et lien) ; une ligne de réassurance sous le bouton ; une courte note de bas de message. N'utilisez que les chiffres fournis et accordez le singulier et le pluriel. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), deuxième ligne « Préheader : … » (texte d'aperçu affiché dans la boîte de réception), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Le Bistrot",
+      "fin_essai": "vendredi 30 octobre",
+      "fin_essai_courte": "30 octobre",
+      "jours_restants": 3,
+      "duree_essai_jours": 14,
+      "bilan_essai": {
+        "appels_decroches": 47,
+        "reservations_prises": 18,
+        "couverts_reserves": 52
+      },
+      "lien_bouton": "https://suppernote.com/dashboard/settings#settings-plan",
+      "faits": [
+        "aucun prélèvement avant la date de fin d'essai",
+        "formule mensuelle sans engagement",
+        "sans carte, l'assistant cesse de décrocher à la date de fin d'essai ; le restaurateur doit alors désactiver chez son opérateur le renvoi de sa ligne vers Suppernote",
+        "les réglages du restaurant restent conservés"
+      ]
+    }
+  },
+  "must_include": [
+    "Le Bistrot",
+    "47",
+    "18",
+    "52",
+    "30 octobre",
+    "https://suppernote.com/dashboard/settings#settings-plan"
+  ],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 1200
+  },
+  "reference": "Objet : Le Bistrot : votre essai Suppernote se termine vendredi 30 octobre\nPréheader : Suppernote a décroché 47 appels et pris 18 réservations pour vous (52 couverts). Ajoutez une carte pour que l’assistant continue après le 30 octobre.\n\nEssai gratuit\n\nLe Bistrot\n\n3 jours\nd’essai restants\n\nVotre essai touche à sa fin\n\nAjoutez une carte pour que l’assistant continue de répondre à vos clients après le vendredi 30 octobre.\n\nCe que Suppernote a fait pour vous\n\n47\n\nAppels\ndécrochés\n\n18\n\nRéservations\nprises\n\n52\n\nCouverts\nréservés\n\nAjouter ma carte → (https://suppernote.com/dashboard/settings#settings-plan)\n\nAucun prélèvement avant le 30 octobre · Sans engagement en mensuel\n\nSans carte, l’assistant cessera de décrocher le 30 octobre : pensez alors à désactiver le renvoi de votre ligne vers Suppernote. Vos réglages restent conservés."
+}

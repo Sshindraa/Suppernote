@@ -1,0 +1,29 @@
+{
+  "id": "c09-reputation-retour-prive",
+  "split": "heldout",
+  "canal": "email",
+  "type": "reputation",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/reputation/reputation-email.service.ts@63001c1"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail envoyé 24 heures après une visite honorée à un client d'un restaurant pour lui demander un retour PRIVÉ sur sa visite. C'est un message de service : aucune publicité, aucun lien vers Google ou une autre plateforme d'avis, aucune redirection selon la note donnée. Le retour n'est transmis qu'à l'équipe du restaurant, qui s'en sert pour améliorer l'accueil ; dites-le au client. Le prénom du client n'est pas connu : salutation sans nom. Le message doit comporter un lien pour partager le retour et, séparé, un lien pour ne plus recevoir ces demandes (obligatoire). Ton : simple, courtois, court. L'objet doit tenir sur une ligne et nommer le restaurant. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Bistrot",
+      "delai_apres_visite": "24 heures",
+      "lien_partager_le_retour": "https://api.suppernote.com/reputation/respond#TOKEN_EXEMPLE",
+      "lien_ne_plus_recevoir": "https://api.suppernote.com/reputation/unsubscribe#TOKEN_EXEMPLE"
+    }
+  },
+  "must_include": [
+    "Bistrot",
+    "https://api.suppernote.com/reputation/respond#TOKEN_EXEMPLE",
+    "https://api.suppernote.com/reputation/unsubscribe#TOKEN_EXEMPLE"
+  ],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 600
+  },
+  "reference": "Objet : Votre retour sur votre visite au restaurant Bistrot\n\nBonjour,\n\nComment s’est passée votre visite au restaurant Bistrot ? Votre retour privé aidera son équipe à améliorer votre accueil.\n\nPartager mon retour (https://api.suppernote.com/reputation/respond#TOKEN_EXEMPLE)\n\nCe retour est transmis uniquement à l’équipe du restaurant.\n\nNe plus recevoir ces demandes de retour (https://api.suppernote.com/reputation/unsubscribe#TOKEN_EXEMPLE)"
+}

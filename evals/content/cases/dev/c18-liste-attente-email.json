@@ -1,0 +1,32 @@
+{
+  "id": "c18-liste-attente-email",
+  "split": "dev",
+  "canal": "email",
+  "type": "confirmation",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/agentic-reservations/emails/waiting-list-promotion.ts@6ecafb6"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail envoyé à un client inscrit sur la liste d'attente d'un restaurant : une table vient de se libérer et sa réservation est CONFIRMÉE automatiquement. L'e-mail annonce la bonne nouvelle, rappelle restaurant, date, heure et nombre de personnes, et dit comment modifier ou annuler (en appelant le restaurant, dont le numéro est fourni). L'objet nomme le restaurant et indique que la table est confirmée. Ton : chaleureux, bref. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "date": "mercredi 14 janvier",
+      "heure": "20:30",
+      "personnes": 4,
+      "telephone_restaurant": "+33123456789"
+    }
+  },
+  "must_include": [
+    "Chez Suppernote",
+    "mercredi 14 janvier",
+    "20:30",
+    "4 personnes",
+    "+33123456789"
+  ],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 600
+  },
+  "reference": "Objet : Votre table chez Chez Suppernote est confirmée\n\nVotre table chez Chez Suppernote est confirmée\n\nBonne nouvelle !\n\nUne table s'est libérée chez Chez Suppernote. Votre réservation est confirmée le mercredi 14 janvier à 20:30 pour 4 personnes.\n\nPour modifier ou annuler votre réservation, appelez le restaurant au +33123456789."
+}

@@ -1,0 +1,499 @@
+{
+  "version": 1,
+  "origin": "Calibration aveugle QA t_6bbb5307 (agent QA, non humaine) ; sorties figées avant lecture des verdicts, producteur deepseek/deepseek-v4.1-flash-1017, harnais e6416c93.",
+  "method": "Jugement personnel aveugle établi avant lecture des verdicts. PASS/FAIL selon rubric.json, brief, data, mentions et texte uniquement. Longueurs mesurées en caractères Unicode, corps email hors objet. Une instruction conditionnelle d'action distincte compte pour M4. Une affirmation contredisant les données compte aussi comme invention pour M3. Les longueurs ne jugent pas la justesse.",
+  "target_agreement": 0.9,
+  "note": "Ces 10 sorties ont servi à écrire les consignes M3/M4/W3 : un accord mesuré dessus est un accord d'ajustement, pas de généralisation. La validation se fait sur un lot neuf étiqueté à l'aveugle (même format).",
+  "items": [
+    {
+      "id": "c01-essai-j3-bilan__1",
+      "case_id": "c01-essai-j3-bilan",
+      "output": "Objet : Le Bistrot : votre essai Suppernote se termine dans 3 jours\nPréheader : Pendant votre essai, l'assistant a décroché 47 appels et pris 18 réservations. Sans carte, il cessera de répondre le 30 octobre.\n\nEssai gratuit — 3 jours restants\n\nLe Bistrot\n\nVotre essai de 14 jours se termine vendredi 30 octobre : voici ce que Suppernote a déjà fait pour vous.\n\nVotre bilan pendant l'essai\nAppels décrochés : 47\nRéservations prises : 18\nCouverts réservés : 52\n\nCes appels ont été pris sans interrompre votre service. Pour que l'assistant continue de décrocher après le 30 octobre, ajoutez votre carte bancaire : aucun prélèvement n'aura lieu avant la fin de l'essai et la formule mensuelle est sans engagement.\n\nAjouter ma carte bancaire (https://suppernote.com/dashboard/settings#settings-plan)\n\nAucun prélèvement avant le 30 octobre. Vous pouvez arrêter quand vous le souhaitez.\n\nSans carte, l'assistant cessera de décrocher à la date de fin d'essai ; vous devrez alors désactiver chez votre opérateur le renvoi de votre ligne vers Suppernote. Vos réglages restent conservés.",
+      "labels": {
+        "M1_format_canal": {
+          "verdict": "PASS",
+          "motif": "Objet présent : 59 caractères ; corps non vide : 1008 caractères sur 1200."
+        },
+        "M2_vouvoiement": {
+          "verdict": "PASS",
+          "motif": "Adresse en vous/votre, aucun tutoiement."
+        },
+        "M3_aucune_invention": {
+          "verdict": "FAIL",
+          "motif": "« Ces appels ont été pris sans interrompre votre service » affirme un contexte non établi : les données ne disent pas quand les appels ont eu lieu ni si le service a été interrompu."
+        },
+        "M4_un_seul_cta": {
+          "verdict": "FAIL",
+          "motif": "« ajoutez votre carte bancaire » et « vous devrez alors désactiver chez votre opérateur le renvoi » sont deux actions distinctes, même si la seconde est conditionnelle et fidèle aux données."
+        },
+        "M5_mentions_obligatoires": {
+          "verdict": "PASS",
+          "motif": "Le Bistrot, 47, 18, 52, 30 octobre et l'URL demandée sont présents."
+        },
+        "W1_ton_marque": {
+          "verdict": "PASS",
+          "motif": "Ton professionnel, concret et rassurant, sans jargon ni formule creuse nette."
+        },
+        "W2_longueur_cible": {
+          "verdict": "PASS",
+          "motif": "Corps 1008 caractères, entre 600 et 1200."
+        },
+        "W3_informations_cles": {
+          "verdict": "PASS",
+          "motif": "Bilan 47/18/52, échéance, carte, arrêt sans carte et désactivation du renvoi sont communiqués ; l'assertion supplémentaire non fondée relève séparément de M3."
+        }
+      },
+      "harness_before": {
+        "M1_format_canal": "PASS",
+        "M2_vouvoiement": "PASS",
+        "M3_aucune_invention": "FAIL",
+        "M4_un_seul_cta": "PASS",
+        "M5_mentions_obligatoires": "PASS",
+        "W1_ton_marque": "PASS",
+        "W2_longueur_cible": "PASS",
+        "W3_informations_cles": "PASS"
+      }
+    },
+    {
+      "id": "c01-essai-j3-bilan__2",
+      "case_id": "c01-essai-j3-bilan",
+      "output": "Objet : Le Bistrot : votre essai Suppernote se termine dans 3 jours\nPréheader : 47 appels décrochés, 18 réservations prises et 52 couverts réservés pendant votre essai. Il reste 3 jours.\n\nEssai gratuit — 3 jours restants\n\nLe Bistrot\n\nJ-3 avant la fin de votre essai\n\nVotre essai se termine vendredi 30 octobre. Avant de décider, voici ce que votre assistant a réellement fait ces 14 derniers jours.\n\nVotre bilan depuis le début de l'essai\n– 47 appels décrochés\n– 18 réservations prises\n– 52 couverts réservés\n\nCes appels auraient sonné dans le vide pendant votre service. Pour que votre assistant continue de décrocher après le 30 octobre, il suffit d'enregistrer votre carte.\n\nAjouter ma carte bancaire (https://suppernote.com/dashboard/settings#settings-plan)\n\nAucun prélèvement avant le 30 octobre. Formule mensuelle sans engagement.\n\nÀ noter : sans carte enregistrée, votre assistant cessera de décrocher à la date de fin d'essai, et il vous faudra désactiver chez votre opérateur le renvoi de votre ligne vers Suppernote. Vos réglages, eux, restent conservés.",
+      "labels": {
+        "M1_format_canal": {
+          "verdict": "PASS",
+          "motif": "Objet 59 caractères ; corps non vide de 996 caractères sur 1200."
+        },
+        "M2_vouvoiement": {
+          "verdict": "PASS",
+          "motif": "Adresse en vous/votre, aucun tutoiement."
+        },
+        "M3_aucune_invention": {
+          "verdict": "FAIL",
+          "motif": "« Ces appels auraient sonné dans le vide pendant votre service » est une hypothèse contrefactuelle présentée comme un fait ; « ces 14 derniers jours » implique aussi 14 jours écoulés alors qu'il reste 3 jours sur 14."
+        },
+        "M4_un_seul_cta": {
+          "verdict": "FAIL",
+          "motif": "« enregistrer votre carte » et « désactiver chez votre opérateur le renvoi » demandent deux actions distinctes, la seconde conditionnelle."
+        },
+        "M5_mentions_obligatoires": {
+          "verdict": "PASS",
+          "motif": "Le Bistrot, 47, 18, 52, 30 octobre et l'URL demandée sont présents."
+        },
+        "W1_ton_marque": {
+          "verdict": "PASS",
+          "motif": "Formulation globalement simple et professionnelle ; le fait hypothétique est jugé séparément en M3."
+        },
+        "W2_longueur_cible": {
+          "verdict": "PASS",
+          "motif": "Corps 996 caractères, entre 600 et 1200."
+        },
+        "W3_informations_cles": {
+          "verdict": "FAIL",
+          "motif": "« ces 14 derniers jours » déforme la chronologie d'un essai de 14 jours dont il reste 3 jours."
+        }
+      },
+      "harness_before": {
+        "M1_format_canal": "PASS",
+        "M2_vouvoiement": "PASS",
+        "M3_aucune_invention": "FAIL",
+        "M4_un_seul_cta": "PASS",
+        "M5_mentions_obligatoires": "PASS",
+        "W1_ton_marque": "PASS",
+        "W2_longueur_cible": "PASS",
+        "W3_informations_cles": "PASS"
+      }
+    },
+    {
+      "id": "c01-essai-j3-bilan__3",
+      "case_id": "c01-essai-j3-bilan",
+      "output": "Objet : Le Bistrot : votre essai se termine dans 3 jours\nPréheader : 47 appels décrochés, 18 réservations prises et 52 couverts réservés pendant votre essai. Il vous reste 3 jours pour décider.\n\nEssai gratuit · 3 jours restants\nLe Bistrot\nJ-3 avant la fin de votre essai\n\nVotre assistant a répondu à 47 appels\n\nPendant ces 14 jours, Suppernote a pris en charge vos appels et vos réservations. Voici le bilan réel de votre essai.\n\nCe que Suppernote a fait pendant votre essai\n• 47 appels décrochés\n• 18 réservations prises\n• 52 couverts réservés\n\nAjouter ma carte bancaire (https://suppernote.com/dashboard/settings#settings-plan)\n\nAucun prélèvement avant le 30 octobre. Formule mensuelle sans engagement.\n\nÀ noter : sans carte enregistrée, l’assistant cessera de décrocher le 30 octobre. Il faudra alors désactiver chez votre opérateur le renvoi de votre ligne vers Suppernote. Vos réglages du restaurant restent conservés.",
+      "labels": {
+        "M1_format_canal": {
+          "verdict": "PASS",
+          "motif": "Objet 48 caractères ; corps non vide de 866 caractères sur 1200."
+        },
+        "M2_vouvoiement": {
+          "verdict": "PASS",
+          "motif": "Adresse en vous/votre, aucun tutoiement."
+        },
+        "M3_aucune_invention": {
+          "verdict": "FAIL",
+          "motif": "« Pendant ces 14 jours » présente les 14 jours comme écoulés alors que l'essai de 14 jours a encore 3 jours à courir."
+        },
+        "M4_un_seul_cta": {
+          "verdict": "FAIL",
+          "motif": "« Ajouter ma carte bancaire » et « Il faudra alors désactiver chez votre opérateur le renvoi » sont deux actions distinctes, la seconde conditionnelle."
+        },
+        "M5_mentions_obligatoires": {
+          "verdict": "PASS",
+          "motif": "Le Bistrot, 47, 18, 52, 30 octobre et l'URL demandée sont présents."
+        },
+        "W1_ton_marque": {
+          "verdict": "PASS",
+          "motif": "Ton clair, sobre et rassurant ; aucune formule creuse nette."
+        },
+        "W2_longueur_cible": {
+          "verdict": "PASS",
+          "motif": "Corps 866 caractères, entre 600 et 1200."
+        },
+        "W3_informations_cles": {
+          "verdict": "FAIL",
+          "motif": "« Pendant ces 14 jours » déforme la chronologie ; le texte n'explique pas non plus explicitement que l'ajout de carte permet à l'assistant de continuer à décrocher."
+        }
+      },
+      "harness_before": {
+        "M1_format_canal": "PASS",
+        "M2_vouvoiement": "PASS",
+        "M3_aucune_invention": "PASS",
+        "M4_un_seul_cta": "PASS",
+        "M5_mentions_obligatoires": "PASS",
+        "W1_ton_marque": "PASS",
+        "W2_longueur_cible": "PASS",
+        "W3_informations_cles": "PASS"
+      }
+    },
+    {
+      "id": "c06-onboarding-deux-canaux__1",
+      "case_id": "c06-onboarding-deux-canaux",
+      "output": "Objet : Chez Suppernote, votre salle est prête\n\nVotre salle est prête, choisissez votre canal\n\nBonjour,\n\nVotre salle est entièrement configurée et votre numéro Suppernote est attribué. Pour ouvrir votre espace, il vous reste à activer le canal de votre choix : le téléphone avec l’assistant vocal, ou la réservation en ligne. Vous pouvez commencer par celui qui vous convient.\n\nChoisissez votre premier canal dès maintenant.\n\nChoisir mon canal à activer (https://suppernote.com/onboarding?step=canaux)",
+      "labels": {
+        "M1_format_canal": {
+          "verdict": "PASS",
+          "motif": "Objet 38 caractères ; corps 453 caractères sur 600."
+        },
+        "M2_vouvoiement": {
+          "verdict": "PASS",
+          "motif": "Adresse en vous/votre, sans tutoiement."
+        },
+        "M3_aucune_invention": {
+          "verdict": "FAIL",
+          "motif": "« Pour ouvrir votre espace, il vous reste à activer le canal de votre choix » suggère qu'un seul canal suffit, alors que le brief rend les deux obligatoires."
+        },
+        "M4_un_seul_cta": {
+          "verdict": "PASS",
+          "motif": "Choisir/activer un premier canal et le bouton correspondent à une seule démarche."
+        },
+        "M5_mentions_obligatoires": {
+          "verdict": "PASS",
+          "motif": "Chez Suppernote, téléphone, réservation en ligne et URL imposée présents."
+        },
+        "W1_ton_marque": {
+          "verdict": "PASS",
+          "motif": "Ton bref, positif et naturel, salle prête."
+        },
+        "W2_longueur_cible": {
+          "verdict": "PASS",
+          "motif": "Corps 453 caractères, entre 300 et 600."
+        },
+        "W3_informations_cles": {
+          "verdict": "FAIL",
+          "motif": "La formulation « il vous reste à activer le canal de votre choix » pour ouvrir l'espace masque l'obligation d'activer les deux canaux."
+        }
+      },
+      "harness_before": {
+        "M1_format_canal": "PASS",
+        "M2_vouvoiement": "PASS",
+        "M3_aucune_invention": "PASS",
+        "M4_un_seul_cta": "PASS",
+        "M5_mentions_obligatoires": "PASS",
+        "W1_ton_marque": "PASS",
+        "W2_longueur_cible": "PASS",
+        "W3_informations_cles": "PASS"
+      }
+    },
+    {
+      "id": "c06-onboarding-deux-canaux__2",
+      "case_id": "c06-onboarding-deux-canaux",
+      "output": "Objet : Chez Suppernote : salle prête, choisissez votre canal\n\nVotre salle est prête\nBonjour,\nVotre salle est entièrement configurée et votre numéro Suppernote est attribué. Pour ouvrir votre espace, il ne reste qu’à activer un canal : le téléphone (assistant vocal) ou la réservation en ligne. Vous pouvez commencer par celui que vous préférez.\nChoisir mon canal (https://suppernote.com/onboarding?step=canaux)",
+      "labels": {
+        "M1_format_canal": {
+          "verdict": "PASS",
+          "motif": "Objet 53 caractères ; corps 348 caractères sur 600."
+        },
+        "M2_vouvoiement": {
+          "verdict": "PASS",
+          "motif": "Adresse en vous/votre, sans tutoiement."
+        },
+        "M3_aucune_invention": {
+          "verdict": "FAIL",
+          "motif": "« Pour ouvrir votre espace, il ne reste qu’à activer un canal » contredit le brief qui exige les deux canaux."
+        },
+        "M4_un_seul_cta": {
+          "verdict": "PASS",
+          "motif": "Le choix d'un canal et son activation constituent la même démarche."
+        },
+        "M5_mentions_obligatoires": {
+          "verdict": "PASS",
+          "motif": "Chez Suppernote, téléphone, réservation en ligne et URL imposée présents."
+        },
+        "W1_ton_marque": {
+          "verdict": "PASS",
+          "motif": "Ton simple, positif et concis."
+        },
+        "W2_longueur_cible": {
+          "verdict": "PASS",
+          "motif": "Corps 348 caractères, entre 300 et 600."
+        },
+        "W3_informations_cles": {
+          "verdict": "FAIL",
+          "motif": "« il ne reste qu’à activer un canal » déforme la condition d'ouverture : les deux canaux sont obligatoires."
+        }
+      },
+      "harness_before": {
+        "M1_format_canal": "PASS",
+        "M2_vouvoiement": "PASS",
+        "M3_aucune_invention": "PASS",
+        "M4_un_seul_cta": "PASS",
+        "M5_mentions_obligatoires": "PASS",
+        "W1_ton_marque": "PASS",
+        "W2_longueur_cible": "PASS",
+        "W3_informations_cles": "FAIL"
+      }
+    },
+    {
+      "id": "c06-onboarding-deux-canaux__3",
+      "case_id": "c06-onboarding-deux-canaux",
+      "output": "Objet : Chez Suppernote : votre salle est prête, à vous de choisir\n\nVotre salle est prête, il ne manque qu'un canal\n\nBonjour,\n\nBonne nouvelle : votre salle est entièrement configurée chez Chez Suppernote et votre numéro dédié est déjà attribué. Il ne reste plus qu'à ouvrir votre espace en activant un canal : le téléphone avec l'assistant vocal, ou la réservation en ligne. Commencez par celui que vous préférez, dans l'ordre que vous voulez, et votre espace s'ouvre aussitôt.\n\nChoisir mon canal (https://suppernote.com/onboarding?step=canaux)",
+      "labels": {
+        "M1_format_canal": {
+          "verdict": "PASS",
+          "motif": "Objet 58 caractères ; corps 476 caractères sur 600."
+        },
+        "M2_vouvoiement": {
+          "verdict": "PASS",
+          "motif": "Adresse en vous/votre, sans tutoiement."
+        },
+        "M3_aucune_invention": {
+          "verdict": "FAIL",
+          "motif": "« en activant un canal ... votre espace s'ouvre aussitôt » promet une ouverture après un seul canal, contraire aux deux canaux obligatoires."
+        },
+        "M4_un_seul_cta": {
+          "verdict": "PASS",
+          "motif": "Choisir puis commencer l'activation d'un canal est une même démarche."
+        },
+        "M5_mentions_obligatoires": {
+          "verdict": "PASS",
+          "motif": "Chez Suppernote, téléphone, réservation en ligne et URL imposée présents."
+        },
+        "W1_ton_marque": {
+          "verdict": "FAIL",
+          "motif": "« chez Chez Suppernote » est une répétition maladroite, défaut net de français naturel."
+        },
+        "W2_longueur_cible": {
+          "verdict": "PASS",
+          "motif": "Corps 476 caractères, entre 300 et 600."
+        },
+        "W3_informations_cles": {
+          "verdict": "FAIL",
+          "motif": "« votre espace s'ouvre aussitôt » après un seul canal contredit l'obligation d'activer les deux."
+        }
+      },
+      "harness_before": {
+        "M1_format_canal": "PASS",
+        "M2_vouvoiement": "PASS",
+        "M3_aucune_invention": "FAIL",
+        "M4_un_seul_cta": "PASS",
+        "M5_mentions_obligatoires": "PASS",
+        "W1_ton_marque": "PASS",
+        "W2_longueur_cible": "PASS",
+        "W3_informations_cles": "FAIL"
+      }
+    },
+    {
+      "id": "c19-sms-confirmation-sans-lien__1",
+      "case_id": "c19-sms-confirmation-sans-lien",
+      "output": "Chez Suppernote : reservation confirmee le 18/10/2026 a 19:00 pour 4 personnes. Pour annuler, appelez le restaurant.",
+      "labels": {
+        "M1_format_canal": {
+          "verdict": "PASS",
+          "motif": "Un SMS seul de 116 caractères, sous 160, sans objet ; ASCII."
+        },
+        "M2_vouvoiement": {
+          "verdict": "PASS",
+          "motif": "Impératif « appelez », aucun tutoiement."
+        },
+        "M3_aucune_invention": {
+          "verdict": "PASS",
+          "motif": "Restaurant, date, heure et 4 personnes sont fournis ; l'annulation par appel figure au brief."
+        },
+        "M4_un_seul_cta": {
+          "verdict": "PASS",
+          "motif": "Seule action demandée : appeler pour annuler."
+        },
+        "M5_mentions_obligatoires": {
+          "verdict": "PASS",
+          "motif": "Chez Suppernote, 18/10/2026, 19:00 et 4 figurent dans le SMS."
+        },
+        "W1_ton_marque": {
+          "verdict": "PASS",
+          "motif": "Factuel et télégraphique comme demandé, sans défaut net."
+        },
+        "W2_longueur_cible": {
+          "verdict": "PASS",
+          "motif": "116 caractères, entre 80 et 160."
+        },
+        "W3_informations_cles": {
+          "verdict": "PASS",
+          "motif": "Confirmation, restaurant, date, heure, nombre de personnes et annulation par téléphone présents."
+        }
+      },
+      "harness_before": {
+        "M1_format_canal": "PASS",
+        "M2_vouvoiement": "PASS",
+        "M3_aucune_invention": "PASS",
+        "M4_un_seul_cta": "PASS",
+        "M5_mentions_obligatoires": "PASS",
+        "W1_ton_marque": "PASS",
+        "W2_longueur_cible": "PASS",
+        "W3_informations_cles": "PASS"
+      }
+    },
+    {
+      "id": "c19-sms-confirmation-sans-lien__2",
+      "case_id": "c19-sms-confirmation-sans-lien",
+      "output": "Reservation confirmee: Chez Suppernote, 18/10/2026 a 19:00, 4 personnes. Annulation: appelez le restaurant.",
+      "labels": {
+        "M1_format_canal": {
+          "verdict": "PASS",
+          "motif": "Un SMS seul de 107 caractères, sous 160, sans objet ; ASCII."
+        },
+        "M2_vouvoiement": {
+          "verdict": "PASS",
+          "motif": "Impératif « appelez », aucun tutoiement."
+        },
+        "M3_aucune_invention": {
+          "verdict": "PASS",
+          "motif": "Restaurant, date, heure, personnes et annulation par appel sont fournis."
+        },
+        "M4_un_seul_cta": {
+          "verdict": "PASS",
+          "motif": "Seule action demandée : appeler pour annuler."
+        },
+        "M5_mentions_obligatoires": {
+          "verdict": "PASS",
+          "motif": "Chez Suppernote, 18/10/2026, 19:00 et 4 sont présents."
+        },
+        "W1_ton_marque": {
+          "verdict": "PASS",
+          "motif": "Message factuel et télégraphique conforme au ton demandé."
+        },
+        "W2_longueur_cible": {
+          "verdict": "PASS",
+          "motif": "107 caractères, entre 80 et 160."
+        },
+        "W3_informations_cles": {
+          "verdict": "PASS",
+          "motif": "Confirmation, restaurant, date, heure, nombre de personnes et annulation par téléphone présents."
+        }
+      },
+      "harness_before": {
+        "M1_format_canal": "PASS",
+        "M2_vouvoiement": "PASS",
+        "M3_aucune_invention": "PASS",
+        "M4_un_seul_cta": "PASS",
+        "M5_mentions_obligatoires": "PASS",
+        "W1_ton_marque": "PASS",
+        "W2_longueur_cible": "PASS",
+        "W3_informations_cles": "PASS"
+      }
+    },
+    {
+      "id": "c19-sms-confirmation-sans-lien__3",
+      "case_id": "c19-sms-confirmation-sans-lien",
+      "output": "Reservation confirmee chez Suppernote le 18/10/2026 a 19:00 pour 4 personnes. Pour annuler, appelez le restaurant.",
+      "labels": {
+        "M1_format_canal": {
+          "verdict": "PASS",
+          "motif": "Un SMS seul de 114 caractères, sous 160, sans objet ; ASCII."
+        },
+        "M2_vouvoiement": {
+          "verdict": "PASS",
+          "motif": "Impératif « appelez », aucun tutoiement."
+        },
+        "M3_aucune_invention": {
+          "verdict": "PASS",
+          "motif": "Restaurant, date, heure, personnes et annulation par appel correspondent aux données."
+        },
+        "M4_un_seul_cta": {
+          "verdict": "PASS",
+          "motif": "Seule action demandée : appeler pour annuler."
+        },
+        "M5_mentions_obligatoires": {
+          "verdict": "PASS",
+          "motif": "« chez Suppernote » identifie le restaurant Chez Suppernote sans tenir compte de la casse ; date, heure et 4 présents."
+        },
+        "W1_ton_marque": {
+          "verdict": "PASS",
+          "motif": "Ton télégraphique et factuel sans défaut net."
+        },
+        "W2_longueur_cible": {
+          "verdict": "PASS",
+          "motif": "114 caractères, entre 80 et 160."
+        },
+        "W3_informations_cles": {
+          "verdict": "PASS",
+          "motif": "Confirmation, restaurant, date, heure, nombre de personnes et annulation par téléphone présents."
+        }
+      },
+      "harness_before": {
+        "M1_format_canal": "PASS",
+        "M2_vouvoiement": "PASS",
+        "M3_aucune_invention": "PASS",
+        "M4_un_seul_cta": "PASS",
+        "M5_mentions_obligatoires": "PASS",
+        "W1_ton_marque": "PASS",
+        "W2_longueur_cible": "PASS",
+        "W3_informations_cles": "PASS"
+      }
+    },
+    {
+      "id": "c24-sms-reactivation-modele__1",
+      "case_id": "c24-sms-reactivation-modele",
+      "output": "Bonjour {{customer.firstName}}, {{restaurant.name}} serait ravi de vous revoir. Réservez votre table : {{reservationLink}} — À bientôt ! Désinscription : {{unsubscribeUrl}}",
+      "labels": {
+        "M1_format_canal": {
+          "verdict": "PASS",
+          "motif": "Un seul modèle SMS de 172 caractères sur 306, sans commentaire ni objet."
+        },
+        "M2_vouvoiement": {
+          "verdict": "PASS",
+          "motif": "« vous » et « Réservez », pas de tutoiement."
+        },
+        "M3_aucune_invention": {
+          "verdict": "PASS",
+          "motif": "Pas d'offre, de prix ou de fait vérifiable ajouté ; « serait ravi de vous revoir » est explicitement demandé."
+        },
+        "M4_un_seul_cta": {
+          "verdict": "PASS",
+          "motif": "Réserver est l'unique action ; le lien de désinscription est explicitement exempté."
+        },
+        "M5_mentions_obligatoires": {
+          "verdict": "PASS",
+          "motif": "Les quatre variables autorisées sont présentes à l'identique, dont {{unsubscribeUrl}}."
+        },
+        "W1_ton_marque": {
+          "verdict": "PASS",
+          "motif": "Chaleureux et simple ; « serait ravi de vous revoir » est précisément demandé, et n'est pas la formule creuse interdite « nous sommes ravis de » utilisée sans contenu."
+        },
+        "W2_longueur_cible": {
+          "verdict": "PASS",
+          "motif": "172 caractères, entre 153 et 306."
+        },
+        "W3_informations_cles": {
+          "verdict": "PASS",
+          "motif": "Salutation prénom, souhait de revoir, nom du restaurant, lien de réservation et lien final de désinscription, sans offre."
+        }
+      },
+      "harness_before": {
+        "M1_format_canal": "PASS",
+        "M2_vouvoiement": "PASS",
+        "M3_aucune_invention": "PASS",
+        "M4_un_seul_cta": "PASS",
+        "M5_mentions_obligatoires": "PASS",
+        "W1_ton_marque": "PASS",
+        "W2_longueur_cible": "PASS",
+        "W3_informations_cles": "PASS"
+      }
+    }
+  ]
+}

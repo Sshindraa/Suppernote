@@ -1,0 +1,40 @@
+{
+  "id": "c12-cadeau-recu-destinataire",
+  "split": "dev",
+  "canal": "email",
+  "type": "cadeau",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/gift-cards/gift-card-email.service.ts@795e07d"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail envoyé à la personne qui REÇOIT une carte cadeau pour un restaurant (le bénéficiaire). Il annonce le cadeau, qui l'offre et pour quel montant, cite le message personnel, affiche le code cadeau bien en évidence (code court en grand, puis la référence complète en petit), propose de télécharger la carte en PDF et de consulter le solde / réserver une table, et rappelle la règle d'usage : La réservation ne débite pas la carte ; le code se présente au restaurant au moment de régler l'addition. Ton : festif mais sobre, une touche de chaleur (un seul émoji autorisé dans le titre). L'objet indique le montant et nomme le restaurant. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "expediteur": "Alice",
+      "destinataire": "Bob",
+      "montant": "100€",
+      "message_personnel": "Bon anniversaire !",
+      "code_court": "SKR-TEST-01",
+      "reference_complete": "gc_full_long_id_123",
+      "lien_pdf": "https://cdn.example.com/gc-1.pdf",
+      "lien_solde_et_reservation": "https://suppernote.com/gift-card/SKR-TEST-01"
+    }
+  },
+  "must_include": [
+    "Bob",
+    "Alice",
+    "100€",
+    "Chez Suppernote",
+    "Bon anniversaire !",
+    "SKR-TEST-01",
+    "gc_full_long_id_123",
+    "https://cdn.example.com/gc-1.pdf",
+    "https://suppernote.com/gift-card/SKR-TEST-01"
+  ],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 800
+  },
+  "reference": "Objet : Vous avez reçu une carte cadeau de 100€ — Chez Suppernote\n\nVous avez reçu une carte cadeau ! 🎁\n\nBonjour Bob,\n\nAlice vous offre une carte cadeau de 100€ chez Chez Suppernote.\n\n« Bon anniversaire ! »\n\nVotre code cadeau\n\nSKR-TEST-01\n\nRéférence : gc_full_long_id_123\n\nTélécharger la carte cadeau (PDF) (https://cdn.example.com/gc-1.pdf)\n\nConsulter votre solde et réserver une table (https://suppernote.com/gift-card/SKR-TEST-01)\n\nLa réservation ne débite pas votre carte. Présentez ce code au restaurant pour régler votre addition."
+}

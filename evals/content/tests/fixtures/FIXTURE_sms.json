@@ -1,0 +1,16 @@
+{
+  "id": "FIXTURE-sms-essai",
+  "split": "dev",
+  "canal": "sms",
+  "type": "autre",
+  "source": { "kind": "test-fixture", "ref": "tests/fixtures (pas un cas d'éval)" },
+  "brief": "FIXTURE DE TEST. SMS prévenant que l'essai se termine bientôt, avec la mention STOP au 36000.",
+  "data": {
+    "restaurant": "Chez Marco",
+    "jours_restants": 3,
+    "lien": "https://app.example.test/essai"
+  },
+  "must_include": ["STOP au 36000"],
+  "length": { "sms_max_chars": 160 },
+  "reference": "FIXTURE DE TEST — SMS de référence factice."
+}

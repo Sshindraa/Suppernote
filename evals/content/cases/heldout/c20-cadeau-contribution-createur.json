@@ -1,0 +1,27 @@
+{
+  "id": "c20-cadeau-contribution-createur",
+  "split": "heldout",
+  "canal": "email",
+  "type": "cadeau",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/gift-cards/gift-card-email.service.ts@795e07d"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail envoyé au CRÉATEUR d'une cagnotte collective (destinée à offrir une carte cadeau dans un restaurant) chaque fois qu'une personne y contribue. Il annonce la nouvelle contribution (qui, combien, pour quelle cagnotte et quel bénéficiaire) et rappelle que le créateur peut clore la cagnotte quand il le souhaite depuis son espace Suppernote. Ton : enthousiaste mais sobre, très court (un émoji maximum dans le titre). L'objet reprend l'intitulé de la cagnotte et le montant ajouté. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "createur": "Bob",
+      "contributeur": "Alice",
+      "montant_contribution": "30€",
+      "titre_cagnotte": "Cagnotte Bob",
+      "beneficiaire": "Bob"
+    }
+  },
+  "must_include": ["Bob", "Alice", "30€", "Cagnotte Bob"],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 600
+  },
+  "reference": "Objet : Nouvelle contribution — Cagnotte Bob (+30€)\n\nNouvelle contribution à votre cagnotte ! 🎉\n\nBonjour Bob,\n\nAlice vient de contribuer 30€ à votre cagnotte « Cagnotte Bob » pour Bob.\n\nVous pouvez clôturer la cagnotte à tout moment depuis votre dashboard Suppernote."
+}

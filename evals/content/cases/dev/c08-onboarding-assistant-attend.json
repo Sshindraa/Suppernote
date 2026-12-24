@@ -1,0 +1,25 @@
+{
+  "id": "c08-onboarding-assistant-attend",
+  "split": "dev",
+  "canal": "email",
+  "type": "relance",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/restaurants/onboarding-reminder.ts@4369fee"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail de relance envoyé automatiquement 7 jours après la création du compte à un restaurateur qui a terminé toute la configuration mais n'a jamais validé d'appel test. Objectif : lui faire appeler lui-même son numéro Suppernote pour entendre son assistant, puis lui rappeler que, pour que ses clients tombent sur l'assistant, il doit renvoyer les appels de sa ligne vers ce numéro depuis son opérateur. Affichez le numéro au format national français avec des espaces. Contraintes de contenu : pas de promesse d'appel de la part de l'équipe Suppernote. Ton : encourageant, très bref. À rédiger : l'objet (avec le nom du restaurant) ; un titre ; deux courts paragraphes ; le bouton (libellé et lien). Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "declencheur": "relance automatique à J+7, parcours terminé, aucun appel test validé",
+      "numero_suppernote_e164": "+33451221999",
+      "lien_bouton": "https://suppernote.com/dashboard"
+    }
+  },
+  "must_include": ["Chez Suppernote", "04 51 22 19 99", "https://suppernote.com/dashboard"],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 600
+  },
+  "reference": "Objet : Chez Suppernote : entendez votre assistant\n\nVotre assistant vous attend\n\nLa configuration de Chez Suppernote est terminée. Pour entendre votre assistant, appelez votre numéro Suppernote depuis votre téléphone : 04 51 22 19 99.\n\nPour que vos clients tombent sur lui, renvoyez les appels de votre ligne vers ce numéro depuis votre opérateur.\n\nOuvrir mon espace → (https://suppernote.com/dashboard)"
+}

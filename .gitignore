@@ -68,3 +68,7 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache
+
+# Identifiants d'une boîte e-mail locale
+mailbox.json
+resp.json

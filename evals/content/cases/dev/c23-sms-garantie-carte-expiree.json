@@ -1,0 +1,24 @@
+{
+  "id": "c23-sms-garantie-carte-expiree",
+  "split": "dev",
+  "canal": "sms",
+  "type": "autre",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/reservation-payments/reservation-guarantee.sms.ts@6ecafb6"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez le SMS envoyé à un client dont la réservation exigeait une garantie par carte bancaire (empreinte, sans débit) et qui n'a pas enregistré sa carte dans le délai : la réservation est annulée automatiquement et la table libérée. Le SMS commence par le nom du restaurant, rappelle la date et l'heure de la réservation annulée (date jj/mm/aaaa, heure au format 19h30) et invite à contacter le restaurant pour réserver de nouveau. Un seul segment. Ton : factuel, courtois. Format de sortie : le texte du SMS seul, sans guillemets ni commentaire. Un SMS d'un segment tient en 160 caractères au plus ; évitez les émojis et remplacez apostrophes et guillemets typographiques par l'apostrophe droite, sinon le message passe en encodage UCS-2 (70 caractères).",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Test",
+      "date": "20/11/2026",
+      "heure": "19h30",
+      "personnes": 4
+    }
+  },
+  "must_include": ["Chez Test", "20/11/2026", "19h30"],
+  "length": {
+    "sms_max_chars": 160
+  },
+  "reference": "Chez Test : sans carte enregistrée à temps, votre réservation du 20/11/2026 à 19h30 est annulée et la table libérée. Pour réserver, contactez le restaurant."
+}

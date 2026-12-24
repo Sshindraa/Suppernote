@@ -1,0 +1,32 @@
+{
+  "id": "c25-sms-places-libres-modele",
+  "split": "heldout",
+  "canal": "sms",
+  "type": "relance",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/marketing/fill-service.service.ts@63001c1"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez le MODÈLE de SMS marketing par défaut proposé au restaurateur pour remplir un service creux (midi ou soir) : il prévient un client qu'une table est disponible pour ce service. Aucune promotion, aucune remise : seulement l'information, le lien de réservation et la possibilité de se désinscrire. La mention « STOP » doit précéder le lien de désinscription, obligatoire. Variables autorisées (et seules autorisées) : {{customer.firstName}}, {{restaurant.name}}, {{reservationLink}}, {{unsubscribeUrl}}. Ton : direct, courtois. Format de sortie : le modèle de SMS seul, sans commentaire. Les variables s'écrivent entre doubles accolades et seront remplacées à l'envoi ; elles comptent comme du texte pour la longueur.",
+  "data": {
+    "variables": {
+      "variables_autorisees": {
+        "{{customer.firstName}}": "Alice",
+        "{{restaurant.name}}": "Chez Suppernote",
+        "{{reservationLink}}": "lien de réservation en ligne propre au client",
+        "{{unsubscribeUrl}}": "lien de désinscription propre au client"
+      }
+    }
+  },
+  "must_include": [
+    "{{customer.firstName}}",
+    "{{restaurant.name}}",
+    "{{reservationLink}}",
+    "STOP",
+    "{{unsubscribeUrl}}"
+  ],
+  "length": {
+    "sms_max_chars": 306
+  },
+  "reference": "Bonjour {{customer.firstName}}, une table est disponible chez {{restaurant.name}} pour ce service. Réservez ici : {{reservationLink}} STOP : {{unsubscribeUrl}}"
+}

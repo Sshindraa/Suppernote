@@ -1,0 +1,24 @@
+{
+  "id": "c19-sms-confirmation-sans-lien",
+  "split": "dev",
+  "canal": "sms",
+  "type": "confirmation",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/shared/messaging/confirmation-text.ts@6ecafb6"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez le SMS de confirmation envoyé à un client dont la réservation vient d'être prise au téléphone. Aucun lien de gestion n'est disponible : pour annuler, il faut appeler le restaurant. Le SMS doit tenir en un segment dans l'alphabet SMS standard : écrivez SANS accents ni caractères spéciaux (ASCII). Date au format jj/mm/aaaa, heure au format hh:mm. Ton : télégraphique, factuel. Format de sortie : le texte du SMS seul, sans guillemets ni commentaire. Un SMS d'un segment tient en 160 caractères au plus ; évitez les émojis et remplacez apostrophes et guillemets typographiques par l'apostrophe droite, sinon le message passe en encodage UCS-2 (70 caractères).",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "date": "18/10/2026",
+      "heure": "19:00",
+      "personnes": 4
+    }
+  },
+  "must_include": ["Chez Suppernote", "18/10/2026", "19:00", "4"],
+  "length": {
+    "sms_max_chars": 160
+  },
+  "reference": "Reservation confirmee - Chez Suppernote 18/10/2026 19:00 4pers. Annulation: appelez le restaurant."
+}

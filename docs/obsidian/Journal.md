@@ -4607,6 +4607,8 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - Le serveur refuse d'installer un groupe (« Installer », sans résa, déplacement d'un groupe assis) sur une table qui porte encore un groupe assis depuis moins de 12 h : `seatingNow` dans `assertTableAvailableForSeating`. Les réservations à venir et les holds ne sont pas bloqués.
 - Salle : fiche d'une table occupée = client suivant, « Libérer et installer » (s'il est attendu sous 30 min) et « Changer la table ». « Libérer la table » a « Annuler » partout ; réutiliser la table pendant ces 5 s envoie d'abord la libération.
 - Erreurs : « Failed to fetch » remplacé par un message français (reste une `TypeError`, les écrans de confirmation s'en servent), bandeau fermable, messages de table en français.
+- **2026-12-23 — [staging, essai gérant]** « La Cantine du Coin » ajoutée comme établissement du compte démo (staging en mode démo : une inscription n'y crée rien). Données fictives en `@example.com`, envois coupés, vérifiée à l'écran. Retrait : `retrait-essai-demo.sql` (fichiers du projet). Constat : après un 429 sur la liste des établissements, les écrans retombent sur le restaurant démo sans le signaler.
+- **2026-12-24 — [dépôt]** Ajout du banc d'évaluation des textes d'e-mails et SMS (`evals/`, jamais poussé jusqu'ici, sans les deux prompts copiés d'un outil tiers) et du guide `docs/runbooks/pilot-restaurant-launch.md` (rédigé le 8/12, non revérifié depuis). `mailbox.json` et `resp.json` ignorés par git.
 
 ## 2026-12-24 — Essai gérant, points 10 à 16 (PR en brouillon)
 

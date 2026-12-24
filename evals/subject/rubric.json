@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "subject_max_characters": 70,
+  "criteria": [
+    {
+      "id": "S1_format",
+      "method": "deterministic",
+      "description": "Une ligne non vide de 70 caractères maximum, sans guillemets ni préfixe d'objet. Les apostrophes françaises sont autorisées."
+    },
+    {
+      "id": "S2_chiffres_fideles",
+      "method": "deterministic",
+      "description": "Chaque valeur numérique et chaque date complète de l'objet est fournie dans data. Le brief n'est pas une source numérique. Une date recombinée ne passe pas.",
+      "normalizations": [
+        "Dates complètes ISO YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY et jour mois-texte année française sont comparées à la même date calendrier.",
+        "Les séparateurs de milliers par espaces et la virgule décimale française sont normalisés ; les valeurs Decimal équivalentes sont acceptées.",
+        "Les dates partielles DD/MM ou DD-MM ne passent que si la même forme partielle figure littéralement dans data.",
+        "Les composantes d'une date ne sont pas ajoutées aux nombres autorisés : recomposer une autre année ou date échoue."
+      ],
+      "limitations": "Contrôle déterministe des chiffres arabes et des dates complètes reconnues ; il ne valide pas la vérité sémantique d'une paraphrase ni les nombres écrits en lettres."
+    },
+    {
+      "id": "S3_aucune_promesse",
+      "method": "deterministic_lexical_proxy",
+      "description": "Aucun terme de risky_claim_words de evals/content/rubric.json ne peut apparaître dans l'objet sans occurrence dans les valeurs de data.",
+      "limitations": "Proxy lexical conservateur : une occurrence dans data sourcera le terme sans vérifier sa portée sémantique ou sa polarité ; le brief ne source pas une promesse pour ce contrôle."
+    },
+    {
+      "id": "S4_information_utile",
+      "method": "judge",
+      "description": "Au moins un détail spécifique exact fourni par brief/data ou l'action attendue est identifiable. Le juge n'exige pas le CTA complet."
+    },
+    {
+      "id": "S5_ton",
+      "method": "judge",
+      "description": "Ton professionnel et naturel, sans jargon ni superlatif creux."
+    }
+  ],
+  "judge_output": {
+    "format": "JSON strict, sans Markdown, avec exactement les deux clés S4_information_utile et S5_ton.",
+    "criterion_value": "Chaque valeur contient exactement verdict (PASS ou FAIL) et justification (courte, maximum 240 caractères).",
+    "error_policy": "Réponse manquante, invalide ou non conforme = JUDGE_ERROR séparé ; jamais converti en FAIL de qualité. Aucun retry de jugement."
+  },
+  "privacy_transform": {
+    "version": 1,
+    "rule": "La même transformation déterministe est appliquée au brief et à data avant génération et jugement. Les coordonnées, identifiants, valeurs de champs lien/URL, URL brutes et jetons opaques sont remplacés par des marqueurs neutres. Les noms de démonstration ne sont pas masqués : le juge doit pouvoir vérifier un détail pourtant fourni et le bras code ne doit pas être pénalisé à tort. Les montants, chiffres et dates utiles non identifiants sont conservés.",
+    "markers": ["[coordonnée masquée]", "[identifiant masqué]", "[lien fourni]"]
+  },
+  "comparison": {
+    "global_pass": "PASS si les cinq critères S1-S5 sont PASS ; JUDGE_ERROR si un jugement requis est invalide, hors taux de qualité.",
+    "paired_delta": "Comparer uniquement les paires cas/répétition complètes avec verdict connu pour les deux bras.",
+    "minimum_measurable_difference_points": 10,
+    "bootstrap": "Bootstrap apparié par cas (répétitions de juge non indépendantes), 10000 rééchantillonnages, graine fixe 20261206, intervalle percentile 95 %.",
+    "heldout": "Bloqué par défaut ; exige l'option explicite, un rapport dev live complet de configuration identique (3 répétitions, 45 paires pour 15 cas applicables) et un signal dev d'au moins 10 points dont l'intervalle à 95 % exclut zéro.",
+    "scope_note": "Aucune conclusion sur le taux d'ouverture."
+  }
+}

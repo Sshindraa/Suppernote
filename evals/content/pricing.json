@@ -1,0 +1,22 @@
+{
+  "currency": "USD",
+  "unit": "par million de tokens",
+  "source": "Prix publics d'API relevés sur https://openrouter.ai/api/v1/models le 2026-12-06 (équivalent API, à titre indicatif).",
+  "billing_note": "Les abonnements Claude Code et ChatGPT/Codex coûtent 0 € à l’appel. Le backend OpenRouter explicite est facturé au token ; le rapport lit usage.cost séparément de cet équivalent API indicatif.",
+  "usd_to_eur": 1.0,
+  "usd_to_eur_note": "Taux volontairement conservateur (1.0) : pas de source de change datée. A ajuster si besoin.",
+  "models": {
+    "claude-haiku-5-5": { "input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write": 0.125 },
+    "claude-sonnet-5-5": { "input": 2.0, "output": 10.0, "cache_read": 0.1, "cache_write": 2.5 },
+    "gpt-6.1-terra": { "input": 1.0, "output": 5.0, "cache_read": 0.05, "cache_write": 1.0 },
+    "gpt-6.2-sol": { "input": 2.0, "output": 10.0, "cache_read": 0.1, "cache_write": 2.0 },
+    "deepseek-v4.1-flash-1017": {
+      "input": 0.02,
+      "output": 0.2,
+      "cache_read": 0.02,
+      "cache_write": 0.02
+    },
+    "gpt-5-mini": { "input": 0.25, "output": 2.0, "cache_read": 0.125, "cache_write": 0.25 },
+    "qwen3.8-flash": { "input": 0.15, "output": 0.47, "cache_read": 0.15, "cache_write": 0.15 }
+  }
+}

@@ -10,6 +10,7 @@
     "test": "turbo test",
     "test:e2e": "pnpm --filter @suppernote/dashboard test:e2e",
     "test:visual": "pnpm --filter @suppernote/dashboard test:visual",
+    "evals": "python3 evals/content/run.py",
     "clean": "turbo clean",
     "format": "prettier --write \"**/*.{ts,tsx,md,json}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,md,json}\"",

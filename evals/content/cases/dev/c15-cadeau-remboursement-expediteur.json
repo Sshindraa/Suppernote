@@ -1,0 +1,27 @@
+{
+  "id": "c15-cadeau-remboursement-expediteur",
+  "split": "dev",
+  "canal": "email",
+  "type": "cadeau",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/gift-cards/gift-card-email.service.ts@795e07d"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail envoyé à l'acheteur d'une carte cadeau lorsque cette carte est remboursée (annulation). Il confirme le remboursement, rappelle la carte concernée (code court) et le montant remboursé. Précisez le délai : 5 à 10 jours ouvrés, l'argent revenant par le moyen de paiement utilisé lors de l'achat. Ton : clair, rassurant, très court. L'objet mentionne le remboursement de la carte cadeau et nomme le restaurant. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "acheteur": "Alice",
+      "code_court": "SKR-TEST-01",
+      "montant_rembourse": "50€",
+      "delai_jours_ouvres": "5 à 10",
+      "destination": "moyen de paiement utilisé lors de l'achat"
+    }
+  },
+  "must_include": ["Alice", "Chez Suppernote", "SKR-TEST-01", "50€", "5 à 10 jours ouvrés"],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 600
+  },
+  "reference": "Objet : Remboursement carte cadeau Chez Suppernote\n\nRemboursement de votre carte cadeau\n\nBonjour Alice,\n\nNous vous confirmons le remboursement de votre carte cadeau chez Chez Suppernote.\n\nCarte SKR-TEST-01\nMontant remboursé 50€\n\nLe remboursement sera effectué sur votre moyen de paiement d'origine sous 5 à 10 jours ouvrés."
+}

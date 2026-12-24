@@ -1,0 +1,26 @@
+{
+  "id": "c16-cadeau-contribution-confirmee",
+  "split": "dev",
+  "canal": "email",
+  "type": "cadeau",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/gift-cards/gift-card-email.service.ts@795e07d"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail envoyé à une personne qui vient de CONTRIBUER à une cagnotte collective destinée à offrir une carte cadeau à quelqu'un dans un restaurant. Il confirme la contribution (montant, intitulé de la cagnotte, bénéficiaire, restaurant) et explique la suite : la cagnotte reste ouverte jusqu'à ce que son créateur la clôture ; le total récolté deviendra alors une carte cadeau que le bénéficiaire pourra dépenser au restaurant. Ton : reconnaissant, simple, bref. L'objet confirme la contribution et reprend l'intitulé de la cagnotte. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "contributeur": "Charlie",
+      "montant_contribution": "25€",
+      "titre_cagnotte": "Cagnotte Bob",
+      "beneficiaire": "Bob"
+    }
+  },
+  "must_include": ["Charlie", "25€", "Cagnotte Bob", "Bob", "Chez Suppernote"],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 600
+  },
+  "reference": "Objet : Confirmation de votre contribution — Cagnotte Bob\n\nMerci pour votre contribution ! 🎁\n\nBonjour Charlie,\n\nNous confirmons votre contribution de 25€ à la cagnotte « Cagnotte Bob » pour Bob chez Chez Suppernote.\n\nLe créateur de la cagnotte décidera quand la clôturer. À ce moment, le montant total collecté sera transformé en carte cadeau utilisable par Bob."
+}

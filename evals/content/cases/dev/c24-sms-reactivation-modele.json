@@ -1,0 +1,31 @@
+{
+  "id": "c24-sms-reactivation-modele",
+  "split": "dev",
+  "canal": "sms",
+  "type": "relance",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/marketing/legacy-reactivation.service.ts@46f65ac"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez le MODÈLE de SMS marketing de réactivation d'un client qui n'est pas revenu au restaurant depuis longtemps. Le modèle commence par une salutation avec le prénom, dit que le restaurant serait ravi de le revoir (sans offre ni remise), donne le lien de réservation et termine par le lien de désinscription, obligatoire dans tout message marketing. Variables autorisées (et seules autorisées) : {{customer.firstName}}, {{restaurant.name}}, {{reservationLink}}, {{unsubscribeUrl}}. Ton : chaleureux, simple. Format de sortie : le modèle de SMS seul, sans commentaire. Les variables s'écrivent entre doubles accolades et seront remplacées à l'envoi ; elles comptent comme du texte pour la longueur.",
+  "data": {
+    "variables": {
+      "variables_autorisees": {
+        "{{customer.firstName}}": "Alice",
+        "{{restaurant.name}}": "Chez Suppernote",
+        "{{reservationLink}}": "lien de réservation en ligne propre au client",
+        "{{unsubscribeUrl}}": "lien de désinscription propre au client"
+      }
+    }
+  },
+  "must_include": [
+    "{{customer.firstName}}",
+    "{{restaurant.name}}",
+    "{{reservationLink}}",
+    "{{unsubscribeUrl}}"
+  ],
+  "length": {
+    "sms_max_chars": 306
+  },
+  "reference": "Bonjour {{customer.firstName}}, cela fait un moment qu'on ne vous a pas vu chez {{restaurant.name}}. On serait ravis de vous revoir ! Réservez ici : {{reservationLink}} {{unsubscribeUrl}}"
+}

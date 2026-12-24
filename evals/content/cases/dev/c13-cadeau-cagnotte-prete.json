@@ -1,0 +1,42 @@
+{
+  "id": "c13-cadeau-cagnotte-prete",
+  "split": "dev",
+  "canal": "email",
+  "type": "cadeau",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/gift-cards/gift-card-email.service.ts@795e07d"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail envoyé au bénéficiaire d'une CAGNOTTE collective lorsque le créateur la clôture : le total collecté devient une carte cadeau pour un restaurant. Il annonce que la cagnotte est prête et close, détaille le total collecté, la commission Suppernote et le montant final de la carte, affiche le code (code court en grand, référence complète en petit), propose le PDF et le lien pour consulter le solde et réserver, et rappelle la règle d'usage : La réservation ne débite pas la carte ; le code se présente au restaurant au moment de régler l'addition. Ton : festif mais sobre (un seul émoji autorisé dans le titre). L'objet indique le montant final et nomme le restaurant. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "beneficiaire": "Bob",
+      "titre_cagnotte": "Cagnotte Bob",
+      "total_collecte": "120€",
+      "commission_suppernote": "6€",
+      "montant_carte_cadeau": "114€",
+      "code_court": "SKR-TEST-02",
+      "reference_complete": "cg-full",
+      "lien_pdf": "https://cdn.example.com/cg.pdf",
+      "lien_solde_et_reservation": "https://suppernote.com/gift-card/SKR-TEST-02"
+    }
+  },
+  "must_include": [
+    "Bob",
+    "Cagnotte Bob",
+    "120€",
+    "6€",
+    "114€",
+    "Chez Suppernote",
+    "SKR-TEST-02",
+    "cg-full",
+    "https://cdn.example.com/cg.pdf",
+    "https://suppernote.com/gift-card/SKR-TEST-02"
+  ],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 800
+  },
+  "reference": "Objet : Votre cagnotte est prête — 114€ chez Chez Suppernote\n\nVotre cagnotte est prête ! 🎁\n\nBonjour Bob,\n\nLa cagnotte « Cagnotte Bob » a été clôturée.\n\nTotal collecté 120€\nCommission Suppernote 6€\nMontant de votre carte cadeau 114€\n\nVotre code cadeau\n\nSKR-TEST-02\n\nRéférence : cg-full\n\nTélécharger la carte cadeau (PDF) (https://cdn.example.com/cg.pdf)\n\nConsulter votre solde et réserver une table (https://suppernote.com/gift-card/SKR-TEST-02)\n\nLa réservation ne débite pas votre carte. Présentez ce code au restaurant pour régler votre addition."
+}

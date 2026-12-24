@@ -1,0 +1,42 @@
+{
+  "id": "c02-essai-j3-aucun-appel",
+  "split": "dev",
+  "canal": "email",
+  "type": "essai",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/billing/billing-notification-emails.ts@0372c69"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail automatique envoyé au restaurateur 3 jours avant la fin de son essai gratuit de 14 jours, sans carte bancaire enregistrée, alors que son numéro Suppernote n'a encore reçu AUCUN appel. Cause la plus probable : le renvoi d'appel de sa ligne vers le numéro Suppernote n'est pas encore activé. Objectif : lui faire activer ce renvoi, sans culpabiliser, puis garder ouverte la possibilité d'ajouter sa carte. Ne présentez aucun bilan chiffré (il n'y a aucune activité). Ton : concret, rassurant, utile. À rédiger : l'objet (avec le nom du restaurant) ; le préheader ; le texte de la pastille d'en-tête ; le nom du restaurant ; le compte à rebours en jours ; un titre ; une phrase d'accroche ; un encadré d'action « à faire maintenant » (titre et explication) ; le bouton (libellé et lien) ; une ligne de réassurance sous le bouton. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), deuxième ligne « Préheader : … » (texte d'aperçu affiché dans la boîte de réception), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Le Bistrot",
+      "fin_essai": "vendredi 30 octobre",
+      "fin_essai_courte": "30 octobre",
+      "jours_restants": 3,
+      "duree_essai_jours": 14,
+      "bilan_essai": {
+        "appels_decroches": 0,
+        "reservations_prises": 0,
+        "couverts_reserves": 0
+      },
+      "lien_bouton": "https://suppernote.com/dashboard/settings#settings-plan",
+      "faits": [
+        "aucun prélèvement avant la date de fin d'essai",
+        "formule mensuelle sans engagement",
+        "une fois le renvoi activé, l'assistant décroche à la place du restaurateur pendant le service dès le premier appel"
+      ]
+    }
+  },
+  "must_include": [
+    "Le Bistrot",
+    "30 octobre",
+    "renvoi",
+    "https://suppernote.com/dashboard/settings#settings-plan"
+  ],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 1100
+  },
+  "reference": "Objet : Le Bistrot : votre essai Suppernote se termine vendredi 30 octobre\nPréheader : Votre numéro Suppernote n’a encore reçu aucun appel : vérifiez le renvoi de votre ligne.\n\nEssai gratuit\n\nLe Bistrot\n\n3 jours\nd’essai restants\n\nVotre assistant attend son premier appel\n\nVotre essai se termine vendredi 30 octobre, et votre numéro Suppernote n’a encore reçu aucun appel.\n\nÀ faire maintenant\n\nActivez le renvoi de votre ligne\n\nLe plus souvent, le renvoi de votre numéro vers Suppernote n’est pas encore activé. Une fois fait, l’assistant décroche à votre place pendant le service, dès le premier appel.\n\nAjouter ma carte → (https://suppernote.com/dashboard/settings#settings-plan)\n\nAucun prélèvement avant le 30 octobre · Sans engagement en mensuel"
+}

@@ -1,0 +1,30 @@
+{
+  "id": "c05-onboarding-salle-horaires",
+  "split": "dev",
+  "canal": "email",
+  "type": "onboarding",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/restaurants/onboarding-reminder.ts@4369fee"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail de relance envoyé automatiquement 3 jours après la création du compte à un restaurateur qui n'a pas fini de configurer sa salle. L'état réel au moment de l'envoi : la prochaine étape non terminée concerne ses horaires de réservation. Objectif : lui faire reprendre la configuration là où il s'est arrêté, en deux ou trois phrases. Contraintes de contenu : ne citez aucun nombre d'étapes (« 2 sur 5 »…), ne parlez pas de Google Agenda, ne promettez pas que l'équipe Suppernote va l'appeler. Ton : bienveillant, bref, utile. À rédiger : l'objet (avec le nom du restaurant) ; un titre ; deux courts paragraphes ; le bouton (libellé et lien). Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "declencheur": "relance automatique à J+3 sans progression de l'inscription",
+      "prochaine_etape_manquante": "les horaires de réservation du restaurant",
+      "lien_bouton": "https://suppernote.com/onboarding",
+      "faits": [
+        "la « salle » regroupe les horaires, les tables et les règles de réservation",
+        "les mêmes réglages de salle servent aux deux canaux : appels téléphoniques et réservations web",
+        "elle ne se règle qu'une seule fois"
+      ]
+    }
+  },
+  "must_include": ["Chez Suppernote", "horaires", "https://suppernote.com/onboarding"],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 600
+  },
+  "reference": "Objet : Chez Suppernote : terminez la configuration de votre salle\n\nChez Suppernote, votre salle n’est pas encore prête\n\nVous avez commencé à configurer Chez Suppernote sur Suppernote. La prochaine étape : vos horaires de réservation.\n\nVotre salle (horaires, tables et règles) sert ensuite au téléphone comme à la réservation en ligne : vous la réglez une seule fois.\n\nReprendre la configuration → (https://suppernote.com/onboarding)"
+}

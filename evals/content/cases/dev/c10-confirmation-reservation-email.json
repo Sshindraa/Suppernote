@@ -1,0 +1,34 @@
+{
+  "id": "c10-confirmation-reservation-email",
+  "split": "dev",
+  "canal": "email",
+  "type": "confirmation",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/reservations/reservation-confirmation-email.ts@4d9af2f"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail de confirmation envoyé au client qui vient de réserver une table en ligne (page web du restaurant). C'est un message transactionnel : AUCUNE offre ni publicité dans le corps. Il doit rappeler le restaurant, la date, l'heure et le nombre de personnes, dire comment modifier ou annuler (lien de gestion de la réservation, ou appeler le restaurant), puis, en pied de message et très discrètement (petite ligne, pas un argument de vente), proposer de recevoir les offres et actualités du restaurant via le lien de consentement fourni. L'objet tient sur une ligne et nomme le restaurant. Ton : sobre, factuel. Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "date": "mardi 27 octobre 2099",
+      "heure": "19:30",
+      "personnes": 2,
+      "lien_gestion_reservation": "https://suppernote.com/r#EXEMPLE_JETON.EXEMPLE_SIGNATURE",
+      "lien_consentement_offres": "https://api.suppernote.com/marketing/consent#TOKEN_EXEMPLE"
+    }
+  },
+  "must_include": [
+    "Chez Suppernote",
+    "mardi 27 octobre 2099",
+    "19:30",
+    "2 personnes",
+    "https://suppernote.com/r#EXEMPLE_JETON.EXEMPLE_SIGNATURE",
+    "https://api.suppernote.com/marketing/consent#TOKEN_EXEMPLE"
+  ],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 700
+  },
+  "reference": "Objet : Votre réservation au restaurant Chez Suppernote est confirmée\n\nVotre réservation est confirmée\n\nVous avez réservé une table au restaurant Chez Suppernote le mardi 27 octobre 2099 à 19:30 pour 2 personnes.\n\nPour modifier ou annuler, ouvrez votre réservation (https://suppernote.com/r#EXEMPLE_JETON.EXEMPLE_SIGNATURE), ou appelez le restaurant.\n\nRecevoir les offres et actualités du restaurant Chez Suppernote (https://api.suppernote.com/marketing/consent#TOKEN_EXEMPLE)"
+}

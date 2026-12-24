@@ -1,0 +1,30 @@
+{
+  "id": "c06-onboarding-deux-canaux",
+  "split": "dev",
+  "canal": "email",
+  "type": "onboarding",
+  "source": {
+    "kind": "repo-template",
+    "ref": "apps/api/src/modules/restaurants/onboarding-reminder.ts@4369fee"
+  },
+  "brief": "Suppernote est un logiciel français pour restaurants : un assistant téléphonique IA qui décroche à la place du restaurateur et prend les réservations, la réservation en ligne, le plan de salle et les cartes cadeaux. Tous les textes sont rédigés en français, au vouvoiement (jamais « tu »). Rédigez l'e-mail de relance envoyé automatiquement 3 jours après la création du compte à un restaurateur dont la salle est entièrement configurée et dont le numéro Suppernote est attribué, mais qui n'a activé aucun des deux canaux obligatoires pour ouvrir son espace : le téléphone (assistant vocal) et la réservation en ligne. Il peut les activer dans l'ordre de son choix. Objectif : lui faire choisir un canal à activer. Contraintes de contenu : aucun nombre d'étapes, pas de Google Agenda, pas de promesse d'appel de la part de l'équipe Suppernote. Ton : bref, positif (la salle est prête). À rédiger : l'objet (avec le nom du restaurant) ; un titre ; un paragraphe ; le bouton (libellé et lien). Format de sortie : texte brut. Première ligne « Objet : … » (une seule ligne), puis le corps ; écrivez chaque lien sous la forme « libellé (URL) ». Le logo, le slogan et le pied de page légal sont ajoutés automatiquement par le gabarit d'envoi : ne les rédigez pas.",
+  "data": {
+    "variables": {
+      "restaurant": "Chez Suppernote",
+      "declencheur": "relance automatique à J+3 sans progression de l'inscription",
+      "canaux_restants": ["le téléphone", "la réservation en ligne"],
+      "lien_bouton": "https://suppernote.com/onboarding?step=canaux"
+    }
+  },
+  "must_include": [
+    "Chez Suppernote",
+    "téléphone",
+    "réservation en ligne",
+    "https://suppernote.com/onboarding?step=canaux"
+  ],
+  "length": {
+    "subject_max": 70,
+    "body_max_chars": 600
+  },
+  "reference": "Objet : Chez Suppernote : il vous reste deux canaux à activer\n\nChez Suppernote, votre salle est prête\n\nIl reste à activer deux canaux pour ouvrir votre espace Suppernote : le téléphone et la réservation en ligne. Vous les faites dans l’ordre de votre choix.\n\nChoisir mon canal → (https://suppernote.com/onboarding?step=canaux)"
+}

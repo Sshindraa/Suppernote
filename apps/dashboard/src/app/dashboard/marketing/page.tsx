@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { LaunchCampaignDialog, recipientsLabel } from './LaunchCampaignDialog';
+import { channelChoices } from './offered-channels';
 import { ResumeDialog, type ResumeChanges } from './ResumeDialog';
 import { ServiceFillReport, type ServiceFillReportData } from './ServiceFillReport';
 import {
@@ -665,30 +666,18 @@ export default function MarketingPage() {
             <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Marketing</h1>
           </div>
           {providerReadiness?.email.configured && (
-            <p className="mt-1 text-sm text-muted-foreground">
-              E-mail prêt — SMS et WhatsApp bientôt disponibles
-            </p>
+            <p className="mt-1 text-sm text-muted-foreground">E-mail prêt</p>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {/* Envois coupés ou non, l'annonce se garde en brouillon : c'est le premier geste. */}
+          <Button asChild size="sm" className="transition-all duration-200">
+            <Link href="/dashboard/marketing/announce">Annoncer un plat</Link>
+          </Button>
           <Button asChild variant="outline" size="sm" className="transition-all duration-200">
             <Link href="/dashboard/marketing/fill-service">Remplir un service</Link>
           </Button>
-          {/* Envois coupés : une annonce ne peut pas partir, elle n'est pas mise en avant. */}
-          <Button
-            asChild
-            variant={providerReadiness?.sendsEnabled === false ? 'outline' : 'default'}
-            size="sm"
-            className="transition-all duration-200"
-          >
-            <Link href="/dashboard/marketing/announce">Annoncer un plat</Link>
-          </Button>
-          <Button
-            asChild
-            variant={providerReadiness?.sendsEnabled === false ? 'default' : 'outline'}
-            size="sm"
-            className="transition-all duration-200"
-          >
+          <Button asChild variant="outline" size="sm" className="transition-all duration-200">
             <Link href="/dashboard/marketing/campaigns/new">Nouvelle campagne</Link>
           </Button>
           <Button asChild variant="outline" size="sm" className="transition-all duration-200">
@@ -942,7 +931,7 @@ export default function MarketingPage() {
       <section aria-labelledby="automations-title" className="space-y-3">
         <div>
           <h2 id="automations-title" className="text-lg font-semibold">
-            Automations
+            Messages automatiques
           </h2>
         </div>
         <div className="grid gap-4 xl:grid-cols-3">
@@ -985,20 +974,24 @@ export default function MarketingPage() {
                   )}
                   {editingAutomation === type && (
                     <div className="flex flex-col gap-3">
-                      <label className="space-y-1 text-xs font-medium">
-                        Canal
-                        <select
-                          value={draft.channel}
-                          onChange={(event) =>
-                            updateDraft(type, { channel: event.target.value as MarketingChannel })
-                          }
-                          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                        >
-                          <option value="SMS">SMS</option>
-                          <option value="EMAIL">Email</option>
-                          <option value="WHATSAPP">WhatsApp</option>
-                        </select>
-                      </label>
+                      {channelChoices(draft.channel).length > 1 && (
+                        <label className="space-y-1 text-xs font-medium">
+                          Canal
+                          <select
+                            value={draft.channel}
+                            onChange={(event) =>
+                              updateDraft(type, { channel: event.target.value as MarketingChannel })
+                            }
+                            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
+                          >
+                            {channelChoices(draft.channel).map((value) => (
+                              <option key={value} value={value}>
+                                {channelLabel(value)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                       {draft.channel === 'EMAIL' && (
                         <label className="space-y-1 text-xs font-medium">
                           Objet

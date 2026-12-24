@@ -4615,3 +4615,10 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - Téléphone (service seulement, rien d'enregistré) : `phone-plan.ts` resserre les colonnes, étire la hauteur et grossit les rondes ; zones à toucher ≥ 44 px sur la salle d'essai. Part de la PR 916.
 
 2026-12-24 — Salle (PR 917) : la salle tient à l'écran sans défilement (page de hauteur fixe en service), sol et murs plein cadre, tables rectangulaires allongées selon les places quand aucune taille n'est réglée, chaises plus visibles, « Dépasse de N min » pour une table restée après son heure, « Libre jusqu’à », prénom sur les rondes, « Tout libérer » à part. Vu en local avec une fausse API ; pas sur staging.
+## 2026-12-24 — Essai gérant, points 10 à 16 (PR en brouillon)
+
+- Marketing : « N clients recevront votre e-mail », « Annoncer un plat » en premier, « Messages automatiques ».
+- SMS et WhatsApp masqués à l'écran seulement (`marketing/offered-channels.ts`) : un brouillon ou une règle qui les utilise les montre encore ; code et données intacts.
+- Brouillon : la confirmation vient sous les yeux, liens d'aperçu lisibles, « Simuler l'envoi » retiré (la route API reste).
+- Pilotage : « Demain : N couverts réservés ». Confirmation client depuis le site : mêmes couleurs que le formulaire.
+- Reste : « Walk-in » dans les écrans de la Salle (PR 917).

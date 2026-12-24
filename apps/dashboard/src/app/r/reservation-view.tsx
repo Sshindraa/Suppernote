@@ -73,8 +73,11 @@ export default function ReservationView({
   actions,
   notice,
   footer,
+  surface,
 }: {
   demo?: boolean;
+  /** « connect » : ouverte depuis le site du restaurant, elle en garde le papier clair. */
+  surface?: 'connect';
   confirmation?: {
     reservation: Reservation;
     managementUrl?: string;
@@ -279,7 +282,10 @@ export default function ReservationView({
   const StatusIcon = confirmed ? Check : terminal ? CircleX : CircleDashed;
 
   return (
-    <main className={cn(styles.page, 'min-h-screen bg-background text-foreground')}>
+    <main
+      data-surface={surface}
+      className={cn(styles.page, 'min-h-screen bg-background text-foreground')}
+    >
       <div className={styles.shell}>
         <header className={styles.navigation}>
           <div className="flex items-center gap-2">

@@ -14,6 +14,7 @@ import { FeatureLockCard } from '@/components/FeatureLockCard';
 import { takeCampaignDraft } from '@/features/companion/campaign-draft';
 import { parisToday } from '@/lib/paris-date';
 import { useApi } from '@/lib/api';
+import { channelChoices } from '../offered-channels';
 import { featureLockFromError, type FeatureLock } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/types/api';
@@ -202,10 +203,10 @@ function FillServiceView() {
               ))}
             </div>
           </div>
-          <div className="space-y-1 text-sm">
+          <div className={cn('space-y-1 text-sm', channelChoices(channel).length < 2 && 'hidden')}>
             <span className="text-muted-foreground">{t('channel')}</span>
             <div className="flex gap-2">
-              {(['SMS', 'EMAIL'] as const).map((value) => (
+              {(channelChoices(channel) as Channel[]).map((value) => (
                 <Button
                   key={value}
                   type="button"
@@ -275,7 +276,6 @@ function FillServiceView() {
           <dl className="grid grid-cols-2 gap-3 md:grid-cols-3">
             <Figure label={t('freePlaces')} value={preview.freePlaces ?? 0} />
             <Figure label={t('emptyPlaces')} value={preview.emptyPlaces ?? 0} />
-            <Figure label={t('candidates')} value={preview.candidateCount ?? 0} />
             <Figure label={t('audience')} value={preview.audience ?? 0} />
             <Figure label={t('holdout')} value={preview.holdout ?? 0} />
             <Figure label={t('sends')} value={preview.sends ?? 0} />

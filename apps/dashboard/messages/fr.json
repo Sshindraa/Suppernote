@@ -178,7 +178,6 @@
       "REGULIER": "{count, plural, one {# client régulier} other {# clients réguliers}}",
       "CONNU": "{count, plural, one {# client déjà venu} other {# clients déjà venus}}"
     },
-    "candidates": "Clients candidats",
     "audience": "Destinataires",
     "holdout": "Témoin (sans message)",
     "sends": "Messages à envoyer",
@@ -190,7 +189,7 @@
     "noCandidate": "Aucun client joignable pour ce service.",
     "noCandidateReasons": "Sans accord : {noConsent} · Opposés : {optedOut} · Déjà réservés ce jour : {sameDay} · Réservation proche : {nearby} · Fréquence : {frequency} · Faible probabilité : {lowProbability}",
     "noEmptyPlaces": "Aucune place vide probable : ce service devrait se remplir sans message.",
-    "budgetExhausted": "Le budget d’e-mails du jour est épuisé : choisissez le SMS ou réessayez demain.",
+    "budgetExhausted": "Le budget d’e-mails du jour est épuisé : réessayez demain.",
     "subject": "Objet",
     "body": "Message",
     "bodyHelp": "Gardez {reservationLink} et {unsubscribeUrl} : ils sont obligatoires pour un envoi.",

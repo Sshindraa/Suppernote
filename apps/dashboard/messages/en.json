@@ -178,7 +178,6 @@
       "REGULIER": "{count, plural, one {# frequent customer} other {# frequent customers}}",
       "CONNU": "{count, plural, one {# past customer} other {# past customers}}"
     },
-    "candidates": "Candidate guests",
     "audience": "Recipients",
     "holdout": "Control group (no message)",
     "sends": "Messages to send",
@@ -190,7 +189,7 @@
     "noCandidate": "No reachable guest for this service.",
     "noCandidateReasons": "No consent: {noConsent} · Opted out: {optedOut} · Already booked that day: {sameDay} · Booking nearby: {nearby} · Frequency cap: {frequency} · Low probability: {lowProbability}",
     "noEmptyPlaces": "No likely empty place: this service should fill without a message.",
-    "budgetExhausted": "Today’s email budget is used up: choose SMS or try again tomorrow.",
+    "budgetExhausted": "Today’s email budget is used up: try again tomorrow.",
     "subject": "Subject",
     "body": "Message",
     "bodyHelp": "Keep {reservationLink} and {unsubscribeUrl}: they are required to send.",

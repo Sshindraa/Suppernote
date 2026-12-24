@@ -15,9 +15,14 @@ import {
   channelUsageLabel,
   encodingLabel,
   type CampaignPreview,
-  type CampaignTestPreview,
   type SavedCampaign,
 } from './campaign';
+
+/** Les adresses d’exemple de l’aperçu n’apprennent rien au restaurateur. */
+const readableLinks = (text: string) =>
+  text
+    .replace(/https?:\/\/\S*campaignPreview=1/g, '[lien de réservation]')
+    .replace(/https?:\/\/\S*\/marketing\/unsubscribe\?token=preview/g, '[lien de désinscription]');
 
 export function SavedDraft({
   id,
@@ -41,7 +46,6 @@ export function SavedDraft({
   const [preview, setPreview] = useState<CampaignPreview>();
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
-  const [test, setTest] = useState<'idle' | 'pending' | 'done' | 'error'>('idle');
   const [action, setAction] = useState<'test' | null>(null);
   const [launching, setLaunching] = useState(false);
   useEffect(() => {
@@ -58,18 +62,6 @@ export function SavedDraft({
       current = false;
     };
   }, [post, id, attempt, refreshKey]);
-  async function simulate() {
-    setTest('pending');
-    try {
-      const { data } = await post<{ data: CampaignTestPreview }>(
-        'marketing/campaigns/' + id + '/test',
-      );
-      setPreview(data.preview);
-      setTest('done');
-    } catch {
-      setTest('error');
-    }
-  }
   async function sendTest() {
     if (!campaign) return;
     setAction('test');
@@ -116,16 +108,8 @@ export function SavedDraft({
           </p>
           <div className="space-y-3 rounded-xl bg-muted/50 p-5 [overflow-wrap:anywhere]">
             {preview.render.subject && <p className="font-semibold">{preview.render.subject}</p>}
-            <p className="whitespace-pre-wrap">{preview.render.body}</p>
+            <p className="whitespace-pre-wrap">{readableLinks(preview.render.body)}</p>
           </div>
-          {test === 'done' ? (
-            <p role="status">Simulation réussie. Aucun message envoyé.</p>
-          ) : (
-            <Button variant="outline" disabled={test === 'pending'} onClick={simulate}>
-              Simuler l’envoi
-            </Button>
-          )}
-          {test === 'error' && <p role="alert">La simulation a échoué. Réessayez.</p>}
           {campaign && editable && campaign.channel === 'EMAIL' && (
             <div className="space-y-2">
               <div className="flex flex-wrap gap-2">

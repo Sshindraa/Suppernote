@@ -28,6 +28,7 @@ import { getErrorMessage } from '@/types/api';
 import { groupName, Recipients, useAudience } from './Audience';
 import { ChannelPicker, MessageEditor, MessagePreview } from './Message';
 import { SavedDraft } from './SavedDraft';
+import { channelChoices } from '../../offered-channels';
 import {
   CHANNEL_LABELS,
   GOALS,
@@ -104,6 +105,12 @@ function Composer() {
   const [reload, setReload] = useState(0);
   const top = useRef<HTMLHeadingElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const savedRef = useRef<HTMLDivElement>(null);
+  const [saveCount, setSaveCount] = useState(0);
+
+  useEffect(() => {
+    if (saveCount) savedRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [saveCount]);
 
   useEffect(() => {
     if (!orgId) return;
@@ -352,7 +359,7 @@ function Composer() {
         setIsNew(false);
         window.history.replaceState(null, '', `?id=${encodeURIComponent(saved.id)}`);
       }
-      top.current?.scrollIntoView?.({ block: 'nearest' });
+      setSaveCount((count) => count + 1);
     } catch (err) {
       setError(err);
     } finally {
@@ -528,10 +535,14 @@ function Composer() {
               {dateProblem && <p role="alert">Choisissez une date à partir d’aujourd’hui.</p>}
             </>
           )}
-          {step < 3 && (
+          {step < 3 && channelChoices(channel).length > 1 && (
             <div className="space-y-2">
               {step === 0 && <p className="text-sm font-medium">Mode de contact</p>}
-              <ChannelPicker channel={channel} onChange={setChannel} />
+              <ChannelPicker
+                channel={channel}
+                onChange={setChannel}
+                choices={channelChoices(channel)}
+              />
             </div>
           )}
           {step === 1 && (
@@ -776,15 +787,17 @@ function Composer() {
             )}
           </div>
           {campaign && step === 3 && (
-            <SavedDraft
-              id={campaign.id}
-              campaign={campaign}
-              editable={editable}
-              dirty={dirty}
-              sendsEnabled={sendsEnabled}
-              refreshKey={refreshKey}
-              newDraft={created || isNew}
-            />
+            <div ref={savedRef} className="scroll-mt-28">
+              <SavedDraft
+                id={campaign.id}
+                campaign={campaign}
+                editable={editable}
+                dirty={dirty}
+                sendsEnabled={sendsEnabled}
+                refreshKey={refreshKey}
+                newDraft={created || isNew}
+              />
+            </div>
           )}
         </section>
         <div className="min-w-0 scroll-mt-24 outline-none" ref={previewRef} tabIndex={-1}>

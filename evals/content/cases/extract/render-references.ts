@@ -47,21 +47,31 @@ function decode(text: string): string {
     .replace(/&amp;/g, '&');
 }
 
+// Répété jusqu'à stabilité : un seul passage peut laisser une balise reconstituée.
+function stripTags(html: string): string {
+  let out = html;
+  let previous: string;
+  do {
+    previous = out;
+    out = out.replace(/<[^>]*>/g, '');
+  } while (out !== previous);
+  return out;
+}
+
 export function htmlToText(html: string): string {
   let out = html
     .replace(/\s*\n\s*/g, ' ')
     .replace(/<head[\s\S]*?<\/head>/gi, '')
     .replace(/<img[^>]*>/gi, '')
     .replace(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href: string, label: string) => {
-      const text = label.replace(/<[^>]*>|</g, '').trim();
+      const text = stripTags(label).trim();
       return text ? `${text} (${href})` : href;
     })
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|h1|h2|h3|div)>/gi, '\n\n')
     .replace(/<\/(tr|table|li)>/gi, '\n')
-    .replace(/<\/td>/gi, ' ')
-    .replace(/<[^>]*>|</g, '');
-  out = decode(out);
+    .replace(/<\/td>/gi, ' ');
+  out = decode(stripTags(out));
   return out
     .split('\n')
     .map((line) => line.replace(/[ \t\u00a0]+/g, ' ').trim())

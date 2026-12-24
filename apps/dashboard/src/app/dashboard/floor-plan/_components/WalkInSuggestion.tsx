@@ -53,7 +53,7 @@ export function WalkInSuggestion({
   return (
     <section
       aria-label={`Placer ${people} sans réservation`}
-      className="absolute inset-x-3 bottom-14 z-30 space-y-2 rounded-xl border border-border bg-card p-3 shadow-lg sm:left-auto sm:w-80"
+      className="relative z-30 m-2 shrink-0 space-y-2 rounded-xl border border-border bg-background p-3 shadow-lg sm:ml-auto sm:w-80"
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm font-medium text-foreground" aria-live="polite">

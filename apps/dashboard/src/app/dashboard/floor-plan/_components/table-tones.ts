@@ -4,7 +4,7 @@
  * Le plan et la légende lisent la même table.
  */
 export const TABLE_TONES = {
-  free: 'border-dashed border-floor-table-muted/50 bg-transparent',
+  free: 'border-2 border-dashed border-floor-table-muted/70 bg-transparent',
   reserved: 'border-floor-table-muted/50 bg-floor-table-held shadow-sm',
   upcoming: 'border-floor-status-upcoming bg-floor-table-held shadow-sm',
   late: 'border-2 border-floor-status-late bg-floor-table-held shadow-sm',

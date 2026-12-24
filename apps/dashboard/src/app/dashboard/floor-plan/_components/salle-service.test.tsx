@@ -5,7 +5,9 @@ import { json } from '@/test/fake-api';
 import type { FloorPlan, PlanningReservation } from '@/types/api';
 import { FloorPlanCanvas, TABLE_LAYOUT } from './FloorPlanCanvas';
 
-const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
+const toast = vi.hoisted(() =>
+  Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }),
+);
 vi.mock('sonner', () => ({ toast }));
 vi.mock('@/features/sites/site-context', () => ({
   useSiteSelection: () => ({

@@ -1996,6 +1996,7 @@ type TableCardProps = {
     /** Table libre : début de la réservation suivante, null si libre toute la soirée. */
     freeUntil?: Date | null;
     mealMinutes?: number;
+    today?: boolean;
   };
   onClick?: (e?: React.MouseEvent) => void;
   onDoubleClick?: () => void;
@@ -2094,7 +2095,7 @@ function TableCard({
     Boolean(status?.freeUntil && status.now) &&
     differenceInMinutes(status!.freeUntil!, status!.now!) <= NEXT_PRESSING_MINUTES;
   const blocking = !paid && overrun && nextPressing;
-  const overdue = overrun && !paid && !blocking;
+  const overdue = overrun && !paid && !blocking && status?.today !== false;
   const liveRing =
     freeMinutes !== null && freeMinutes >= FREE_RING_MIN_MINUTES
       ? 1
@@ -2395,7 +2396,9 @@ function TableCard({
                 ) : overdue ? (
                   // Des clients restés après leur heure : ni libre, ni un retard d'arrivée.
                   <span className="max-w-full truncate rounded-sm bg-floor-status-occupied px-1 font-semibold text-background">
-                    {isRound ? `+${overrunMinutes} min` : `Dépasse de ${overrunMinutes} min`}
+                    {isRound
+                      ? `+${formatMinutes(overrunMinutes!)}`
+                      : `Dépasse de ${formatMinutes(overrunMinutes!)}`}
                   </span>
                 ) : (
                   <span
@@ -2466,7 +2469,7 @@ function TableCard({
                   <CircleCheck size={screenPx?.(8) ?? 12} className="shrink-0 text-success" />
                 ) : screenPx && lit ? (
                   <span className="tabular-nums">
-                    {overdue ? `+${overrunMinutes} min` : `fin ${liveEndTime}`}
+                    {overdue ? `+${formatMinutes(overrunMinutes!)}` : `fin ${liveEndTime}`}
                   </span>
                 ) : screenPx && liveStartTime ? (
                   // Sur une petite carte, l'heure dit plus que le mot « Réservée ».
@@ -2767,6 +2770,7 @@ type DraggableTableProps = {
     /** Table libre : début de la réservation suivante, null si libre toute la soirée. */
     freeUntil?: Date | null;
     mealMinutes?: number;
+    today?: boolean;
   };
   isSelected?: boolean;
   onClick: (e?: React.MouseEvent) => void;
@@ -3517,7 +3521,9 @@ export function FloorPlanCanvas({
   const [confirmingIds, setConfirmingIds] = useState<ReadonlySet<string>>(() => new Set());
   const confirmingRef = useRef(new Set<string>());
   // « Sans réservation » : taille du groupe à l'entrée ; allume les tables où il tient un repas entier.
-  const [walkInPartySize, setWalkInPartySize] = useState<number | null>(null);
+  const [walkInFilter, setWalkInPartySize] = useState<number | null>(null);
+  // Un autre jour, les boutons « Sans résa » sont masqués : leur filtre ne doit pas y survivre.
+  const walkInPartySize = serviceIsToday ? walkInFilter : null;
   const [walkInTableId, setWalkInTableId] = useState<string | null>(null);
   // Durée d'un repas appliquée par le serveur au walk-in : elle décide si la table peut le recevoir.
   const [serverMealMinutes, setServerMealMinutes] = useState<number | null>(null);
@@ -4964,21 +4970,25 @@ export function FloorPlanCanvas({
         now: Date;
         freeUntil: Date | null;
         mealMinutes: number;
+        /** Faux quand on consulte un autre jour : rien n'y « dépasse ». */
+        today: boolean;
       }
     >();
     if (!live) return map;
     // Un jour à venir se lit à son ouverture : vu d'aujourd'hui, ses réservations seraient ignorées.
     const now =
       (serviceIsAhead && timeZone && fromZonedInput(`${liveDate}T00:00`, timeZone)) || new Date();
+    // Le temps de charger un autre jour, la mémoire porte encore les réservations de l'ancien.
+    const loaded = loadedLiveDate === liveDate ? reservations : [];
     const shown = releasingReservationIds.size
-      ? reservations
+      ? loaded
           .filter((r) => !releasingReservationIds.has(r.id))
           .map((r) =>
             arrivingIds.has(r.id)
               ? { ...r, state: 'SEATED' as const, startsAt: now.toISOString() }
               : r,
           )
-      : reservations;
+      : loaded;
     const mealMinutes = serverMealMinutes ?? getMealMinutes(shown);
     for (const table of allTables) {
       map.set(table.id, {
@@ -4986,6 +4996,7 @@ export function FloorPlanCanvas({
         now,
         freeUntil: getFreeUntil(table, shown, now, timeZone),
         mealMinutes,
+        today: serviceIsToday,
       });
     }
     return map;
@@ -4999,6 +5010,8 @@ export function FloorPlanCanvas({
     timeZone,
     liveDate,
     serviceIsAhead,
+    loadedLiveDate,
+    serviceIsToday,
   ]);
 
   const serverSummary = useMemo(() => {

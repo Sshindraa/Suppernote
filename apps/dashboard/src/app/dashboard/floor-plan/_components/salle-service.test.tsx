@@ -244,6 +244,16 @@ describe('Salle : client absent', () => {
 });
 
 describe('Salle : « Sans résa »', () => {
+  it('un autre jour : ni dépassement, ni filtre « Sans résa » resté actif', async () => {
+    reservations = [alice];
+    render(<FloorPlanCanvas orgId="site_a" mode="service" />);
+    await screen.findByRole('button', { name: /Alice/ });
+    await press('Sans réservation, 4 personnes');
+    await press('Jour suivant');
+    await screen.findByText('À venir');
+    expect(document.body.textContent).not.toMatch(/Dépasse|Aucune table libre pour/);
+  });
+
   it('suggère la table et installe le groupe en un geste', async () => {
     reservations = [];
     render(<FloorPlanCanvas orgId="site_a" mode="service" />);

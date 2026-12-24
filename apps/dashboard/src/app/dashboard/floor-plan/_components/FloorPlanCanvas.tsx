@@ -2158,6 +2158,8 @@ function TableCard({
   const ringH = liveBodyHeight - 2;
   const ringR = isRound ? ringW / 2 - 2 : 10;
   const liveRingPath = `M ${ringW / 2} 2 H ${ringW - 2 - ringR} a ${ringR} ${ringR} 0 0 1 ${ringR} ${ringR} V ${ringH - 2 - ringR} a ${ringR} ${ringR} 0 0 1 ${-ringR} ${ringR} H ${2 + ringR} a ${ringR} ${ringR} 0 0 1 ${-ringR} ${-ringR} V ${2 + ringR} a ${ringR} ${ringR} 0 0 1 ${ringR} ${-ringR} Z`;
+  // Ronde ou petite table : les libellés longs y seraient coupés.
+  const narrow = isRound || liveBodyWidth < 150;
   const chairs = getRenderedTableChairs(table, width, height);
   const arrival = status?.status === 'upcoming' ? status.reservation?.startsAt : undefined;
   const arrivalTime = arrival ? clockAt(arrival, timeZone) : null;
@@ -2316,7 +2318,7 @@ function TableCard({
               screenPx
                 ? 'items-center justify-center text-center'
                 : isRound
-                  ? 'items-center justify-center gap-1 px-3 text-center'
+                  ? 'items-center justify-center gap-1 px-1 text-center'
                   : compact
                     ? 'items-start justify-between px-2 py-1.5 pr-3 text-left'
                     : status
@@ -2394,7 +2396,7 @@ function TableCard({
                 {liveState === 'reserved' ? (
                   <span className="max-w-full truncate font-semibold">
                     {/* La ronde est étroite : « Libre » ici, l'heure sur la ligne suivante. */}
-                    {tone === 'free' && isRound ? (
+                    {tone === 'free' && narrow ? (
                       'Libre'
                     ) : (
                       <>
@@ -2406,7 +2408,7 @@ function TableCard({
                 ) : over ? (
                   // Des clients restés après leur heure : ni libre, ni un retard d'arrivée.
                   <span className="max-w-full truncate rounded-sm bg-floor-status-late px-1 font-semibold text-background">
-                    {isRound
+                    {narrow
                       ? `+${formatMinutes(overrunMinutes!)}`
                       : blocking
                         ? `+${formatMinutes(overrunMinutes!)} · suivant ${nextTime}`
@@ -2467,8 +2469,14 @@ function TableCard({
                   </span>
                 ) : (
                   <span className="flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap opacity-70">
-                    {/* Ligne 2, toujours la même : qui et combien. */}
-                    {
+                    {/* Ligne 2 : qui et combien ; sur une petite table, l'arrivée qui presse. */}
+                    {narrow && tone === 'free' && liveState === 'reserved' ? (
+                      <span>
+                        avant <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>
+                      </span>
+                    ) : narrow && over && blocking ? (
+                      <span>Suivant {nextTime}</span>
+                    ) : (
                       <>
                         {liveState !== 'reserved' && !occupied ? (
                           <time dateTime={liveReservation.startsAt} className="tabular-nums">
@@ -2481,7 +2489,7 @@ function TableCard({
                         <VipBadge isVip={liveReservation.isVip} compact />
                         <ReportedDelayBadge delay={liveReservation.reportedDelay} compact />
                       </>
-                    }
+                    )}
                   </span>
                 )}
               </div>

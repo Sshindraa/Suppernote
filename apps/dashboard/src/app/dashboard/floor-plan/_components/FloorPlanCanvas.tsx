@@ -153,7 +153,7 @@ import { ServiceCopilotSimulator } from './ServiceCopilotSimulator';
 import { WALK_IN_DEFAULT_NAME, WalkInPlacement, walkInErrorMessage } from './WalkInPlacement';
 import { WalkInSuggestion } from './WalkInSuggestion';
 import { FloorLegend } from './FloorLegend';
-import { TABLE_TONES } from './table-tones';
+import { TABLE_TONES, TONE_DOT } from './table-tones';
 import { toCapacityPlan } from './room-plan';
 import { toPhonePlan } from './phone-plan';
 import { useIsMobile, useMediaQuery } from '@/lib/useMediaQuery';
@@ -2125,8 +2125,7 @@ function TableCard({
       : null;
   const liveRingClass =
     paid && nextPressing ? 'stroke-floor-status-upcoming' : 'stroke-floor-table-muted';
-  const liveInkClass =
-    over && lit ? 'text-background' : lit ? 'text-floor-table-lit-text' : 'text-floor-table-text';
+  const liveInkClass = lit ? 'text-floor-table-lit-text' : 'text-floor-table-text';
   const isRound = table.shape === 'round';
   const {
     bodyWidth: liveBodyWidth,
@@ -2379,14 +2378,31 @@ function TableCard({
                   </span>
                 ) : overdue ? (
                   // Des clients restés après leur heure : ni libre, ni un retard d'arrivée.
-                  <span className="max-w-full truncate font-semibold">
+                  <span className="max-w-full truncate rounded-sm bg-floor-status-late px-1 font-semibold text-background">
                     {isRound
                       ? `+${formatMinutes(overrunMinutes!)}`
                       : `Dépasse de ${formatMinutes(overrunMinutes!)}`}
                   </span>
                 ) : (
-                  <span className={cn('max-w-full truncate font-semibold')}>
+                  <span
+                    className={cn(
+                      'max-w-full truncate font-semibold',
+                      liveState === 'late' && 'text-floor-status-late',
+                      liveState === 'upcoming' && 'text-floor-status-upcoming',
+                    )}
+                  >
                     {/* Mêmes mots quelle que soit la forme : la ronde est étroite. */}
+                    {liveState === 'late' || liveState === 'upcoming' ? (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          TONE_DOT,
+                          liveState === 'late'
+                            ? 'bg-floor-status-late'
+                            : 'bg-floor-status-upcoming',
+                        )}
+                      />
+                    ) : null}
                     {occupied
                       ? paid
                         ? nextPressing && !isRound
@@ -2402,7 +2418,7 @@ function TableCard({
                       : liveState === 'late'
                         ? liveMinutes
                           ? `Retard ${formatMinutes(liveMinutes)}`
-                          : 'Attendu maintenant'
+                          : 'En retard'
                         : liveMinutes
                           ? `Dans ${liveMinutes} min`
                           : 'Maintenant'}

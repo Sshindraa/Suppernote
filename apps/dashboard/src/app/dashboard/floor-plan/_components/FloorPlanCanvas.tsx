@@ -10586,6 +10586,7 @@ export function FloorPlanCanvas({
                         max="2100-12-31"
                         theme={dashboardDateTheme}
                         label={serviceDateLabel}
+                        triggerName={`Date du service : ${serviceDateLabel}`}
                         onChange={setLiveDate}
                       />
                     ) : null}

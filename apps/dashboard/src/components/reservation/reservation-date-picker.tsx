@@ -22,6 +22,7 @@ export function ReservationDatePicker({
   label,
   openAt,
   today,
+  triggerName = 'Choisir une date dans le calendrier',
 }: {
   value: string | null;
   min: string;
@@ -34,6 +35,8 @@ export function ReservationDatePicker({
   openAt?: string;
   /** Marks the day and offers a one-tap way back to it. */
   today?: string;
+  /** Accessible name of the trigger. */
+  triggerName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const { month, dates, title, focused, setFocused, cells, move, showMonth, focusDate } =
@@ -46,7 +49,7 @@ export function ReservationDatePicker({
         <button
           type="button"
           style={theme}
-          aria-label="Choisir une date dans le calendrier"
+          aria-label={triggerName}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => focusDate(openAt ?? value ?? min)}

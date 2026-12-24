@@ -17,9 +17,11 @@ type MessageProps = { channel: MarketingChannel; body: string; subject: string }
 export function ChannelPicker({
   channel,
   onChange,
+  choices = ['EMAIL', 'SMS', 'WHATSAPP'],
 }: {
   channel: MarketingChannel;
   onChange: (value: MarketingChannel) => void;
+  choices?: MarketingChannel[];
 }) {
   const icons = { EMAIL: Mail, SMS: MessageSquare, WHATSAPP: MessageCircle };
   return (
@@ -28,7 +30,7 @@ export function ChannelPicker({
       aria-label="Mode de contact"
       className="flex rounded-xl border border-border bg-muted/60 p-1"
     >
-      {(['EMAIL', 'SMS', 'WHATSAPP'] as const).map((value) => {
+      {choices.map((value) => {
         const Icon = icons[value];
         return (
           <button

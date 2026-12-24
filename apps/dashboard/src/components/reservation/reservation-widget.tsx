@@ -1440,6 +1440,7 @@ export default function ReservationWidget({
   if (success && confirmedReservation && restaurant && selectedDate) {
     return (
       <ReservationView
+        surface={connectForm ? 'connect' : undefined}
         confirmation={bookingConfirmation ?? undefined}
         notice={
           testBooking

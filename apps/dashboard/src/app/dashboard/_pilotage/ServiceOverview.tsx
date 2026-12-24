@@ -119,6 +119,14 @@ export function ServiceOverview({
       )}
       <Card className="min-w-0 p-4 sm:p-6 lg:p-8">
         <ContextualHeadline presentation={resolved} />
+        {tomorrow && (
+          <Link
+            href={`/dashboard/reservations?date=${tomorrow.date}`}
+            className="mt-1 flex w-fit min-h-11 items-center gap-2 text-sm text-muted-foreground transition-all duration-200 hover:text-foreground"
+          >
+            Demain : {coversReserved(tomorrow.covers)}
+          </Link>
+        )}
         {hasPlanning && hasWindows && (
           <div className="mt-6 min-w-0 border-t border-border pt-4 sm:mt-7 sm:pt-5">
             <ServiceTimeline
@@ -139,14 +147,6 @@ export function ServiceOverview({
           <div className="mt-6 min-w-0 border-t border-border pt-4 sm:mt-7 sm:pt-5">
             <ServiceSummary services={data.services} />
           </div>
-        )}
-        {tomorrow && (
-          <Link
-            href={`/dashboard/reservations?date=${tomorrow.date}`}
-            className="mt-4 flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-all duration-200 hover:text-foreground"
-          >
-            Demain : {coversReserved(tomorrow.covers)}
-          </Link>
         )}
       </Card>
     </section>

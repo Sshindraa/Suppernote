@@ -1039,6 +1039,11 @@ body {
   flex-direction: column;
 }
 
+/* En service, la salle tient toujours à l'écran : la page prend exactement la hauteur disponible. */
+.dashboard-shell-content.dashboard-shell-content--salle:has([data-testid='floor-plan-live-stage']) {
+  height: 100dvh;
+}
+
 .dashboard-mobile-nav {
   position: fixed;
   inset-inline: 0;
@@ -1583,6 +1588,13 @@ body {
   .dashboard-shell-content.dashboard-shell-content--salle {
     min-height: calc(100dvh - var(--dashboard-desktop-header-height));
     padding-bottom: 1.5rem;
+  }
+
+  .dashboard-shell-content.dashboard-shell-content--salle:has(
+      [data-testid='floor-plan-live-stage']
+    ) {
+    height: calc(100dvh - var(--dashboard-desktop-header-height));
+    min-height: 0;
   }
 
   .dashboard-shell--sidebar-compact .dashboard-shell-content {

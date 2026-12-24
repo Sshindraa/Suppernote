@@ -519,7 +519,7 @@ describe('FloorPlanCanvas — taille des tables', () => {
       const chairs = table.querySelectorAll<HTMLElement>('[data-floor-seat]');
       expect(chairs).toHaveLength(4);
       for (const chair of chairs) {
-        expect(chair).toHaveStyle({ width: '14px', height: '1px' });
+        expect(chair).toHaveStyle({ width: '20px', height: '3px' });
       }
       expect(chairs[1].style.transform).toBe('rotate(90deg)');
     },
@@ -2004,7 +2004,7 @@ describe('FloorPlanCanvas — actions Live service', () => {
     const openForm = async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'T4 · 4 places' }));
       const [button] = await screen.findAllByRole('button', {
-        name: 'Walk-in',
+        name: 'Sans résa',
       });
       fireEvent.click(button);
       const [form] = await screen.findAllByRole('form', {
@@ -2024,7 +2024,7 @@ describe('FloorPlanCanvas — actions Live service', () => {
     it('ouvre le placement walk-in directement depuis une table libre', async () => {
       render(<FloorPlanCanvas orgId="org_test" mode="service" />);
       fireEvent.click(await screen.findByRole('button', { name: 'T4 · 4 places' }));
-      expect(screen.getAllByRole('button', { name: 'Walk-in' }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: 'Sans résa' }).length).toBeGreaterThan(0);
       expect(apiMocks.post).not.toHaveBeenCalled();
     });
 
@@ -2066,7 +2066,7 @@ describe('FloorPlanCanvas — actions Live service', () => {
       });
       render(<FloorPlanCanvas orgId="org_test" mode="service" />);
       fireEvent.click((await screen.findByText('T4')).closest('[role="button"]')!);
-      expect(await screen.findAllByRole('button', { name: 'Walk-in' })).not.toHaveLength(0);
+      expect(await screen.findAllByRole('button', { name: 'Sans résa' })).not.toHaveLength(0);
       expect(screen.getByRole('button', { name: 'Installer' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Installer à table' })).toBeInTheDocument();
       vi.useRealTimers();
@@ -2091,8 +2091,10 @@ describe('FloorPlanCanvas — actions Live service', () => {
       });
       render(<FloorPlanCanvas orgId="org_test" mode="service" />);
       fireEvent.click((await screen.findByText('T4')).closest('[role="button"]')!);
-      expect(await screen.findAllByText(/Pas de walk-in : un repas dure 2/)).not.toHaveLength(0);
-      expect(screen.queryByRole('button', { name: 'Walk-in' })).not.toBeInTheDocument();
+      expect(
+        await screen.findAllByText(/Pas d’installation sans réservation : un repas dure 2/),
+      ).not.toHaveLength(0);
+      expect(screen.queryByRole('button', { name: 'Sans résa' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Installer à table' })).toBeInTheDocument();
       vi.useRealTimers();
     });

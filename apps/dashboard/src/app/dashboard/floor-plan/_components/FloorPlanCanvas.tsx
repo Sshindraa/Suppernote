@@ -152,6 +152,7 @@ import { PlanWriteQueue, type PlanWriteStatus } from './plan-write-queue';
 import { ServiceCopilotSimulator } from './ServiceCopilotSimulator';
 import { WALK_IN_DEFAULT_NAME, WalkInPlacement, walkInErrorMessage } from './WalkInPlacement';
 import { WalkInSuggestion } from './WalkInSuggestion';
+import { toCapacityPlan } from './room-plan';
 import { toPhonePlan } from './phone-plan';
 import { useIsMobile, useMediaQuery } from '@/lib/useMediaQuery';
 import { ServiceCardBadges, useServiceCards } from '@/components/reservation/service-card-badges';
@@ -315,6 +316,9 @@ export function computeCenterScroll({
 
 // Les cartes et leurs chaises peuvent dépasser les dimensions métier des tables.
 export const LIVE_CONTENT_FIT_PADDING = 24;
+/** Marge entre les murs de la salle et le cadre, en service (Tailwind p-3 et p-1.5). */
+const ROOM_INSET = 12;
+const ROOM_INSET_PHONE = 6;
 
 export type ContentBounds = { x: number; y: number; width: number; height: number };
 
@@ -2090,6 +2094,7 @@ function TableCard({
     Boolean(status?.freeUntil && status.now) &&
     differenceInMinutes(status!.freeUntil!, status!.now!) <= NEXT_PRESSING_MINUTES;
   const blocking = !paid && overrun && nextPressing;
+  const overdue = overrun && !paid && !blocking;
   const liveRing =
     freeMinutes !== null && freeMinutes >= FREE_RING_MIN_MINUTES
       ? 1
@@ -2231,8 +2236,8 @@ function TableCard({
                   : lit && index < (liveReservation?.partySize ?? chairs.length)
                     ? 'bg-floor-table-text/70'
                     : liveState === 'free'
-                      ? 'bg-floor-table-muted/30'
-                      : 'bg-floor-table-muted/50',
+                      ? 'bg-floor-table-muted/55'
+                      : 'bg-floor-table-muted/70',
               )}
               style={{
                 // Trait posé un peu à l'extérieur du plateau, là où s'assoit le client.
@@ -2382,13 +2387,16 @@ function TableCard({
                 )}
               >
                 {liveState === 'reserved' ? (
-                  // Le carton posé sur la table : l'heure de la réservation.
-                  <time
-                    dateTime={liveReservation.startsAt}
-                    className="-rotate-2 rounded-sm bg-floor-table-lit px-1 text-xs font-semibold leading-[1.2] tabular-nums text-floor-table-lit-text shadow-sm"
-                  >
-                    {liveStartTime}
-                  </time>
+                  <span className="max-w-full truncate font-semibold">
+                    {/* Ronde : trop étroite pour la phrase entière. */}
+                    {isRound ? 'Résa ' : 'Libre jusqu’à '}
+                    <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>
+                  </span>
+                ) : overdue ? (
+                  // Des clients restés après leur heure : ni libre, ni un retard d'arrivée.
+                  <span className="max-w-full truncate rounded-sm bg-floor-status-occupied px-1 font-semibold text-background">
+                    {isRound ? `+${overrunMinutes} min` : `Dépasse de ${overrunMinutes} min`}
+                  </span>
                 ) : (
                   <span
                     className={cn(
@@ -2421,7 +2429,11 @@ function TableCard({
                           : `Dans ${liveMinutes ?? 0} min`}
                   </span>
                 )}
-                {isRound ? null : (
+                {isRound ? (
+                  <span className="max-w-full truncate opacity-70">
+                    {formatCustomerName(liveReservation.customerName)} · {liveReservation.partySize}
+                  </span>
+                ) : (
                   <span className="flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap opacity-70">
                     {/* Ligne 2, toujours la même : qui et combien. */}
                     {
@@ -2453,7 +2465,9 @@ function TableCard({
                 {status.status === 'free' ? (
                   <CircleCheck size={screenPx?.(8) ?? 12} className="shrink-0 text-success" />
                 ) : screenPx && lit ? (
-                  <span className="tabular-nums">fin {liveEndTime}</span>
+                  <span className="tabular-nums">
+                    {overdue ? `+${overrunMinutes} min` : `fin ${liveEndTime}`}
+                  </span>
                 ) : screenPx && liveStartTime ? (
                   // Sur une petite carte, l'heure dit plus que le mot « Réservée ».
                   <span className="tabular-nums">{liveStartTime}</span>
@@ -2561,9 +2575,9 @@ export function formatTableTimeWindow(
   return null;
 }
 
-const CHAIR_LINE_PX = 1;
-const CHAIR_LINE_LENGTH_PX = 14;
-const CHAIR_LINE_GAP_PX = 3;
+const CHAIR_LINE_PX = 3;
+const CHAIR_LINE_LENGTH_PX = 20;
+const CHAIR_LINE_GAP_PX = 4;
 
 /** Décalage vers l'extérieur : rayon pour une table ronde, haut ou bas pour une table droite. */
 function chairOffset(
@@ -3387,6 +3401,8 @@ export function FloorPlanCanvas({
   // manuel (dézoomer sous le niveau « la salle entière tient » ne montre
   // que du vide autour du plan).
   const fitZoomRef = useRef(0);
+  /** Dernière échelle posée par le cadrage automatique (et non par la main). */
+  const autoZoomRef = useRef(0);
   zoomRef.current = zoom;
   // Un zoom choisi par le restaurateur n'est plus écrasé par le cadrage auto.
   const userAdjustedZoomRef = useRef(false);
@@ -3715,7 +3731,11 @@ export function FloorPlanCanvas({
   // En service sur téléphone, un plan resserré pour l'affichage ; l'édition garde le vrai.
   const shownPlan = useMemo(
     () =>
-      floorPlan && live && compactTableCards ? toPhonePlan(floorPlan, getTableSize) : floorPlan,
+      floorPlan && live
+        ? compactTableCards
+          ? toPhonePlan(toCapacityPlan(floorPlan, getTableSize), getTableSize)
+          : toCapacityPlan(floorPlan, getTableSize)
+        : floorPlan,
     [floorPlan, live, compactTableCards],
   );
   const canvasWidth = shownPlan?.width ?? DEFAULT_CANVAS_WIDTH;
@@ -3741,8 +3761,11 @@ export function FloorPlanCanvas({
     (focusTables = false) => {
       const viewport = canvasViewportRef.current;
       if (!viewport) return null;
-      const viewportWidth = viewport.clientWidth;
-      const viewportHeight = viewport.clientHeight;
+      // En service, la marge autour de la salle n'est pas de la place pour elle.
+      const roomInset =
+        live && serviceTab === 'plan' ? (compactTableCards ? ROOM_INSET_PHONE : ROOM_INSET) * 2 : 0;
+      const viewportWidth = viewport.clientWidth - roomInset;
+      const viewportHeight = viewport.clientHeight - roomInset;
       if (viewportWidth < 40 || viewportHeight < 40) return null;
       const fitMinimum = 0.01;
       // En service sur téléphone, toute la salle doit se voir : les libellés des cartes compensent.
@@ -3804,6 +3827,7 @@ export function FloorPlanCanvas({
               zoom: nextZoom,
             });
       zoomRef.current = nextZoom;
+      autoZoomRef.current = nextZoom;
       fitZoomRef.current = live && !focusTables ? nextZoom : fullCanvasZoom;
       setZoom(nextZoom);
       return { zoom: nextZoom, scroll };
@@ -8364,8 +8388,8 @@ export function FloorPlanCanvas({
   const walkInPlacement = (className?: string) =>
     !selectedServiceTable || !serviceIsToday ? null : walkInTooShort ? (
       <p className={cn('w-full text-xs text-muted-foreground', className)}>
-        Pas de walk-in : un repas dure {formatMinutes(mealMinutes!)} et la table est attendue à{' '}
-        {clockAt(nextArrival!, timeZone)}.
+        Pas d’installation sans réservation : un repas dure {formatMinutes(mealMinutes!)} et la
+        table est attendue à {clockAt(nextArrival!, timeZone)}.
       </p>
     ) : (
       <WalkInPlacement
@@ -10132,7 +10156,7 @@ export function FloorPlanCanvas({
   if (loading) {
     return (
       <>
-        <Card className={cn('suppernote-card', live && 'flex flex-1 flex-col')}>
+        <Card className={cn('suppernote-card', live && 'flex min-h-0 flex-1 flex-col')}>
           <CardHeader className="p-4">
             <Skeleton className="h-6 w-32 rounded-md" />
           </CardHeader>
@@ -10626,20 +10650,6 @@ export function FloorPlanCanvas({
                         ))}
                       </div>
                     ) : null}
-                    {canWrite && serviceTab === 'plan' && seatedReservations.length > 0 ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        aria-label="Libérer toute la salle"
-                        title="Libérer toute la salle"
-                        className="h-8 gap-1.5 whitespace-nowrap px-2 transition-all duration-200"
-                        onClick={() => setReleaseAllOpen(true)}
-                      >
-                        <DoorOpen size={14} aria-hidden="true" />
-                        <span className="hidden xl:inline">Tout libérer</span>
-                      </Button>
-                    ) : null}
                     {serviceTab === 'plan' &&
                     serviceIsToday &&
                     unassignedReservations.length > 0 ? (
@@ -10709,6 +10719,19 @@ export function FloorPlanCanvas({
                       ) : null}
                     </Button>
                     {serviceTab === 'plan' ? serviceOverview : null}
+                    {canWrite && serviceTab === 'plan' && seatedReservations.length > 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Libérer toute la salle"
+                        title="Libérer toute la salle"
+                        className="h-8 px-2 text-muted-foreground md:ml-4 transition-all duration-200"
+                        onClick={() => setReleaseAllOpen(true)}
+                      >
+                        <DoorOpen size={14} aria-hidden="true" />
+                      </Button>
+                    ) : null}
                     {serviceTab === 'plan' && hasServerFilter ? (
                       <Select
                         value={selectedServerFilter ?? '_all_'}
@@ -11069,6 +11092,11 @@ export function FloorPlanCanvas({
                     }}
                     className={cn(
                       'relative min-h-0 w-full flex-1 overflow-auto bg-muted/70',
+                      // La salle tient au milieu du cadre, à égale distance du haut et du bas.
+                      liveViewportBounds &&
+                        cn('flex flex-col', compactTableCards ? 'p-1.5' : 'p-3'),
+                      // À l'échelle cadrée rien ne défile ; le défilement revient si l'on zoome.
+                      liveViewportBounds && zoom === autoZoomRef.current && 'overflow-hidden',
                       !live && 'min-h-[14rem] md:min-h-[22rem]',
                       !live &&
                         panMode &&
@@ -11286,13 +11314,25 @@ export function FloorPlanCanvas({
                         </div>
                       </div>
                     ) : null}
+                    {liveViewportBounds ? (
+                      // La salle : son sol et, sans murs dessinés par le restaurant, son contour.
+                      <div
+                        aria-hidden="true"
+                        className={cn(
+                          'floor-plan-parquet pointer-events-none absolute inset-2 rounded-2xl bg-card',
+                          !shownPlan?.walls?.length && 'border-4 border-floor-table-muted/35',
+                        )}
+                      />
+                    ) : null}
                     <div
                       className={cn(
                         'relative',
                         // overflow-clip, pas hidden : une scène hidden reste défilable, et
                         // le focus d'une table pendant le rétrécissement du panneau la
                         // décale sans que le cadrage la remette à zéro.
-                        liveViewportBounds ? 'floor-plan-parquet mx-auto overflow-clip' : undefined,
+                        liveViewportBounds
+                          ? 'm-auto shrink-0 overflow-clip [overflow-clip-margin:12rem]'
+                          : undefined,
                       )}
                       data-testid={liveViewportBounds ? 'floor-plan-live-stage' : undefined}
                       style={{ width: stageWidth, height: stageHeight }}
@@ -11835,7 +11875,7 @@ export function FloorPlanCanvas({
                     <div
                       role="group"
                       aria-label="Zoom du plan"
-                      className="absolute bottom-3 left-3 z-30 flex items-center gap-0.5 rounded-lg border border-border bg-card/95 p-0.5 shadow-sm"
+                      className="absolute bottom-5 left-5 z-30 flex items-center gap-0.5 rounded-lg border border-border bg-card/95 p-0.5 shadow-sm"
                     >
                       <Button
                         type="button"

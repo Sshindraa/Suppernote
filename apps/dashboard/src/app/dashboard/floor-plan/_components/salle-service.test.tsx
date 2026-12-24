@@ -164,7 +164,7 @@ describe('Salle : « Libérer la table »', () => {
     await openTable(/Alice/);
     await press('Libérer la table');
     fireEvent.click(screen.getByRole('button', { name: /^T4/ }));
-    await press('Walk-in');
+    await press('Sans résa');
     await press('Placer le client');
     await wait(100);
     expect(writes.map((w) => w.split(' ')[0])).toEqual([
@@ -263,7 +263,8 @@ describe('Salle : « Sans résa »', () => {
     await screen.findByRole('button', { name: /Alice/ });
     await press('Sans réservation, 4 personnes');
     const floor = document.body.textContent ?? '';
-    expect(floor).toContain('20:00');
+    // Heure de fin passée : la carte le dit, au lieu d'annoncer l'arrivée.
+    expect(floor).toMatch(/Dépasse de \d+ min/);
     expect(floor).not.toMatch(/Dans \d+ min/);
   });
 });

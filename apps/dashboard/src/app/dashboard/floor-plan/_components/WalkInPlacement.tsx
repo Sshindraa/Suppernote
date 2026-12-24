@@ -72,7 +72,7 @@ export function WalkInPlacement({
         onClick={() => setOpen(true)}
       >
         <UserPlus size={15} aria-hidden="true" className="mr-1.5 shrink-0" />
-        Walk-in
+        Sans résa
       </Button>
     );
   }
@@ -102,7 +102,7 @@ export function WalkInPlacement({
       )}
     >
       <p className="text-sm font-medium text-foreground">
-        Walk-in
+        Sans résa
         <span className="font-normal text-muted-foreground">
           {' · '}
           {table.name}

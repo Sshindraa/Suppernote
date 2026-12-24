@@ -4613,3 +4613,5 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - « Sans résa » affiche la table suggérée (la plus petite qui convient) avec « Installer N personnes à T… » et d'autres choix.
 - Fiche d'une table en retard (réservation confirmée) : « Absent », avec « Annuler » 5 s, puis `POST reservations/:id/no-show` (route existante).
 - Téléphone (service seulement, rien d'enregistré) : `phone-plan.ts` resserre les colonnes, étire la hauteur et grossit les rondes ; zones à toucher ≥ 44 px sur la salle d'essai. Part de la PR 916.
+
+2026-12-24 — Salle (PR 917) : la salle tient à l'écran sans défilement (page de hauteur fixe en service), sol et murs plein cadre, tables rectangulaires allongées selon les places quand aucune taille n'est réglée, chaises plus visibles, « Dépasse de N min » pour une table restée après son heure, « Libre jusqu’à », prénom sur les rondes, « Tout libérer » à part. Vu en local avec une fausse API ; pas sur staging.

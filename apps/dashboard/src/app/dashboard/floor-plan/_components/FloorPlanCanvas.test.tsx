@@ -1732,7 +1732,14 @@ describe('FloorPlanCanvas — actions Live service', () => {
     const trigger = await screen.findByRole('button', { name: 'Légende des statuts' });
     fireEvent.keyDown(trigger, { key: 'Enter' });
     const menu = await screen.findByRole('menu');
-    for (const label of ['Libre', 'Résa', 'Arrive bientôt', 'En retard', 'À table', 'Chaises']) {
+    for (const label of [
+      'Libre',
+      'Réservée',
+      'Arrive bientôt',
+      'En retard',
+      'À table',
+      'Dépasse son heure',
+    ]) {
       expect(within(menu).getByText(label)).toBeInTheDocument();
     }
   });

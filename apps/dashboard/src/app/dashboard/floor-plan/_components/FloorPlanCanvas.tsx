@@ -153,6 +153,7 @@ import { ServiceCopilotSimulator } from './ServiceCopilotSimulator';
 import { WALK_IN_DEFAULT_NAME, WalkInPlacement, walkInErrorMessage } from './WalkInPlacement';
 import { WalkInSuggestion } from './WalkInSuggestion';
 import { FloorLegend } from './FloorLegend';
+import { TABLE_TONES } from './table-tones';
 import { toCapacityPlan } from './room-plan';
 import { toPhonePlan } from './phone-plan';
 import { useIsMobile, useMediaQuery } from '@/lib/useMediaQuery';
@@ -2102,50 +2103,30 @@ function TableCard({
     Boolean(status?.freeUntil && status.now) &&
     differenceInMinutes(status!.freeUntil!, status!.now!) <= NEXT_PRESSING_MINUTES;
   const blocking = !paid && overrun && nextPressing;
-  const overdue = overrun && !paid && !blocking && status?.today !== false;
+  // Des clients restés après leur heure, qu'une arrivée suive ou non.
+  const over = occupied && overrun && !paid && status?.today !== false;
+  const overdue = over && !blocking;
+  const tone =
+    !status || liveState === 'inactive'
+      ? null
+      : lit
+        ? over
+          ? 'over'
+          : 'seated'
+        : liveState === 'late' || liveState === 'upcoming'
+          ? liveState
+          : liveState === 'occupied' || !freeLongEnough
+            ? 'reserved'
+            : 'free';
+  // Le contour qui avance ne sert qu'aux repas en cours.
   const liveRing =
-    freeMinutes !== null
-      ? // Contour vert seulement si un repas tient : sinon la table vide ne porte aucun anneau.
-        freeLongEnough && freeMinutes >= FREE_RING_MIN_MINUTES
-        ? 1
-        : null
-      : liveState === 'late' || blocking || (paid && nextPressing)
-        ? 1
-        : liveMinutes === null || !liveReservation
-          ? null
-          : liveState === 'upcoming'
-            ? 1 - liveMinutes / 30
-            : lit
-              ? liveMinutes /
-                Math.max(1, differenceInMinutes(parseISO(liveReservation.endsAt), liveStart!))
-              : null;
+    tone === 'seated' && liveMinutes !== null && liveReservation
+      ? liveMinutes / Math.max(1, differenceInMinutes(parseISO(liveReservation.endsAt), liveStart!))
+      : null;
   const liveRingClass =
-    freeMinutes !== null
-      ? freeLongEnough
-        ? 'stroke-floor-status-free/50'
-        : 'stroke-floor-table-muted'
-      : blocking
-        ? 'stroke-floor-status-late'
-        : paid && nextPressing
-          ? 'stroke-floor-status-upcoming'
-          : liveState === 'late'
-            ? 'stroke-floor-status-late animate-pulse motion-reduce:animate-none'
-            : liveState === 'upcoming'
-              ? 'stroke-floor-status-upcoming'
-              : 'stroke-floor-table-muted';
-  const liveInkClass = lit ? 'text-floor-table-lit-text' : 'text-floor-table-text';
-  const liveStatusTextClass =
-    status?.status === 'occupied'
-      ? 'text-floor-table-accent'
-      : status?.status === 'late'
-        ? 'text-destructive'
-        : status?.status === 'upcoming'
-          ? 'text-warning'
-          : status?.status === 'reserved'
-            ? 'text-brand'
-            : status?.status === 'free'
-              ? 'text-floor-table-text'
-              : 'text-floor-table-muted';
+    paid && nextPressing ? 'stroke-floor-status-upcoming' : 'stroke-floor-table-muted';
+  const liveInkClass =
+    over && lit ? 'text-background' : lit ? 'text-floor-table-lit-text' : 'text-floor-table-text';
   const isRound = table.shape === 'round';
   const {
     bodyWidth: liveBodyWidth,
@@ -2269,14 +2250,9 @@ function TableCard({
             'absolute z-10 overflow-hidden border',
             outlined
               ? 'border-floor-table-muted/40 bg-transparent'
-              : lit
-                ? 'border-transparent bg-floor-table-lit shadow-md'
-                : liveState === 'free'
-                  ? // Libre = à plat et au niveau du sol ; une table tenue est un cran plus claire.
-                    'border-floor-table-muted/25 bg-floor-table-idle'
-                  : status
-                    ? 'border-floor-table-muted/25 bg-floor-table-held shadow-sm'
-                    : 'border-floor-table-muted/15 bg-floor-table-surface shadow-sm',
+              : tone
+                ? TABLE_TONES[tone]
+                : 'border-floor-table-muted/15 bg-floor-table-surface shadow-sm',
             isRound ? 'rounded-full' : 'rounded-xl',
             'transition-[border-color,box-shadow,filter] duration-200 group-hover/table:brightness-105 group-focus-visible/table:ring-2 group-focus-visible/table:ring-primary group-focus-visible/table:ring-offset-2 group-focus-visible/table:ring-offset-background',
             invalidPlacement && 'border-destructive bg-destructive/25 ring-2 ring-destructive',
@@ -2307,8 +2283,7 @@ function TableCard({
                     strokeLinecap="round"
                     className={cn(
                       'fill-none',
-                      // « Disponible » reste un rappel discret : l'épaisseur est réservée à ce qui presse.
-                      freeLongEnough ? 'stroke-[1.5]' : 'stroke-[3]',
+                      'stroke-[3]',
                       index === 0 ? 'stroke-floor-table-muted/25' : liveRingClass,
                     )}
                   />
@@ -2404,19 +2379,13 @@ function TableCard({
                   </span>
                 ) : overdue ? (
                   // Des clients restés après leur heure : ni libre, ni un retard d'arrivée.
-                  <span className="max-w-full truncate rounded-sm bg-floor-status-occupied px-1 font-semibold text-background">
+                  <span className="max-w-full truncate font-semibold">
                     {isRound
                       ? `+${formatMinutes(overrunMinutes!)}`
                       : `Dépasse de ${formatMinutes(overrunMinutes!)}`}
                   </span>
                 ) : (
-                  <span
-                    className={cn(
-                      'max-w-full truncate font-semibold',
-                      liveState === 'late' && 'text-floor-status-late',
-                      liveState === 'upcoming' && 'text-floor-status-upcoming',
-                    )}
-                  >
+                  <span className={cn('max-w-full truncate font-semibold')}>
                     {/* Mêmes mots quelle que soit la forme : la ronde est étroite. */}
                     {occupied
                       ? paid
@@ -2476,7 +2445,7 @@ function TableCard({
                 aria-hidden="true"
                 className={cn(
                   'flex min-w-0 max-w-full items-center gap-1 text-xs font-medium leading-tight',
-                  lit ? liveInkClass : liveStatusTextClass,
+                  liveInkClass,
                 )}
                 style={screenPx ? { fontSize: screenPx(9), lineHeight: 1 } : undefined}
               >
@@ -2487,8 +2456,13 @@ function TableCard({
                     {overdue ? `+${formatMinutes(overrunMinutes!)}` : `fin ${liveEndTime}`}
                   </span>
                 ) : screenPx && liveStartTime ? (
-                  // Sur une petite carte, l'heure dit plus que le mot « Réservée ».
-                  <span className="tabular-nums">{liveStartTime}</span>
+                  // Sur une petite carte, l'heure dit plus que le mot « Réservée ». Le repère ne
+                  // dépend pas de la couleur.
+                  <>
+                    {liveState === 'late' ? <AlertTriangle size={screenPx(8)} /> : null}
+                    {liveState === 'upcoming' ? <Clock3 size={screenPx(8)} /> : null}
+                    <span className="tabular-nums">{liveStartTime}</span>
+                  </>
                 ) : arrival && arrivalTime ? (
                   <>
                     <Clock3 size={11} className="shrink-0" />
@@ -2612,8 +2586,6 @@ function chairOffset(
   return { x: (dx / length) * CHAIR_LINE_GAP_PX, y: (dy / length) * CHAIR_LINE_GAP_PX };
 }
 const LONG_PRESS_MS = 550;
-/** En dessous, une table libre ne vaut pas un contour : elle est de fait réservée bientôt. */
-const FREE_RING_MIN_MINUTES = 30;
 /** Une réservation suivante plus proche que ça rend un dépassement urgent. */
 const NEXT_PRESSING_MINUTES = 30;
 const RELEASE_UNDO_MS = 5000;

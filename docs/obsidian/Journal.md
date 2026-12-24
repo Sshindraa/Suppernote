@@ -4622,3 +4622,5 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - Brouillon : la confirmation vient sous les yeux, liens d'aperçu lisibles, « Simuler l'envoi » retiré (la route API reste).
 - Pilotage : « Demain : N couverts réservés ». Confirmation client depuis le site : mêmes couleurs que le formulaire.
 - Reste : « Walk-in » dans les écrans de la Salle (PR 917).
+
+- 2026-12-24 — Salle (PR 917) : états lisibles au contraste (pleine = à table, contour net = réservée, pointillé = libre pour un repas), couleur réservée à l’action ; pas de rouge avant 5 min de retard (affichage seul). Aplats de couleur rejetés par Hamza. Site de test en attente de son accord.

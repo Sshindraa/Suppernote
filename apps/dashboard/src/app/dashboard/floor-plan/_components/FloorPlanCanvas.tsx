@@ -2106,6 +2106,10 @@ function TableCard({
   // Des clients restés après leur heure, qu'une arrivée suive ou non.
   const over = occupied && overrun && !paid && status?.today !== false;
   const overdue = over && !blocking;
+  // Moins de 5 min après l'heure, un client est attendu, pas encore en retard (affichage seul).
+  const justDue = liveState === 'late' && (liveMinutes ?? 0) < 5;
+  const alert =
+    justDue || liveState === 'upcoming' ? 'upcoming' : liveState === 'late' ? 'late' : null;
   const tone =
     !status || liveState === 'inactive'
       ? null
@@ -2113,8 +2117,8 @@ function TableCard({
         ? over
           ? 'over'
           : 'seated'
-        : liveState === 'late' || liveState === 'upcoming'
-          ? liveState
+        : alert
+          ? alert
           : liveState === 'occupied' || !freeLongEnough
             ? 'reserved'
             : 'free';
@@ -2373,8 +2377,15 @@ function TableCard({
               >
                 {liveState === 'reserved' ? (
                   <span className="max-w-full truncate font-semibold">
-                    {'Résa '}
-                    <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>
+                    {/* La ronde est étroite : « Libre » ici, l'heure sur la ligne suivante. */}
+                    {tone === 'free' && isRound ? (
+                      'Libre'
+                    ) : (
+                      <>
+                        {tone === 'free' ? 'Libre jusqu’à ' : 'Résa '}
+                        <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>
+                      </>
+                    )}
                   </span>
                 ) : overdue ? (
                   // Des clients restés après leur heure : ni libre, ni un retard d'arrivée.
@@ -2387,19 +2398,17 @@ function TableCard({
                   <span
                     className={cn(
                       'max-w-full truncate font-semibold',
-                      liveState === 'late' && 'text-floor-status-late',
-                      liveState === 'upcoming' && 'text-floor-status-upcoming',
+                      alert === 'late' && 'text-floor-status-late',
+                      alert === 'upcoming' && 'text-floor-status-upcoming',
                     )}
                   >
                     {/* Mêmes mots quelle que soit la forme : la ronde est étroite. */}
-                    {liveState === 'late' || liveState === 'upcoming' ? (
+                    {alert ? (
                       <span
                         aria-hidden="true"
                         className={cn(
                           TONE_DOT,
-                          liveState === 'late'
-                            ? 'bg-floor-status-late'
-                            : 'bg-floor-status-upcoming',
+                          alert === 'late' ? 'bg-floor-status-late' : 'bg-floor-status-upcoming',
                         )}
                       />
                     ) : null}
@@ -2409,16 +2418,16 @@ function TableCard({
                           ? `Payé · suivant ${nextTime}`
                           : 'Payé'
                         : blocking
-                          ? `Suivant ${nextTime}`
-                          : endingSoon
+                          ? `${isRound ? 'Puis' : 'Suivant'} ${nextTime}`
+                          : endingSoon && !isRound
                             ? overrunMinutes === 0
                               ? 'Fin maintenant'
                               : `Fin dans ${-overrunMinutes!} min`
                             : `Fin ${liveEndTime}`
                       : liveState === 'late'
-                        ? liveMinutes
-                          ? `Retard ${formatMinutes(liveMinutes)}`
-                          : 'En retard'
+                        ? justDue
+                          ? 'Attendu'
+                          : `Retard ${formatMinutes(liveMinutes ?? 0)}`
                         : liveMinutes
                           ? `Dans ${liveMinutes} min`
                           : 'Maintenant'}
@@ -2427,7 +2436,11 @@ function TableCard({
                 {isRound ? (
                   <span className="max-w-full truncate opacity-70">
                     {/* Même ligne que les rectangulaires : l'heure tant que le client est attendu. */}
-                    {liveState !== 'reserved' && !lit ? (
+                    {tone === 'free' && liveState === 'reserved' ? (
+                      <>
+                        avant <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>
+                      </>
+                    ) : liveState !== 'reserved' && !lit ? (
                       <>
                         <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>{' '}
                         {formatCustomerName(liveReservation.customerName)}
@@ -2475,8 +2488,8 @@ function TableCard({
                   // Sur une petite carte, l'heure dit plus que le mot « Réservée ». Le repère ne
                   // dépend pas de la couleur.
                   <>
-                    {liveState === 'late' ? <AlertTriangle size={screenPx(8)} /> : null}
-                    {liveState === 'upcoming' ? <Clock3 size={screenPx(8)} /> : null}
+                    {alert === 'late' ? <AlertTriangle size={screenPx(8)} /> : null}
+                    {alert === 'upcoming' ? <Clock3 size={screenPx(8)} /> : null}
                     <span className="tabular-nums">{liveStartTime}</span>
                   </>
                 ) : arrival && arrivalTime ? (

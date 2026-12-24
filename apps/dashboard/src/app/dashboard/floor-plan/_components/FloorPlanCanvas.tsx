@@ -152,6 +152,7 @@ import { PlanWriteQueue, type PlanWriteStatus } from './plan-write-queue';
 import { ServiceCopilotSimulator } from './ServiceCopilotSimulator';
 import { WALK_IN_DEFAULT_NAME, WalkInPlacement, walkInErrorMessage } from './WalkInPlacement';
 import { WalkInSuggestion } from './WalkInSuggestion';
+import { FloorLegend } from './FloorLegend';
 import { toCapacityPlan } from './room-plan';
 import { toPhonePlan } from './phone-plan';
 import { useIsMobile, useMediaQuery } from '@/lib/useMediaQuery';
@@ -2086,6 +2087,12 @@ function TableCard({
   const liveEnd = occupied && liveReservation ? parseISO(liveReservation.endsAt) : null;
   const overrunMinutes = liveEnd && status?.now ? differenceInMinutes(status.now, liveEnd) : null;
   const overrun = overrunMinutes !== null && overrunMinutes > 0;
+  // Discret : seuls les mots changent, pour préparer la suite.
+  const endingSoon =
+    status?.today !== false &&
+    overrunMinutes !== null &&
+    !overrun &&
+    overrunMinutes >= -SOON_FREE_MINUTES;
   const liveEndTime = liveEnd ? clockAt(liveEnd, timeZone) : null;
   // Table occupée : le dépassement n'alarme que si des clients arrivent pour cette table.
   const paid = occupied && Boolean(liveReservation?.paidAt);
@@ -2097,8 +2104,11 @@ function TableCard({
   const blocking = !paid && overrun && nextPressing;
   const overdue = overrun && !paid && !blocking && status?.today !== false;
   const liveRing =
-    freeMinutes !== null && freeMinutes >= FREE_RING_MIN_MINUTES
-      ? 1
+    freeMinutes !== null
+      ? // Contour vert seulement si un repas tient : sinon la table vide ne porte aucun anneau.
+        freeLongEnough && freeMinutes >= FREE_RING_MIN_MINUTES
+        ? 1
+        : null
       : liveState === 'late' || blocking || (paid && nextPressing)
         ? 1
         : liveMinutes === null || !liveReservation
@@ -2113,7 +2123,7 @@ function TableCard({
     freeMinutes !== null
       ? freeLongEnough
         ? 'stroke-floor-status-free/50'
-        : 'stroke-floor-status-upcoming'
+        : 'stroke-floor-table-muted'
       : blocking
         ? 'stroke-floor-status-late'
         : paid && nextPressing
@@ -2333,7 +2343,7 @@ function TableCard({
               <p
                 className={cn(
                   'max-w-full truncate',
-                  !screenPx && 'pr-2',
+                  !screenPx && !isRound && 'pr-2',
                   status && !compact ? null : 'font-bold',
                   // En Live, numéro en caractères à empattements, comme un numéro de table posé.
                   roomy
@@ -2389,8 +2399,7 @@ function TableCard({
               >
                 {liveState === 'reserved' ? (
                   <span className="max-w-full truncate font-semibold">
-                    {/* Ronde : trop étroite pour la phrase entière. */}
-                    {isRound ? 'Résa ' : 'Libre jusqu’à '}
+                    {'Résa '}
                     <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>
                   </span>
                 ) : overdue ? (
@@ -2408,33 +2417,33 @@ function TableCard({
                       liveState === 'upcoming' && 'text-floor-status-upcoming',
                     )}
                   >
-                    {/* Table ronde : une seule ligne courte, le détail est dans la fiche. */}
-                    {isRound
-                      ? occupied
-                        ? paid
-                          ? 'Payé'
-                          : blocking
-                            ? nextTime
-                            : liveEndTime
-                        : liveState === 'late'
-                          ? `+${liveMinutes ?? 0} min`
-                          : liveStartTime
-                      : occupied
-                        ? paid
-                          ? nextPressing
-                            ? `Payé · suivant ${nextTime}`
-                            : 'Payé'
-                          : blocking
-                            ? `Suivant ${nextTime}`
-                            : `Jusqu’à ${liveEndTime}`
-                        : liveState === 'late'
-                          ? `Retard ${liveMinutes ?? 0} min`
-                          : `Dans ${liveMinutes ?? 0} min`}
+                    {/* Mêmes mots quelle que soit la forme : la ronde est étroite. */}
+                    {occupied
+                      ? paid
+                        ? nextPressing && !isRound
+                          ? `Payé · suivant ${nextTime}`
+                          : 'Payé'
+                        : blocking
+                          ? `Suivant ${nextTime}`
+                          : endingSoon
+                            ? `Fin dans ${-overrunMinutes!} min`
+                            : `Fin ${liveEndTime}`
+                      : liveState === 'late'
+                        ? `Retard ${formatMinutes(liveMinutes ?? 0)}`
+                        : `Dans ${liveMinutes ?? 0} min`}
                   </span>
                 )}
                 {isRound ? (
                   <span className="max-w-full truncate opacity-70">
-                    {formatCustomerName(liveReservation.customerName)} · {liveReservation.partySize}
+                    {/* Même ligne que les rectangulaires : l'heure tant que le client est attendu. */}
+                    {liveState !== 'reserved' && !lit ? (
+                      <>
+                        <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>{' '}
+                        {formatCustomerName(liveReservation.customerName)}
+                      </>
+                    ) : (
+                      `${formatCustomerName(liveReservation.customerName)} · ${liveReservation.partySize}`
+                    )}
                   </span>
                 ) : (
                   <span className="flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap opacity-70">
@@ -2578,6 +2587,7 @@ export function formatTableTimeWindow(
   return null;
 }
 
+const SOON_FREE_MINUTES = 15;
 const CHAIR_LINE_PX = 3;
 const CHAIR_LINE_LENGTH_PX = 20;
 const CHAIR_LINE_GAP_PX = 4;
@@ -9015,24 +9025,9 @@ export function FloorPlanCanvas({
           <CircleHelp size={15} aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72 space-y-3 p-3">
+      <DropdownMenuContent align="end" className="w-72 space-y-3 bg-card p-3">
         <p className="text-sm font-semibold">Légende</p>
-        <div className="grid grid-cols-2 gap-3">
-          {(['free', 'reserved', 'upcoming', 'late', 'occupied'] as TableStatus[]).map((status) => (
-            <div key={status} className="flex items-center gap-2 text-xs text-foreground">
-              <span
-                aria-hidden="true"
-                className={cn('size-2 shrink-0 rounded-full', statusDotClasses[status])}
-              />
-              {statusMeta[status].label}
-            </div>
-          ))}
-        </div>
-        <p className="border-t border-border pt-2 text-xs text-foreground/80">
-          Attendues : tables affectées à une réservation à venir ou en retard. Une arrivée est
-          imminente dans les 30 minutes. Les réservations sans table affectée ne sont pas comptées
-          ici.
-        </p>
+        <FloorLegend />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -10169,7 +10164,7 @@ export function FloorPlanCanvas({
   if (loading) {
     return (
       <>
-        <Card className={cn('suppernote-card', live && 'flex min-h-0 flex-1 flex-col')}>
+        <Card className={cn('suppernote-card', live && 'flex flex-1 flex-col')}>
           <CardHeader className="p-4">
             <Skeleton className="h-6 w-32 rounded-md" />
           </CardHeader>
@@ -10289,7 +10284,8 @@ export function FloorPlanCanvas({
           // fond carte). Le plein écran repasse en angles droits pour ne pas laisser
           // apparaître la page dans les coins de l'écran.
           'suppernote-card',
-          live && 'flex flex-1 flex-col',
+          // Sans le halo décoratif en service : il faisait une tache au-dessus de la salle.
+          live && 'flex min-h-0 flex-1 flex-col before:hidden',
           live && isFullscreen && 'rounded-none',
         )}
       >

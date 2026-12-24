@@ -1727,22 +1727,13 @@ describe('FloorPlanCanvas — actions Live service', () => {
     }
   });
 
-  it('affiche la légende dans un menu et explique les tables attendues', async () => {
+  it('affiche la légende dans un menu, avec les mots du plan', async () => {
     render(<FloorPlanCanvas orgId="org_test" mode="service" />);
     const trigger = await screen.findByRole('button', { name: 'Légende des statuts' });
     fireEvent.keyDown(trigger, { key: 'Enter' });
-    expect(await screen.findByRole('menu')).toHaveTextContent('Arrivée imminente');
-    expect(screen.getByRole('menu')).toHaveTextContent('Les réservations sans table affectée');
-    for (const [label, color] of [
-      ['Disponible', 'free'],
-      ['Réservée', 'reserved'],
-      ['Arrivée imminente', 'upcoming'],
-      ['En retard', 'late'],
-      ['Occupée', 'occupied'],
-    ]) {
-      expect(within(screen.getByRole('menu')).getByText(label).querySelector('span')).toHaveClass(
-        `bg-floor-status-${color}`,
-      );
+    const menu = await screen.findByRole('menu');
+    for (const label of ['Libre', 'Résa', 'Arrive bientôt', 'En retard', 'À table', 'Chaises']) {
+      expect(within(menu).getByText(label)).toBeInTheDocument();
     }
   });
 
@@ -1779,7 +1770,10 @@ describe('FloorPlanCanvas — actions Live service', () => {
           ['T2', format(new Date(reservations[1].startsAt), 'HH:mm')],
           ['T3', compact ? 'Retard' : /^(Retard 10 min|\+10 min)$/],
           // Table ronde occupée : l'heure de fin de son créneau (10 min passées sur 120).
-          ['T4', compact ? 'Occupée' : format(new Date(Date.now() + 110 * 60_000), 'HH:mm')],
+          [
+            'T4',
+            compact ? 'Occupée' : `Fin ${format(new Date(Date.now() + 110 * 60_000), 'HH:mm')}`,
+          ],
         ]) {
           const table = (await screen.findByText(name)).closest('[role="button"]') as HTMLElement;
           expect(within(table).getByText(label)).toBeInTheDocument();

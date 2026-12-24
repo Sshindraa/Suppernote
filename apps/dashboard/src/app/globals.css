@@ -175,8 +175,8 @@
     --floor-status-occupied: 270 65% 50%;
     --floor-table-surface: 0 0% 100%;
     --floor-table-chair: 0 0% 100%;
-    --floor-table-idle: 40 5% 90%;
-    --floor-table-held: 40 6% 85%;
+    --floor-table-idle: 40 12% 95%;
+    --floor-table-held: 40 16% 92%;
     --floor-table-lit: 0 0% 100%;
     --floor-table-lit-text: 0 0% 6.7%;
     --floor-table-lit-chair: 0 0% 100%;

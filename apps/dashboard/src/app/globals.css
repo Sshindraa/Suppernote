@@ -1073,18 +1073,6 @@ body {
   z-index: var(--z-index-floor-plan-sheet, 60);
 }
 
-/* Le champ date natif garde son vrai contrôle tactile, mais son indicateur
-   WebKit recouvrait le libellé français superposé sur les écrans étroits. */
-.floor-plan-service-date-input::-webkit-calendar-picker-indicator {
-  /* Invisible mais étendu à tout le champ : un clic n'importe où ouvre le calendrier. */
-  position: absolute;
-  inset: 0;
-  width: auto;
-  height: auto;
-  cursor: pointer;
-  opacity: 0;
-}
-
 @media (min-width: 640px) and (max-width: 1023px) {
   .floor-plan-mobile-service-sheet {
     inset-inline: max(1.5rem, env(safe-area-inset-left, 0px));

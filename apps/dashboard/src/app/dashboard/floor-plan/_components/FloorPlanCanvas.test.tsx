@@ -32,6 +32,23 @@ import type {
 
 const accessMocks = vi.hoisted(() => ({ allowed: true }));
 // Les commandes de service attendent un rôle connu : ici un responsable, sites chargés.
+// Le calendrier a ses propres tests ; ici il suffit de choisir un jour.
+vi.mock('@/components/reservation/reservation-date-picker', () => ({
+  ReservationDatePicker: ({
+    value,
+    onChange,
+  }: {
+    value: string;
+    onChange: (v: string) => void;
+  }) => (
+    <input
+      type="date"
+      aria-label="Date du service"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}));
 vi.mock('@/features/sites/site-context', () => ({
   useSiteSelection: () => ({
     activeSiteId: 'org_test',

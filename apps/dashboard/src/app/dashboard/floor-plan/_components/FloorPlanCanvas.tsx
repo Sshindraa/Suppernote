@@ -153,6 +153,8 @@ import { ServiceCopilotSimulator } from './ServiceCopilotSimulator';
 import { WALK_IN_DEFAULT_NAME, WalkInPlacement, walkInErrorMessage } from './WalkInPlacement';
 import { WalkInSuggestion } from './WalkInSuggestion';
 import { FloorLegend } from './FloorLegend';
+import { ReservationDatePicker } from '@/components/reservation/reservation-date-picker';
+import { dashboardDateTheme } from '@/components/ui/use-calendar';
 import { TABLE_TONES, TONE_DOT } from './table-tones';
 import { toCapacityPlan } from './room-plan';
 import { toPhonePlan } from './phone-plan';
@@ -10550,21 +10552,17 @@ export function FloorPlanCanvas({
                     >
                       <ChevronLeft size={16} />
                     </Button>
-                    <div className="relative h-8 w-28 min-w-0">
-                      <Input
-                        type="date"
+                    {liveDate ? (
+                      <ReservationDatePicker
                         value={liveDate}
-                        aria-label="Date du service"
-                        onChange={(e) => setLiveDate(e.target.value)}
-                        className="floor-plan-service-date-input peer relative z-10 h-8 w-full border-0 bg-transparent px-1 text-center text-sm text-transparent focus:text-foreground sm:text-foreground"
+                        today={serviceToday}
+                        min="1900-01-01"
+                        max="2100-12-31"
+                        theme={dashboardDateTheme}
+                        label={serviceDateLabel}
+                        onChange={setLiveDate}
                       />
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center truncate px-1 text-sm text-foreground peer-focus:opacity-0 sm:hidden"
-                      >
-                        {serviceDateLabel}
-                      </span>
-                    </div>
+                    ) : null}
                     <Button
                       type="button"
                       variant="ghost"

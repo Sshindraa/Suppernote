@@ -21,6 +21,7 @@ export function ReservationDatePicker({
   theme,
   label,
   openAt,
+  today,
 }: {
   value: string | null;
   min: string;
@@ -31,6 +32,8 @@ export function ReservationDatePicker({
   label?: string;
   /** Month shown on open, when it differs from the selected date's. */
   openAt?: string;
+  /** Marks the day and offers a one-tap way back to it. */
+  today?: string;
 }) {
   const [open, setOpen] = useState(false);
   const { month, dates, title, focused, setFocused, cells, move, showMonth, focusDate } =
@@ -42,6 +45,7 @@ export function ReservationDatePicker({
       <DialogTrigger asChild>
         <button
           type="button"
+          style={theme}
           aria-label="Choisir une date dans le calendrier"
           aria-haspopup="dialog"
           aria-expanded={open}
@@ -138,6 +142,7 @@ export function ReservationDatePicker({
                       tabIndex={!disabled && focused === key ? 0 : -1}
                       aria-label={fullDate.format(date)}
                       aria-pressed={selected}
+                      aria-current={key === today ? 'date' : undefined}
                       disabled={disabled}
                       onFocus={() => setFocused(key)}
                       onKeyDown={(event) => move(event, date)}
@@ -153,6 +158,9 @@ export function ReservationDatePicker({
                           : 'hover:bg-[hsl(var(--reservation-line)/0.6)]',
                         !selected && outside && 'text-[hsl(var(--reservation-muted))]',
                         !selected && key === min && 'border border-[hsl(var(--reservation-line))]',
+                        !selected &&
+                          key === today &&
+                          'font-bold ring-2 ring-inset ring-[hsl(var(--reservation-ink))]',
                       )}
                     >
                       {date.getDate()}
@@ -163,6 +171,21 @@ export function ReservationDatePicker({
             </div>
           ))}
         </div>
+        {today && today >= min && today <= max ? (
+          <button
+            type="button"
+            onClick={() => {
+              onChange(today);
+              setOpen(false);
+            }}
+            className={cn(
+              'min-h-11 rounded-full bg-[hsl(var(--reservation-ink))] text-sm font-semibold text-[hsl(var(--reservation-panel))] transition-all duration-200 hover:opacity-90',
+              focusStyle,
+            )}
+          >
+            Aujourd’hui
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => setOpen(false)}

@@ -5,7 +5,7 @@ import { useSiteSelection } from '@/features/sites/site-context';
 import { StatusBadge as StatusPill } from '@/components/StatusBadge';
 import { ReportedDelayBadge } from '@/components/reservations/ReportedDelayBadge';
 import { VipBadge } from '@/components/reservations/VipBadge';
-import { Fragment, useEffect, useState, useCallback, useRef, type CSSProperties } from 'react';
+import { Fragment, useEffect, useState, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { isValidE164Phone, normalizePhone } from '@suppernote/shared';
@@ -55,6 +55,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ReservationDatePicker } from '@/components/reservation/reservation-date-picker';
+import { dashboardDateTheme } from '@/components/ui/use-calendar';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataFetchError } from '@/components/DataFetchError';
 import {
@@ -154,15 +155,6 @@ function pendingConfirmation(
   return null;
 }
 
-const dateTheme = {
-  '--reservation-wash': 'var(--background)',
-  '--reservation-panel': 'var(--card)',
-  '--reservation-ink': 'var(--foreground)',
-  '--reservation-soft': 'var(--muted-foreground)',
-  '--reservation-muted': 'var(--muted-foreground)',
-  '--reservation-line': 'var(--border)',
-  '--reservation-accent': 'var(--primary)',
-} as CSSProperties;
 const channelLabel = (channel?: string | null) =>
   ({
     PHONE: 'Téléphone',
@@ -879,7 +871,7 @@ export default function ReservationsPage() {
   }
 
   return (
-    <div className="space-y-4 md:space-y-6" style={dateTheme}>
+    <div className="space-y-4 md:space-y-6" style={dashboardDateTheme}>
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-3">
           <h1 className="text-xl md:text-2xl font-semibold tracking-tight">Réservations</h1>
@@ -941,7 +933,7 @@ export default function ReservationsPage() {
             value={dateParam}
             min="1900-01-01"
             max="2100-12-31"
-            theme={dateTheme}
+            theme={dashboardDateTheme}
             onChange={selectDay}
           />
         )}
@@ -1868,7 +1860,7 @@ function CreateReservation({
     >
       <DialogContent
         sidePanel
-        style={dateTheme}
+        style={dashboardDateTheme}
         className="left-auto right-0 top-0 h-dvh max-h-dvh w-full max-w-md translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none sm:rounded-none"
       >
         <DialogTitle>Nouvelle réservation</DialogTitle>
@@ -1938,7 +1930,7 @@ function CreateReservation({
                 value={date}
                 min="1900-01-01"
                 max="2100-12-31"
-                theme={dateTheme}
+                theme={dashboardDateTheme}
                 onChange={changeDate}
               />
             </div>
@@ -2200,7 +2192,7 @@ function ReservationDetails({
     >
       <DialogContent
         sidePanel
-        style={dateTheme}
+        style={dashboardDateTheme}
         className="left-auto right-0 top-0 h-dvh max-h-dvh w-full max-w-md translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none sm:rounded-none"
       >
         <DialogTitle>
@@ -2297,7 +2289,7 @@ function ReservationDetails({
                   value={date}
                   min="1900-01-01"
                   max="2100-12-31"
-                  theme={dateTheme}
+                  theme={dashboardDateTheme}
                   onChange={setDate}
                 />
               </div>

@@ -1778,6 +1778,8 @@ function WallSegment({
         strokeLinecap="square"
         className={cn(
           'transition-all duration-200',
+          // En service, les murs encadrent la salle sans disputer l'attention aux tables.
+          !editable && wall.type === 'wall' && 'stroke-floor-table-muted/40 stroke-[6]',
           isSelected && 'stroke-ring stroke-[6]',
           isSelected && 'pointer-events-none',
         )}
@@ -2445,7 +2447,9 @@ function TableCard({
                       : liveState === 'late'
                         ? justDue
                           ? 'Attendu'
-                          : `Retard ${formatMinutes(liveMinutes ?? 0)}`
+                          : isRound && liveBodyWidth < 100
+                            ? `+${formatMinutes(liveMinutes ?? 0)}`
+                            : `Retard ${formatMinutes(liveMinutes ?? 0)}`
                         : liveMinutes
                           ? `Dans ${liveMinutes} min`
                           : 'Maintenant'}
@@ -2461,7 +2465,9 @@ function TableCard({
                     ) : liveState !== 'reserved' && !occupied ? (
                       <>
                         <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>{' '}
-                        {formatCustomerName(liveReservation.customerName)}
+                        {liveBodyWidth < 100
+                          ? null
+                          : formatCustomerName(liveReservation.customerName)}
                       </>
                     ) : (
                       `${formatCustomerName(liveReservation.customerName)} · ${liveReservation.partySize}`

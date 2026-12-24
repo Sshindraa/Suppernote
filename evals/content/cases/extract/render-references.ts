@@ -53,14 +53,14 @@ export function htmlToText(html: string): string {
     .replace(/<head[\s\S]*?<\/head>/gi, '')
     .replace(/<img[^>]*>/gi, '')
     .replace(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href: string, label: string) => {
-      const text = label.replace(/<[^>]+>/g, '').trim();
+      const text = label.replace(/<[^>]*>|</g, '').trim();
       return text ? `${text} (${href})` : href;
     })
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|h1|h2|h3|div)>/gi, '\n\n')
     .replace(/<\/(tr|table|li)>/gi, '\n')
     .replace(/<\/td>/gi, ' ')
-    .replace(/<[^>]+>/g, '');
+    .replace(/<[^>]*>|</g, '');
   out = decode(out);
   return out
     .split('\n')

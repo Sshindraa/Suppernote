@@ -254,4 +254,16 @@ describe('Salle : « Sans résa »', () => {
     expect(writes).toHaveLength(1);
     expect(writes[0]).toContain('floor-plan/walk-ins {"tableId":"t4","partySize":4,');
   });
+
+  it('une table occupée estompée garde son heure de fin', async () => {
+    reservations = [alice];
+    // Grande table rectangulaire : la carte écrit alors son statut.
+    Object.assign(plan.tables![0], { shape: 'rect', width: 200, height: 128 });
+    render(<FloorPlanCanvas orgId="site_a" mode="service" />);
+    await screen.findByRole('button', { name: /Alice/ });
+    await press('Sans réservation, 4 personnes');
+    const floor = document.body.textContent ?? '';
+    expect(floor).toContain('20:00');
+    expect(floor).not.toMatch(/Dans \d+ min/);
+  });
 });

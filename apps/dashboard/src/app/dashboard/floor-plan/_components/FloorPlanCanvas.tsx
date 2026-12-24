@@ -2056,13 +2056,15 @@ function TableCard({
   // l'arrivée, avancement du repas, plein et battant en cas de retard.
   const liveState = status?.status;
   const liveReservation = status?.reservation ?? null;
-  const lit = liveState === 'occupied' && !outlined;
+  // `occupied` porte les données, `lit` seulement l'éclairage : une table estompée reste occupée.
+  const occupied = liveState === 'occupied';
+  const lit = occupied && !outlined;
   const liveStart = liveReservation ? parseISO(liveReservation.startsAt) : null;
   const liveMinutes =
     liveStart && status?.now
       ? Math.abs(
           differenceInMinutes(
-            lit && liveReservation?.seatedAt ? parseISO(liveReservation.seatedAt) : liveStart,
+            occupied && liveReservation?.seatedAt ? parseISO(liveReservation.seatedAt) : liveStart,
             status.now,
           ),
         )
@@ -2076,15 +2078,15 @@ function TableCard({
         : Number.POSITIVE_INFINITY
       : null;
   const freeLongEnough = freeMinutes !== null && freeMinutes >= (status?.mealMinutes ?? 90);
-  const liveEnd = lit && liveReservation ? parseISO(liveReservation.endsAt) : null;
+  const liveEnd = occupied && liveReservation ? parseISO(liveReservation.endsAt) : null;
   const overrunMinutes = liveEnd && status?.now ? differenceInMinutes(status.now, liveEnd) : null;
   const overrun = overrunMinutes !== null && overrunMinutes > 0;
   const liveEndTime = liveEnd ? clockAt(liveEnd, timeZone) : null;
   // Table occupée : le dépassement n'alarme que si des clients arrivent pour cette table.
-  const paid = lit && Boolean(liveReservation?.paidAt);
-  const nextTime = lit && status?.freeUntil ? clockAt(status.freeUntil, timeZone) : null;
+  const paid = occupied && Boolean(liveReservation?.paidAt);
+  const nextTime = occupied && status?.freeUntil ? clockAt(status.freeUntil, timeZone) : null;
   const nextPressing =
-    lit &&
+    occupied &&
     Boolean(status?.freeUntil && status.now) &&
     differenceInMinutes(status!.freeUntil!, status!.now!) <= NEXT_PRESSING_MINUTES;
   const blocking = !paid && overrun && nextPressing;
@@ -2397,7 +2399,7 @@ function TableCard({
                   >
                     {/* Table ronde : une seule ligne courte, le détail est dans la fiche. */}
                     {isRound
-                      ? lit
+                      ? occupied
                         ? paid
                           ? 'Payé'
                           : blocking
@@ -2406,7 +2408,7 @@ function TableCard({
                         : liveState === 'late'
                           ? `+${liveMinutes ?? 0} min`
                           : liveStartTime
-                      : lit
+                      : occupied
                         ? paid
                           ? nextPressing
                             ? `Payé · suivant ${nextTime}`

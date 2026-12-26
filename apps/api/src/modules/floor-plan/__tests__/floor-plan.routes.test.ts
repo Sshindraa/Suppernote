@@ -401,6 +401,24 @@ describe('floorPlanRoutes', () => {
     });
   });
 
+  describe('DELETE /restaurants/:id/floor-plan/walk-ins/:reservationId', () => {
+    it('annule pour son restaurant et refuse un autre', async () => {
+      const app = await getApp();
+      const spy = vi.spyOn(FloorPlanService.prototype, 'cancelWalkIn').mockResolvedValue();
+      const call = (restaurant: string) =>
+        app.inject({
+          method: 'DELETE',
+          url: `/restaurants/${restaurant}/floor-plan/walk-ins/walk-1`,
+          headers: { authorization: 'Bearer test' },
+        });
+
+      expect((await call('other-rest')).statusCode).toBe(403);
+      expect(spy).not.toHaveBeenCalled();
+      expect((await call('test-rest-1')).statusCode).toBe(204);
+      expect(spy).toHaveBeenCalledWith('test-rest-1', 'walk-1');
+    });
+  });
+
   describe('POST /restaurants/:id/floor-plan/walk-ins', () => {
     it('retourne 201 et appelle createWalkIn avec le bon scope', async () => {
       const app = await getApp();

@@ -28,6 +28,7 @@ function makePrismaMock() {
     findFirst: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
   };
   const reservationAuditLog = { findMany: vi.fn(), create: vi.fn() };
   const reservationPayment = { findMany: vi.fn().mockResolvedValue([]) };
@@ -259,6 +260,9 @@ describe('FloorPlanService', () => {
         },
       });
 
+      // Un client attendu la veille reste affiché tant que son créneau court.
+      expect(where().OR[2]).toMatchObject({ state: 'CONFIRMED', endsAt: { gt: new Date() } });
+
       await svc.getPlanning('rest-1', '2026-07-19', undefined, { carrySeated: true });
       expect(where().OR).toBeUndefined();
       await svc.getPlanning('rest-1', '2026-07-18');
@@ -378,6 +382,27 @@ describe('FloorPlanService', () => {
         requiresCardGuarantee: true,
         guaranteeState: 'FAILED',
       });
+    });
+  });
+
+  describe('cancelWalkIn', () => {
+    it('n’annule qu’un « sans réservation » encore récent', async () => {
+      vi.spyOn(CapacityAwareAvailabilityService, 'invalidateAvailability').mockResolvedValue(
+        undefined,
+      );
+      mocks.reservation.updateMany.mockResolvedValue({ count: 1 });
+      await svc.cancelWalkIn('rest-1', 'walk-1');
+      expect(mocks.reservation.updateMany.mock.calls[0][0].where).toMatchObject({
+        id: 'walk-1',
+        restaurantId: 'rest-1',
+        source: 'WALK_IN',
+        state: 'SEATED',
+        startsAt: { gte: expect.any(Date) },
+      });
+      expect(mocks.reservationAuditLog.create).toHaveBeenCalledTimes(1);
+
+      mocks.reservation.updateMany.mockResolvedValue({ count: 0 });
+      await expect(svc.cancelWalkIn('rest-1', 'walk-1')).rejects.toThrow(TableAllocationError);
     });
   });
 

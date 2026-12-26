@@ -4462,6 +4462,19 @@ export function FloorPlanCanvas({
     };
   }, [orgId, sendNoShow]);
 
+  const cancelWalkIn = useCallback(
+    async (reservationId: string) => {
+      try {
+        await apiRef.current.del(`restaurants/${orgId}/floor-plan/walk-ins/${reservationId}`);
+        setReservations((prev) => prev.filter((r) => r.id !== reservationId));
+        await loadReservations({ force: true });
+      } catch (err) {
+        toast.error(getErrorMessage(err, 'L’installation n’a pas été annulée'));
+      }
+    },
+    [orgId, loadReservations],
+  );
+
   // Place un client sans réservation. Rejette avec un message clair : le formulaire de la table
   // l'affiche, il n'y a donc pas de bandeau d'erreur global ici.
   const createWalkIn = useCallback(
@@ -4500,9 +4513,17 @@ export function FloorPlanCanvas({
           seatedAt: now,
         },
       ]);
+      toast(`${table?.name ?? 'Table'} : ${partySize} installé${partySize > 1 ? 's' : ''}`, {
+        id: created.id,
+        duration: RELEASE_UNDO_MS,
+        action: {
+          label: 'Annuler',
+          onClick: () => void cancelWalkIn(created.id),
+        },
+      });
       await loadReservations({ force: true });
     },
-    [orgId, floorPlan?.tables, loadReservations, flushReleases],
+    [orgId, floorPlan?.tables, loadReservations, flushReleases, cancelWalkIn],
   );
 
   const promoteWaitingListEntry = useCallback(
@@ -9487,28 +9508,28 @@ export function FloorPlanCanvas({
                   </p>
                 ) : null}
               </div>
-              <div className="flex items-center gap-1">
-                <Badge variant="outline">
-                  {selectedServiceStatus
-                    ? statusMeta[selectedServiceStatus.status].label
-                    : 'Disponible'}
-                </Badge>
-                {selectedServiceTimeLabel ? (
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {selectedServiceTimeLabel}
-                  </span>
-                ) : null}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="size-8 shrink-0 rounded-full p-0 transition-all duration-200"
-                  aria-label="Fermer la fiche de la table"
-                  onClick={() => setSelectedServiceTableId(null)}
-                >
-                  <X size={16} />
-                </Button>
-              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="size-8 shrink-0 rounded-full p-0 transition-all duration-200"
+                aria-label="Fermer la fiche de la table"
+                onClick={() => setSelectedServiceTableId(null)}
+              >
+                <X size={16} />
+              </Button>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <Badge variant="outline">
+                {selectedServiceStatus
+                  ? statusMeta[selectedServiceStatus.status].label
+                  : 'Disponible'}
+              </Badge>
+              {selectedServiceTimeLabel ? (
+                <span className="text-xs font-medium text-muted-foreground">
+                  {selectedServiceTimeLabel}
+                </span>
+              ) : null}
             </div>
           </div>
           {otherTableReservationsContent}

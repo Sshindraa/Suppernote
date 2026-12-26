@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Clock3, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -290,12 +291,13 @@ export default function DemoRequestsPage() {
                     </Button>
                     {editingInteractionId === row.id ? (
                       <>
-                        <input
+                        <DateField
+                          clearable
                           aria-label={`Date du dernier échange pour ${row.establishmentName}`}
-                          type="datetime-local"
+                          withTime
                           max={toDateTimeLocal(new Date().toISOString())}
                           value={interactionDateDraft}
-                          onChange={(event) => setInteractionDateDraft(event.target.value)}
+                          onChange={(next) => setInteractionDateDraft(next)}
                           className="h-10 min-w-0 rounded-xl border border-border bg-background px-3 text-sm text-foreground transition-all duration-200"
                         />
                         <Button

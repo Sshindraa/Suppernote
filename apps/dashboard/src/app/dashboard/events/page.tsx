@@ -1,4 +1,5 @@
 'use client';
+import { DateField } from '@/components/ui/date-field';
 import { useSearchParams } from 'next/navigation';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -1021,25 +1022,21 @@ export default function EventsPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="event-start">Début</Label>
-                <Input
+                <DateField
                   id="event-start"
-                  type="datetime-local"
+                  withTime
                   value={sessionForm.startsAt}
-                  onChange={(event) =>
-                    setSessionForm({ ...sessionForm, startsAt: event.target.value })
-                  }
+                  onChange={(next) => setSessionForm({ ...sessionForm, startsAt: next })}
                   required
                 />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="event-end">Fin</Label>
-                <Input
+                <DateField
                   id="event-end"
-                  type="datetime-local"
+                  withTime
                   value={sessionForm.endsAt}
-                  onChange={(event) =>
-                    setSessionForm({ ...sessionForm, endsAt: event.target.value })
-                  }
+                  onChange={(next) => setSessionForm({ ...sessionForm, endsAt: next })}
                   required
                 />
               </div>

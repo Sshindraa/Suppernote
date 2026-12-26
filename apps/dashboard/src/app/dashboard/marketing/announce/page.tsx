@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
@@ -395,12 +396,11 @@ function Composer({
           <div className="grid grid-cols-2 gap-3">
             <label className="min-w-0 text-sm font-medium">
               Date du service
-              <Input
-                type="date"
+              <DateField
                 min={parisToday()}
                 value={date}
                 className="mt-2 h-11 min-w-0 dark:[color-scheme:dark]"
-                onChange={(event) => setDate(event.target.value)}
+                onChange={(next) => setDate(next)}
               />
             </label>
             <fieldset className="min-w-0">

@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
@@ -1167,12 +1168,11 @@ function StudioWorkspace() {
               </div>
               <label className="block max-w-xs text-sm font-medium">
                 Date du service
-                <Input
+                <DateField
                   id="studio-date"
-                  type="date"
                   value={operatingDateOf(context)}
                   className="mt-2 h-11 dark:[color-scheme:dark]"
-                  onChange={(event) => updateDate(event.target.value)}
+                  onChange={(next) => updateDate(next)}
                 />
               </label>
               {dateChangedNotice && (

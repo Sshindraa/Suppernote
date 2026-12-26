@@ -265,6 +265,12 @@ function simulationResponse(input: SimulationRequest) {
   };
 }
 
+/** Heure d'arrivée au calendrier Suppernote : aujourd'hui, 19 h par défaut. */
+async function pickSimulationStart(page: Page) {
+  await page.locator('#sim-starts-at').click();
+  await page.getByRole('button', { name: 'Aujourd’hui' }).click();
+}
+
 async function openSimulator(page: Page) {
   await page.getByRole('button', { name: 'Simuler', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Simuler un placement' })).toBeVisible();
@@ -727,7 +733,7 @@ test.describe('/dashboard/floor-plan — navigation et données demo', () => {
     await openSimulator(page);
 
     await page.locator('#sim-party-size').fill('2');
-    await page.locator('#sim-starts-at').fill('2026-07-22T19:00');
+    await pickSimulationStart(page);
     await page.getByRole('button', { name: 'Trouver une table' }).click();
 
     await expect(page.getByRole('heading', { name: 'Table T1 disponible' })).toBeVisible();
@@ -739,7 +745,7 @@ test.describe('/dashboard/floor-plan — navigation et données demo', () => {
     await openSimulator(page);
 
     await page.locator('#sim-party-size').fill('4');
-    await page.locator('#sim-starts-at').fill('2026-07-22T19:00');
+    await pickSimulationStart(page);
     await page.getByRole('combobox', { name: 'Zone souhaitée' }).click();
     await page.getByRole('option', { name: 'Terrasse' }).click();
     await page.getByRole('button', { name: 'Trouver une table' }).click();
@@ -754,7 +760,7 @@ test.describe('/dashboard/floor-plan — navigation et données demo', () => {
     await openSimulator(page);
 
     await page.locator('#sim-party-size').fill('6');
-    await page.locator('#sim-starts-at').fill('2026-07-22T19:00');
+    await pickSimulationStart(page);
     await page.getByRole('button', { name: 'Trouver une table' }).click();
 
     // Le rendu suit le fuseau du navigateur (UTC en CI, Europe/Paris en local).

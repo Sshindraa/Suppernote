@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties, type ReactElement } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   Dialog,
@@ -23,6 +23,9 @@ export function ReservationDatePicker({
   openAt,
   today,
   triggerName = 'Choisir une date dans le calendrier',
+  trigger,
+  onClear,
+  description = 'Choisissez un jour. Les disponibilités seront vérifiées pour cette date.',
 }: {
   value: string | null;
   min: string;
@@ -37,6 +40,11 @@ export function ReservationDatePicker({
   today?: string;
   /** Accessible name of the trigger. */
   triggerName?: string;
+  /** Own trigger button (form fields), instead of the pill. */
+  trigger?: ReactElement;
+  /** Shows a button that empties the value. */
+  onClear?: () => void;
+  description?: string;
 }) {
   const [open, setOpen] = useState(false);
   const { month, dates, title, focused, setFocused, cells, move, showMonth, focusDate } =
@@ -44,33 +52,40 @@ export function ReservationDatePicker({
   const focusStyle =
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--reservation-accent))] focus-visible:ring-offset-2';
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) focusDate(openAt ?? value ?? min);
+        setOpen(next);
+      }}
+    >
       <DialogTrigger asChild>
-        <button
-          type="button"
-          style={theme}
-          aria-label={triggerName}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          onClick={() => focusDate(openAt ?? value ?? min)}
-          className={cn(
-            label
-              ? 'inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-bold text-[hsl(var(--reservation-ink))] transition-all duration-200 hover:bg-[hsl(var(--reservation-line)/0.5)]'
-              : 'inline-flex min-h-11 items-center gap-2 rounded-full border border-[hsl(var(--reservation-line))] bg-[hsl(var(--reservation-panel)/0.65)] px-3 text-xs font-semibold text-[hsl(var(--reservation-ink))] transition-all duration-200 hover:bg-[hsl(var(--reservation-panel))]',
-            focusStyle,
-          )}
-        >
-          {!label && <CalendarDays size={14} aria-hidden="true" />}
-          {label ??
-            (value
-              ? new Intl.DateTimeFormat('fr-FR', {
-                  day: 'numeric',
-                  month: 'short',
-                  year: 'numeric',
-                }).format(day(value))
-              : 'Autre date')}
-          <ChevronDown size={label ? 15 : 13} aria-hidden="true" />
-        </button>
+        {trigger ?? (
+          <button
+            type="button"
+            style={theme}
+            aria-label={triggerName}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            className={cn(
+              label
+                ? 'inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-bold text-[hsl(var(--reservation-ink))] transition-all duration-200 hover:bg-[hsl(var(--reservation-line)/0.5)]'
+                : 'inline-flex min-h-11 items-center gap-2 rounded-full border border-[hsl(var(--reservation-line))] bg-[hsl(var(--reservation-panel)/0.65)] px-3 text-xs font-semibold text-[hsl(var(--reservation-ink))] transition-all duration-200 hover:bg-[hsl(var(--reservation-panel))]',
+              focusStyle,
+            )}
+          >
+            {!label && <CalendarDays size={14} aria-hidden="true" />}
+            {label ??
+              (value
+                ? new Intl.DateTimeFormat('fr-FR', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  }).format(day(value))
+                : 'Autre date')}
+            <ChevronDown size={label ? 15 : 13} aria-hidden="true" />
+          </button>
+        )}
       </DialogTrigger>
       <DialogContent
         style={theme}
@@ -83,9 +98,7 @@ export function ReservationDatePicker({
         }}
       >
         <DialogTitle className="sr-only">Choisir une date</DialogTitle>
-        <DialogDescription className="sr-only">
-          Choisissez un jour. Les disponibilités seront vérifiées pour cette date.
-        </DialogDescription>
+        <DialogDescription className="sr-only">{description}</DialogDescription>
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
@@ -187,6 +200,21 @@ export function ReservationDatePicker({
             )}
           >
             Aujourd’hui
+          </button>
+        ) : null}
+        {onClear ? (
+          <button
+            type="button"
+            onClick={() => {
+              onClear();
+              setOpen(false);
+            }}
+            className={cn(
+              'min-h-11 rounded-full text-xs font-medium text-[hsl(var(--reservation-soft))] transition-all duration-200 hover:bg-[hsl(var(--reservation-panel)/0.65)]',
+              focusStyle,
+            )}
+          >
+            Effacer la date
           </button>
         ) : null}
         <button

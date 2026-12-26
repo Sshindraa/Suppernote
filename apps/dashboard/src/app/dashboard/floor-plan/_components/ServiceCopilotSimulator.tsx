@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { format, parseISO } from 'date-fns';
@@ -314,11 +315,12 @@ function ServiceCopilotSimulatorContent({
               <Clock size={14} />
               Arrivée
             </Label>
-            <Input
+            <DateField
+              clearable
               id="sim-starts-at"
-              type="datetime-local"
+              withTime
               value={startsAt}
-              onChange={(e) => setStartsAt(e.target.value)}
+              onChange={(next) => setStartsAt(next)}
               className="bg-card"
               disabled={loading}
               required
@@ -392,11 +394,12 @@ function ServiceCopilotSimulatorContent({
                 <Clock size={14} />
                 Fin prévue
               </Label>
-              <Input
+              <DateField
+                clearable
                 id="sim-ends-at"
-                type="datetime-local"
+                withTime
                 value={endsAt}
-                onChange={(e) => setEndsAt(e.target.value)}
+                onChange={(next) => setEndsAt(next)}
                 placeholder="Durée par défaut du restaurant"
                 className="bg-card"
                 disabled={loading}

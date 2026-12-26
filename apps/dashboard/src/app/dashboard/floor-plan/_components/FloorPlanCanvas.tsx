@@ -8461,7 +8461,9 @@ export function FloorPlanCanvas({
     Boolean(nextArrival && statusNow && mealMinutes) &&
     differenceInMinutes(nextArrival!, statusNow!) < mealMinutes!;
   const walkInPlacement = (className?: string) =>
-    !selectedServiceTable || !serviceIsToday ? null : walkInTooShort ? (
+    !selectedServiceTable ||
+    !serviceIsToday ||
+    loadedLiveDate !== liveDate ? null : walkInTooShort ? (
       <p className={cn('w-full text-xs text-muted-foreground', className)}>
         Pas d’installation sans réservation : un repas dure {formatMinutes(mealMinutes!)} et la
         table est attendue à {clockAt(nextArrival!, timeZone)}.
@@ -10676,7 +10678,10 @@ export function FloorPlanCanvas({
                     {copilotAllowed && serviceTab === 'plan' ? (
                       <ServiceCopilotSimulator orgId={orgId} selectedFloorPlanId={floorPlanId} />
                     ) : null}
-                    {canWrite && serviceTab === 'plan' && serviceIsToday ? (
+                    {canWrite &&
+                    serviceTab === 'plan' &&
+                    serviceIsToday &&
+                    loadedLiveDate === liveDate ? (
                       <div
                         role="group"
                         aria-label="Client sans réservation : taille du groupe"

@@ -108,6 +108,19 @@ export function getFreeUntil(
   return next ? parseISO(next.startsAt) : null;
 }
 
+/** La table peut recevoir ce groupe sans réservation pour un repas entier. */
+export function fitsWalkIn(
+  status: { status: TableStatus; freeUntil: Date | null; now: Date; mealMinutes: number },
+  capacity: number,
+  partySize: number,
+): boolean {
+  return (
+    (status.status === 'free' || status.status === 'reserved') &&
+    capacity >= partySize &&
+    (!status.freeUntil || differenceInMinutes(status.freeUntil, status.now) >= status.mealMinutes)
+  );
+}
+
 /** Durée d'un repas : la durée médiane des créneaux réservés du jour, 90 min à défaut. */
 export function getMealMinutes(reservations: PlanningReservation[]): number {
   const durations = reservations

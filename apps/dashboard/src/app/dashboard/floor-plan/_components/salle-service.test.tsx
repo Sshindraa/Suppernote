@@ -5,7 +5,9 @@ import { json } from '@/test/fake-api';
 import type { FloorPlan, PlanningReservation } from '@/types/api';
 import { FloorPlanCanvas, TABLE_LAYOUT } from './FloorPlanCanvas';
 
-const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
+const toast = vi.hoisted(() =>
+  Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }),
+);
 vi.mock('sonner', () => ({ toast }));
 vi.mock('@/features/sites/site-context', () => ({
   useSiteSelection: () => ({
@@ -164,7 +166,7 @@ describe('Salle : « Libérer la table »', () => {
     await openTable(/Alice/);
     await press('Libérer la table');
     fireEvent.click(screen.getByRole('button', { name: /^T4/ }));
-    await press('Walk-in');
+    await press('Sans résa');
     await press('Placer le client');
     await wait(100);
     expect(writes.map((w) => w.split(' ')[0])).toEqual([
@@ -209,5 +211,72 @@ describe('Salle : messages', () => {
     expect(await screen.findByText(refusal)).toBeTruthy();
     await press('Fermer le message');
     expect(screen.queryByText(refusal)).toBeNull();
+  });
+});
+
+describe('Salle : client absent', () => {
+  const late = { ...paul, startsAt: '2027-01-15T19:30:00.000Z' };
+  const noShow =
+    'reservations/r2/no-show {"expected":{"state":"CONFIRMED","startsAt":"2027-01-15T19:30:00.000Z"}}';
+
+  it('note l’absence après la fenêtre « Annuler »', async () => {
+    reservations = [late];
+    await openTable(/Paul/);
+    await press('Absent');
+    expect(writes).toEqual([]);
+    await wait(5_000);
+    expect(writes).toEqual([noShow]);
+  });
+
+  it('« Annuler » n’écrit rien', async () => {
+    reservations = [late];
+    await openTable(/Paul/);
+    await press('Absent');
+    await undo();
+    await wait(6_000);
+    expect(writes).toEqual([]);
+  });
+
+  it('demande non confirmée : pas de bouton', async () => {
+    reservations = [{ ...late, state: 'PENDING' }];
+    await openTable(/Paul/);
+    await screen.findAllByRole('button', { name: 'Installer à table' });
+    expect(screen.queryByRole('button', { name: 'Absent' })).toBeNull();
+  });
+});
+
+describe('Salle : « Sans résa »', () => {
+  it('un autre jour : ni dépassement, ni filtre « Sans résa » resté actif', async () => {
+    reservations = [alice];
+    render(<FloorPlanCanvas orgId="site_a" mode="service" />);
+    await screen.findByRole('button', { name: /Alice/ });
+    await press('Sans réservation, 4 personnes');
+    await press('Jour suivant');
+    await screen.findByText('À venir');
+    expect(document.body.textContent).not.toMatch(/Dépasse|Aucune table libre pour/);
+  });
+
+  it('suggère la table et installe le groupe en un geste', async () => {
+    reservations = [];
+    render(<FloorPlanCanvas orgId="site_a" mode="service" />);
+    await screen.findByRole('button', { name: /^T4/ });
+    await press('Sans réservation, 4 personnes');
+    await press('Installer 4 personnes à T4');
+    await wait(100);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toContain('floor-plan/walk-ins {"tableId":"t4","partySize":4,');
+  });
+
+  it('une table occupée estompée garde son heure de fin', async () => {
+    reservations = [alice];
+    // Grande table rectangulaire : la carte écrit alors son statut.
+    Object.assign(plan.tables![0], { shape: 'rect', width: 200, height: 128 });
+    render(<FloorPlanCanvas orgId="site_a" mode="service" />);
+    await screen.findByRole('button', { name: /Alice/ });
+    await press('Sans réservation, 4 personnes');
+    const floor = document.body.textContent ?? '';
+    // Heure de fin passée : la carte le dit, au lieu d'annoncer l'arrivée.
+    expect(floor).toMatch(/Dépasse de \d+ min/);
+    expect(floor).not.toMatch(/Dans \d+ min/);
   });
 });

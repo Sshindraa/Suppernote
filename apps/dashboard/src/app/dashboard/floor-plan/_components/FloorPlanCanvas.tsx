@@ -63,6 +63,7 @@ import {
   getFreeUntil,
   getNextArrival,
   getMealMinutes,
+  fitsWalkIn,
   getTableStatus,
   type TableStatus,
 } from './table-status';
@@ -150,6 +151,13 @@ import { useUndoHistory } from './useUndoHistory';
 import { PlanWriteQueue, type PlanWriteStatus } from './plan-write-queue';
 import { ServiceCopilotSimulator } from './ServiceCopilotSimulator';
 import { WALK_IN_DEFAULT_NAME, WalkInPlacement, walkInErrorMessage } from './WalkInPlacement';
+import { WalkInSuggestion } from './WalkInSuggestion';
+import { FloorLegend } from './FloorLegend';
+import { ReservationDatePicker } from '@/components/reservation/reservation-date-picker';
+import { dashboardDateTheme } from '@/components/ui/use-calendar';
+import { TABLE_TONES, TONE_DOT } from './table-tones';
+import { toCapacityPlan } from './room-plan';
+import { toPhonePlan } from './phone-plan';
 import { useIsMobile, useMediaQuery } from '@/lib/useMediaQuery';
 import { ServiceCardBadges, useServiceCards } from '@/components/reservation/service-card-badges';
 
@@ -312,6 +320,9 @@ export function computeCenterScroll({
 
 // Les cartes et leurs chaises peuvent dépasser les dimensions métier des tables.
 export const LIVE_CONTENT_FIT_PADDING = 24;
+/** Marge entre les murs de la salle et le cadre, en service (Tailwind p-3 et p-1.5). */
+const ROOM_INSET = 12;
+const ROOM_INSET_PHONE = 6;
 
 export type ContentBounds = { x: number; y: number; width: number; height: number };
 
@@ -769,6 +780,7 @@ function getServiceHeader(
   reservations: PlanningReservation[],
   now: Date,
   timeZone?: string,
+  mealMinutes = getMealMinutes(reservations),
 ) {
   const seatedTableIds = new Set(
     reservations.filter((r) => r.state === 'SEATED').map((r) => r.tableId),
@@ -807,10 +819,20 @@ function getServiceHeader(
     };
   }
 
+  // « Libre » a le même sens que sur le plan : un repas entier tient.
   const free = tables.filter(
     (table) =>
       !seatedTableIds.has(table.id) &&
-      getTableStatus(table, reservations, now, timeZone).status === 'free',
+      fitsWalkIn(
+        {
+          ...getTableStatus(table, reservations, now, timeZone),
+          now,
+          freeUntil: getFreeUntil(table, reservations, now, timeZone),
+          mealMinutes,
+        },
+        table.capacity,
+        1,
+      ),
   );
   const inService = tables.some((table) => seatedTableIds.has(table.id));
   const seats = free.reduce((total, table) => total + table.capacity, 0);
@@ -1756,6 +1778,8 @@ function WallSegment({
         strokeLinecap="square"
         className={cn(
           'transition-all duration-200',
+          // En service, les murs encadrent la salle sans disputer l'attention aux tables.
+          !editable && wall.type === 'wall' && 'stroke-floor-table-muted/40 stroke-[6]',
           isSelected && 'stroke-ring stroke-[6]',
           isSelected && 'pointer-events-none',
         )}
@@ -1989,6 +2013,7 @@ type TableCardProps = {
     /** Table libre : début de la réservation suivante, null si libre toute la soirée. */
     freeUntil?: Date | null;
     mealMinutes?: number;
+    today?: boolean;
   };
   onClick?: (e?: React.MouseEvent) => void;
   onDoubleClick?: () => void;
@@ -2053,13 +2078,15 @@ function TableCard({
   // l'arrivée, avancement du repas, plein et battant en cas de retard.
   const liveState = status?.status;
   const liveReservation = status?.reservation ?? null;
-  const lit = liveState === 'occupied' && !outlined;
+  // `occupied` porte les données, `lit` seulement l'éclairage : une table estompée reste occupée.
+  const occupied = liveState === 'occupied';
+  const lit = occupied && !outlined;
   const liveStart = liveReservation ? parseISO(liveReservation.startsAt) : null;
   const liveMinutes =
     liveStart && status?.now
       ? Math.abs(
           differenceInMinutes(
-            lit && liveReservation?.seatedAt ? parseISO(liveReservation.seatedAt) : liveStart,
+            occupied && liveReservation?.seatedAt ? parseISO(liveReservation.seatedAt) : liveStart,
             status.now,
           ),
         )
@@ -2073,58 +2100,52 @@ function TableCard({
         : Number.POSITIVE_INFINITY
       : null;
   const freeLongEnough = freeMinutes !== null && freeMinutes >= (status?.mealMinutes ?? 90);
-  const liveEnd = lit && liveReservation ? parseISO(liveReservation.endsAt) : null;
+  const liveEnd = occupied && liveReservation ? parseISO(liveReservation.endsAt) : null;
   const overrunMinutes = liveEnd && status?.now ? differenceInMinutes(status.now, liveEnd) : null;
   const overrun = overrunMinutes !== null && overrunMinutes > 0;
+  // Discret : seuls les mots changent, pour préparer la suite.
+  const endingSoon =
+    status?.today !== false &&
+    overrunMinutes !== null &&
+    !overrun &&
+    overrunMinutes >= -SOON_FREE_MINUTES;
   const liveEndTime = liveEnd ? clockAt(liveEnd, timeZone) : null;
   // Table occupée : le dépassement n'alarme que si des clients arrivent pour cette table.
-  const paid = lit && Boolean(liveReservation?.paidAt);
-  const nextTime = lit && status?.freeUntil ? clockAt(status.freeUntil, timeZone) : null;
+  const paid = occupied && Boolean(liveReservation?.paidAt);
+  const nextTime = occupied && status?.freeUntil ? clockAt(status.freeUntil, timeZone) : null;
   const nextPressing =
-    lit &&
+    occupied &&
     Boolean(status?.freeUntil && status.now) &&
     differenceInMinutes(status!.freeUntil!, status!.now!) <= NEXT_PRESSING_MINUTES;
   const blocking = !paid && overrun && nextPressing;
+  // Des clients restés après leur heure, qu'une arrivée suive ou non.
+  const over = occupied && overrun && !paid && status?.today !== false;
+  // Moins de 5 min après l'heure, un client est attendu, pas encore en retard (affichage seul).
+  const justDue = liveState === 'late' && (liveMinutes ?? 0) < 5;
+  const alert =
+    justDue || liveState === 'upcoming' ? 'upcoming' : liveState === 'late' ? 'late' : null;
+  const tone =
+    !status || liveState === 'inactive'
+      ? null
+      : lit
+        ? over
+          ? 'over'
+          : 'seated'
+        : alert
+          ? alert
+          : liveState === 'occupied' ||
+              !freeLongEnough ||
+              (status.today === false && liveReservation)
+            ? 'reserved'
+            : 'free';
+  // Le contour qui avance ne sert qu'aux repas en cours.
   const liveRing =
-    freeMinutes !== null && freeMinutes >= FREE_RING_MIN_MINUTES
-      ? 1
-      : liveState === 'late' || blocking || (paid && nextPressing)
-        ? 1
-        : liveMinutes === null || !liveReservation
-          ? null
-          : liveState === 'upcoming'
-            ? 1 - liveMinutes / 30
-            : lit
-              ? liveMinutes /
-                Math.max(1, differenceInMinutes(parseISO(liveReservation.endsAt), liveStart!))
-              : null;
+    tone === 'seated' && liveMinutes !== null && liveReservation
+      ? liveMinutes / Math.max(1, differenceInMinutes(parseISO(liveReservation.endsAt), liveStart!))
+      : null;
   const liveRingClass =
-    freeMinutes !== null
-      ? freeLongEnough
-        ? 'stroke-floor-status-free/50'
-        : 'stroke-floor-status-upcoming'
-      : blocking
-        ? 'stroke-floor-status-late'
-        : paid && nextPressing
-          ? 'stroke-floor-status-upcoming'
-          : liveState === 'late'
-            ? 'stroke-floor-status-late animate-pulse motion-reduce:animate-none'
-            : liveState === 'upcoming'
-              ? 'stroke-floor-status-upcoming'
-              : 'stroke-floor-table-muted';
-  const liveInkClass = lit ? 'text-floor-table-lit-text' : 'text-floor-table-text';
-  const liveStatusTextClass =
-    status?.status === 'occupied'
-      ? 'text-floor-table-accent'
-      : status?.status === 'late'
-        ? 'text-destructive'
-        : status?.status === 'upcoming'
-          ? 'text-warning'
-          : status?.status === 'reserved'
-            ? 'text-brand'
-            : status?.status === 'free'
-              ? 'text-floor-table-text'
-              : 'text-floor-table-muted';
+    paid && nextPressing ? 'stroke-floor-status-upcoming' : 'stroke-floor-table-muted';
+  const liveInkClass = occupied ? 'text-floor-table-lit-text' : 'text-floor-table-text';
   const isRound = table.shape === 'round';
   const {
     bodyWidth: liveBodyWidth,
@@ -2139,6 +2160,8 @@ function TableCard({
   const ringH = liveBodyHeight - 2;
   const ringR = isRound ? ringW / 2 - 2 : 10;
   const liveRingPath = `M ${ringW / 2} 2 H ${ringW - 2 - ringR} a ${ringR} ${ringR} 0 0 1 ${ringR} ${ringR} V ${ringH - 2 - ringR} a ${ringR} ${ringR} 0 0 1 ${-ringR} ${ringR} H ${2 + ringR} a ${ringR} ${ringR} 0 0 1 ${-ringR} ${-ringR} V ${2 + ringR} a ${ringR} ${ringR} 0 0 1 ${ringR} ${-ringR} Z`;
+  // Ronde ou petite table : les libellés longs y seraient coupés.
+  const narrow = isRound || liveBodyWidth < 150;
   const chairs = getRenderedTableChairs(table, width, height);
   const arrival = status?.status === 'upcoming' ? status.reservation?.startsAt : undefined;
   const arrivalTime = arrival ? clockAt(arrival, timeZone) : null;
@@ -2226,8 +2249,8 @@ function TableCard({
                   : lit && index < (liveReservation?.partySize ?? chairs.length)
                     ? 'bg-floor-table-text/70'
                     : liveState === 'free'
-                      ? 'bg-floor-table-muted/30'
-                      : 'bg-floor-table-muted/50',
+                      ? 'bg-floor-table-muted/55'
+                      : 'bg-floor-table-muted/70',
               )}
               style={{
                 // Trait posé un peu à l'extérieur du plateau, là où s'assoit le client.
@@ -2247,15 +2270,12 @@ function TableCard({
           className={cn(
             'absolute z-10 overflow-hidden border',
             outlined
-              ? 'border-floor-table-muted/40 bg-transparent'
-              : lit
-                ? 'border-transparent bg-floor-table-lit shadow-md'
-                : liveState === 'free'
-                  ? // Libre = à plat et au niveau du sol ; une table tenue est un cran plus claire.
-                    'border-floor-table-muted/25 bg-floor-table-idle'
-                  : status
-                    ? 'border-floor-table-muted/25 bg-floor-table-held shadow-sm'
-                    : 'border-floor-table-muted/15 bg-floor-table-surface shadow-sm',
+              ? occupied
+                ? cn(TABLE_TONES.seated, 'opacity-60')
+                : 'border-floor-table-muted/40 bg-transparent'
+              : tone
+                ? TABLE_TONES[tone]
+                : 'border-floor-table-muted/15 bg-floor-table-surface shadow-sm',
             isRound ? 'rounded-full' : 'rounded-xl',
             'transition-[border-color,box-shadow,filter] duration-200 group-hover/table:brightness-105 group-focus-visible/table:ring-2 group-focus-visible/table:ring-primary group-focus-visible/table:ring-offset-2 group-focus-visible/table:ring-offset-background',
             invalidPlacement && 'border-destructive bg-destructive/25 ring-2 ring-destructive',
@@ -2286,8 +2306,7 @@ function TableCard({
                     strokeLinecap="round"
                     className={cn(
                       'fill-none',
-                      // « Disponible » reste un rappel discret : l'épaisseur est réservée à ce qui presse.
-                      freeLongEnough ? 'stroke-[1.5]' : 'stroke-[3]',
+                      'stroke-[3]',
                       index === 0 ? 'stroke-floor-table-muted/25' : liveRingClass,
                     )}
                   />
@@ -2301,7 +2320,7 @@ function TableCard({
               screenPx
                 ? 'items-center justify-center text-center'
                 : isRound
-                  ? 'items-center justify-center gap-1 px-3 text-center'
+                  ? 'items-center justify-center gap-1 px-1 text-center'
                   : compact
                     ? 'items-start justify-between px-2 py-1.5 pr-3 text-left'
                     : status
@@ -2322,7 +2341,7 @@ function TableCard({
               <p
                 className={cn(
                   'max-w-full truncate',
-                  !screenPx && 'pr-2',
+                  !screenPx && !isRound && 'pr-2',
                   status && !compact ? null : 'font-bold',
                   // En Live, numéro en caractères à empattements, comme un numéro de table posé.
                   roomy
@@ -2377,51 +2396,95 @@ function TableCard({
                 )}
               >
                 {liveState === 'reserved' ? (
-                  // Le carton posé sur la table : l'heure de la réservation.
-                  <time
-                    dateTime={liveReservation.startsAt}
-                    className="-rotate-2 rounded-sm bg-floor-table-lit px-1 text-xs font-semibold leading-[1.2] tabular-nums text-floor-table-lit-text shadow-sm"
-                  >
-                    {liveStartTime}
-                  </time>
+                  <span className="max-w-full truncate font-semibold">
+                    {/* La ronde est étroite : « Libre » ici, l'heure sur la ligne suivante. */}
+                    {tone === 'free' && narrow ? (
+                      'Libre'
+                    ) : (
+                      <>
+                        {tone === 'free' ? 'Libre jusqu’à ' : 'Résa '}
+                        <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>
+                      </>
+                    )}
+                  </span>
+                ) : over ? (
+                  // Des clients restés après leur heure : ni libre, ni un retard d'arrivée.
+                  <span className="max-w-full truncate rounded-sm bg-floor-status-late px-1 font-semibold text-background">
+                    {narrow
+                      ? `+${formatMinutes(overrunMinutes!)}`
+                      : blocking
+                        ? `+${formatMinutes(overrunMinutes!)} · suivant ${nextTime}`
+                        : `Dépasse de ${formatMinutes(overrunMinutes!)}`}
+                  </span>
                 ) : (
                   <span
                     className={cn(
                       'max-w-full truncate font-semibold',
-                      liveState === 'late' && 'text-floor-status-late',
-                      liveState === 'upcoming' && 'text-floor-status-upcoming',
+                      alert === 'late' && 'text-floor-status-late',
+                      alert === 'upcoming' && 'text-floor-status-upcoming',
                     )}
                   >
-                    {/* Table ronde : une seule ligne courte, le détail est dans la fiche. */}
-                    {isRound
-                      ? lit
-                        ? paid
-                          ? 'Payé'
-                          : blocking
-                            ? nextTime
-                            : liveEndTime
-                        : liveState === 'late'
-                          ? `+${liveMinutes ?? 0} min`
-                          : liveStartTime
-                      : lit
-                        ? paid
-                          ? nextPressing
-                            ? `Payé · suivant ${nextTime}`
-                            : 'Payé'
-                          : blocking
-                            ? `Suivant ${nextTime}`
-                            : `Jusqu’à ${liveEndTime}`
-                        : liveState === 'late'
-                          ? `Retard ${liveMinutes ?? 0} min`
-                          : `Dans ${liveMinutes ?? 0} min`}
+                    {/* Mêmes mots quelle que soit la forme : la ronde est étroite. */}
+                    {alert ? (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          TONE_DOT,
+                          alert === 'late' ? 'bg-floor-status-late' : 'bg-floor-status-upcoming',
+                        )}
+                      />
+                    ) : null}
+                    {occupied
+                      ? paid
+                        ? nextPressing && !isRound
+                          ? `Payé · suivant ${nextTime}`
+                          : 'Payé'
+                        : endingSoon && !isRound
+                          ? overrunMinutes === 0
+                            ? 'Fin maintenant'
+                            : `Fin dans ${-overrunMinutes!} min`
+                          : `Fin ${liveEndTime}`
+                      : liveState === 'late'
+                        ? justDue
+                          ? 'Attendu'
+                          : isRound && liveBodyWidth < 100
+                            ? `+${formatMinutes(liveMinutes ?? 0)}`
+                            : `Retard ${formatMinutes(liveMinutes ?? 0)}`
+                        : liveMinutes
+                          ? `Dans ${liveMinutes} min`
+                          : 'Maintenant'}
                   </span>
                 )}
-                {isRound ? null : (
-                  <span className="flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap opacity-70">
-                    {/* Ligne 2, toujours la même : qui et combien. */}
-                    {
+                {isRound ? (
+                  <span className="max-w-full truncate opacity-70">
+                    {/* Même ligne que les rectangulaires : l'heure tant que le client est attendu. */}
+                    {tone === 'free' && liveState === 'reserved' ? (
                       <>
-                        {liveState !== 'reserved' && !lit ? (
+                        avant <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>
+                      </>
+                    ) : liveState !== 'reserved' && !occupied ? (
+                      <>
+                        <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>{' '}
+                        {liveBodyWidth < 100
+                          ? null
+                          : formatCustomerName(liveReservation.customerName)}
+                      </>
+                    ) : (
+                      `${formatCustomerName(liveReservation.customerName)} · ${liveReservation.partySize}`
+                    )}
+                  </span>
+                ) : (
+                  <span className="flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap opacity-70">
+                    {/* Ligne 2 : qui et combien ; sur une petite table, l'arrivée qui presse. */}
+                    {narrow && tone === 'free' && liveState === 'reserved' ? (
+                      <span>
+                        avant <time dateTime={liveReservation.startsAt}>{liveStartTime}</time>
+                      </span>
+                    ) : narrow && over && blocking ? (
+                      <span>Suivant {nextTime}</span>
+                    ) : (
+                      <>
+                        {liveState !== 'reserved' && !occupied ? (
                           <time dateTime={liveReservation.startsAt} className="tabular-nums">
                             {liveStartTime}
                           </time>
@@ -2432,7 +2495,7 @@ function TableCard({
                         <VipBadge isVip={liveReservation.isVip} compact />
                         <ReportedDelayBadge delay={liveReservation.reportedDelay} compact />
                       </>
-                    }
+                    )}
                   </span>
                 )}
               </div>
@@ -2441,17 +2504,26 @@ function TableCard({
                 aria-hidden="true"
                 className={cn(
                   'flex min-w-0 max-w-full items-center gap-1 text-xs font-medium leading-tight',
-                  lit ? liveInkClass : liveStatusTextClass,
+                  liveInkClass,
                 )}
                 style={screenPx ? { fontSize: screenPx(9), lineHeight: 1 } : undefined}
               >
-                {status.status === 'free' ? (
+                {screenPx && tone === 'free' ? (
+                  <span>libre</span>
+                ) : status.status === 'free' ? (
                   <CircleCheck size={screenPx?.(8) ?? 12} className="shrink-0 text-success" />
-                ) : screenPx && lit ? (
-                  <span className="tabular-nums">fin {liveEndTime}</span>
+                ) : screenPx && occupied ? (
+                  <span className="tabular-nums">
+                    {over ? `+${formatMinutes(overrunMinutes!)}` : `fin ${liveEndTime}`}
+                  </span>
                 ) : screenPx && liveStartTime ? (
-                  // Sur une petite carte, l'heure dit plus que le mot « Réservée ».
-                  <span className="tabular-nums">{liveStartTime}</span>
+                  // Sur une petite carte, l'heure dit plus que le mot « Réservée ». Le repère ne
+                  // dépend pas de la couleur.
+                  <>
+                    {alert === 'late' ? <AlertTriangle size={screenPx(8)} /> : null}
+                    {alert === 'upcoming' ? <Clock3 size={screenPx(8)} /> : null}
+                    <span className="tabular-nums">{liveStartTime}</span>
+                  </>
                 ) : arrival && arrivalTime ? (
                   <>
                     <Clock3 size={11} className="shrink-0" />
@@ -2556,9 +2628,10 @@ export function formatTableTimeWindow(
   return null;
 }
 
-const CHAIR_LINE_PX = 1;
-const CHAIR_LINE_LENGTH_PX = 14;
-const CHAIR_LINE_GAP_PX = 3;
+const SOON_FREE_MINUTES = 15;
+const CHAIR_LINE_PX = 3;
+const CHAIR_LINE_LENGTH_PX = 20;
+const CHAIR_LINE_GAP_PX = 4;
 
 /** Décalage vers l'extérieur : rayon pour une table ronde, haut ou bas pour une table droite. */
 function chairOffset(
@@ -2574,8 +2647,6 @@ function chairOffset(
   return { x: (dx / length) * CHAIR_LINE_GAP_PX, y: (dy / length) * CHAIR_LINE_GAP_PX };
 }
 const LONG_PRESS_MS = 550;
-/** En dessous, une table libre ne vaut pas un contour : elle est de fait réservée bientôt. */
-const FREE_RING_MIN_MINUTES = 30;
 /** Une réservation suivante plus proche que ça rend un dépassement urgent. */
 const NEXT_PRESSING_MINUTES = 30;
 const RELEASE_UNDO_MS = 5000;
@@ -2748,6 +2819,7 @@ type DraggableTableProps = {
     /** Table libre : début de la réservation suivante, null si libre toute la soirée. */
     freeUntil?: Date | null;
     mealMinutes?: number;
+    today?: boolean;
   };
   isSelected?: boolean;
   onClick: (e?: React.MouseEvent) => void;
@@ -3382,6 +3454,8 @@ export function FloorPlanCanvas({
   // manuel (dézoomer sous le niveau « la salle entière tient » ne montre
   // que du vide autour du plan).
   const fitZoomRef = useRef(0);
+  /** Dernière échelle posée par le cadrage automatique (et non par la main). */
+  const autoZoomRef = useRef(0);
   zoomRef.current = zoom;
   // Un zoom choisi par le restaurateur n'est plus écrasé par le cadrage auto.
   const userAdjustedZoomRef = useRef(false);
@@ -3483,6 +3557,8 @@ export function FloorPlanCanvas({
         timer: ReturnType<typeof setTimeout>;
         tableId: string | null;
         nextId?: string;
+        /** Absence à noter plutôt que libération. */
+        absent?: PlanningReservation;
         /** Envoie sans attendre la fin de la fenêtre « Annuler ». */
         commit: () => Promise<void>;
       }
@@ -3494,7 +3570,10 @@ export function FloorPlanCanvas({
   const [confirmingIds, setConfirmingIds] = useState<ReadonlySet<string>>(() => new Set());
   const confirmingRef = useRef(new Set<string>());
   // « Sans réservation » : taille du groupe à l'entrée ; allume les tables où il tient un repas entier.
-  const [walkInPartySize, setWalkInPartySize] = useState<number | null>(null);
+  const [walkInFilter, setWalkInPartySize] = useState<number | null>(null);
+  // Un autre jour, les boutons « Sans résa » sont masqués : leur filtre ne doit pas y survivre.
+  const walkInPartySize = serviceIsToday ? walkInFilter : null;
+  const [walkInTableId, setWalkInTableId] = useState<string | null>(null);
   // Durée d'un repas appliquée par le serveur au walk-in : elle décide si la table peut le recevoir.
   const [serverMealMinutes, setServerMealMinutes] = useState<number | null>(null);
   useEffect(() => {
@@ -3704,8 +3783,18 @@ export function FloorPlanCanvas({
   });
   const [settingsError, setSettingsError] = useState('');
 
-  const canvasWidth = floorPlan?.width ?? DEFAULT_CANVAS_WIDTH;
-  const canvasHeight = floorPlan?.height ?? DEFAULT_CANVAS_HEIGHT;
+  // En service sur téléphone, un plan resserré pour l'affichage ; l'édition garde le vrai.
+  const shownPlan = useMemo(
+    () =>
+      floorPlan && live
+        ? compactTableCards
+          ? toPhonePlan(toCapacityPlan(floorPlan, getTableSize), getTableSize)
+          : toCapacityPlan(floorPlan, getTableSize)
+        : floorPlan,
+    [floorPlan, live, compactTableCards],
+  );
+  const canvasWidth = shownPlan?.width ?? DEFAULT_CANVAS_WIDTH;
+  const canvasHeight = shownPlan?.height ?? DEFAULT_CANVAS_HEIGHT;
 
   // Sur écran tactile, un glissement d'un doigt doit faire défiler le plan :
   // déplacer une table demande donc une pression maintenue. À la souris, on
@@ -3727,8 +3816,11 @@ export function FloorPlanCanvas({
     (focusTables = false) => {
       const viewport = canvasViewportRef.current;
       if (!viewport) return null;
-      const viewportWidth = viewport.clientWidth;
-      const viewportHeight = viewport.clientHeight;
+      // En service, la marge autour de la salle n'est pas de la place pour elle.
+      const roomInset =
+        live && serviceTab === 'plan' ? (compactTableCards ? ROOM_INSET_PHONE : ROOM_INSET) * 2 : 0;
+      const viewportWidth = viewport.clientWidth - roomInset;
+      const viewportHeight = viewport.clientHeight - roomInset;
       if (viewportWidth < 40 || viewportHeight < 40) return null;
       const fitMinimum = 0.01;
       // En service sur téléphone, toute la salle doit se voir : les libellés des cartes compensent.
@@ -3790,6 +3882,7 @@ export function FloorPlanCanvas({
               zoom: nextZoom,
             });
       zoomRef.current = nextZoom;
+      autoZoomRef.current = nextZoom;
       fitZoomRef.current = live && !focusTables ? nextZoom : fullCanvasZoom;
       setZoom(nextZoom);
       return { zoom: nextZoom, scroll };
@@ -4248,6 +4341,59 @@ export function FloorPlanCanvas({
     });
   }, []);
 
+  const sendNoShow = useCallback(
+    async (reservation: PlanningReservation) => {
+      try {
+        // Le serveur compare l'état et l'heure affichés : jamais d'absence sur une fiche périmée.
+        await postRef.current(`reservations/${reservation.id}/no-show`, {
+          expected: { state: 'CONFIRMED', startsAt: reservation.startsAt },
+        });
+        setReservations((prev) =>
+          prev.map((r) => (r.id === reservation.id ? { ...r, state: 'NO_SHOW' } : r)),
+        );
+        await loadReservations({ force: true });
+      } catch (err) {
+        toast.error(getErrorMessage(err, 'L’absence n’a pas été enregistrée'));
+      }
+    },
+    [loadReservations],
+  );
+
+  // Même fenêtre « Annuler » que la libération : une absence ne se corrige pas depuis la salle.
+  const markAbsentWithUndo = useCallback(
+    (reservation: PlanningReservation, tableName: string) => {
+      if (pendingReleasesRef.current.has(reservation.id)) return;
+      let sent: Promise<void> | undefined;
+      const commit = () => {
+        clearTimeout(timer);
+        toast.dismiss(reservation.id);
+        sent ??= sendNoShow(reservation).finally(() => stopReleasing(reservation.id));
+        return sent;
+      };
+      const timer = setTimeout(() => void commit(), RELEASE_UNDO_MS);
+      pendingReleasesRef.current.set(reservation.id, {
+        timer,
+        tableId: reservation.tableId,
+        absent: reservation,
+        commit,
+      });
+      setReleasingReservationIds((prev) => new Set(prev).add(reservation.id));
+      setSelectedServiceTableId(null);
+      toast(`${tableName} : ${reservation.customerName || 'client'} noté absent`, {
+        id: reservation.id,
+        duration: RELEASE_UNDO_MS,
+        action: {
+          label: 'Annuler',
+          onClick: () => {
+            clearTimeout(timer);
+            stopReleasing(reservation.id);
+          },
+        },
+      });
+    },
+    [sendNoShow, stopReleasing],
+  );
+
   // « Libérée » (HONORED) est définitif côté API : l'envoi attend la fin de la fenêtre « Annuler ».
   const releaseTableWithUndo = useCallback(
     (reservation: PlanningReservation, tableName: string, next?: PlanningReservation) => {
@@ -4256,6 +4402,7 @@ export function FloorPlanCanvas({
       let sent: Promise<void> | undefined;
       const commit = () => {
         clearTimeout(timer);
+        toast.dismiss(reservation.id);
         sent ??= updateReservationState(reservation.id, 'HONORED')
           .then(async (released) => {
             if (!released) toast.error(`${tableName} n’a pas été libérée`);
@@ -4276,6 +4423,7 @@ export function FloorPlanCanvas({
       setSelectedServiceTableId(null);
       const seated = next ? `, ${next.customerName || 'le client suivant'} à table` : '';
       toast(`${tableName} libérée${seated}`, {
+        id: reservation.id,
         duration: RELEASE_UNDO_MS,
         action: {
           label: 'Annuler',
@@ -4298,15 +4446,19 @@ export function FloorPlanCanvas({
           `restaurants/${orgId}/floor-plan/reservations/${reservationId}/state`,
           { state },
         );
-      for (const [reservationId, { timer, nextId }] of pending) {
+      for (const [reservationId, { timer, nextId, absent }] of pending) {
         clearTimeout(timer);
+        if (absent) {
+          void sendNoShow(absent);
+          continue;
+        }
         void send(reservationId, 'HONORED')
           .then(() => (nextId ? send(nextId, 'SEATED') : undefined))
           .catch(() => undefined);
       }
       pending.clear();
     };
-  }, [orgId]);
+  }, [orgId, sendNoShow]);
 
   // Place un client sans réservation. Rejette avec un message clair : le formulaire de la table
   // l'affiche, il n'y a donc pas de bandeau d'erreur global ici.
@@ -4741,15 +4893,15 @@ export function FloorPlanCanvas({
   }, [orgId, live, liveDate, loadReservations]);
 
   const allTables = useMemo<CanvasTable[]>(() => {
-    if (!floorPlan) return [];
-    const sectionTables = floorPlan.sections.flatMap((section) =>
+    if (!shownPlan) return [];
+    const sectionTables = shownPlan.sections.flatMap((section) =>
       section.tables.map((table) => ({
         ...table,
         sectionId: section.id,
         sectionName: section.name,
       })),
     );
-    const topTables = (floorPlan.tables ?? []).map((table) => ({
+    const topTables = (shownPlan.tables ?? []).map((table) => ({
       ...table,
       sectionName: table.sectionName ?? null,
     }));
@@ -4776,7 +4928,7 @@ export function FloorPlanCanvas({
       nextNumber += 1;
       return { ...table, displayName };
     });
-  }, [floorPlan]);
+  }, [shownPlan]);
 
   const placedTables = useMemo(
     () => allTables.filter((table) => table.positionX !== null && table.positionY !== null),
@@ -4819,11 +4971,11 @@ export function FloorPlanCanvas({
   );
   const zones = useMemo<FloorPlanZone[]>(
     () =>
-      (floorPlan?.zones ?? []).map((zone) => ({
+      (shownPlan?.zones ?? []).map((zone) => ({
         ...zone,
         sectionName: zone.sectionName ?? zone.section?.name ?? null,
       })),
-    [floorPlan?.zones],
+    [shownPlan?.zones],
   );
   const contentBounds = useMemo(() => {
     const bounds = computeLiveContentBounds(
@@ -4831,7 +4983,7 @@ export function FloorPlanCanvas({
       placedTables,
       canvasWidth,
       canvasHeight,
-      floorPlan?.walls,
+      shownPlan?.walls,
     );
     if (!bounds || !tableFocusBounds) return bounds;
     const x = Math.min(bounds.x, tableFocusBounds.x);
@@ -4842,7 +4994,7 @@ export function FloorPlanCanvas({
       width: Math.max(bounds.x + bounds.width, tableFocusBounds.x + tableFocusBounds.width) - x,
       height: Math.max(bounds.y + bounds.height, tableFocusBounds.y + tableFocusBounds.height) - y,
     };
-  }, [canvasHeight, canvasWidth, floorPlan?.walls, placedTables, tableFocusBounds, zones]);
+  }, [canvasHeight, canvasWidth, shownPlan?.walls, placedTables, tableFocusBounds, zones]);
   // Mise à jour pendant le rendu (convention du fichier, cf. zoomRef) : la
   // lecture par ref dans le cadrage évite tout recadrage automatique quand le
   // restaurateur déplace ou redimensionne une table.
@@ -4871,21 +5023,25 @@ export function FloorPlanCanvas({
         now: Date;
         freeUntil: Date | null;
         mealMinutes: number;
+        /** Faux quand on consulte un autre jour : rien n'y « dépasse ». */
+        today: boolean;
       }
     >();
     if (!live) return map;
     // Un jour à venir se lit à son ouverture : vu d'aujourd'hui, ses réservations seraient ignorées.
     const now =
       (serviceIsAhead && timeZone && fromZonedInput(`${liveDate}T00:00`, timeZone)) || new Date();
+    // Le temps de charger un autre jour, la mémoire porte encore les réservations de l'ancien.
+    const loaded = loadedLiveDate === liveDate ? reservations : [];
     const shown = releasingReservationIds.size
-      ? reservations
+      ? loaded
           .filter((r) => !releasingReservationIds.has(r.id))
           .map((r) =>
             arrivingIds.has(r.id)
               ? { ...r, state: 'SEATED' as const, startsAt: now.toISOString() }
               : r,
           )
-      : reservations;
+      : loaded;
     const mealMinutes = serverMealMinutes ?? getMealMinutes(shown);
     for (const table of allTables) {
       map.set(table.id, {
@@ -4893,6 +5049,7 @@ export function FloorPlanCanvas({
         now,
         freeUntil: getFreeUntil(table, shown, now, timeZone),
         mealMinutes,
+        today: serviceIsToday,
       });
     }
     return map;
@@ -4906,6 +5063,8 @@ export function FloorPlanCanvas({
     timeZone,
     liveDate,
     serviceIsAhead,
+    loadedLiveDate,
+    serviceIsToday,
   ]);
 
   const serverSummary = useMemo(() => {
@@ -8229,6 +8388,28 @@ export function FloorPlanCanvas({
     nextParty !== null &&
     differenceInMinutes(parseISO(nextParty.startsAt), selectedServiceStatus!.now) <=
       NEXT_PRESSING_MINUTES;
+  // Attendu et pas arrivé : « Absent » libère la table. Le serveur refuse une demande non confirmée.
+  const absentButton = (className?: string) =>
+    canWrite &&
+    serviceIsToday &&
+    selectedServiceTable &&
+    selectedServiceStatus?.status === 'late' &&
+    selectedServiceReservation?.state === 'CONFIRMED' ? (
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className={cn('transition-all duration-200', className)}
+        onClick={() =>
+          markAbsentWithUndo(
+            selectedServiceReservation,
+            selectedServiceTable.displayName ?? selectedServiceTable.name,
+          )
+        }
+      >
+        Absent
+      </Button>
+    ) : null;
   const nextPartyContent = nextParty ? (
     <div className="space-y-2 rounded-lg border border-border bg-background p-3">
       <div className="text-xs">
@@ -8273,8 +8454,8 @@ export function FloorPlanCanvas({
   const walkInPlacement = (className?: string) =>
     !selectedServiceTable || !serviceIsToday ? null : walkInTooShort ? (
       <p className={cn('w-full text-xs text-muted-foreground', className)}>
-        Pas de walk-in : un repas dure {formatMinutes(mealMinutes!)} et la table est attendue à{' '}
-        {clockAt(nextArrival!, timeZone)}.
+        Pas d’installation sans réservation : un repas dure {formatMinutes(mealMinutes!)} et la
+        table est attendue à {clockAt(nextArrival!, timeZone)}.
       </p>
     ) : (
       <WalkInPlacement
@@ -8292,6 +8473,31 @@ export function FloorPlanCanvas({
         className={className}
       />
     );
+  // « Sans résa » : la plus petite table qui convient, et à capacité égale celle libre le plus longtemps.
+  const walkInChoices =
+    live && canWrite && serviceIsToday && serviceTab === 'plan' && walkInPartySize !== null
+      ? placedTables
+          .flatMap((table) => {
+            const status = tableStatuses.get(table.id);
+            return status && fitsWalkIn(status, table.capacity, walkInPartySize)
+              ? [{ table, freeUntil: status.freeUntil }]
+              : [];
+          })
+          .sort(
+            (a, b) =>
+              a.table.capacity - b.table.capacity ||
+              (b.freeUntil?.getTime() ?? Infinity) - (a.freeUntil?.getTime() ?? Infinity) ||
+              a.table.name.localeCompare(b.table.name, 'fr', { numeric: true }),
+          )
+          .map(({ table, freeUntil }) => ({
+            id: table.id,
+            name: table.displayName ?? table.name,
+            capacity: table.capacity,
+            nextAt: freeUntil ? clockAt(freeUntil, timeZone) : null,
+          }))
+      : [];
+  const suggestedWalkInId =
+    (walkInChoices.find((choice) => choice.id === walkInTableId) ?? walkInChoices[0])?.id ?? null;
   const unassignedReservations = useMemo(
     () =>
       (loadedLiveDate === liveDate ? reservations : [])
@@ -8862,24 +9068,9 @@ export function FloorPlanCanvas({
           <CircleHelp size={15} aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72 space-y-3 p-3">
+      <DropdownMenuContent align="end" className="w-72 space-y-3 bg-background p-3">
         <p className="text-sm font-semibold">Légende</p>
-        <div className="grid grid-cols-2 gap-3">
-          {(['free', 'reserved', 'upcoming', 'late', 'occupied'] as TableStatus[]).map((status) => (
-            <div key={status} className="flex items-center gap-2 text-xs text-foreground">
-              <span
-                aria-hidden="true"
-                className={cn('size-2 shrink-0 rounded-full', statusDotClasses[status])}
-              />
-              {statusMeta[status].label}
-            </div>
-          ))}
-        </div>
-        <p className="border-t border-border pt-2 text-xs text-foreground/80">
-          Attendues : tables affectées à une réservation à venir ou en retard. Une arrivée est
-          imminente dans les 30 minutes. Les réservations sans table affectée ne sont pas comptées
-          ici.
-        </p>
+        <FloorLegend />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -8896,7 +9087,7 @@ export function FloorPlanCanvas({
               : 'Réservations à placer'
         }
         className={cn(
-          'floor-plan-mobile-service-sheet pointer-events-auto overflow-y-auto rounded-2xl border border-border bg-card/95 p-3 shadow-2xl backdrop-blur-md lg:hidden',
+          'floor-plan-mobile-service-sheet pointer-events-auto overflow-y-auto rounded-2xl border border-border bg-background p-3 shadow-2xl lg:hidden',
           // Plus haute quand un client attend la table : ses boutons doivent se voir sans défiler.
           nextParty ? 'max-h-[28rem]' : 'max-h-[18rem]',
         )}
@@ -9008,12 +9199,13 @@ export function FloorPlanCanvas({
               ) : (
                 walkInPlacement()
               )}
+              {absentButton('h-10 min-w-0 flex-1')}
               {selectedServiceReservation ? (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-10 min-w-0 flex-1 transition-all duration-200"
+                  className="h-10 min-w-fit flex-1 transition-all duration-200"
                   disabled={!selectedServiceReservation}
                   aria-expanded={Boolean(selectedServiceReservation && mobileServiceDetailsOpen)}
                   onClick={() => setMobileServiceDetailsOpen((open) => !open)}
@@ -9060,7 +9252,7 @@ export function FloorPlanCanvas({
             ? `Actions pour ${selectedTable.displayName ?? selectedTable.name}`
             : `${selectedTables.length} tables sélectionnées`
         }
-        className="floor-plan-mobile-service-sheet pointer-events-auto max-h-[26rem] overflow-y-auto rounded-2xl border border-border bg-card/95 p-3 shadow-2xl backdrop-blur-md lg:hidden"
+        className="floor-plan-mobile-service-sheet pointer-events-auto max-h-[26rem] overflow-y-auto rounded-2xl border border-border bg-background p-3 shadow-2xl lg:hidden"
       >
         <div
           className="mx-auto mb-2 h-1 w-10 rounded-full bg-muted-foreground/25"
@@ -9361,6 +9553,7 @@ export function FloorPlanCanvas({
                         : 'Installer à table'}
                     </Button>
                   )}
+                {absentButton()}
                 {canWrite &&
                   selectedServiceReservation.state === 'SEATED' &&
                   !canRelease(selectedServiceReservation) && (
@@ -10101,7 +10294,13 @@ export function FloorPlanCanvas({
     !loading &&
     !planLoadError &&
     !reservationsError
-      ? getServiceHeader(placedTables, reservations, new Date(), timeZone)
+      ? getServiceHeader(
+          placedTables,
+          reservations,
+          new Date(),
+          timeZone,
+          serverMealMinutes ?? getMealMinutes(reservations),
+        )
       : null;
   const headerTarget = serviceHeader?.target;
   const serviceDateLabel = liveDate ? format(parseISO(liveDate), 'd MMM yyyy', { locale: fr }) : '';
@@ -10134,7 +10333,8 @@ export function FloorPlanCanvas({
           // fond carte). Le plein écran repasse en angles droits pour ne pas laisser
           // apparaître la page dans les coins de l'écran.
           'suppernote-card',
-          live && 'flex flex-1 flex-col',
+          // Sans le halo décoratif en service : il faisait une tache au-dessus de la salle.
+          live && 'flex min-h-0 flex-1 flex-col before:hidden',
           live && isFullscreen && 'rounded-none',
         )}
       >
@@ -10392,21 +10592,18 @@ export function FloorPlanCanvas({
                     >
                       <ChevronLeft size={16} />
                     </Button>
-                    <div className="relative h-8 w-28 min-w-0">
-                      <Input
-                        type="date"
+                    {liveDate ? (
+                      <ReservationDatePicker
                         value={liveDate}
-                        aria-label="Date du service"
-                        onChange={(e) => setLiveDate(e.target.value)}
-                        className="floor-plan-service-date-input peer relative z-10 h-8 w-full border-0 bg-transparent px-1 text-center text-sm text-transparent focus:text-foreground sm:text-foreground"
+                        today={serviceToday}
+                        min="1900-01-01"
+                        max="2100-12-31"
+                        theme={dashboardDateTheme}
+                        label={serviceDateLabel}
+                        triggerName={`Date du service : ${serviceDateLabel}`}
+                        onChange={setLiveDate}
                       />
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center truncate px-1 text-sm text-foreground peer-focus:opacity-0 sm:hidden"
-                      >
-                        {serviceDateLabel}
-                      </span>
-                    </div>
+                    ) : null}
                     <Button
                       type="button"
                       variant="ghost"
@@ -10495,9 +10692,14 @@ export function FloorPlanCanvas({
                             variant={walkInPartySize === size ? 'secondary' : 'ghost'}
                             aria-pressed={walkInPartySize === size}
                             aria-label={`Sans réservation, ${size} personnes`}
-                            className="h-6 w-6 p-0 text-xs tabular-nums transition-all duration-200"
+                            className={cn(
+                              'p-0 text-xs tabular-nums transition-all duration-200',
+                              coarsePointer ? 'size-11' : 'size-7',
+                            )}
                             onClick={() => {
                               setWalkInPartySize(walkInPartySize === size ? null : size);
+                              setWalkInTableId(null);
+                              setSelectedServiceTableId(null);
                               setUnassignedPanelOpen(false);
                             }}
                           >
@@ -10505,20 +10707,6 @@ export function FloorPlanCanvas({
                           </Button>
                         ))}
                       </div>
-                    ) : null}
-                    {canWrite && serviceTab === 'plan' && seatedReservations.length > 0 ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        aria-label="Libérer toute la salle"
-                        title="Libérer toute la salle"
-                        className="h-8 gap-1.5 whitespace-nowrap px-2 transition-all duration-200"
-                        onClick={() => setReleaseAllOpen(true)}
-                      >
-                        <DoorOpen size={14} aria-hidden="true" />
-                        <span className="hidden xl:inline">Tout libérer</span>
-                      </Button>
                     ) : null}
                     {serviceTab === 'plan' &&
                     serviceIsToday &&
@@ -10589,6 +10777,19 @@ export function FloorPlanCanvas({
                       ) : null}
                     </Button>
                     {serviceTab === 'plan' ? serviceOverview : null}
+                    {canWrite && serviceTab === 'plan' && seatedReservations.length > 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Libérer toute la salle"
+                        title="Libérer toute la salle"
+                        className="h-8 px-2 text-muted-foreground md:ml-4 transition-all duration-200"
+                        onClick={() => setReleaseAllOpen(true)}
+                      >
+                        <DoorOpen size={14} aria-hidden="true" />
+                      </Button>
+                    ) : null}
                     {serviceTab === 'plan' && hasServerFilter ? (
                       <Select
                         value={selectedServerFilter ?? '_all_'}
@@ -10949,6 +11150,11 @@ export function FloorPlanCanvas({
                     }}
                     className={cn(
                       'relative min-h-0 w-full flex-1 overflow-auto bg-muted/70',
+                      // La salle tient au milieu du cadre, à égale distance du haut et du bas.
+                      liveViewportBounds &&
+                        cn('flex flex-col', compactTableCards ? 'p-1.5' : 'p-3'),
+                      // À l'échelle cadrée rien ne défile ; le défilement revient si l'on zoome.
+                      liveViewportBounds && zoom === autoZoomRef.current && 'overflow-hidden',
                       !live && 'min-h-[14rem] md:min-h-[22rem]',
                       !live &&
                         panMode &&
@@ -11166,13 +11372,25 @@ export function FloorPlanCanvas({
                         </div>
                       </div>
                     ) : null}
+                    {liveViewportBounds ? (
+                      // La salle : son sol et, sans murs dessinés par le restaurant, son contour.
+                      <div
+                        aria-hidden="true"
+                        className={cn(
+                          'floor-plan-parquet pointer-events-none absolute inset-2 rounded-2xl bg-card',
+                          !shownPlan?.walls?.length && 'border-4 border-floor-table-muted/35',
+                        )}
+                      />
+                    ) : null}
                     <div
                       className={cn(
                         'relative',
                         // overflow-clip, pas hidden : une scène hidden reste défilable, et
                         // le focus d'une table pendant le rétrécissement du panneau la
                         // décale sans que le cadrage la remette à zéro.
-                        liveViewportBounds ? 'floor-plan-parquet mx-auto overflow-clip' : undefined,
+                        liveViewportBounds
+                          ? 'm-auto shrink-0 overflow-clip [overflow-clip-margin:12rem]'
+                          : undefined,
                       )}
                       data-testid={liveViewportBounds ? 'floor-plan-live-stage' : undefined}
                       style={{ width: stageWidth, height: stageHeight }}
@@ -11251,7 +11469,7 @@ export function FloorPlanCanvas({
                           }}
                         >
                           <g className={live ? 'pointer-events-none' : 'pointer-events-auto'}>
-                            {floorPlan?.walls?.map((w) => (
+                            {shownPlan?.walls?.map((w) => (
                               <WallSegment
                                 key={w.id}
                                 wall={w}
@@ -11504,12 +11722,8 @@ export function FloorPlanCanvas({
                           const status = live ? tableStatuses.get(table.id) : undefined;
                           const tableServer = table.assignedServer?.trim() || null;
                           const walkInFit =
-                            live && walkInPartySize !== null
-                              ? (status?.status === 'free' || status?.status === 'reserved') &&
-                                table.capacity >= walkInPartySize &&
-                                (!status.freeUntil ||
-                                  differenceInMinutes(status.freeUntil, status.now) >=
-                                    status.mealMinutes)
+                            status && walkInPartySize !== null
+                              ? fitsWalkIn(status, table.capacity, walkInPartySize)
                               : null;
                           const isFilteredOut =
                             (walkInFit === false ||
@@ -11535,6 +11749,7 @@ export function FloorPlanCanvas({
                               isSelected={
                                 live
                                   ? selectedServiceTableId === table.id ||
+                                    suggestedWalkInId === table.id ||
                                     (!reportedDelayBannerDismissed &&
                                       (reportedDelayOriginalTableId === table.id ||
                                         reportedDelayAlternativeTableId === table.id))
@@ -11696,11 +11911,32 @@ export function FloorPlanCanvas({
                       </div>
                     ) : null}
                   </div>
+                  {live &&
+                  canWrite &&
+                  serviceIsToday &&
+                  serviceTab === 'plan' &&
+                  walkInPartySize !== null &&
+                  !selectedServiceTable ? (
+                    <WalkInSuggestion
+                      partySize={walkInPartySize}
+                      choices={walkInChoices}
+                      chosenId={walkInTableId}
+                      onChoose={setWalkInTableId}
+                      onPlace={async (tableId) => {
+                        await createWalkIn(tableId, walkInPartySize);
+                        setWalkInPartySize(null);
+                      }}
+                      onClose={() => setWalkInPartySize(null)}
+                    />
+                  ) : null}
                   {live && placedTables.length > 0 ? (
                     <div
                       role="group"
                       aria-label="Zoom du plan"
-                      className="absolute bottom-3 left-3 z-30 flex items-center gap-0.5 rounded-lg border border-border bg-card/95 p-0.5 shadow-sm"
+                      className={cn(
+                        'absolute bottom-5 left-5 z-30 flex items-center gap-0.5 rounded-lg border border-border bg-card/95 p-0.5 shadow-sm',
+                        walkInPartySize !== null && 'max-sm:hidden',
+                      )}
                     >
                       <Button
                         type="button"

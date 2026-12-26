@@ -37,3 +37,16 @@ it('supports arrow keys and page-down across months without committing until sel
   fireEvent.click(november);
   expect(change).toHaveBeenCalledExactlyOnceWith('2026-11-21');
 });
+
+it('marks today and returns to it in one tap', async () => {
+  const change = vi.fn();
+  render(<ReservationDatePicker {...props} today="2026-10-19" onChange={change} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Choisir une date dans le calendrier' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByRole('button', { name: 'lundi 19 octobre 2026' })).toHaveAttribute(
+    'aria-current',
+    'date',
+  );
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Aujourd’hui' }));
+  expect(change).toHaveBeenCalledExactlyOnceWith('2026-10-19');
+});

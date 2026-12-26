@@ -296,7 +296,7 @@ export function DashboardModeSwitcher({
               id={sallePlanMenuId}
               role="listbox"
               aria-label="Plans de salle"
-              className="absolute right-0 top-[calc(100%+0.5rem)] z-[60] w-64 rounded-2xl border border-border bg-card/95 p-2 text-left shadow-2xl shadow-background/45 backdrop-blur-xl"
+              className="absolute right-0 top-[calc(100%+0.5rem)] z-[60] w-64 rounded-2xl border border-border bg-background p-2 text-left text-foreground shadow-2xl shadow-background/45"
             >
               {floorPlansLoading ? (
                 <p className="px-2 py-3 text-xs text-muted-foreground">Chargement…</p>

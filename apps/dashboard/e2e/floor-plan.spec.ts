@@ -673,7 +673,7 @@ test.describe('/dashboard/floor-plan — navigation et données demo', () => {
     await table.click();
     const close = page.getByRole('button', { name: 'Fermer la fiche de la table' });
     await expect(close).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Walk-in' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sans résa', exact: true })).toBeVisible();
     await expect
       .poll(async () => (await viewport.boundingBox())!.width)
       .toBeLessThan(original.width - 250);

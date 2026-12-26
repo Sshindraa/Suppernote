@@ -1,6 +1,17 @@
 'use client';
 
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+
+/** Le même calendrier aux couleurs du tableau de bord, clair et sombre. */
+export const dashboardDateTheme = {
+  '--reservation-wash': 'var(--background)',
+  '--reservation-panel': 'var(--card)',
+  '--reservation-ink': 'var(--foreground)',
+  '--reservation-soft': 'var(--muted-foreground)',
+  '--reservation-muted': 'var(--muted-foreground)',
+  '--reservation-line': 'var(--border)',
+  '--reservation-accent': 'var(--primary)',
+} as CSSProperties;
 
 export const iso = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;

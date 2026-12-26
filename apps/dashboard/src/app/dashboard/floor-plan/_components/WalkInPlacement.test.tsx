@@ -11,15 +11,15 @@ const table: WalkInTable = { id: 'table-1', name: 'T4', capacity: 4 };
 
 function open(onPlace = vi.fn().mockResolvedValue(undefined), tableUnderTest = table) {
   render(<WalkInPlacement table={tableUnderTest} onPlace={onPlace} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Walk-in' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sans résa' }));
   return { onPlace, form: screen.getByRole('form', { name: 'Placer un client sans réservation' }) };
 }
 
 describe('WalkInPlacement', () => {
-  it('propose un seul bouton, libellé « Walk-in », sans emoji, puis ouvre le formulaire', () => {
+  it('propose un seul bouton, libellé « Sans résa », sans emoji, puis ouvre le formulaire', () => {
     render(<WalkInPlacement table={table} onPlace={vi.fn()} />);
-    const button = screen.getByRole('button', { name: 'Walk-in' });
-    expect(button.textContent).toBe('Walk-in');
+    const button = screen.getByRole('button', { name: 'Sans résa' });
+    expect(button.textContent).toBe('Sans résa');
     expect(document.body.textContent).not.toMatch(/⚡/);
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
 
@@ -121,7 +121,7 @@ describe('WalkInPlacement', () => {
     const { form } = open();
     fireEvent.click(within(form).getByRole('button', { name: 'Annuler' }));
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Walk-in' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sans résa' })).toBeInTheDocument();
   });
 });
 

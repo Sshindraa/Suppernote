@@ -4610,6 +4610,13 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - **2026-12-23 — [staging, essai gérant]** « La Cantine du Coin » ajoutée comme établissement du compte démo (staging en mode démo : une inscription n'y crée rien). Données fictives en `@example.com`, envois coupés, vérifiée à l'écran. Retrait : `retrait-essai-demo.sql` (fichiers du projet). Constat : après un 429 sur la liste des établissements, les écrans retombent sur le restaurant démo sans le signaler.
 - **2026-12-24 — [dépôt]** Ajout du banc d'évaluation des textes d'e-mails et SMS (`evals/`, jamais poussé jusqu'ici, sans les deux prompts copiés d'un outil tiers) et du guide `docs/runbooks/pilot-restaurant-launch.md` (rédigé le 8/12, non revérifié depuis). `mailbox.json` et `resp.json` ignorés par git.
 
+## 2026-12-24 — Nouvelle Salle, premier lot : table suggérée et « Absent »
+
+- « Sans résa » affiche la table suggérée (la plus petite qui convient) avec « Installer N personnes à T… » et d'autres choix.
+- Fiche d'une table en retard (réservation confirmée) : « Absent », avec « Annuler » 5 s, puis `POST reservations/:id/no-show` (route existante).
+- Téléphone (service seulement, rien d'enregistré) : `phone-plan.ts` resserre les colonnes, étire la hauteur et grossit les rondes ; zones à toucher ≥ 44 px sur la salle d'essai. Part de la PR 916.
+
+2026-12-24 — Salle (PR 917) : la salle tient à l'écran sans défilement (page de hauteur fixe en service), sol et murs plein cadre, tables rectangulaires allongées selon les places quand aucune taille n'est réglée, chaises plus visibles, « Dépasse de N min » pour une table restée après son heure, « Libre jusqu’à », prénom sur les rondes, « Tout libérer » à part. Vu en local avec une fausse API ; pas sur staging.
 ## 2026-12-24 — Essai gérant, points 10 à 16 (PR en brouillon)
 
 - Marketing : « N clients recevront votre e-mail », « Annoncer un plat » en premier, « Messages automatiques ».
@@ -4617,3 +4624,5 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - Brouillon : la confirmation vient sous les yeux, liens d'aperçu lisibles, « Simuler l'envoi » retiré (la route API reste).
 - Pilotage : « Demain : N couverts réservés ». Confirmation client depuis le site : mêmes couleurs que le formulaire.
 - Reste : « Walk-in » dans les écrans de la Salle (PR 917).
+
+- 2026-12-24 — Salle (PR 917) : états lisibles au contraste (pleine = à table, contour net = réservée, pointillé = libre pour un repas), couleur réservée à l’action ; pas de rouge avant 5 min de retard (affichage seul). Aplats de couleur rejetés par Hamza. Site de test en attente de son accord.

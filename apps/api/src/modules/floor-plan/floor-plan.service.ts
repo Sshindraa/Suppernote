@@ -20,10 +20,7 @@ import {
 import { resolveServiceDurationMinutes } from './floor-plan.types.js';
 import { TableAllocationError, TableAllocationService } from './table-allocation.service.js';
 import { observeReservationMutation } from '../../shared/observability/reservation-contract';
-import {
-  creationProjection,
-  transitionProjection,
-} from '../../shared/reservations/reservation-state';
+import { creationProjection } from '../../shared/reservations/reservation-state';
 import { isReservationOverlapViolation } from '../../shared/reservations/overlap-violation';
 
 /** Fenêtre pour annuler un « sans réservation » saisi par erreur. */
@@ -830,12 +827,15 @@ export class FloorPlanService {
   }
 
   /**
-   * Annule un « sans réservation » qui vient d'être saisi. La machine d'état interdit
-   * SEATED → CANCELLED pour une vraie réservation : l'exception reste limitée à ce cas.
+   * Annule un « sans réservation » qui vient d'être saisi : c'est une erreur de saisie, pas une
+   * annulation. La ligne est supprimée pour ne compter dans aucune statistique, et une trace
+   * sans lien avec elle reste au journal d'audit.
    */
   async cancelWalkIn(restaurantId: string, reservationId: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.reservation.updateMany({
+      // Le journal référence la réservation : ses lignes partent d'abord. Un refus annule tout.
+      await tx.reservationAuditLog.deleteMany({ where: { reservationId } });
+      const { count } = await tx.reservation.deleteMany({
         where: {
           id: reservationId,
           restaurantId,
@@ -843,7 +843,6 @@ export class FloorPlanService {
           state: 'SEATED',
           startsAt: { gte: new Date(Date.now() - WALK_IN_CANCEL_WINDOW_MS) },
         },
-        data: transitionProjection('CANCELLED', 'CONFIRMED'),
       });
       if (count === 0) {
         throw new TableAllocationError(
@@ -853,12 +852,10 @@ export class FloorPlanService {
       }
       await tx.reservationAuditLog.create({
         data: {
-          event: 'reservation_cancelled',
-          reservationId,
+          event: 'walk_in_undone',
           actor: restaurantId,
           fromState: 'SEATED',
-          toState: 'CANCELLED',
-          metadata: { source: 'WALK_IN', reason: 'walk_in_undo' },
+          metadata: { source: 'WALK_IN', reservationId },
         },
       });
     });

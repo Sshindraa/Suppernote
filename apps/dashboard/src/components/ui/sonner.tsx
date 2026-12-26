@@ -16,6 +16,10 @@ const Toaster = (props: ToasterProps) => (
         '--normal-border': 'hsl(var(--border))',
       } as CSSProperties
     }
+    // « Annuler » se touche au doigt, en quelques secondes.
+    toastOptions={{
+      actionButtonStyle: { height: '2.25rem', paddingInline: '0.875rem', fontSize: '0.8125rem' },
+    }}
     {...props}
   />
 );

@@ -854,6 +854,8 @@ function formatReservationBadge(
 }
 
 function formatCustomerName(name: string | null): string {
+  // « Sans réservation » coupé au premier mot donnerait « Sans ».
+  if (name === WALK_IN_DEFAULT_NAME) return 'Sans résa';
   return name?.trim().split(/\s+/)[0] || 'Client';
 }
 
@@ -2190,7 +2192,7 @@ function TableCard({
       }}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
-      aria-label={title}
+      aria-label={status?.reservation ? `${displayName} · ${title}` : title}
       aria-description={`${displayName} · ${table.capacity} places${status ? ` · ${statusMeta[status.status].label}` : ''}${assignmentCandidate ? ' · Table proposée pour la réservation sélectionnée' : ''}${isCombinable ? ' · Peut être combinée avec d’autres tables' : ''}`}
       aria-pressed={onClick ? isSelected : undefined}
       onClick={(e) => {
@@ -5032,7 +5034,10 @@ export function FloorPlanCanvas({
     const now =
       (serviceIsAhead && timeZone && fromZonedInput(`${liveDate}T00:00`, timeZone)) || new Date();
     // Le temps de charger un autre jour, la mémoire porte encore les réservations de l'ancien.
-    const loaded = loadedLiveDate === liveDate ? reservations : [];
+    // Jour pas chargé (ou en échec) : aucun état, jamais une salle « libre » par défaut.
+    // Un jour passé non plus : ses réservations closes y feraient paraître la salle libre.
+    if (loadedLiveDate !== liveDate || liveDate < serviceToday) return map;
+    const loaded = reservations;
     const shown = releasingReservationIds.size
       ? loaded
           .filter((r) => !releasingReservationIds.has(r.id))
@@ -5054,6 +5059,7 @@ export function FloorPlanCanvas({
     }
     return map;
   }, [
+    serviceToday,
     live,
     allTables,
     reservations,
@@ -8394,7 +8400,10 @@ export function FloorPlanCanvas({
     serviceIsToday &&
     selectedServiceTable &&
     selectedServiceStatus?.status === 'late' &&
-    selectedServiceReservation?.state === 'CONFIRMED' ? (
+    selectedServiceReservation?.state === 'CONFIRMED' &&
+    // Comme le rouge sur le plan : attendu pendant 5 minutes avant d'être en retard.
+    differenceInMinutes(selectedServiceStatus.now, parseISO(selectedServiceReservation.startsAt)) >=
+      5 ? (
       <Button
         type="button"
         size="sm"
@@ -8452,7 +8461,9 @@ export function FloorPlanCanvas({
     Boolean(nextArrival && statusNow && mealMinutes) &&
     differenceInMinutes(nextArrival!, statusNow!) < mealMinutes!;
   const walkInPlacement = (className?: string) =>
-    !selectedServiceTable || !serviceIsToday ? null : walkInTooShort ? (
+    !selectedServiceTable ||
+    !serviceIsToday ||
+    loadedLiveDate !== liveDate ? null : walkInTooShort ? (
       <p className={cn('w-full text-xs text-muted-foreground', className)}>
         Pas d’installation sans réservation : un repas dure {formatMinutes(mealMinutes!)} et la
         table est attendue à {clockAt(nextArrival!, timeZone)}.
@@ -9166,7 +9177,6 @@ export function FloorPlanCanvas({
                         À table depuis{' '}
                         {formatDistanceToNow(parseISO(selectedServiceReservation.seatedAt), {
                           locale: fr,
-                          addSuffix: true,
                         })}
                       </span>
                     </p>
@@ -9745,7 +9755,6 @@ export function FloorPlanCanvas({
                     À table depuis{' '}
                     {formatDistanceToNow(parseISO(selectedServiceReservation.seatedAt), {
                       locale: fr,
-                      addSuffix: true,
                     })}
                   </p>
                 )}
@@ -10669,7 +10678,10 @@ export function FloorPlanCanvas({
                     {copilotAllowed && serviceTab === 'plan' ? (
                       <ServiceCopilotSimulator orgId={orgId} selectedFloorPlanId={floorPlanId} />
                     ) : null}
-                    {canWrite && serviceTab === 'plan' && serviceIsToday ? (
+                    {canWrite &&
+                    serviceTab === 'plan' &&
+                    serviceIsToday &&
+                    loadedLiveDate === liveDate ? (
                       <div
                         role="group"
                         aria-label="Client sans réservation : taille du groupe"
@@ -10848,9 +10860,11 @@ export function FloorPlanCanvas({
             <AlertCircle size={16} />
             <p className="min-w-0 flex-1">
               {error || reservationsError}
-              {planStale
-                ? ` La salle affichée ${lastUpdatedAt ? `date de ${clockAt(new Date(lastUpdatedAt).toISOString(), timeZone)} et ` : ''}n’est peut-être plus à jour.`
-                : null}
+              {!planStale
+                ? null
+                : loadedLiveDate !== liveDate
+                  ? ' Les réservations de ce jour ne sont pas affichées.'
+                  : ` La salle affichée ${lastUpdatedAt ? `date de ${clockAt(new Date(lastUpdatedAt).toISOString(), timeZone)} et ` : ''}n’est peut-être plus à jour.`}
             </p>
             {/* Une erreur d'action se ferme ; un plan pas à jour reste signalé jusqu'au retour. */}
             {error ? (

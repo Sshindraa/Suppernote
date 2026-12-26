@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useEffect, useState, type ReactNode } from 'react';
@@ -178,10 +179,9 @@ function FillServiceView() {
         <CardContent className="grid gap-4 p-4 md:grid-cols-3 md:p-5">
           <label className="space-y-1 text-sm">
             <span className="text-muted-foreground">{t('date')}</span>
-            <Input
-              type="date"
+            <DateField
               value={date}
-              onChange={(event) => setDate(event.target.value)}
+              onChange={(next) => setDate(next)}
               className="transition-all duration-200"
             />
           </label>

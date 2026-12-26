@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import { useState } from 'react';
 import Link from 'next/link';
 import { Loader2, Trash2, TriangleAlert } from 'lucide-react';
@@ -322,22 +323,22 @@ export function OpeningHoursSettingsCard({
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="space-y-1 text-sm font-medium">
               Du
-              <Input
-                type="date"
+              <DateField
+                clearable
                 value={startDate}
                 min={today}
                 disabled={readOnly}
-                onChange={(event) => setStartDate(event.target.value)}
+                onChange={(next) => setStartDate(next)}
               />
             </label>
             <label className="space-y-1 text-sm font-medium">
               Au (facultatif)
-              <Input
-                type="date"
+              <DateField
+                clearable
                 value={endDate}
                 min={startDate || today}
                 disabled={readOnly}
-                onChange={(event) => setEndDate(event.target.value)}
+                onChange={(next) => setEndDate(next)}
               />
             </label>
             <label className="space-y-1 text-sm font-medium sm:col-span-2">

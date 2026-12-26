@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import { ReportedDelayBadge } from '@/components/reservations/ReportedDelayBadge';
 import { VipBadge } from '@/components/reservations/VipBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -578,11 +579,10 @@ export function PlanningTab({ orgId }: PlanningTabProps) {
             <Clock size={16} className="inline mr-1" />
             Jour
           </Label>
-          <Input
+          <DateField
             id="planning-date"
-            type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(next) => setDate(next)}
             className="w-44 bg-card border-border"
           />
         </div>

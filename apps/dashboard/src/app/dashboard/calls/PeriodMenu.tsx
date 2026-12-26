@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import { useState } from 'react';
 import { CalendarDays, Check, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -130,12 +131,12 @@ export function PeriodMenu({
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
               Du
-              <Input
-                type="date"
+              <DateField
+                clearable
                 value={customFrom}
                 max={customTo || undefined}
-                onChange={(event) => {
-                  setCustomFrom(event.target.value);
+                onChange={(next) => {
+                  setCustomFrom(next);
                   setCustomError('');
                 }}
                 className="h-10"
@@ -143,12 +144,12 @@ export function PeriodMenu({
             </label>
             <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
               Au
-              <Input
-                type="date"
+              <DateField
+                clearable
                 value={customTo}
                 min={customFrom || undefined}
-                onChange={(event) => {
-                  setCustomTo(event.target.value);
+                onChange={(next) => {
+                  setCustomTo(next);
                   setCustomError('');
                 }}
                 className="h-10"

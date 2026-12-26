@@ -1,3 +1,4 @@
+import { DateField } from '@/components/ui/date-field';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -108,14 +109,13 @@ export function RoomStatistics({ today, revision }: { today: string; revision: n
                 ))}
             </select>
           ) : null}
-          <Input
-            type="date"
+          <DateField
             aria-label="Date des statistiques"
             className="h-9 w-auto"
             value={date}
-            onChange={(event) => {
+            onChange={(next) => {
               setResult(null);
-              setDate(event.target.value || today);
+              setDate(next || today);
             }}
           />
         </div>

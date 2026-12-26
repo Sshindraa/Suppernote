@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -502,12 +503,12 @@ function Composer() {
                 <div className="grid grid-cols-2 gap-3">
                   <label className="min-w-0 text-sm font-medium">
                     Date du service
-                    <Input
-                      type="date"
+                    <DateField
+                      clearable
                       min={parisToday()}
                       value={date}
                       className="mt-2 h-11 min-w-0 dark:[color-scheme:dark]"
-                      onChange={(event) => changeService(event.target.value, meal)}
+                      onChange={(next) => changeService(next, meal)}
                     />
                   </label>
                   <fieldset className="min-w-0">
@@ -687,11 +688,12 @@ function Composer() {
                   </label>
                   <label className="block">
                     Date indicative
-                    <Input
-                      type="datetime-local"
+                    <DateField
+                      clearable
+                      withTime
                       value={schedule}
                       className="mt-1"
-                      onChange={(event) => setSchedule(event.target.value)}
+                      onChange={(next) => setSchedule(next)}
                     />
                   </label>
                   <label className="block">

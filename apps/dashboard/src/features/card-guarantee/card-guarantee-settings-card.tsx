@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import { useCallback, useEffect, useState } from 'react';
 import { CreditCard, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -196,10 +197,10 @@ export function CardGuaranteeSettingsCard({ restaurantName }: { restaurantName: 
               <div className="space-y-2 text-sm">
                 <span>Dates protégées (toutes les tables)</span>
                 <div className="flex gap-2">
-                  <Input
-                    type="date"
+                  <DateField
+                    clearable
                     value={newDate}
-                    onChange={(event) => setNewDate(event.target.value)}
+                    onChange={(next) => setNewDate(next)}
                     aria-label="Date protégée"
                     className="max-w-48"
                   />

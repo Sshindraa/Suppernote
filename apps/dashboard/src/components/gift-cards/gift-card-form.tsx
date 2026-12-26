@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -241,11 +242,11 @@ export default function GiftCardForm({ open, onOpenChange, packs, onCreated }: G
 
           <div className="space-y-2">
             <Label htmlFor="expiresAt">Date d&rsquo;expiration (optionnel)</Label>
-            <Input
+            <DateField
+              clearable
               id="expiresAt"
-              type="date"
               value={expiresAt}
-              onChange={(e) => setExpiresAt(e.target.value)}
+              onChange={(next) => setExpiresAt(next)}
             />
             <p className="text-xs text-muted-foreground">
               Par défaut, la carte expire dans 12 mois.

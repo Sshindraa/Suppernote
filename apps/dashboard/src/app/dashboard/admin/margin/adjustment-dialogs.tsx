@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import { adjustmentScopeLabel, adjustmentStatusText, usageDimensionLabel } from './margin-labels';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -288,21 +289,19 @@ export function CreateAdjustmentDialog(props: {
             </div>
             <div className="space-y-2">
               <Label htmlFor="adjustment-period-start">Début de période</Label>
-              <Input
+              <DateField
                 id="adjustment-period-start"
-                type="date"
                 value={periodStart}
-                onChange={(event) => setPeriodStart(event.target.value)}
+                onChange={(next) => setPeriodStart(next)}
                 required
               />
             </div>
             <div className="space-y-2">
               <Label htmlFor="adjustment-period-end">Fin de période (exclusive)</Label>
-              <Input
+              <DateField
                 id="adjustment-period-end"
-                type="date"
                 value={periodEnd}
-                onChange={(event) => setPeriodEnd(event.target.value)}
+                onChange={(next) => setPeriodEnd(next)}
                 required
               />
             </div>

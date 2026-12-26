@@ -28,9 +28,9 @@ function makePrismaMock() {
     findFirst: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
-    updateMany: vi.fn(),
+    deleteMany: vi.fn(),
   };
-  const reservationAuditLog = { findMany: vi.fn(), create: vi.fn() };
+  const reservationAuditLog = { findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn() };
   const reservationPayment = { findMany: vi.fn().mockResolvedValue([]) };
   const posCheck = { findMany: vi.fn().mockResolvedValue([]) };
   const restaurant = { findUnique: vi.fn() };
@@ -386,13 +386,13 @@ describe('FloorPlanService', () => {
   });
 
   describe('cancelWalkIn', () => {
-    it('n’annule qu’un « sans réservation » encore récent', async () => {
+    it('supprime seulement un « sans réservation » encore récent', async () => {
       vi.spyOn(CapacityAwareAvailabilityService, 'invalidateAvailability').mockResolvedValue(
         undefined,
       );
-      mocks.reservation.updateMany.mockResolvedValue({ count: 1 });
+      mocks.reservation.deleteMany.mockResolvedValue({ count: 1 });
       await svc.cancelWalkIn('rest-1', 'walk-1');
-      expect(mocks.reservation.updateMany.mock.calls[0][0].where).toMatchObject({
+      expect(mocks.reservation.deleteMany.mock.calls[0][0].where).toMatchObject({
         id: 'walk-1',
         restaurantId: 'rest-1',
         source: 'WALK_IN',
@@ -401,7 +401,7 @@ describe('FloorPlanService', () => {
       });
       expect(mocks.reservationAuditLog.create).toHaveBeenCalledTimes(1);
 
-      mocks.reservation.updateMany.mockResolvedValue({ count: 0 });
+      mocks.reservation.deleteMany.mockResolvedValue({ count: 0 });
       await expect(svc.cancelWalkIn('rest-1', 'walk-1')).rejects.toThrow(TableAllocationError);
     });
   });

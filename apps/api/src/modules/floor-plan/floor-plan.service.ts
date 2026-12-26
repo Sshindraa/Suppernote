@@ -20,8 +20,14 @@ import {
 import { resolveServiceDurationMinutes } from './floor-plan.types.js';
 import { TableAllocationError, TableAllocationService } from './table-allocation.service.js';
 import { observeReservationMutation } from '../../shared/observability/reservation-contract';
-import { creationProjection } from '../../shared/reservations/reservation-state';
+import {
+  creationProjection,
+  transitionProjection,
+} from '../../shared/reservations/reservation-state';
 import { isReservationOverlapViolation } from '../../shared/reservations/overlap-violation';
+
+/** Fenêtre pour annuler un « sans réservation » saisi par erreur. */
+const WALK_IN_CANCEL_WINDOW_MS = 2 * 60_000;
 
 /** Capacité minimale par défaut d'une table (1 personne) */
 const DEFAULT_TABLE_MIN_CAPACITY = 1;
@@ -604,16 +610,18 @@ export class FloorPlanService {
     // Après minuit, un groupe assis la veille occupe toujours sa table. Au-delà de 12 h avant
     // minuit, c'est une libération oubliée : on ne la fait pas réapparaître.
     const today = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
-    const carried: Prisma.ReservationWhereInput | null =
+    // De même, un client attendu la veille reste affiché tant que son créneau n'est pas fini.
+    const since = { gte: new Date(start.getTime() - 12 * 60 * 60_000), lt: start };
+    const carried: Prisma.ReservationWhereInput[] =
       carrySeated && date === today
-        ? {
-            state: 'SEATED',
-            startsAt: { gte: new Date(start.getTime() - 12 * 60 * 60_000), lt: start },
-          }
-        : null;
+        ? [
+            { state: 'SEATED', startsAt: since },
+            { state: 'CONFIRMED', startsAt: since, endsAt: { gt: new Date() } },
+          ]
+        : [];
 
     const reservations = await this.prisma.reservation.findMany({
-      where: { restaurantId, ...(carried ? { OR: [day, carried] } : day) },
+      where: { restaurantId, ...(carried.length ? { OR: [day, ...carried] } : day) },
       select: {
         id: true,
         tableId: true,
@@ -819,6 +827,42 @@ export class FloorPlanService {
       mutated: !replayed,
     });
     return result;
+  }
+
+  /**
+   * Annule un « sans réservation » qui vient d'être saisi. La machine d'état interdit
+   * SEATED → CANCELLED pour une vraie réservation : l'exception reste limitée à ce cas.
+   */
+  async cancelWalkIn(restaurantId: string, reservationId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.reservation.updateMany({
+        where: {
+          id: reservationId,
+          restaurantId,
+          source: 'WALK_IN',
+          state: 'SEATED',
+          startsAt: { gte: new Date(Date.now() - WALK_IN_CANCEL_WINDOW_MS) },
+        },
+        data: transitionProjection('CANCELLED', 'CONFIRMED'),
+      });
+      if (count === 0) {
+        throw new TableAllocationError(
+          'TABLE_NOT_AVAILABLE',
+          'Cette installation ne peut plus être annulée : libérez la table.',
+        );
+      }
+      await tx.reservationAuditLog.create({
+        data: {
+          event: 'reservation_cancelled',
+          reservationId,
+          actor: restaurantId,
+          fromState: 'SEATED',
+          toState: 'CANCELLED',
+          metadata: { source: 'WALK_IN', reason: 'walk_in_undo' },
+        },
+      });
+    });
+    await CapacityAwareAvailabilityService.invalidateAvailability(restaurantId);
   }
 
   async createWall(

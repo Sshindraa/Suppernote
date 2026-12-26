@@ -1124,6 +1124,27 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
+  app.delete(
+    '/restaurants/:id/floor-plan/walk-ins/:reservationId',
+    { preHandler: requireOrg() },
+    async (req, reply) => {
+      const { id, reservationId } = req.params as { id: string; reservationId: string };
+      if (id !== req.restaurantId) {
+        return reply.status(403).send({ error: 'Accès refusé' });
+      }
+
+      try {
+        await service.cancelWalkIn(id, reservationId);
+        return reply.status(204).send();
+      } catch (err) {
+        if (err instanceof TableAllocationError) {
+          return reply.status(409).send({ error: err.message });
+        }
+        throw err;
+      }
+    },
+  );
+
   // Phase 5 — Recommandation read-only d'une table (best-fit), sans mutation.
   app.get(
     '/restaurants/:id/floor-plan/reservations/:reservationId/suggest-table',

@@ -4626,3 +4626,5 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - Reste : « Walk-in » dans les écrans de la Salle (PR 917).
 
 - 2026-12-24 — Salle (PR 917) : états lisibles au contraste (pleine = à table, contour net = réservée, pointillé = libre pour un repas), couleur réservée à l’action ; pas de rouge avant 5 min de retard (affichage seul). Aplats de couleur rejetés par Hamza. Site de test en attente de son accord.
+
+2026-12-26 — [RGPD, doc] Brevo ajouté à l’annexe clients (`privacy-client-annex.md`) et aux preuves internes (`privacy-disclosures.md`) : il envoie les SMS en prod depuis le 15/11. Rien de publié. Rétention des transcriptions inchangée (`RGPD_TRANSCRIPT_RETENTION_MODE=off` par défaut), activation en attente de la décision de Hamza.

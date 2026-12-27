@@ -4628,3 +4628,4 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - 2026-12-24 — Salle (PR 917) : états lisibles au contraste (pleine = à table, contour net = réservée, pointillé = libre pour un repas), couleur réservée à l’action ; pas de rouge avant 5 min de retard (affichage seul). Aplats de couleur rejetés par Hamza. Site de test en attente de son accord.
 
 2026-12-27 — « Annoncer un plat » part d'une photo : bloc photo en tête (appareil sur téléphone, ou choix), lumière corrigée sur l'appareil et réversible (`announce/photo.ts`), un seul conseil (floue, reflet, sombre). La version montrée est celle envoyée. Seuils non étalonnés, aucun essai sur vrai téléphone.
+- 2026-12-27 : page de réservation — au-delà de la limite de groupe en ligne, elle affiche « Plus de N personnes » avec le numéro à appeler au lieu de « Complet ». `/public/widget/:slug` et `/restaurants/:id/public` renvoient en plus `maxPartySize` et `contactPhone`.

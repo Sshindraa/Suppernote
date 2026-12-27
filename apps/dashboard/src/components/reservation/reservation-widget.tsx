@@ -8,7 +8,7 @@ import { ReservationDatePicker } from './reservation-date-picker';
 import { Skeleton } from '@/components/ui/skeleton';
 import { widgetStyles } from '@/lib/widget-colors';
 import { getGiftCardOrigin } from '@/lib/gift-card-origin';
-import { cn } from '@/lib/utils';
+import { cn, formatPhone } from '@/lib/utils';
 import { getErrorMessage } from '@/types/api';
 import { getParentOrigin } from '@/app/widget/[restaurantId]/post-message-security';
 import {
@@ -150,6 +150,8 @@ interface RestaurantPublic {
   address?: string;
   formattedAddress?: string;
   phoneNumber?: string;
+  maxPartySize?: number;
+  contactPhone?: string | null;
   tags?: string[];
 }
 
@@ -1223,6 +1225,11 @@ export default function ReservationWidget({
   const selectedDateLong = selectedDate ? formatLongFrenchDate(selectedDate) : 'Date à choisir';
   const selectedDateShort = selectedDate ? formatShortFrenchDate(selectedDate) : 'Date';
   const hasService = timeSlots.length > 0;
+  // Au-delà de la limite en ligne, l'API ne renvoie aucun créneau : ce n'est pas « complet ».
+  const groupLimit = restaurant?.maxPartySize;
+  const overGroupLimit = Boolean(groupLimit && partySize > groupLimit);
+  const groupLimitLabel = `${groupLimit} ${groupLimit === 1 ? 'personne' : 'personnes'}`;
+  const contactPhone = restaurant?.contactPhone;
   const selectedOpeningSlots = selectedDate ? getSlotsForDate(selectedDate) : [];
   // Service annoncé fermé ou complet : le dire, sans changer de jour à la place du client.
   let invitationNotice = '';
@@ -1232,6 +1239,7 @@ export default function ReservationWidget({
   } else if (
     invitedService &&
     invitedDate &&
+    !overGroupLimit &&
     selectedDate &&
     invitedDate === selectedDateKey &&
     availabilityDate === invitedDate &&
@@ -1245,7 +1253,11 @@ export default function ReservationWidget({
   }
   const isOpen = Boolean(modification) || selectedOpeningSlots.length > 0;
   const isFullyBooked =
-    !availabilityRefreshing && !availabilityError && isOpen && timeSlots.length === 0;
+    !overGroupLimit &&
+    !availabilityRefreshing &&
+    !availabilityError &&
+    isOpen &&
+    timeSlots.length === 0;
   const serviceLabel =
     dinnerSlots.length > 0 && lunchSlots.length > 0
       ? 'Table'
@@ -1263,28 +1275,32 @@ export default function ReservationWidget({
   );
   const reservationStatus = isOriginalSelection
     ? 'Confirmée'
+    : overGroupLimit
+      ? 'Grand groupe'
+      : selectedTime
+        ? modification
+          ? 'Nouveau choix'
+          : 'À confirmer'
+        : availabilityError
+          ? 'Disponibilités indisponibles'
+          : availabilityRefreshing
+            ? 'Vérification en cours'
+            : isFullyBooked
+              ? 'Complet'
+              : hasService
+                ? 'Créneaux disponibles'
+                : isOpen
+                  ? 'Ouvert'
+                  : 'Fermé';
+  const reservationTitle = overGroupLimit
+    ? `Plus de ${groupLimitLabel}`
     : selectedTime
-      ? modification
-        ? 'Nouveau choix'
-        : 'À confirmer'
-      : availabilityError
-        ? 'Disponibilités indisponibles'
-        : availabilityRefreshing
-          ? 'Vérification en cours'
-          : isFullyBooked
-            ? 'Complet'
-            : hasService
-              ? 'Créneaux disponibles'
-              : isOpen
-                ? 'Ouvert'
-                : 'Fermé';
-  const reservationTitle = selectedTime
-    ? `Table à ${selectedTime.replace(':', 'h')}`
-    : isFullyBooked
-      ? 'Toutes les tables sont réservées'
-      : isOpen
-        ? `${serviceLabel} au ${restaurant?.name || 'restaurant'}`
-        : 'Choisissez une autre date';
+      ? `Table à ${selectedTime.replace(':', 'h')}`
+      : isFullyBooked
+        ? 'Toutes les tables sont réservées'
+        : isOpen
+          ? `${serviceLabel} au ${restaurant?.name || 'restaurant'}`
+          : 'Choisissez une autre date';
   const nextOpeningDayLabel = nextOpeningDay ? formatLongFrenchDate(nextOpeningDay) : '';
 
   const canProceed =
@@ -1298,25 +1314,29 @@ export default function ReservationWidget({
         );
   const primaryCtaLabel =
     step === 1
-      ? availabilityRefreshing
-        ? 'Chargement des créneaux...'
-        : availabilityError
-          ? 'Réessayer'
-          : isOriginalSelection
-            ? 'Continuer'
-            : selectedTime
-              ? modification
-                ? `Continuer · ${selectedTime.replace(':', 'h')}`
-                : `Continuer · ${selectedTime.replace(':', 'h')}`
-              : isFullyBooked
-                ? nextOpeningDay
-                  ? 'Voir le prochain jour ouvert'
-                  : 'Choisir une autre date'
-                : hasService
-                  ? 'Sélectionnez un horaire'
-                  : nextOpeningDay
+      ? overGroupLimit
+        ? contactPhone
+          ? 'Appeler le restaurant'
+          : `Choisissez ${groupLimitLabel} au plus`
+        : availabilityRefreshing
+          ? 'Chargement des créneaux...'
+          : availabilityError
+            ? 'Réessayer'
+            : isOriginalSelection
+              ? 'Continuer'
+              : selectedTime
+                ? modification
+                  ? `Continuer · ${selectedTime.replace(':', 'h')}`
+                  : `Continuer · ${selectedTime.replace(':', 'h')}`
+                : isFullyBooked
+                  ? nextOpeningDay
                     ? 'Voir le prochain jour ouvert'
                     : 'Choisir une autre date'
+                  : hasService
+                    ? 'Sélectionnez un horaire'
+                    : nextOpeningDay
+                      ? 'Voir le prochain jour ouvert'
+                      : 'Choisir une autre date'
       : submitting
         ? 'Validation...'
         : modification
@@ -1334,9 +1354,11 @@ export default function ReservationWidget({
   const previewComplete = dashboardPreview && Boolean(selectedTime);
   const primaryCtaDisabled =
     step === 1
-      ? availabilityRefreshing ||
-        unchanged ||
-        Boolean(modification && !selectedTime && !availabilityError)
+      ? overGroupLimit
+        ? !contactPhone
+        : availabilityRefreshing ||
+          unchanged ||
+          Boolean(modification && !selectedTime && !availabilityError)
       : !canProceed;
 
   function goToNextOpeningDay() {
@@ -1354,6 +1376,10 @@ export default function ReservationWidget({
 
   function handlePrimaryAction() {
     if (previewComplete) return;
+    if (step === 1 && overGroupLimit) {
+      window.location.assign(`tel:${contactPhone}`);
+      return;
+    }
     if (step === 1 && availabilityError) {
       setAvailabilityRetryNonce((nonce) => nonce + 1);
       return;
@@ -2229,18 +2255,26 @@ export default function ReservationWidget({
                               </div>
                               <div className="min-w-0">
                                 <p className="text-sm font-black tracking-tight text-[hsl(var(--reservation-ink))]">
-                                  {isFullyBooked
-                                    ? 'Complet ce jour-là'
-                                    : 'Aucun service ce jour-là'}
+                                  {overGroupLimit
+                                    ? `Plus de ${groupLimitLabel}`
+                                    : isFullyBooked
+                                      ? 'Complet ce jour-là'
+                                      : 'Aucun service ce jour-là'}
                                 </p>
                                 <p className="mt-1 text-xs font-semibold leading-snug text-[hsl(var(--reservation-soft))]">
-                                  {isFullyBooked
-                                    ? modification
-                                      ? 'Aucun créneau disponible pour ce jour et ce nombre de personnes.'
-                                      : 'Toutes les tables sont réservées. Essayez une autre date.'
-                                    : nextOpeningDayLabel
-                                      ? `Prochain jour ouvert : ${nextOpeningDayLabel}. Les créneaux seront vérifiés après sélection.`
-                                      : 'Essayez une autre date ou une autre taille de table.'}
+                                  {overGroupLimit
+                                    ? `La réservation en ligne va jusqu’à ${groupLimitLabel}. ${
+                                        contactPhone
+                                          ? `Pour un groupe plus grand, appelez le ${formatPhone(contactPhone).replaceAll(' ', '\u00a0')}.`
+                                          : 'Pour un groupe plus grand, contactez le restaurant.'
+                                      }`
+                                    : isFullyBooked
+                                      ? modification
+                                        ? 'Aucun créneau disponible pour ce jour et ce nombre de personnes.'
+                                        : 'Toutes les tables sont réservées. Essayez une autre date.'
+                                      : nextOpeningDayLabel
+                                        ? `Prochain jour ouvert : ${nextOpeningDayLabel}. Les créneaux seront vérifiés après sélection.`
+                                        : 'Essayez une autre date ou une autre taille de table.'}
                                 </p>
                               </div>
                             </div>
@@ -2569,7 +2603,7 @@ export default function ReservationWidget({
                         {step === 1 ? (
                           previewComplete ? (
                             'Aucune réservation ne sera envoyée.'
-                          ) : isOriginalSelection ? (
+                          ) : overGroupLimit ? null : isOriginalSelection ? (
                             'Choisissez un autre jour, un autre horaire ou un autre nombre de personnes.'
                           ) : availabilityError ? (
                             'La disponibilité n’a pas pu être vérifiée. Réessayez.'

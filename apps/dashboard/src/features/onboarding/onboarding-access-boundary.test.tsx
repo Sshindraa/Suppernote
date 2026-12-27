@@ -208,3 +208,30 @@ it('referme le CRM si le restaurant courant sort de la liste', () => {
   );
   expect(screen.queryByText('CRM accessible')).not.toBeInTheDocument();
 });
+
+it('ouvre le dashboard quand seul manque le numéro que Suppernote doit attribuer', () => {
+  mocks.pathname = '/dashboard/reservations';
+  mocks.state = stateWith('completed');
+  mocks.state.restaurant = { id: 'r1', phoneAssigned: false } as OnboardingState['restaurant'];
+  mocks.state.steps = mocks.state.steps.map((step) =>
+    step.key === 'phone' ? { ...step, status: 'current' } : step,
+  );
+  mount();
+  expect(screen.getByText('Réservations accessibles')).toBeTruthy();
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['le numéro est attribué', true, 'phone'],
+  ['une autre étape manque aussi', false, 'knowledge'],
+])('reste fermé quand %s', async (_cas, phoneAssigned, missing) => {
+  mocks.pathname = '/dashboard/reservations';
+  mocks.state = stateWith('completed');
+  mocks.state.restaurant = { id: 'r1', phoneAssigned } as OnboardingState['restaurant'];
+  mocks.state.steps = mocks.state.steps.map((step) =>
+    step.key === missing || step.key === 'phone' ? { ...step, status: 'current' } : step,
+  );
+  mount();
+  expect(screen.queryByText('Réservations accessibles')).toBeNull();
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/onboarding'));
+});

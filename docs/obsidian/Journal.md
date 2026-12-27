@@ -4627,3 +4627,4 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 
 - 2026-12-24 — Salle (PR 917) : états lisibles au contraste (pleine = à table, contour net = réservée, pointillé = libre pour un repas), couleur réservée à l’action ; pas de rouge avant 5 min de retard (affichage seul). Aplats de couleur rejetés par Hamza. Site de test en attente de son accord.
 - 2026-12-27 : page de réservation — au-delà de la limite de groupe en ligne, elle affiche « Plus de N personnes » avec le numéro à appeler au lieu de « Complet ». `/public/widget/:slug` et `/restaurants/:id/public` renvoient en plus `maxPartySize` et `contactPhone`.
+- 2026-12-27 : décision — le dashboard s'ouvre quand seul manque le numéro Suppernote (pool vide), avec un bandeau. Les deux canaux restent obligatoires pour tout ce qui dépend du restaurateur (`isDashboardOpen`).

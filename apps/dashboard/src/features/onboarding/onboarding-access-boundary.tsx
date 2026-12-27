@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { useOnboarding } from './onboarding-provider';
 import { capturePlanChoice } from './pending-plan';
-import { ONBOARDING_TASK_KEYS } from './types';
+import { isDashboardOpen } from './types';
 import { TRACK_STEPS } from './tracks';
 
 /** Un parcours reporté ou un état indisponible ne déverrouille jamais le dashboard. */
@@ -26,11 +26,8 @@ export function OnboardingAccessBoundary({
   const { state, loading, refresh } = useOnboarding();
   const pathname = usePathname();
   const router = useRouter();
-  const complete =
-    state &&
-    ONBOARDING_TASK_KEYS.every((key) =>
-      state.steps.some((step) => step.key === key && step.status === 'completed'),
-    );
+  const complete = state && isDashboardOpen(state.steps, true);
+  const open = state && isDashboardOpen(state.steps, state.restaurant?.phoneAssigned !== false);
   // Accès demandé pour le restaurant de test RGPD, sans activer ses canaux.
   const testRestaurant = state?.restaurant?.id === 'org_3ITQ1oVrrbAPwz0xJKAq084CBAc';
 
@@ -55,19 +52,14 @@ export function OnboardingAccessBoundary({
     if (!enforceAccess || loading) return;
     if (complete && pathname === '/onboarding') {
       router.replace('/dashboard');
-    } else if (
-      !complete &&
-      !testRestaurant &&
-      !crmQualification &&
-      pathname.startsWith('/dashboard')
-    ) {
+    } else if (!open && !testRestaurant && !crmQualification && pathname.startsWith('/dashboard')) {
       router.replace('/onboarding');
     }
-  }, [complete, testRestaurant, crmQualification, enforceAccess, loading, pathname, router]);
+  }, [complete, open, testRestaurant, crmQualification, enforceAccess, loading, pathname, router]);
 
   if (!enforceAccess) return <>{children}</>;
 
-  if (!loading && (complete || testRestaurant || crmQualification) && pathname !== '/onboarding')
+  if (!loading && (open || testRestaurant || crmQualification) && pathname !== '/onboarding')
     return <>{children}</>;
   if (!loading && complete && pathname === '/onboarding') {
     return (

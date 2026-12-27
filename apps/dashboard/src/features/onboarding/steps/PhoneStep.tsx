@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { normalizePhone } from '@suppernote/shared';
 import {
   ArrowLeft,
@@ -24,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { useApi } from '@/lib/api';
 import { getErrorMessage } from '@/types/api';
 import { useOnboarding } from '../onboarding-provider';
+import { isDashboardOpen } from '../types';
 import { StepHeader, OnboardingAction } from '../ui';
 import { FitToHeight } from '../fit-to-height';
 import {
@@ -74,6 +76,7 @@ export function PhoneStep({ onComplete }: StepProps) {
 
   const phoneNumber = state?.restaurant.phoneNumber ?? '';
   const hasAssignedPhone = Boolean(state?.restaurant.phoneAssigned);
+  const dashboardOpen = Boolean(state && isDashboardOpen(state.steps, false));
   const restaurantPhone = state?.restaurant.phoneE164?.trim() ?? '';
   const persistedTestCallControlId = state?.steps.find((step) => step.key === 'phone')?.state
     .metadata?.testCallControlId;
@@ -413,9 +416,16 @@ export function PhoneStep({ onComplete }: StepProps) {
                     Votre numéro Suppernote est en préparation
                   </h3>
                   <p className="text-sm leading-6 text-muted-foreground">
-                    L’équipe Suppernote doit vous attribuer un numéro pour activer le renvoi. Vous
-                    pouvez vérifier les autres étapes en attendant.
+                    L’équipe Suppernote doit vous attribuer un numéro pour activer le renvoi.{' '}
+                    {dashboardOpen
+                      ? 'Votre espace est déjà ouvert : vos réservations en ligne y arrivent.'
+                      : 'Vous pouvez terminer les autres étapes en attendant.'}
                   </p>
+                  {dashboardOpen && (
+                    <Button asChild className="rounded-full transition-all duration-200">
+                      <Link href="/dashboard/reservations">Ouvrir mon espace</Link>
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <div className="grid gap-5 lg:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">

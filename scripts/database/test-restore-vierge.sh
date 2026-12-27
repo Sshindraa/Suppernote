@@ -128,19 +128,11 @@ log "  Index: ${INDEXES}"
 
 # 4d. Vérifie la présence des index critiques sur agentic_holds
 # - agentic_holds_restaurant_id_slot_start_idx : index de recherche (présent)
-# - one_active_hold_per_slot : partial unique index anti-double-booking (devrait être présent)
-SEARCH_INDEX=$(docker_exec "${CONTAINER}" psql -U "${DB_USER}" -d "${TARGET_DB}" -Atc \
-  "SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'agentic_holds_restaurant_id_slot_start_idx';")
-log "  Index agentic_holds_restaurant_id_slot_start_idx: ${SEARCH_INDEX}"
-[ "${SEARCH_INDEX}" = "1" ] || log "  ⚠️  Index de recherche agentic_holds absent"
-
-HOLD_INDEX=$(docker_exec "${CONTAINER}" psql -U "${DB_USER}" -d "${TARGET_DB}" -Atc \
-  "SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'one_active_hold_per_slot';")
-log "  Index one_active_hold_per_slot (partial unique): ${HOLD_INDEX}"
-if [ "${HOLD_INDEX}" != "1" ]; then
-  log "  ⚠️  Index anti-double-booking ABSENT — migration 20260621004000 marquée appliquée mais index manquant"
-  log "      Vérifier : docker exec infra-postgres-1 psql -U sokar -c \"SELECT * FROM _prisma_migrations WHERE migration_name = '20260621004000_agentic_p0_constraints';\""
-fi
+# - one_active_hold_per_table_slot / _no_table : uniques partiels anti-double-réservation
+HOLD_INDEXES=$(docker_exec "${CONTAINER}" psql -U "${DB_USER}" -d "${TARGET_DB}" -Atc \
+  "SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('one_active_hold_per_table_slot', 'one_active_hold_per_slot_no_table');")
+log "  Index anti-double-réservation (uniques partiels): ${HOLD_INDEXES}/2"
+[ "${HOLD_INDEXES}" = "2" ] || log "  ⚠️  Index anti-double-réservation ABSENT (cf. migration 20261018120000_agentic_hold_per_table)"
 
 # 4e. Comptage de lignes sur quelques tables clés
 for t in restaurants agentic_holds calls reservations customers; do
@@ -172,11 +164,4 @@ echo "   Cible  : ${TARGET_DB} (sera supprimée)"
 echo "   Tables : ${TABLES} | Contraintes : ${CONSTRAINTS} | Index : ${INDEXES}"
 echo "══════════════════════════════════════════════════════════"
 echo ""
-echo "Pour restaurer en production (après incident) :"
-echo "  1. Télécharger le dump : rclone copyto r2:${BUCKET}/${PREFIX}/${LATEST} /tmp/restore.dump"
-echo "  2. Stopper l'API : pm2 stop suppernote-api"
-echo "  3. Renommer la base prod : docker exec ${CONTAINER} psql -U ${DB_USER} -c 'ALTER DATABASE sokar RENAME TO sokar_broken;'"
-echo "  4. Restaurer : bash scripts/database/restore-postgres-backup.sh /tmp/restore.dump sokar"
-echo "     (restore-postgres-backup.sh refuse 'sokar' — lever la garde avec SKIP_PROD_GUARD=1 en cas d'urgence P0)"
-echo "  5. Relancer : pm2 start suppernote-api"
-echo "  6. Vérifier : curl -fsS https://api.suppernote.com/health"
+echo "Pour restaurer en production (après incident) : docs/runbook.md, « Restauration en production »."

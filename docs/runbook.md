@@ -63,7 +63,7 @@ Source : `GET /metrics` (scrape Prometheus) ou endpoint interne
    ```
 3. Vérifier le partial unique index :
    ```sql
-   SELECT * FROM pg_indexes WHERE indexname = 'one_active_hold_per_slot';
+   SELECT * FROM pg_indexes WHERE indexname LIKE 'one_active_hold_per_%';
    ```
 
 **Action** :
@@ -308,8 +308,8 @@ restaurer sur une base vierge :
 2. Crée une base temporaire from scratch
 3. Restore via `pg_restore --exit-on-error`
 4. Vérifie : nombre de tables > 0, contraintes présentes, index présents,
-   index critique `one_active_hold_per_slot`, comptage de lignes sur
-   `restaurants` / `reservation_hold` / `voice_call`, jointure test
+   index anti-double-réservation `one_active_hold_per_*`, comptage de lignes sur
+   `restaurants` / `agentic_holds` / `calls` / `reservations` / `customers`, jointure test
 5. Nettoie la base temporaire
 
 ```bash
@@ -330,31 +330,48 @@ KEEP_DB=1 bash scripts/database/test-restore-vierge.sh
 
 ### Restauration en production (P0 — perte de données)
 
-> ⚠️ **Il n'existe pas de script de restauration de la production testé.** L'ancienne suite de
-> commandes a été retirée : elle ne pouvait pas aboutir (renommage de la base depuis elle-même,
-> nom horodaté non interprété, seule l'API arrêtée). Ne pas improviser seul.
+> Répétée le 2026-12-27 sur une copie isolée avec la sauvegarde de la nuit, **jamais en production** :
+> 110 tables et toutes les lignes présentes au moment du dump retrouvées. Les commandes `sudo`
+> demandent le mot de passe du compte `deploy`. Une ligne à la fois ; s'arrêter à la première erreur.
 
-Une restauration efface tout ce qui est arrivé après la sauvegarde choisie. Sans risque pour la base
-en service, à faire d'abord :
+Une restauration efface tout ce qui est arrivé après la sauvegarde choisie. Elle se fait dans une
+**nouvelle** base `sokar_reprise` : la base abîmée est mise de côté, jamais supprimée.
 
-```bash
-# Copie vérifiée de l'état actuel
-sudo /usr/local/sbin/suppernote-deploy-root backup-db prod
+1. Sans risque pour la base en service : copier l'état actuel et choisir la sauvegarde (noms en
+   heure UTC, la dernière ligne est la plus récente).
 
-# La dernière copie R2 se restaure-t-elle ? (base temporaire, pas la production)
-sudo /usr/local/sbin/suppernote-deploy-root restore-test prod
+   ```bash
+   cd /opt/suppernote
+   sudo /usr/local/sbin/suppernote-deploy-root backup-db prod
+   PATH="$HOME/bin:$PATH" rclone lsf r2:sokar-backups/postgres/ | sort | tail -5
+   PATH="$HOME/bin:$PATH" rclone copyto r2:sokar-backups/postgres/<NOM>.dump /tmp/restore.dump
+   ```
 
-# Copies disponibles hors site
-PATH="$HOME/bin:$PATH" rclone lsf r2:sokar-backups/postgres/ | sort | tail -5
-```
+   Serveur perdu : `rclone` n'est configuré que sur lui. Télécharger le dump depuis le tableau de
+   bord Cloudflare (R2, bucket `sokar-backups`, dossier `postgres/`).
 
-La restauration elle-même se prépare à deux, avec ces règles :
+2. Restaurer à côté, puis contrôler que les comptes sont plausibles.
 
-- arrêter les quatre services (`suppernote-api`, `suppernote-workers`, `suppernote-dashboard`,
-  `suppernote-connect`), pas seulement l'API ;
-- restaurer dans une **nouvelle** base, la vérifier, puis échanger les noms en gardant l'ancienne ;
-- ne pas lancer `restore-postgres-backup.sh` avec `SKIP_PROD_GUARD=1` sur `sokar` : il supprime la
-  base avant de restaurer.
+   ```bash
+   sudo bash scripts/database/restore-postgres-backup.sh /tmp/restore.dump sokar_reprise
+   sudo docker exec infra-postgres-1 psql -U sokar -d sokar_reprise -c "SELECT (SELECT count(*) FROM restaurants) AS restaurants, (SELECT count(*) FROM reservations) AS reservations, (SELECT max(created_at) FROM reservations) AS derniere;"
+   ```
+
+3. Arrêter les **quatre** services (les appels en cours avec Léa sont coupés), puis échanger les noms.
+
+   ```bash
+   pm2 stop suppernote-api suppernote-workers suppernote-dashboard suppernote-connect
+   sudo docker exec infra-postgres-1 psql -U sokar -d postgres -c "ALTER DATABASE sokar RENAME TO sokar_abimee_$(date +%Y%m%d);"
+   sudo docker exec infra-postgres-1 psql -U sokar -d postgres -c "ALTER DATABASE sokar_reprise RENAME TO sokar;"
+   ```
+
+4. Relancer, vérifier, puis supprimer le dump temporaire.
+
+   ```bash
+   pm2 start suppernote-api suppernote-workers suppernote-dashboard suppernote-connect
+   curl -fsS https://api.suppernote.com/health
+   rm /tmp/restore.dump
+   ```
 
 ### Vérifier que le cron tourne sur le VPS
 
@@ -403,8 +420,8 @@ sont installés par `suppernote-deploy-root install-runtime prod` ; ne pas relan
 - Code metrics : `apps/api/src/shared/observability/metrics.ts`
 - Code PII leak detector : `apps/api/src/shared/observability/pii-leak.ts`
 - Code hold service : `apps/api/src/modules/agentic-reservations/core/hold.service.ts`
-- Migration `one_active_hold_per_slot` (partial unique index) :
-  `packages/database/prisma/migrations/20260621004000_agentic_p0_constraints/`
+- Index anti-double-réservation `one_active_hold_per_*` (uniques partiels) :
+  `packages/database/prisma/migrations/20261018120000_agentic_hold_per_table/`
 
 ---
 

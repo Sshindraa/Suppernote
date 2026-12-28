@@ -80,8 +80,12 @@ it('un nouveau service à venir, relu, puis lancé : seules les personnes jamais
     ],
     ['CAMPAIGN_REVIEW_REQUIRED', 'TARGET_SERVICE_ENDED'],
   );
+  // La relecture cochée ne suffit pas : « jeudi midi » est resté dans le message.
+  expect((await modifier(NOUVEAU)).statut).toBe(200);
+  constat('Ancienne date gardée : envoi refusé', await programmer(), 'CAMPAIGN_STALE_DATE');
   const relu = await modifier({
     ...NOUVEAU,
+    subject: 'Vendredi midi, la blanquette à 17 €',
     bodyTemplate: m.TEXTE.replace('Jeudi midi', 'Vendredi midi'),
   });
   constat(

@@ -19,7 +19,9 @@ import { cn } from '@/lib/utils';
 import { LaunchCampaignDialog, recipientsLabel } from './LaunchCampaignDialog';
 import { channelChoices } from './offered-channels';
 import { ResumeDialog, type ResumeChanges } from './ResumeDialog';
-import { ServiceFillReport, type ServiceFillReportData } from './ServiceFillReport';
+import { ServiceFillReport } from './ServiceFillReport';
+import { CampaignResults, type CampaignReport } from './CampaignResults';
+import { SERVICE_ENDED, serviceEnded } from './campaigns/new/campaign';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -59,6 +61,7 @@ type Campaign = {
   subject: string | null;
   bodyTemplate: string;
   targetServiceStart: string | null;
+  targetServiceEnd?: string | null;
   audienceCount: number;
   acceptedCount: number;
   deliveredCount: number;
@@ -71,31 +74,6 @@ type Campaign = {
   updatedAt: string;
   /** Présent seulement quand l'envoi a été arrêté à cause de l'heure du service. */
   sendOutcome?: { accepted: number; toVerify: number; notSent: number };
-};
-
-type CampaignReport = {
-  audience?: { excludedReasons?: Array<{ label: string; count: number }> };
-  delivery: {
-    pending: number;
-    accepted: number;
-    sent: number;
-    delivered: number;
-    failed: number;
-    cancelled: number;
-    bounced: number;
-    complained: number;
-    clicked: number;
-    unsubscribed: number;
-  };
-  attribution: {
-    reservationsCreated: number;
-    visitsHonored: number;
-    estimatedRevenue: number;
-    confirmedRevenue: number;
-  };
-  cost: { amount: number | string | null; currency: string; status: string };
-  /** Présent seulement pour une campagne de remplissage de service. */
-  serviceFill?: ServiceFillReportData;
 };
 
 type ProviderReadiness = {
@@ -197,13 +175,6 @@ function formatDate(value: string | null | undefined, timeZone?: string): string
     : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone });
 }
 
-function formatEur(value: number | string | null): string {
-  if (value === null) return 'À rapprocher';
-  const numeric = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(numeric)) return 'À rapprocher';
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(numeric);
-}
-
 function channelLabel(channel: MarketingChannel): string {
   return channel === 'SMS' ? 'SMS' : channel === 'EMAIL' ? 'Email' : 'WhatsApp';
 }
@@ -299,13 +270,6 @@ function serviceStop(
     message: resumed ? reason : `${reason} Envoi interrompu.`,
     counts: `${accepted} accepté${s(accepted)} par le fournisseur · ${toVerify} à vérifier · ${notSent} non envoyé${s(notSent)}`,
   };
-}
-
-/** Statut de coût du rapport ; `null` quand le montant parle de lui-même. */
-function costStatusLabel(status: string): string | null {
-  if (status === 'PARTIAL') return 'partiel';
-  if (status === 'UNPRICED' || status === 'NOT_AVAILABLE') return 'estimation indisponible';
-  return null;
 }
 
 const TIMEZONES: Array<[string, string]> = [
@@ -601,8 +565,8 @@ export default function MarketingPage() {
       setCampaignToResume(null);
       setHighlightedCampaign(data.id);
       toast.success(
-        source.targetServiceStart && !data.targetServiceStart
-          ? 'Brouillon créé, rien n’a été envoyé. Le service visé est passé : ce brouillon n’a plus d’échéance.'
+        serviceEnded(data.targetServiceEnd)
+          ? 'Brouillon créé, rien n’a été envoyé. Il reste à choisir un nouveau service.'
           : 'Brouillon créé, rien n’a été envoyé.',
       );
     } catch (err: unknown) {
@@ -730,6 +694,7 @@ export default function MarketingPage() {
             {campaigns.map((campaign) => {
               const report = reports[campaign.id];
               const stop = serviceStop(campaign);
+              const ended = launchable(campaign) && serviceEnded(campaign.targetServiceEnd);
               return (
                 <Card
                   key={campaign.id}
@@ -778,22 +743,32 @@ export default function MarketingPage() {
                         <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
                           <span>
                             <strong className="text-foreground">{campaign.acceptedCount}</strong>{' '}
-                            acceptés
+                            {campaign.acceptedCount > 1 ? 'acceptés' : 'accepté'}
                           </span>
-                          <span>
-                            <strong className="text-foreground">{campaign.deliveredCount}</strong>{' '}
-                            délivrés
-                          </span>
+                          {/* Sans retour du fournisseur, « 0 livré » laisserait croire à un échec. */}
+                          {campaign.deliveredCount > 0 ? (
+                            <span>
+                              <strong className="text-foreground">{campaign.deliveredCount}</strong>{' '}
+                              {campaign.deliveredCount > 1
+                                ? 'livraisons confirmées'
+                                : 'livraison confirmée'}
+                            </span>
+                          ) : (
+                            campaign.acceptedCount > 0 && <span>Livraison non confirmée</span>
+                          )}
                           <span>
                             <strong className="text-foreground">{campaign.failedCount}</strong>{' '}
-                            échecs
+                            {campaign.failedCount > 1 ? 'échecs' : 'échec'}
                           </span>
                           <span>
                             <strong className="text-foreground">{campaign.conversionCount}</strong>{' '}
-                            conversions
+                            {campaign.conversionCount > 1
+                              ? 'réservations associées'
+                              : 'réservation associée'}
                           </span>
                         </div>
                       )}
+                      {ended && <p className="mt-2 text-sm">{SERVICE_ENDED}</p>}
                       {launchable(campaign) && campaign.audienceCount === 0 && (
                         <p className="mt-2 text-xs text-muted-foreground">
                           Aucun destinataire consentant pour le moment : rien à envoyer.
@@ -805,41 +780,6 @@ export default function MarketingPage() {
                           ouvert : créez-la en e-mail pour l’envoyer.
                         </p>
                       )}
-                      {report && (
-                        <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs sm:grid-cols-5">
-                          <span>
-                            Clics <strong>{report.delivery.clicked}</strong>
-                          </span>
-                          <span>
-                            Réservations <strong>{report.attribution.reservationsCreated}</strong>
-                          </span>
-                          <span>
-                            Visites <strong>{report.attribution.visitsHonored}</strong>
-                          </span>
-                          <span>
-                            CA confirmé{' '}
-                            <strong>{formatEur(report.attribution.confirmedRevenue)}</strong>
-                          </span>
-                          <span>
-                            Coût messages <strong>{formatEur(report.cost.amount)}</strong>{' '}
-                            {costStatusLabel(report.cost.status) ? (
-                              <span className="text-muted-foreground">
-                                ({costStatusLabel(report.cost.status)})
-                              </span>
-                            ) : null}
-                          </span>
-                        </div>
-                      )}
-                      {!!report?.audience?.excludedReasons?.length && (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Écartés au départ :{' '}
-                          {report.audience.excludedReasons
-                            .map(({ label, count }) => `${label.toLowerCase()} (${count})`)
-                            .join(', ')}
-                          .
-                        </p>
-                      )}
-                      {report?.serviceFill && <ServiceFillReport fill={report.serviceFill} />}
                     </div>
                     <div className="flex flex-wrap gap-2 md:justify-end">
                       {stop && stop.resumable > 0 && (
@@ -853,7 +793,15 @@ export default function MarketingPage() {
                           Reprendre en brouillon
                         </Button>
                       )}
-                      {launchable(campaign) ? (
+                      {ended ? (
+                        <Button asChild size="sm" className="transition-all duration-200">
+                          <Link
+                            href={`/dashboard/marketing/campaigns/new?id=${encodeURIComponent(campaign.id)}`}
+                          >
+                            Choisir un nouveau service
+                          </Link>
+                        </Button>
+                      ) : launchable(campaign) ? (
                         <>
                           <Button
                             asChild
@@ -933,6 +881,15 @@ export default function MarketingPage() {
                       </DropdownMenu>
                     </div>
                   </CardContent>
+                  {report && (
+                    <CardContent className="p-4 pt-0 md:p-5 md:pt-0">
+                      <CampaignResults report={report} sending={campaign.status === 'SENDING'} />
+                      {/* Sans clients gardés à part, il n'y a rien à comparer. */}
+                      {!!report.serviceFill?.holdout.customers && (
+                        <ServiceFillReport fill={report.serviceFill} />
+                      )}
+                    </CardContent>
+                  )}
                 </Card>
               );
             })}

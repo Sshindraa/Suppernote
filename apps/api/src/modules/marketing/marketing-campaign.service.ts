@@ -1,8 +1,9 @@
-import { type HouseMail } from '@suppernote/shared';
+import { type HouseMail, staleInvitation } from '@suppernote/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   MarketingCampaignStatus,
   MarketingChannel,
+  MarketingConversionType,
   MarketingMessageStatus,
   Prisma,
   type MarketingCampaign,
@@ -88,6 +89,7 @@ export type MarketingCampaignPreview = {
     eligible: number;
     sampleCustomer: string | null;
   };
+  stale: ReturnType<typeof staleInvitation>;
   render: {
     subject: string | null;
     body: string;
@@ -652,8 +654,24 @@ export async function listMarketingCampaigns(args: {
     orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     take: limit,
   });
+  // La colonne `conversionCount` ajoute les visites honorées aux réservations et ne retire pas
+  // les annulées : la liste compte comme le rapport, les réservations encore actives.
+  const booked = await db.marketingConversion.groupBy({
+    by: ['campaignId'],
+    where: {
+      campaignId: { in: campaigns.map(({ id }) => id) },
+      conversionType: MarketingConversionType.RESERVATION_CREATED,
+      active: true,
+    },
+    _count: { _all: true },
+  });
+  const bookedBy = new Map(booked.map((row) => [row.campaignId, row._count._all]));
+  const counted = campaigns.map((campaign) => ({
+    ...campaign,
+    conversionCount: bookedBy.get(campaign.id) ?? 0,
+  }));
   return Promise.all(
-    campaigns.map(async (campaign) =>
+    counted.map(async (campaign) =>
       (campaign.status === MarketingCampaignStatus.PAUSED &&
         (STOPPED_SERVICE_CODES as readonly (string | null)[]).includes(campaign.lastErrorCode)) ||
       campaign.lastErrorCode === TARGET_SERVICE_RESUMED
@@ -837,6 +855,7 @@ export async function previewMarketingCampaign(args: {
       body,
       usedFallbackCustomer: rendered.usedFallbackCustomer,
     },
+    stale: await staleMentions(campaign),
     usage: {
       category:
         campaign.channel === 'SMS'
@@ -870,6 +889,54 @@ export async function testMarketingCampaign(args: {
   };
 }
 
+/** L'e-mail de l'aperçu, composé comme à l'envoi. */
+async function previewMail(
+  restaurantId: string,
+  { campaign, render }: MarketingCampaignPreview,
+): Promise<{
+  restaurant: { name: string; managerEmail: string | null } | null;
+  mail: ReturnType<typeof composeMarketingEmail> | null;
+}> {
+  const [restaurant, visual] = await Promise.all([
+    db.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { name: true, managerEmail: true, formattedAddress: true },
+    }),
+    db.marketingCampaignVisual.findUnique({ where: { campaignId: campaign.id } }),
+  ]);
+  if (!restaurant) return { restaurant, mail: null };
+  const links = previewContext(null, restaurant.name).context;
+  return {
+    restaurant,
+    mail: composeMarketingEmail({
+      body: render.body,
+      visual,
+      restaurant,
+      reservationUrl: links.reservationLink,
+      unsubscribeUrl: links.unsubscribeUrl,
+    }),
+  };
+}
+
+/** L'e-mail que le client recevra, images comprises ; `null` hors e-mail. */
+export async function previewMarketingCampaignHtml(
+  restaurantId: string,
+  preview: MarketingCampaignPreview,
+): Promise<string | null> {
+  if (preview.campaign.channel !== 'EMAIL') return null;
+  const { mail } = await previewMail(restaurantId, preview);
+  if (!mail) return null;
+  // Un navigateur ne lit pas les pièces jointes : elles reviennent dans la page.
+  return (mail.attachments ?? []).reduce(
+    (html, image) =>
+      html.replaceAll(
+        `cid:${image.contentId}`,
+        () => `data:${image.contentType};base64,${image.content}`,
+      ),
+    mail.html,
+  );
+}
+
 /**
  * Envoie un vrai exemplaire de test à l'adresse du gérant. Aucun message de campagne n'est créé et
  * aucun client n'est touché. Même composition que l'envoi, photo et logo compris ; les liens sont ceux
@@ -879,33 +946,21 @@ export async function sendMarketingCampaignTest(args: {
   restaurantId: string;
   campaignId: string;
 }): Promise<{ sentTo: string }> {
-  const { campaign, render } = await previewMarketingCampaign(args);
+  const preview = await previewMarketingCampaign(args);
+  const { campaign, render } = preview;
   if (campaign.channel !== 'EMAIL') throw new Error('CAMPAIGN_CHANNEL_NOT_OPEN');
   if (outsideMarketingPilot(args.restaurantId, 'EMAIL')) throw new Error('CAMPAIGN_TEST_FAILED');
   const from = env.MARKETING_EMAIL_FROM;
   if (!from) throw new Error('CAMPAIGN_TEST_FAILED');
-  const [restaurant, visual] = await Promise.all([
-    db.restaurant.findUnique({
-      where: { id: args.restaurantId },
-      select: { name: true, managerEmail: true, formattedAddress: true },
-    }),
-    db.marketingCampaignVisual.findUnique({ where: { campaignId: campaign.id } }),
-  ]);
+  const { restaurant, mail } = await previewMail(args.restaurantId, preview);
   const to = normalizeCustomerEmail(restaurant?.managerEmail ?? '');
   if (!restaurant || !to) throw new Error('CAMPAIGN_TEST_NO_RECIPIENT');
   const allowlist = marketingRecipientAllowlist();
   if (allowlist && !allowlist.has(to.toLowerCase())) throw new Error('CAMPAIGN_TEST_FAILED');
-  const links = previewContext(null, restaurant.name).context;
   const result = await sendEmail({
     to,
     subject: `[Test] ${render.subject ?? restaurant.name}`,
-    ...composeMarketingEmail({
-      body: render.body,
-      visual,
-      restaurant,
-      reservationUrl: links.reservationLink,
-      unsubscribeUrl: links.unsubscribeUrl,
-    }),
+    ...mail!,
     from: marketingFromHeader(restaurant.name, from),
     replyTo: to,
     usage: {
@@ -1019,6 +1074,23 @@ export async function updateMarketingCampaign(args: {
 
   const now = new Date();
   return db.$transaction(async (tx) => {
+    if (targetService) {
+      // Le grand jour de l'en-tête suit le service : le gérant ne peut pas le corriger lui-même.
+      const visual = await tx.marketingCampaignVisual.findUnique({
+        where: { campaignId: campaign.id },
+        select: { house: true },
+      });
+      if (visual?.house) {
+        const day = targetService.start.toLocaleDateString('fr-FR', {
+          weekday: 'long',
+          timeZone: 'Europe/Paris',
+        });
+        await tx.marketingCampaignVisual.update({
+          where: { campaignId: campaign.id },
+          data: { house: { ...(visual.house as Prisma.JsonObject), day } },
+        });
+      }
+    }
     if (audience) {
       await tx.campaignAudienceMember.deleteMany({ where: { campaignId: campaign.id } });
       if (audience.members.length > 0) {
@@ -1075,6 +1147,7 @@ export const TARGET_SERVICE_NO_FLOOR_PLAN = 'TARGET_SERVICE_NO_FLOOR_PLAN';
 export const TARGET_SERVICE_RESUMED = 'TARGET_SERVICE_RESUMED';
 /** L'heure d'envoi est passée avant ou pendant le départ : le reste attend le gérant, jamais le lendemain. */
 export const CAMPAIGN_OUTSIDE_HOURS = 'CAMPAIGN_OUTSIDE_HOURS';
+export const CAMPAIGN_STALE_DATE = 'CAMPAIGN_STALE_DATE';
 export const STOPPED_SERVICE_CODES = [
   TARGET_SERVICE_FULL,
   TARGET_SERVICE_ENDED,
@@ -1229,6 +1302,29 @@ function assertServiceAhead(target: ServiceWindow, timezone: string | undefined,
   if (hasServiceEnded(target, timezone, at)) throw new Error(TARGET_SERVICE_ENDED);
 }
 
+/** Mentions du message qui contredisent le service annoncé : tant qu'il en reste, rien ne part. */
+async function staleMentions(campaign: {
+  id: string;
+  subject: string | null;
+  bodyTemplate: string;
+  targetServiceStart: Date | null;
+}): Promise<ReturnType<typeof staleInvitation>> {
+  if (!campaign.targetServiceStart) return [];
+  const { date, time } = utcToZonedParts(campaign.targetServiceStart, 'Europe/Paris');
+  const visual = await db.marketingCampaignVisual.findUnique({
+    where: { campaignId: campaign.id },
+    select: { house: true },
+  });
+  return staleInvitation(
+    {
+      subject: campaign.subject,
+      body: campaign.bodyTemplate,
+      headline: (visual?.house as { headline?: string } | null | undefined)?.headline,
+    },
+    { date, service: time === '00:00' ? 'midi' : 'soir' },
+  );
+}
+
 async function assertCampaignCanLaunch(campaign: MarketingCampaign, sendAt: Date): Promise<void> {
   if (campaign.status === MarketingCampaignStatus.DRAFT && campaign.audienceCount < 1) {
     throw new Error('AUDIENCE_EMPTY');
@@ -1239,6 +1335,7 @@ async function assertCampaignCanLaunch(campaign: MarketingCampaign, sendAt: Date
   const timezone = await restaurantTimezone(campaign.restaurantId);
   const { targetServiceStart: start, targetServiceEnd: end } = campaign;
   if (start && end) assertServiceAhead({ start, end }, timezone, sendAt);
+  if ((await staleMentions(campaign)).length > 0) throw new Error(CAMPAIGN_STALE_DATE);
   if (!withinSendHours(campaign.timezone, timezone, sendAt)) {
     throw new Error(CAMPAIGN_OUTSIDE_HOURS);
   }

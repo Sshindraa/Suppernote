@@ -19,6 +19,7 @@ import {
   prepareMarketingCampaign,
   previewMarketingAudience,
   previewMarketingCampaign,
+  previewMarketingCampaignHtml,
   scheduleMarketingCampaign,
   startMarketingCampaign,
   sendMarketingCampaignTest,
@@ -68,6 +69,7 @@ import {
   getMarketingRevenueSummary,
   marketingCampaignReportToCsv,
 } from './marketing-report.service';
+import { houseSchema, photoDataUrl } from './marketing-email';
 import { getMarketingProviderReadiness } from './marketing-provider.service';
 import { marketingSendsOpen } from './marketing-pilot';
 import { serviceWindow } from './fill-forecast';
@@ -126,11 +128,6 @@ const AudiencePreviewSchema = z
     path: ['segmentId'],
   });
 
-const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
-const photoDataUrl = z
-  .string()
-  .max(400_000)
-  .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/);
 const TargetServiceSchema = z.object({ date: z.iso.date(), service: z.enum(['midi', 'soir']) });
 const CampaignCreateSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -144,23 +141,7 @@ const CampaignCreateSchema = z.object({
   /// Service annoncé : sa fenêtre arrête l'envoi une fois le service complet ou passé.
   targetService: TargetServiceSchema.optional(),
   photo: photoDataUrl.optional(),
-  /** Identité de la maison, telle que relue à l'écran. */
-  house: z
-    .object({
-      shape: z.enum(['feuille', 'enseigne']),
-      accent: hexColor,
-      paper: hexColor,
-      name: z.string().max(120),
-      signature: z.string().max(120),
-      headline: z.string().max(120),
-      day: z.string().max(10),
-      logo: z
-        .string()
-        .max(200_000)
-        .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/)
-        .optional(),
-    })
-    .optional(),
+  house: houseSchema.optional(),
 });
 const CampaignUpdateSchema = z
   .object({
@@ -314,6 +295,8 @@ const CAMPAIGN_CONFLICT_MESSAGES: Record<string, string> = {
     'Les campagnes partent par e-mail pour le moment. Le SMS et WhatsApp ne sont pas encore ouverts.',
   CAMPAIGN_OUTSIDE_HOURS:
     'Les campagnes partent entre 8 h et 20 h. Programmez l’envoi dans ce créneau.',
+  CAMPAIGN_STALE_DATE:
+    'Le message cite une autre date que le service annoncé. Corrigez-le avant de l’envoyer.',
   CAMPAIGN_NOT_EDITABLE: 'Cette campagne ne peut plus être modifiée.',
   CAMPAIGN_AUDIENCE_FROZEN: 'Les destinataires de cette campagne ne peuvent plus changer.',
   CAMPAIGN_REVIEW_REQUIRED: 'Relisez le message avant de choisir ce nouveau service.',
@@ -764,7 +747,8 @@ export async function marketingRoutes(app: FastifyInstance) {
           restaurantId: request.restaurantId!,
           campaignId: id,
         });
-        return reply.send({ data: preview });
+        const html = await previewMarketingCampaignHtml(request.restaurantId!, preview);
+        return reply.send({ data: { ...preview, render: { ...preview.render, html } } });
       } catch (error) {
         if (error instanceof Error && error.message === 'CAMPAIGN_NOT_FOUND') {
           return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });

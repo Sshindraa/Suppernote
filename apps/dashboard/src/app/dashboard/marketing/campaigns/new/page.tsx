@@ -1,5 +1,8 @@
 'use client';
 
+import { staleInvitation } from '@suppernote/shared';
+import { dayLabel } from '../../announce/announce';
+import { StaleInvitation } from './StaleInvitation';
 import { DateField } from '@/components/ui/date-field';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -30,16 +33,23 @@ import { getErrorMessage } from '@/types/api';
 import { groupName, Recipients, useAudience } from './Audience';
 import { ChannelPicker, MessageEditor, MessagePreview } from './Message';
 import { SavedDraft } from './SavedDraft';
+import { ServicePicker } from './ServicePicker';
+import { useServiceCheck } from './useServiceCheck';
+import { MailPreview } from '../../announce/MailPreview';
 import { Selection, SelectionNotices, useSelection } from './Selection';
 import { channelChoices } from '../../offered-channels';
 import {
   CHANNEL_LABELS,
   GOALS,
+  NO_FLOOR_PLAN,
+  SERVICE_ENDED,
   TIMEZONES,
   messageProblem,
+  otherDates,
   readable,
   savedService,
   serialize,
+  serviceEnded,
   suggestion,
   withOptOut,
   type Goal,
@@ -115,6 +125,11 @@ function Composer() {
   const previewRef = useRef<HTMLDivElement>(null);
   const savedRef = useRef<HTMLDivElement>(null);
   const [saveCount, setSaveCount] = useState(0);
+  /** Autre service choisi pour une campagne enregistrée ; le message est à relire pour lui. */
+  const [moved, setMoved] = useState<Service | null>(null);
+  const [reviewed, setReviewed] = useState(false);
+  /** L'e-mail composé par le serveur pour la campagne enregistrée. */
+  const [mail, setMail] = useState<{ subject: string; html: string } | null>(null);
 
   useEffect(() => {
     if (saveCount) savedRef.current?.scrollIntoView?.({ block: 'start' });
@@ -167,7 +182,7 @@ function Composer() {
             manual: true,
           }),
         );
-        setStep(3);
+        setStep(serviceEnded(existing.targetServiceEnd) ? 0 : 3);
         setRefreshKey((key) => key + 1);
       })
       .catch((err: unknown) => {
@@ -220,8 +235,9 @@ function Composer() {
     active: step > 0 && !campaign && !automatic,
     listOnly: true,
   });
+  const saved = savedService(campaign?.targetServiceStart);
   const target: Service | null = campaign
-    ? savedService(campaign.targetServiceStart)
+    ? (moved ?? saved)
     : fill
       ? { date, service: meal }
       : goal === 'menu' && eventDate
@@ -249,6 +265,34 @@ function Composer() {
     setRestaurantZone(zone);
     const local = toZonedInput(new Date(), zone).slice(0, 10);
     if (date < local) setDate(local);
+  }
+  const ended = !moved && serviceEnded(campaign?.targetServiceEnd);
+  const movedCheck = useServiceCheck(
+    moved?.date ?? '',
+    moved?.service ?? 'soir',
+    !!moved && moved.date >= today,
+  );
+  /** Les formules que Suppernote écrit pour un service, ici et dans « Annoncer un plat ». */
+  function composed({ date: day, service }: Service) {
+    const label = dayLabel(day);
+    return [
+      suggestion('service', day, service, channel).when,
+      `${label}, au ${service === 'midi' ? 'déjeuner' : 'dîner'}`,
+      `${label.split(' ')[0]} ${service} :`,
+    ];
+  }
+  function moveService(next: Service) {
+    const from = target ?? next;
+    const same = next.date === saved?.date && next.service === saved?.service;
+    setMoved(same ? null : next);
+    setReviewed(false);
+    // Seules les formules écrites par Suppernote suivent le service ; le reste est au gérant.
+    if (!from.date || !next.date) return;
+    const fresh = composed(next);
+    const follow = (text: string) =>
+      composed(from).reduce((result, old, i) => result.replaceAll(old, fresh[i]!), text);
+    if (follow(body) !== body || follow(subject) !== subject)
+      update({ body: follow(body), subject: follow(subject) });
   }
   const template = suggestion(goal, date, meal, channel);
   const draft = edits[goal] ?? {};
@@ -283,9 +327,9 @@ function Composer() {
         : '';
   const locked = featureLockFromError(error);
   const loadLock = featureLockFromError(loadError);
-  const dateProblem =
-    !campaign &&
-    ((fill && (!date || date < today)) || (goal === 'menu' && !!eventDate && eventDate < today));
+  const dateProblem = campaign
+    ? !!moved && (!moved.date || moved.date < today)
+    : (fill && (!date || date < today)) || (goal === 'menu' && !!eventDate && eventDate < today);
   // Une campagne enregistrée porte son objectif ; l'écran de choix ne vaut plus pour elle.
   const goalLabel = [
     campaign ? campaign.objective : GOALS[goal],
@@ -298,6 +342,15 @@ function Composer() {
   ]
     .filter(Boolean)
     .join(' · ');
+  // Sans plan de salle, le serveur retient une invitation qui porte un lien de réservation.
+  const movedProblem =
+    movedCheck !== NO_FLOOR_PLAN || serialize(body).includes('{{reservationLink}}')
+      ? movedCheck
+      : '';
+  // Certain : l'envoi est refusé. Possible : une date de plus, à relire.
+  const contradictions = campaign && target?.date ? staleInvitation({ subject, body }, target) : [];
+  const stale =
+    campaign && target && !contradictions.length ? otherDates(`${subject}\n${body}`, target) : [];
   const editable = campaign === null || ['DRAFT', 'READY'].includes(campaign.status);
   const audienceLocked =
     campaign !== null && (campaign.status !== 'DRAFT' || campaign.segmentId === null);
@@ -320,11 +373,14 @@ function Composer() {
     manual,
   };
   const currentKey = keyOf(keyParts);
-  const dirty = savedKey !== null && savedKey !== currentKey;
+  const dirty = savedKey !== null && (savedKey !== currentKey || !!moved);
   const audienceOk = campaign ? true : selection.ready;
   const canSave =
     editable &&
     !dateProblem &&
+    !movedProblem &&
+    // Une contradiction s'enregistre sans relecture : elle bloque l'envoi, pas le brouillon.
+    (!moved || reviewed || contradictions.length > 0) &&
     !saving &&
     !messageError &&
     !detailsProblem &&
@@ -346,7 +402,7 @@ function Composer() {
       segmentId: segmentIdValue,
     };
     try {
-      let saved: SavedCampaign;
+      let next: SavedCampaign;
       if (!campaign) {
         const { data } = await post<{
           data: Partial<SavedCampaign> & { id: string; dropped?: number };
@@ -364,7 +420,7 @@ function Composer() {
               : 'Un client a été écarté depuis l’aperçu (réservation ou invitation).',
           );
         }
-        saved = {
+        next = {
           id: data.id,
           name: content.name,
           objective: content.objective,
@@ -377,14 +433,18 @@ function Composer() {
           scheduledAt: content.scheduledAt,
           audienceCount: data.audienceCount ?? selection.count,
           targetServiceStart: data.targetServiceStart,
+          targetServiceEnd: data.targetServiceEnd,
         };
       } else {
         const { channel: _channel, segmentId: _segmentId, ...withoutAudience } = content;
         const { data } = await patch<{ data: Partial<SavedCampaign> }>(
           `marketing/campaigns/${campaign.id}`,
-          audienceLocked ? withoutAudience : content,
+          {
+            ...(audienceLocked ? withoutAudience : content),
+            ...(moved && { targetService: moved, contentReviewed: true }),
+          },
         );
-        saved = {
+        next = {
           ...campaign,
           ...(data ?? {}),
           name: content.name,
@@ -399,13 +459,16 @@ function Composer() {
           audienceCount: data?.audienceCount ?? campaign.audienceCount,
         };
       }
-      setCampaign(saved);
+      setCampaign(next);
+      setMoved(null);
+      setReviewed(false);
+      setMail(null);
       if (!campaign) setCreated(true);
-      setSavedKey(keyOf({ ...keyParts, segmentId: saved.segmentId }));
+      setSavedKey(keyOf({ ...keyParts, segmentId: next.segmentId }));
       setRefreshKey((key) => key + 1);
       if (isNew) {
         setIsNew(false);
-        window.history.replaceState(null, '', `?id=${encodeURIComponent(saved.id)}`);
+        window.history.replaceState(null, '', `?id=${encodeURIComponent(next.id)}`);
       }
       setSaveCount((count) => count + 1);
     } catch (err) {
@@ -510,12 +573,23 @@ function Composer() {
           </h2>
           {step === 0 &&
             (campaign ? (
-              <div className="space-y-2">
+              <div className="space-y-4">
                 <p className="font-medium">{goalLabel}</p>
-                <p className="text-sm text-muted-foreground">
-                  L’objectif et le service de ce brouillon sont enregistrés. Pour en choisir
-                  d’autres, préparez une nouvelle campagne.
-                </p>
+                {ended && <p role="status">{SERVICE_ENDED}</p>}
+                {saved && target && editable ? (
+                  <ServicePicker min={today} value={target} onChange={moveService} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    L’objectif de ce brouillon est enregistré. Pour en choisir un autre, préparez
+                    une nouvelle campagne.
+                  </p>
+                )}
+                {dateProblem && <p role="alert">Choisissez une date à partir d’aujourd’hui.</p>}
+                {movedProblem && (
+                  <p role="alert" className="text-sm text-destructive-text">
+                    {movedProblem}
+                  </p>
+                )}
               </div>
             ) : (
               <>
@@ -558,38 +632,17 @@ function Composer() {
                   ))}
                 </div>
                 {(fill || goal === 'menu') && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <label className="min-w-0 text-sm font-medium">
-                      {fill ? 'Date du service' : 'Date (facultatif)'}
-                      <DateField
-                        clearable
-                        min={today}
-                        value={fill ? date : eventDate}
-                        className="mt-2 h-11 min-w-0 dark:[color-scheme:dark]"
-                        onChange={(next) => (fill ? changeService(next, meal) : setEventDate(next))}
-                      />
-                    </label>
-                    <fieldset className="min-w-0">
-                      <legend className="mb-2 text-sm font-medium">Service</legend>
-                      <div className="flex h-11 rounded-lg border border-border bg-muted/60 p-1">
-                        {(['midi', 'soir'] as const).map((value) => (
-                          <button
-                            key={value}
-                            aria-pressed={meal === value}
-                            className={cn(
-                              'flex-1 rounded-md text-sm font-medium transition-all duration-200',
-                              meal === value
-                                ? 'bg-primary text-primary-foreground shadow-sm'
-                                : 'text-muted-foreground',
-                            )}
-                            onClick={() => (fill ? changeService(date, value) : setMeal(value))}
-                          >
-                            {value === 'midi' ? 'Midi' : 'Soir'}
-                          </button>
-                        ))}
-                      </div>
-                    </fieldset>
-                  </div>
+                  <ServicePicker
+                    clearable
+                    label={fill ? 'Date du service' : 'Date (facultatif)'}
+                    min={today}
+                    value={{ date: fill ? date : eventDate, service: meal }}
+                    onChange={(next) => {
+                      if (fill) return changeService(next.date, next.service);
+                      setEventDate(next.date);
+                      setMeal(next.service);
+                    }}
+                  />
                 )}
                 {dateProblem && <p role="alert">Choisissez une date à partir d’aujourd’hui.</p>}
               </>
@@ -607,8 +660,9 @@ function Composer() {
           {step === 1 &&
             (campaign ? (
               <p className="text-sm text-muted-foreground">
-                Les destinataires de ce brouillon sont enregistrés. Pour en choisir d’autres,
-                préparez une nouvelle campagne.
+                Les destinataires de ce brouillon sont enregistrés. Au départ, ceux qui ont réservé,
+                se sont désinscrits ou viennent d’être invités sont écartés ; personne n’est ajouté.
+                Pour en choisir d’autres, préparez une nouvelle campagne.
               </p>
             ) : (
               <>
@@ -652,6 +706,8 @@ function Composer() {
                   {messageError}
                 </p>
               )}
+              <StaleInvitation found={contradictions} />
+              <StaleDates found={stale} />
             </>
           )}
           {step === 3 && (
@@ -778,6 +834,29 @@ function Composer() {
                   </select>
                 </label>
               </details>
+              {campaign && (
+                <>
+                  {ended && <p role="status">{SERVICE_ENDED}</p>}
+                  <StaleInvitation found={contradictions} />
+                  <StaleDates found={stale} />
+                  {movedProblem && (
+                    <p role="alert" className="text-sm text-destructive-text">
+                      {movedProblem}
+                    </p>
+                  )}
+                  {moved && !contradictions.length && (
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
+                      <input
+                        type="checkbox"
+                        className="size-4 shrink-0 accent-primary"
+                        checked={reviewed}
+                        onChange={(event) => setReviewed(event.target.checked)}
+                      />
+                      J’ai relu le message pour ce service.
+                    </label>
+                  )}
+                </>
+              )}
               {(messageError || detailsProblem) && (
                 <p role="alert" className="text-sm text-destructive">
                   {messageError || detailsProblem}
@@ -794,11 +873,13 @@ function Composer() {
                   <p role="alert" className="text-sm text-destructive">
                     {error instanceof ApiError && error.code?.startsWith('SELECTION_')
                       ? error.message
-                      : getErrorMessage(error, '') === 'SEGMENT_NOT_FOUND'
-                        ? 'Ce groupe n’existe plus. Choisissez-en un autre.'
-                        : getErrorMessage(error, '') === 'AUDIENCE_TOO_LARGE'
-                          ? 'Choisissez un groupe plus restreint.'
-                          : 'Impossible d’enregistrer le brouillon. Vérifiez vos choix et réessayez.'}
+                      : error instanceof ApiError && error.code === 'TARGET_SERVICE_ENDED'
+                        ? 'Ce service est passé. Choisissez-en un autre.'
+                        : getErrorMessage(error, '') === 'SEGMENT_NOT_FOUND'
+                          ? 'Ce groupe n’existe plus. Choisissez-en un autre.'
+                          : getErrorMessage(error, '') === 'AUDIENCE_TOO_LARGE'
+                            ? 'Choisissez un groupe plus restreint.'
+                            : 'Impossible d’enregistrer le brouillon. Vérifiez vos choix et réessayez.'}
                   </p>
                 )
               )}
@@ -864,6 +945,10 @@ function Composer() {
                 campaign={campaign}
                 editable={editable}
                 dirty={dirty}
+                ended={ended}
+                onChooseService={() => go(0)}
+                onCorrect={() => go(2)}
+                onMail={setMail}
                 refreshKey={refreshKey}
                 newDraft={created || isNew}
               />
@@ -871,9 +956,23 @@ function Composer() {
           )}
         </section>
         <div className="min-w-0 scroll-mt-24 outline-none" ref={previewRef} tabIndex={-1}>
-          <MessagePreview {...messageProps} restaurant={activeSite?.name || 'Votre restaurant'} />
+          {step === 3 && !dirty && mail ? (
+            <MailPreview {...mail} composed />
+          ) : (
+            <MessagePreview {...messageProps} restaurant={activeSite?.name || 'Votre restaurant'} />
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+/** Repères du texte qui ne vont pas avec le service annoncé : à relire, jamais corrigés d'office. */
+function StaleDates({ found }: { found: string[] }) {
+  if (!found.length) return null;
+  return (
+    <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
+      Le message cite encore : {found.join(', ')}. Vérifiez que cela correspond au service annoncé.
+    </p>
   );
 }

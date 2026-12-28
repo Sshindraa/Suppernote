@@ -496,7 +496,8 @@ describe('MarketingPage', () => {
         failedCount: 0,
         subject: stopped.subject,
         bodyTemplate: stopped.bodyTemplate,
-        targetServiceStart: null,
+        targetServiceStart: '2026-01-08T00:00:00.000Z',
+        targetServiceEnd: '2026-01-08T15:00:00.000Z',
       },
     });
     await renderWith({ ...stopped, sendOutcome: { accepted: 11, toVerify: 1, notSent: 16 } });
@@ -513,8 +514,14 @@ describe('MarketingPage', () => {
     expect(apiMocks.post).toHaveBeenCalledTimes(1);
     expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/campaign-1/resume', {});
     expect(toast.success).toHaveBeenCalledWith(
-      expect.stringContaining('ce brouillon n’a plus d’échéance'),
+      expect.stringContaining('choisir un nouveau service'),
     );
+    // Le brouillon mène au choix du service, pas à un envoi que le serveur refuserait.
+    expect(screen.getByRole('link', { name: 'Choisir un nouveau service' })).toHaveAttribute(
+      'href',
+      '/dashboard/marketing/campaigns/new?id=campaign-2',
+    );
+    expect(screen.queryByRole('button', { name: 'Envoyer' })).toBeNull();
     expect(screen.getByText('Reprise')).toBeInTheDocument();
     expect(screen.queryByText('Arrêtée')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reprendre en brouillon' })).toBeNull();

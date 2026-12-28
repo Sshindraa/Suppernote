@@ -114,12 +114,12 @@ export function houseMailHtml(
           `<div style="font-size:${mail.day.length > 5 ? 54 : 72}px;font-style:italic;line-height:1;padding-top:28px">${escapeHtml(mail.day)}</div>`,
       ) +
       row(
-        `<div style="font-size:36px;font-weight:bold;line-height:1.1;padding:16px 0 24px">${headline}</div>`,
+        `<div style="font-size:36px;font-weight:bold;line-height:1.1;padding:16px 0 24px;overflow-wrap:anywhere">${headline}</div>`,
       )
     : row(logo, 'padding-top:24px;padding-bottom:16px;text-align:center') +
       `<tr><td align="center" bgcolor="${accent}" style="background:${accent};color:${paper};padding:28px 32px">` +
       (logo ? '' : `<div style="font-size:20px;font-weight:bold">${name}</div>`) +
-      `<div style="font-size:40px;font-weight:bold;line-height:1.05;margin-top:8px">${headline}</div>` +
+      `<div style="font-size:40px;font-weight:bold;line-height:1.05;margin-top:8px;overflow-wrap:anywhere">${headline}</div>` +
       (signature ? `<div style="font-size:14px;margin-top:10px">${signature}</div>` : '') +
       '</td></tr>';
 

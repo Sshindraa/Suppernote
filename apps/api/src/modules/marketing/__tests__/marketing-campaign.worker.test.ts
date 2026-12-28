@@ -424,9 +424,9 @@ describe('marketing campaign worker', () => {
         to: 'alice@example.com',
         subject: 'Une table vous attend',
         html:
-          `Bonjour Alice<br>Se désinscrire : <a href="${unsubscribeUrl}">Se désinscrire</a>` +
+          `<div style="overflow-wrap:anywhere">Bonjour Alice<br>Se désinscrire : <a href="${unsubscribeUrl}">Se désinscrire</a>` +
           '<br><br>Chez Suppernote, 1 rue de Test, 75001 Paris<br>' +
-          'Vous recevez ce message car vous avez accepté de recevoir les actualités de ce restaurant par e-mail.',
+          'Vous recevez ce message car vous avez accepté de recevoir les actualités de ce restaurant par e-mail.</div>',
         headers: {
           'List-Unsubscribe': `<${unsubscribeUrl}>`,
           'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',

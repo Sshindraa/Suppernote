@@ -832,13 +832,147 @@ describe('NewMarketingCampaignPage', () => {
 
       expect(await screen.findByText(row)).toBeVisible();
       expect(screen.queryByText('Écrire un message libre')).toBeNull();
-      // L'objectif et le service ne se changent plus : aucun choix qui se perdrait en silence.
+      // L'objectif ne se change plus ; le service, si, quand la campagne en annonce un.
       click('Modifier · Objectif');
       expect(screen.getByText(row)).toBeVisible();
       expect(screen.queryByRole('button', { name: /Écrire un message libre/ })).toBeNull();
-      expect(screen.queryByLabelText('Date du service')).toBeNull();
+      expect(screen.queryAllByLabelText('Date du service')).toHaveLength(start ? 1 : 0);
     },
   );
+
+  it('service passé : en choisir un autre, relire, puis seulement enregistrer', async () => {
+    window.history.replaceState(null, '', '?id=campaign-1');
+    apiMocks.get.mockImplementation((path: string) =>
+      Promise.resolve({
+        data:
+          path === 'marketing/campaigns/campaign-1'
+            ? {
+                ...saved,
+                channel: 'EMAIL',
+                subject: 'Jeudi : blanquette',
+                bodyTemplate: 'Jeudi, blanquette. {{reservationLink}} {{unsubscribeUrl}}',
+                segmentId: null,
+                targetServiceStart: '2020-01-08T23:00:00.000Z',
+                targetServiceEnd: '2020-01-09T15:00:00.000Z',
+              }
+            : [],
+      }),
+    );
+    const answer = apiMocks.post.getMockImplementation()!;
+    apiMocks.post.mockImplementation((path: string) => {
+      if (path === 'marketing/fill-service/preview')
+        return Promise.resolve({ data: { status: 'PLANNED' } });
+      if (path === 'marketing/campaigns/campaign-1/preview')
+        return Promise.resolve({
+          data: {
+            ...campaignPreview,
+            render: { subject: 'Vendredi', body: 'x', html: '<p>Le vrai e-mail</p>' },
+          },
+        });
+      return answer(path);
+    });
+    apiMocks.patch.mockResolvedValue({
+      data: {
+        targetServiceStart: '2099-07-16T22:00:00.000Z',
+        targetServiceEnd: '2099-07-17T14:00:00.000Z',
+      },
+    });
+    render(<NewMarketingCampaignPage />);
+
+    // On arrive sur le choix du service, sans bouton d'envoi.
+    expect(await screen.findByText(/^Service passé/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Envoyer' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Date du service'), { target: { value: '2099-07-17' } });
+    click('Vérification');
+    // Vendredi 17 juillet 2099 : « jeudi » est signalé, jamais corrigé d'office.
+    expect(screen.getByText(/cite encore : jeudi/)).toBeVisible();
+    const save = screen.getByRole('button', { name: 'Enregistrer et prévisualiser' });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('J’ai relu le message pour ce service.'));
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(apiMocks.patch).toHaveBeenCalledWith(
+        'marketing/campaigns/campaign-1',
+        expect.objectContaining({
+          targetService: { date: '2099-07-17', service: 'midi' },
+          contentReviewed: true,
+        }),
+      ),
+    );
+    expect(await screen.findByRole('button', { name: 'Envoyer' })).toBeInTheDocument();
+    // L'e-mail composé par le serveur remplace la simulation.
+    expect(await screen.findByTitle('Aperçu de l’e-mail')).toHaveAttribute(
+      'srcdoc',
+      '<p>Le vrai e-mail</p>',
+    );
+  });
+
+  it('date contredite : le brouillon s’enregistre sans relecture, mais rien ne part', async () => {
+    window.history.replaceState(null, '', '?id=campaign-1');
+    apiMocks.get.mockImplementation((path: string) =>
+      Promise.resolve({
+        data:
+          path === 'marketing/campaigns/campaign-1'
+            ? {
+                ...saved,
+                channel: 'EMAIL',
+                subject: 'Jeudi midi, la blanquette',
+                bodyTemplate: 'Jeudi midi, blanquette. {{reservationLink}} {{unsubscribeUrl}}',
+                segmentId: null,
+                targetServiceStart: '2020-01-08T23:00:00.000Z',
+                targetServiceEnd: '2020-01-09T15:00:00.000Z',
+              }
+            : [],
+      }),
+    );
+    const answer = apiMocks.post.getMockImplementation()!;
+    apiMocks.post.mockImplementation((path: string) => {
+      if (path === 'marketing/fill-service/preview')
+        return Promise.resolve({ data: { status: 'PLANNED' } });
+      if (path === 'marketing/campaigns/campaign-1/preview')
+        return Promise.resolve({
+          data: {
+            ...campaignPreview,
+            render: { subject: 'Vendredi', body: 'x', html: '<p>Le vrai e-mail</p>' },
+            stale: [{ field: 'subject', mentions: ['jeudi midi'] }],
+          },
+        });
+      return answer(path);
+    });
+    apiMocks.patch.mockResolvedValue({
+      data: {
+        targetServiceStart: '2099-07-16T22:00:00.000Z',
+        targetServiceEnd: '2099-07-17T14:00:00.000Z',
+      },
+    });
+    render(<NewMarketingCampaignPage />);
+
+    // On arrive sur le choix du service, sans bouton d'envoi.
+    expect(await screen.findByText(/^Service passé/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Envoyer' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Date du service'), { target: { value: '2099-07-17' } });
+    click('Vérification');
+    // « Jeudi midi » pour un vendredi : contradiction certaine, aucune case ne la lève.
+    expect(screen.getByRole('alert')).toHaveTextContent('Objet : « jeudi midi »');
+    expect(screen.queryByLabelText('J’ai relu le message pour ce service.')).toBeNull();
+    const save = screen.getByRole('button', { name: 'Enregistrer et prévisualiser' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(apiMocks.patch).toHaveBeenCalledWith(
+        'marketing/campaigns/campaign-1',
+        expect.objectContaining({
+          targetService: { date: '2099-07-17', service: 'midi' },
+          contentReviewed: true,
+        }),
+      ),
+    );
+    expect(await screen.findByRole('button', { name: 'Corriger le message' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Envoyer' })).toBeDisabled();
+  });
 
   it('dès le premier enregistrement, ferme l’envoi et le test quand les envois sont coupés', async () => {
     apiMocks.get.mockImplementation((path: string) =>

@@ -3,7 +3,16 @@
 import Link from 'next/link';
 import { useState } from 'react';
 
-export function MailPreview({ subject, html }: { subject: string; html: string }) {
+export function MailPreview({
+  subject,
+  html,
+  composed = false,
+}: {
+  subject: string;
+  html: string;
+  /** L'e-mail composé par le serveur pour l'envoi, et non une simulation. */
+  composed?: boolean;
+}) {
   const [height, setHeight] = useState(640);
   return (
     <aside
@@ -36,7 +45,10 @@ export function MailPreview({ subject, html }: { subject: string; html: string }
         .
       </p>
       <p className="text-xs text-muted-foreground">
-        Aperçu indicatif. Rien ne part avant votre confirmation.
+        {composed
+          ? 'Exemple pour un de vos clients ; chacun reçoit son prénom et ses liens.'
+          : 'Aperçu indicatif.'}{' '}
+        Rien ne part avant votre confirmation.
       </p>
     </aside>
   );

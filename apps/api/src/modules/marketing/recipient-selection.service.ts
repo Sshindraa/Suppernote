@@ -3,6 +3,7 @@
  * (`buildAudience`), le plafond de 7 jours et la vérification de réservation de l'arbitre, la capacité
  * et la prévision du remplissage. N'envoie rien et ne remplace aucun contrôle fait à l'envoi.
  */
+import type { HouseMail } from '@suppernote/shared';
 import { randomInt } from 'node:crypto';
 import type { MarketingCampaign } from '@prisma/client';
 import { db } from '../../shared/db/client';
@@ -371,6 +372,7 @@ async function loadProfiles(input: SelectionInput, now: Date, sendAt: Date) {
     consentedAt: consentedAt.get(id) ?? null,
   }));
   return {
+    segmentKey,
     profiles,
     snapshots: new Map(audience.members.map((member) => [member.customerId, member])),
     allowed: audience.members.length,
@@ -486,11 +488,11 @@ export async function previewRecipientSelection(
   const { picks, chosen, advice, knowledge, places, excluded, sendAt, timeZone } =
     await prepare(input);
   const limits: string[] = [];
-  if (knowledge === 'AUCUNE') {
+  if (knowledge === 'AUCUNE' && chosen > 0) {
     limits.push(
       'Suppernote ne connaît encore aucune visite de ces clients : la sélection ne dit rien de leurs habitudes.',
     );
-  } else if (knowledge === 'PARTIELLE') {
+  } else if (knowledge === 'PARTIELLE' && chosen > 0) {
     limits.push(
       'Peu de visites sont enregistrées pour l’instant : la sélection s’affinera avec vos prochains services.',
     );
@@ -567,10 +569,12 @@ export async function createRecipientSelectionDraft(
     bodyTemplate: string;
     scheduledAt?: Date | null;
     timezone?: string;
+    photo?: string;
+    house?: HouseMail & { logo?: string };
     createdBy?: string;
   },
 ): Promise<{ campaign: MarketingCampaign; dropped: number }> {
-  const { picks, advice, snapshots } = await prepare(input);
+  const { picks, advice, snapshots, segmentKey } = await prepare(input);
   if (BLOCKING_ADVICE.has(advice.code)) throw new SelectionRefusedError(advice);
   const asked = new Set(input.recipients);
   const selected = picks.filter((pick) => asked.has(pick.id));
@@ -598,6 +602,8 @@ export async function createRecipientSelectionDraft(
           ...member.snapshot,
           modelVersion: SELECTION_VERSION,
           selectionGoal: input.goal,
+          // Le départ applique la même règle que l'aperçu pour ce groupe.
+          ...(segmentKey && { segmentKey }),
           group: pick.group,
           fact: pick.fact,
           recommended: pick.recommended,
@@ -611,6 +617,8 @@ export async function createRecipientSelectionDraft(
     bodyTemplate: input.bodyTemplate,
     scheduledAt: input.scheduledAt,
     timezone: input.timezone,
+    photo: input.photo,
+    house: input.house,
     createdBy: input.createdBy,
   });
   return { campaign, dropped: asked.size - selected.length };

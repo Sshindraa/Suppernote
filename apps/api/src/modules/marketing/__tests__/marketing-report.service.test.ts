@@ -97,6 +97,86 @@ describe('marketing campaign report', () => {
     });
   });
 
+  it('sans retour du fournisseur, attend trois jours puis ne sait plus', async () => {
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', 'whsec_essai');
+    const sent = (hoursAgo: number) => ({
+      id: `m-${hoursAgo}`,
+      status: 'SENT',
+      errorCode: null,
+      acceptedAt: new Date(Date.now() - hoursAgo * 3_600_000),
+    });
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+      id: 'campaign-1',
+      status: 'SENT',
+      createdAt: new Date(),
+    } as never);
+    vi.mocked(db.campaignMessage.findMany).mockResolvedValue([sent(1), sent(80)] as never);
+    const report = () =>
+      getMarketingCampaignReport({ restaurantId: 'restaurant-1', campaignId: 'campaign-1' });
+
+    expect((await report()).delivery.outcomes).toMatchObject({ awaiting: 1, untracked: 1 });
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', '');
+    expect((await report()).delivery.outcomes).toMatchObject({ awaiting: 0, untracked: 2 });
+    vi.unstubAllEnvs();
+  });
+
+  it('range chaque message une seule fois et compte les couverts une fois par réservation', async () => {
+    const at = new Date('2026-09-01T10:01:00.000Z');
+    const message = (status: string, errorCode: string | null = null, acceptedAt?: Date) => ({
+      id: `${status}-${errorCode}`,
+      status,
+      errorCode,
+      acceptedAt: acceptedAt ?? null,
+    });
+    const messages = [
+      message('ACCEPTED', null, at),
+      message('SENT', null, at),
+      message('DELIVERED', null, at),
+      message('BOUNCED', null, at),
+      message('FAILED', 'mailbox', at),
+      message('COMPLAINED', null, at),
+      message('FAILED', 'TIMEOUT'),
+      message('SENDING'),
+      message('FAILED', 'PROVIDER_REFUSED'),
+      message('CANCELLED', 'OPTED_OUT'),
+      message('PENDING'),
+    ];
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+      id: 'campaign-1',
+      status: 'PAUSED',
+      createdAt: at,
+    } as never);
+    vi.mocked(db.campaignMessage.findMany).mockResolvedValue(messages as never);
+    const booking = (conversionType: string) => ({
+      customerId: 'customer-1',
+      reservationId: 'reservation-1',
+      conversionType,
+      active: true,
+      reservation: { partySize: 4, confirmedRevenue: null },
+    });
+    vi.mocked(db.marketingConversion.findMany).mockResolvedValue([
+      booking('RESERVATION_CREATED'),
+      booking('RESERVATION_HONORED'),
+    ] as never);
+    const report = await getMarketingCampaignReport({
+      restaurantId: 'restaurant-1',
+      campaignId: 'campaign-1',
+    });
+    expect(report.delivery.outcomes).toEqual({
+      delivered: 1,
+      awaiting: 0,
+      untracked: 2,
+      rejected: 2,
+      complained: 1,
+      uncertain: 2,
+      refused: 1,
+      excluded: 1,
+      waiting: 1,
+    });
+    expect(Object.values(report.delivery.outcomes).reduce((a, b) => a + b)).toBe(messages.length);
+    expect(report.attribution.covers).toBe(4);
+  });
+
   it('distingue revenu non renseigné, zéro réel, partiel et complet', async () => {
     const ticket = (id: string, total: number, refundedAmount = 0) => ({
       posCheck: {

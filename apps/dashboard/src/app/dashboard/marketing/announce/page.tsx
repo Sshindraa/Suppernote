@@ -1,9 +1,9 @@
 'use client';
 
-import { DateField } from '@/components/ui/date-field';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataFetchError } from '@/components/DataFetchError';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
@@ -18,12 +18,15 @@ import { houseMail, type ConnectDesign } from '@suppernote/shared';
 import { Recipients, useAudience } from '../campaigns/new/Audience';
 import {
   messageProblem,
-  SERVICE_OVER,
+  NO_FLOOR_PLAN,
   serialize,
   withOptOut,
   type Meal,
 } from '../campaigns/new/campaign';
 import { MessageEditor } from '../campaigns/new/Message';
+import { Selection, useSelection } from '../campaigns/new/Selection';
+import { ServicePicker } from '../campaigns/new/ServicePicker';
+import { useServiceCheck } from '../campaigns/new/useServiceCheck';
 import {
   dayLabel,
   invitation,
@@ -38,7 +41,6 @@ import { MailPreview } from './MailPreview';
 import { DishPhoto } from './DishPhoto';
 import { useSender } from './useSender';
 
-const NO_FLOOR_PLAN = 'Renseignez votre plan de salle : sans lui, l’invitation ne part pas.';
 const TOO_LATE =
   'Les e-mails partent entre 8 h et 20 h : au prochain départ, ce service sera passé. Choisissez une autre date.';
 
@@ -127,7 +129,6 @@ function Composer({
   const [shot, setShot] = useState<Shot>();
   const [original, setOriginal] = useState(false);
   const [reading, setReading] = useState(false);
-  const [unavailable, setUnavailable] = useState({ service: '', reason: '' });
   // `slot` : départ différé à 8 h, fixé au moment du toucher ; `null`, l'e-mail part maintenant.
   const [confirming, setConfirming] = useState<{ slot: SendSlot }>();
   const [sending, setSending] = useState(false);
@@ -150,12 +151,22 @@ function Composer({
     channel: 'EMAIL',
     selectedId: groupId,
     active: !!dish,
+    listOnly: true,
   });
 
   const validDate = !!date && date >= parisToday();
+  const slot = nextSendSlot();
+  // Les mêmes règles et le même tri que « Nouvelle campagne », jugés à l'heure du départ.
+  const selection = useSelection({
+    goal: 'group',
+    target: validDate ? { date, service: meal } : null,
+    segmentId: audience.segment?.id,
+    channel: 'EMAIL',
+    sendAt: slot?.at.toISOString() ?? null,
+    active: !!dish && validDate,
+  });
   // Le texte suit le plat et le service : une retouche ne vaut que pour ceux qu'elle cite.
   const draftKey = `${dish?.key}|${date}|${meal}`;
-  const service = `${date}|${meal}`;
   const proposal = dish && validDate ? invitation(dish, date, meal) : { subject: '', body: '' };
   const subject = edits[draftKey]?.subject ?? proposal.subject;
   const body = edits[draftKey]?.body ?? proposal.body;
@@ -164,7 +175,7 @@ function Composer({
     : dish
       ? photos[dish.key]
       : undefined;
-  const state = unavailable.service === service ? unavailable.reason : '';
+  const state = useServiceCheck(date, meal, validDate);
   // Sans plan de salle, le serveur retient une invitation qui porte un lien de réservation.
   const closed =
     state !== NO_FLOOR_PLAN || serialize(body).includes('{{reservationLink}}') ? state : '';
@@ -206,37 +217,7 @@ function Composer({
       ? houseMail(design, dish.name.slice(0, 120), dayLabel(date).split(' ')[0].toLowerCase())
       : undefined;
 
-  useEffect(() => {
-    if (!validDate) return;
-    let current = true;
-    post<{ data: { status: string; over?: boolean } }>('marketing/fill-service/preview', {
-      date,
-      service: meal,
-      channel: 'EMAIL',
-    })
-      .then(({ data }) => {
-        if (!current) return;
-        const reason =
-          data.status === 'SERVICE_CLOSED'
-            ? 'Le restaurant est fermé pour ce service.'
-            : data.status === 'SERVICE_FULL'
-              ? data.over
-                ? SERVICE_OVER
-                : 'Ce service est déjà complet.'
-              : data.status === 'CAPACITY_UNKNOWN'
-                ? NO_FLOOR_PLAN
-                : '';
-        setUnavailable({ service: `${date}|${meal}`, reason });
-      })
-      // Vérification de confort : l'envoi s'arrête de lui-même si le service est complet ou passé.
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [post, date, meal, validDate]);
-
-  const count = audience.group?.eligibleCount ?? 0;
-  const slot = nextSendSlot();
+  const { count } = selection;
   // Au départ différé, le service annoncé doit être encore à venir.
   const tooLate = (at: SendSlot) => !!at && date < at.date;
   // Ce qui tient à la date se lit sous la date, même envois coupés.
@@ -254,23 +235,31 @@ function Composer({
         closed ||
         contentProblem ||
         audience.problem ||
-        (audience.group && !count ? 'Aucun client de ce groupe n’accepte vos e-mails.' : '');
+        (selection.data && !count ? 'Aucun client à inviter dans ce groupe.' : '');
   const lock = featureLockFromError(error);
 
   /** Enregistre l'annonce une seule fois ; rien ne part. */
   async function save(item: Dish) {
     if (created) return created;
-    const { data } = await post<{ data: { id: string } }>('marketing/campaigns', {
+    const { data } = await post<{
+      data: { id: string; dropped?: number };
+    }>('marketing/recipients/draft', {
+      ...selection.request,
+      recipients: selection.ids,
       name: `Annonce · ${item.name}`.slice(0, 100),
       objective: 'Annoncer un plat',
-      channel: 'EMAIL',
-      segmentId: audience.segment?.id,
       subject: serialize(subject),
       bodyTemplate: withOptOut(body, 'EMAIL'),
-      targetService: { date, service: meal },
       ...(photo ? { photo } : {}),
       house: { ...house, ...(logo ? { logo } : {}) },
     });
+    if (data.dropped) {
+      toast.info(
+        data.dropped > 1
+          ? `${data.dropped} clients ont été écartés depuis l’aperçu (réservation ou invitation).`
+          : 'Un client a été écarté depuis l’aperçu (réservation ou invitation).',
+      );
+    }
     const campaign = { id: data.id, prepared: false };
     setCreated(campaign);
     return campaign;
@@ -420,38 +409,14 @@ function Composer({
             ))}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="min-w-0 text-sm font-medium">
-              Date du service
-              <DateField
-                min={parisToday()}
-                value={date}
-                className="mt-2 h-11 min-w-0 dark:[color-scheme:dark]"
-                onChange={(next) => setDate(next)}
-              />
-            </label>
-            <fieldset className="min-w-0">
-              <legend className="mb-2 text-sm font-medium">Service</legend>
-              <div className="flex h-11 rounded-lg border border-border bg-muted/60 p-1">
-                {(['midi', 'soir'] as const).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={meal === value}
-                    onClick={() => setMeal(value)}
-                    className={cn(
-                      'flex-1 rounded-md text-sm font-medium transition-all duration-200',
-                      meal === value
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground',
-                    )}
-                  >
-                    {value === 'midi' ? 'Midi' : 'Soir'}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          </div>
+          <ServicePicker
+            min={parisToday()}
+            value={{ date, service: meal }}
+            onChange={(next) => {
+              setDate(next.date);
+              setMeal(next.service);
+            }}
+          />
 
           {dateProblem && (
             <p role="status" className="!mt-3 text-sm font-medium text-destructive">
@@ -481,6 +446,7 @@ function Composer({
               <div className="space-y-3">
                 <h2 className="text-lg font-semibold">À qui ?</h2>
                 <Recipients audience={audience} fill={false} onSelect={setGroupId} />
+                <Selection selection={selection} />
               </div>
             </>
           )}
@@ -526,7 +492,7 @@ function Composer({
             <Button
               size="lg"
               className="rounded-full px-5"
-              disabled={!!problem || audience.loading || reading || sending || !!lock}
+              disabled={!!problem || !selection.ready || reading || sending || !!lock}
               onClick={() => setConfirming({ slot: nextSendSlot() })}
             >
               {sending && <Loader2 className="animate-spin" />}
@@ -538,7 +504,7 @@ function Composer({
                 variant="outline"
                 className="rounded-full px-5"
                 disabled={
-                  !validDate || !!contentProblem || audience.loading || reading || sending || !!lock
+                  !validDate || !!contentProblem || !selection.ready || reading || sending || !!lock
                 }
                 onClick={() => void saveDraft()}
               >

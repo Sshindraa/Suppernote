@@ -4665,3 +4665,11 @@ Branche déployée sur staging seul (20bf9aab), parcours rejoué envois fermés,
 ## 2026-12-28 — Marketing : brouillon rouvert, boutons d’envoi, reprise hors horaires (PR 939)
 
 Un brouillon rouvert garde objectif, date et service (non modifiables) ; « Envoyer » et « M’envoyer un test » attendent l’état des envois ; reprise proposée après une heure d’envoi passée. Staging : restaurant pilote posé, envois fermés.
+## 2026-12-28 : parcours marketing de bout en bout (branche claude/project-thread-ny313e, sur la 939)
+
+Fait : reprise avec nouveau service, résultats détaillés, sélection commune à « Annoncer un plat »,
+e-mail réel en aperçu, compteur des réservations corrigé, mots longs dans l'e-mail. Recette et écrans
+passés en local. Une date contredite par le service annoncé bloque l'envoi (serveur et écran) ; la
+livraison distingue confirmée, en attente, suivi indisponible, échec et envoi incertain. PR en brouillon
+vers la 939 (accord de Hamza), sans fusion ni déploiement.
+Reste : essai réel (adresses de test, réglages staging, webhook Resend), voir docs/studio/11.

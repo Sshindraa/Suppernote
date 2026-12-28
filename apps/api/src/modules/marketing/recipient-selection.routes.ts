@@ -8,6 +8,7 @@ import {
   MAX_CAMPAIGN_AUDIENCE,
   validateMarketingTemplate,
 } from './marketing-campaign.service';
+import { houseSchema, photoDataUrl } from './marketing-email';
 import { INTEREST, type GroupKey } from './recipient-selection';
 import {
   SelectionRefusedError,
@@ -48,6 +49,8 @@ const DraftSchema = SelectionSchema.extend({
   bodyTemplate: z.string().trim().min(1).max(10_000),
   scheduledAt: z.coerce.date().nullable().optional(),
   timezone: z.string().trim().min(1).max(80).optional(),
+  photo: photoDataUrl.optional(),
+  house: houseSchema.optional(),
 });
 
 /**
@@ -79,6 +82,12 @@ export async function recipientSelectionRoutes(app: FastifyInstance) {
 
   app.post('/marketing/recipients/draft', { preHandler }, async (request, reply) => {
     const body = DraftSchema.refine(complete, incomplete).parse(request.body);
+    if ((body.photo || body.house) && body.channel !== 'EMAIL') {
+      return reply.status(400).send({
+        error: 'INVALID_CAMPAIGN',
+        message: 'La photo et l’habillage partent par e-mail uniquement.',
+      });
+    }
     try {
       validateMarketingTemplate(body);
     } catch {

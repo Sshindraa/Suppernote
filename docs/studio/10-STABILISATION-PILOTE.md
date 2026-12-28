@@ -64,3 +64,23 @@ serveur.
   `suppernote-workers` est de 700 Mo pour tous les workers : à mesurer sur le serveur avant de dépasser
   quelques milliers de destinataires.
 - Réservations en ligne pendant un envoi de 3 000 : pas de différence mesurable.
+
+## Parcours du restaurateur, fin à fin (28/12, PR en brouillon)
+
+- Reprise : service passé, nouveau service, relecture cochée, puis enregistrement ; le serveur garde les
+  seuls clients jamais contactés.
+- Résultats : sélectionnés, écartés, acceptés, livrés, non confirmés, incertains, refusés, non envoyés,
+  réservations, couverts, visites et chiffre d'affaires associé, sans jamais compter l'inconnu à 0 €.
+  Le compteur de la liste ne compte plus deux fois une visite honorée ni une réservation annulée.
+- « Annoncer un plat » : même sélection et mêmes exclusions que « Nouvelle campagne ».
+- Anciennes dates : un jour et un repas accolés (« jeudi midi ») ou une date passée qui contredisent le
+  service, sans que le même champ cite le bon, bloquent programmation et envoi (`CAMPAIGN_STALE_DATE`).
+  Le brouillon s'enregistre. Un jour seul reste un avertissement. Non détecté : « ce soir », « demain ».
+- Livraison : sans retour du fournisseur, « en attente » pendant 72 h, puis « suivi indisponible »
+  (aussitôt sans secret de webhook). Jamais « non reçu ».
+- Aperçu : l'e-mail composé par le serveur, celui qui part.
+- Recette : [`comptes/parcours.md`](recette-pilote/comptes/parcours.md),
+  `bash docs/studio/recette-pilote/rejouer.sh`.
+- Écrans vus avec la vraie API à 375, 390, 820 et 1440, clair et sombre : aucun débordement.
+- Non vérifié : vraies messageries (Gmail, Outlook, Apple Mail), retour de livraison du fournisseur,
+  droits sur les photos, prix modifié après préparation.

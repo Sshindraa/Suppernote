@@ -48,10 +48,27 @@ function mockApi(send: () => Promise<unknown> = async () => ({ data: {} })) {
       : { published: design },
   );
   api.post.mockImplementation(async (path: string) => {
-    if (path === 'marketing/campaigns/audience-preview')
-      return { eligibleCount: 12, excludedByReason: {}, sample: [] };
+    if (path === 'marketing/recipients/preview')
+      return {
+        data: {
+          advice: { send: true, blocking: false, code: 'OK', message: '' },
+          timeZone: 'Europe/Paris',
+          groups: [
+            {
+              key: 'group',
+              label: 'Groupe choisi',
+              interest: 'INCONNU',
+              recommended: true,
+              ids: Array.from({ length: 12 }, (_, i) => `c${i}`),
+            },
+          ],
+          excluded: [{ key: 'ALREADY_BOOKED', label: 'Déjà attendus', count: 2 }],
+          limits: [],
+          holdout: 0,
+        },
+      };
     if (path === 'marketing/fill-service/preview') return { data: { status: 'PLANNED' } };
-    if (path === 'marketing/campaigns') return { data: { id: 'campaign-1' } };
+    if (path === 'marketing/recipients/draft') return { data: { id: 'campaign-1' } };
     if (path.endsWith('/send')) return send();
     return { data: {} };
   });
@@ -190,11 +207,14 @@ describe('annoncer un plat', () => {
     await confirmSend();
 
     expect(await screen.findByText('Envoi lancé')).toBeInTheDocument();
-    const [, body] = calls('marketing/campaigns')[0];
+    const [, body] = calls('marketing/recipients/draft')[0];
+    expect(screen.queryByText(/2 ont déjà réservé/)).toBeNull();
+    expect(body.recipients).toHaveLength(12);
     expect(body).toMatchObject({
       channel: 'EMAIL',
       segmentId: 'segment-1',
-      targetService: { service: 'soir' },
+      goal: 'group',
+      target: { service: 'soir' },
     });
     expect(body.bodyTemplate).toMatch(/Joue de porc, 17\s€\./);
     expect(body.bodyTemplate).toContain('{{reservationLink}}');
@@ -209,6 +229,28 @@ describe('annoncer un plat', () => {
     expect(calls('marketing/campaigns/campaign-1/send')).toHaveLength(1);
   });
 
+  it('dit qui est écarté et n’envoie qu’aux clients gardés', async () => {
+    mockApi();
+    const answer = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string, body: unknown) =>
+      path === 'marketing/recipients/people'
+        ? { data: { total: 1, people: [{ id: 'c3', name: 'Alice', fact: '' }] } }
+        : answer(path, body),
+    );
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    expect(await screen.findByText('2 ont déjà réservé.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Voir la sélection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Voir les clients' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retirer Alice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer en brouillon' }));
+
+    expect(await screen.findByText('Brouillon enregistré')).toBeInTheDocument();
+    const { recipients } = calls('marketing/recipients/draft')[0][1];
+    expect(recipients).toHaveLength(11);
+    expect(recipients).not.toContain('c3');
+  });
+
   it('ne laisse pas envoyer quand les envois sont désactivés', async () => {
     mockApi();
     const answer = api.get.getMockImplementation()!;
@@ -219,7 +261,7 @@ describe('annoncer un plat', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
     expect(await screen.findByText(/Envois désactivés/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Envoyer l’annonce' })).toBeDisabled();
-    expect(calls('marketing/campaigns')).toHaveLength(0);
+    expect(calls('marketing/recipients/draft')).toHaveLength(0);
   });
   it('enregistre un brouillon sans rien envoyer, même envois coupés', async () => {
     mockApi();
@@ -234,7 +276,7 @@ describe('annoncer un plat', () => {
     fireEvent.click(save);
 
     expect(await screen.findByText('Brouillon enregistré')).toBeInTheDocument();
-    expect(calls('marketing/campaigns')).toHaveLength(1);
+    expect(calls('marketing/recipients/draft')).toHaveLength(1);
     expect(calls('marketing/campaigns/campaign-1/prepare')).toHaveLength(0);
     expect(calls('marketing/campaigns/campaign-1/send')).toHaveLength(0);
   });
@@ -250,7 +292,7 @@ describe('annoncer un plat', () => {
       await screen.findByText('L’envoi de messages n’est pas encore ouvert sur votre compte.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Envoi lancé')).not.toBeInTheDocument();
-    expect(calls('marketing/campaigns')).toHaveLength(1);
+    expect(calls('marketing/recipients/draft')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Envoyer l’annonce' })).toBeDisabled();
   });
 
@@ -278,7 +320,7 @@ describe('annoncer un plat', () => {
     fireEvent.click(save);
 
     expect(await screen.findByText('Brouillon enregistré')).toBeInTheDocument();
-    expect(calls('marketing/campaigns')[0][1].photo).toBe('data:image/jpeg;base64,AVANT');
+    expect(calls('marketing/recipients/draft')[0][1].photo).toBe('data:image/jpeg;base64,AVANT');
     vi.unstubAllGlobals();
   });
 });

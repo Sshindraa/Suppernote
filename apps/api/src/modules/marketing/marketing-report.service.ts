@@ -1,7 +1,11 @@
 import { MarketingMessageStatus, MarketingConversionType, Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { ACTIVE_RESERVATION_STATES } from '../../shared/reservations/capacity';
-import { HOLDOUT_INCLUSION_REASON, STOPPED_SERVICE_CODES } from './marketing-campaign.service';
+import {
+  HOLDOUT_INCLUSION_REASON,
+  STOPPED_SERVICE_CODES,
+  messageOutcome,
+} from './marketing-campaign.service';
 import { HOLDOUT_MIN_CUSTOMERS } from './fill-service.service';
 import { TIER_PROBABILITY, type FillTier } from './fill-targeting';
 
@@ -18,6 +22,21 @@ export type MarketingRevenueCoverage = {
   collectedAmount: number | null;
   status: 'NO_VISIT' | 'NOT_REPORTED' | 'PARTIAL' | 'COMPLETE';
 };
+
+export type DeliveryOutcome =
+  | 'delivered'
+  /** Accepté, le retour du fournisseur peut encore arriver. */
+  | 'awaiting'
+  /** Accepté, aucun retour à attendre : on ignore si le client l'a reçu. */
+  | 'untracked'
+  /** Accepté, puis rejeté par la messagerie du client. */
+  | 'rejected'
+  | 'complained'
+  /** On ignore si le fournisseur l'a pris en charge. */
+  | 'uncertain'
+  | 'refused'
+  | 'excluded'
+  | 'waiting';
 
 export type MarketingCampaignReport = {
   campaign: {
@@ -46,9 +65,13 @@ export type MarketingCampaignReport = {
     complained: number;
     clicked: number;
     unsubscribed: number;
+    /** Chaque message une seule fois : la somme est le nombre de messages préparés. */
+    outcomes: Record<DeliveryOutcome, number>;
   };
   attribution: {
     reservationsCreated: number;
+    /** Couverts de ces réservations, chacune comptée une fois. */
+    covers: number;
     visitsHonored: number;
     activeConversions: number;
     estimatedRevenue: number;
@@ -113,6 +136,12 @@ export function marketingCampaignReportToCsv(report: MarketingCampaignReport): s
     ['visits_priced_revenue_eur', report.attribution.revenueCoverage.amount],
     ['visits_priced_status', report.attribution.revenueCoverage.status],
     ['visits_collected_revenue_eur', report.attribution.revenueCoverage.collectedAmount],
+    ['delivery_awaiting_confirmation', report.delivery.outcomes.awaiting],
+    ['delivery_tracking_unavailable', report.delivery.outcomes.untracked],
+    ['delivery_uncertain', report.delivery.outcomes.uncertain],
+    ['delivery_refused', report.delivery.outcomes.refused],
+    ['delivery_waiting', report.delivery.outcomes.waiting],
+    ['reservations_covers', report.attribution.covers],
   ];
   return `\uFEFFmetric,value\n${rows.map(([metric, value]) => `${csvCell(metric)},${csvCell(value)}`).join('\n')}\n`;
 }
@@ -139,6 +168,58 @@ const EXCLUSION_LABELS: Record<string, string> = {
   REACTIVATION_NO_LONGER_ELIGIBLE: 'Ne sont plus à relancer',
   NOT_IN_TEST_ALLOWLIST: 'Hors liste d’essai',
 };
+
+/** shortcut: passé ce délai sans retour, on cesse d'attendre ; à revoir avec les retours réels. */
+const DELIVERY_FEEDBACK_MS = 72 * 3_600_000;
+
+function awaitsFeedback(acceptedAt: Date | null | undefined): boolean {
+  return (
+    !!process.env.RESEND_WEBHOOK_SECRET &&
+    !!acceptedAt &&
+    Date.now() - acceptedAt.getTime() < DELIVERY_FEEDBACK_MS
+  );
+}
+
+function deliveryOutcomes(
+  messages: Array<Parameters<typeof messageOutcome>[0]>,
+  campaignStatus: string,
+): Record<DeliveryOutcome, number> {
+  const counts: Record<DeliveryOutcome, number> = {
+    delivered: 0,
+    awaiting: 0,
+    untracked: 0,
+    rejected: 0,
+    complained: 0,
+    uncertain: 0,
+    refused: 0,
+    excluded: 0,
+    waiting: 0,
+  };
+  for (const message of messages) {
+    const { status } = message;
+    const outcome = messageOutcome(message);
+    if (status === MarketingMessageStatus.DELIVERED) counts.delivered++;
+    else if (status === MarketingMessageStatus.COMPLAINED) counts.complained++;
+    else if (status === MarketingMessageStatus.BOUNCED) counts.rejected++;
+    else if (status === MarketingMessageStatus.CANCELLED) counts.excluded++;
+    else if (outcome === 'accepted') {
+      counts[
+        status === MarketingMessageStatus.FAILED
+          ? 'rejected'
+          : awaitsFeedback(message.acceptedAt)
+            ? 'awaiting'
+            : 'untracked'
+      ]++;
+    } else if (
+      status === MarketingMessageStatus.PENDING ||
+      // Pris par l'envoi en cours ; une fois l'envoi arrêté, on ne sait plus ce qu'il est devenu.
+      (status === MarketingMessageStatus.SENDING && campaignStatus === 'SENDING')
+    ) {
+      counts.waiting++;
+    } else counts[outcome === 'toVerify' ? 'uncertain' : 'refused']++;
+  }
+  return counts;
+}
 
 function excludedReasons(messages: Array<{ status: string; errorCode?: string | null }>) {
   const counts: Record<string, number> = {};
@@ -302,7 +383,7 @@ export async function getMarketingCampaignReport(args: {
     }),
     db.campaignMessage.findMany({
       where: { campaignId: campaign.id },
-      select: { id: true, status: true, errorCode: true },
+      select: { id: true, status: true, errorCode: true, acceptedAt: true },
     }),
     db.marketingAttributionLink.findMany({
       where: { campaignId: campaign.id },
@@ -319,7 +400,11 @@ export async function getMarketingCampaignReport(args: {
         conversionType: true,
         active: true,
         reservation: {
-          select: { estimatedRevenue: true, ...visitRevenueSelect(args.restaurantId) },
+          select: {
+            estimatedRevenue: true,
+            partySize: true,
+            ...visitRevenueSelect(args.restaurantId),
+          },
         },
       },
     }),
@@ -345,6 +430,7 @@ export async function getMarketingCampaignReport(args: {
   let reservationsCreated = 0;
   let visitsHonored = 0;
   let activeConversions = 0;
+  const coversByReservation = new Map<string, number>();
   let estimatedRevenue = 0;
   let confirmedRevenue = 0;
   const revenueByReservation = new Map<string, { estimated: number; confirmed: number }>();
@@ -355,6 +441,9 @@ export async function getMarketingCampaignReport(args: {
       conversion.conversionType === MarketingConversionType.RESERVATION_CREATED
     ) {
       reservationsCreated++;
+      if (conversion.reservationId) {
+        coversByReservation.set(conversion.reservationId, conversion.reservation?.partySize ?? 0);
+      }
     }
     if (
       conversion.active &&
@@ -455,9 +544,11 @@ export async function getMarketingCampaignReport(args: {
       complained: statusCounts[MarketingMessageStatus.COMPLAINED] ?? 0,
       clicked,
       unsubscribed,
+      outcomes: deliveryOutcomes(messages ?? [], campaign.status),
     },
     attribution: {
       reservationsCreated,
+      covers: [...coversByReservation.values()].reduce((sum, covers) => sum + covers, 0),
       visitsHonored,
       activeConversions,
       estimatedRevenue: Number(estimatedRevenue.toFixed(2)),

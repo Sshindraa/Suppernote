@@ -191,6 +191,7 @@ function world(options: World = {}) {
   const slots = { used: 0 };
 
   const db: Record<string, unknown> = {
+    marketingConversion: { groupBy: vi.fn(async () => []) },
     marketingCampaign: {
       findMany: vi.fn(async () => [{ ...campaign }]),
       findFirst: vi.fn(async ({ where }: { where: Row }) =>

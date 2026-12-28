@@ -31,6 +31,7 @@ vi.mock('../../../shared/db/client', () => ({
     marketingOptOut: { findMany: vi.fn() },
     usageTariff: { findFirst: vi.fn() },
     marketingAttributionLink: { upsert: vi.fn().mockResolvedValue({}) },
+    marketingConversion: { groupBy: vi.fn().mockResolvedValue([]) },
     marketingCampaign: {
       findFirst: vi.fn(),
       create: vi.fn(),
@@ -44,6 +45,7 @@ vi.mock('../../../shared/db/client', () => ({
       deleteMany: vi.fn(),
     },
     campaignMessage: { count: vi.fn(), createMany: vi.fn() },
+    marketingCampaignVisual: { findUnique: vi.fn(), update: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(0),
     $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(db)),
   },
@@ -660,7 +662,19 @@ describe('marketing campaign control plane', () => {
         'TARGET_SERVICE_ENDED',
       );
       expect(db.marketingCampaign.update).not.toHaveBeenCalled();
+      vi.mocked(db.marketingCampaignVisual.findUnique).mockResolvedValue({
+        house: { name: 'La Cantine', headline: 'Joue de porc', day: 'ancien' },
+      } as never);
       await update({ targetService: NEXT, contentReviewed: true });
+      const day = NEXT.start.toLocaleDateString('fr-FR', {
+        weekday: 'long',
+        timeZone: 'Europe/Paris',
+      });
+      expect(db.marketingCampaignVisual.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { house: { name: 'La Cantine', headline: 'Joue de porc', day } },
+        }),
+      );
       expect(db.marketingCampaign.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({

@@ -737,14 +737,16 @@ export async function processMarketingCampaignJob(
   }
 
   await ensureCampaignMessages(campaign.id, campaign.channel, dependencies.db);
-  const goal = (campaign.audienceMembers?.[0]?.snapshot as { selectionGoal?: unknown } | undefined)
-    ?.selectionGoal;
+  const { selectionGoal: goal, segmentKey } = (campaign.audienceMembers?.[0]?.snapshot ?? {}) as {
+    selectionGoal?: unknown;
+    segmentKey?: string;
+  };
   // La même règle qu'à la préparation, propre à l'objectif de la campagne.
   const avoid = avoidRuleFor({
     goal,
     objective: campaign.objective,
     vipReactivation: Boolean(vipList),
-    segmentKey: campaign.segment?.systemKey,
+    segmentKey: campaign.segment?.systemKey ?? segmentKey,
     fill: !goal && Boolean(target) && !campaign.segmentId,
   });
   // Réservations, doublons et invitations récentes relus au départ. Une lecture en échec lève :

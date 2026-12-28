@@ -1,3 +1,4 @@
+import type { staleInvitation } from '@suppernote/shared';
 import { toZonedInput } from '@/lib/zoned-time';
 
 export type MarketingChannel = 'SMS' | 'EMAIL' | 'WHATSAPP';
@@ -34,7 +35,15 @@ export type CampaignPreview = {
     timezone: string;
   };
   audience: { captured: number; eligible: number; sampleCustomer: string | null };
-  render: { subject: string | null; body: string; usedFallbackCustomer: boolean };
+  /** `html` : l'e-mail tel qu'il partira. */
+  render: {
+    subject: string | null;
+    body: string;
+    html?: string | null;
+    usedFallbackCustomer: boolean;
+  };
+  /** Mentions qui contredisent le service annoncé, titre de l'e-mail compris. */
+  stale?: ReturnType<typeof staleInvitation>;
   usage: {
     category: 'SMS_SEGMENTS' | 'WHATSAPP_MESSAGES' | 'EMAIL_MESSAGES';
     unitsPerMessage: number;
@@ -64,6 +73,7 @@ export type SavedCampaign = {
   scheduledAt: string | null;
   audienceCount: number;
   targetServiceStart?: string | null;
+  targetServiceEnd?: string | null;
 };
 
 export type CampaignTestPreview = {
@@ -142,7 +152,37 @@ export function savedService(start: string | null | undefined): Service | null {
   const [date = '', time] = toZonedInput(new Date(start), 'Europe/Paris').split('T');
   return { date, service: time === '00:00' ? 'midi' : 'soir' };
 }
+export const SERVICE_ENDED =
+  'Service passé. Choisissez un nouveau service et relisez le message avant de l’envoyer.';
+
+/** Le service annoncé est passé : le serveur refuse l'envoi tant qu'un autre n'est pas choisi. */
+export const serviceEnded = (end: string | null | undefined) =>
+  !!end && new Date(end).getTime() <= Date.now();
+
+const MONTHS =
+  'janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre';
+
+/** Jours, dates et repas cités dans le message qui ne sont pas ceux du service annoncé. */
+export function otherDates(text: string, { date, service }: Service): string[] {
+  const at = new Date(date + 'T12:00:00');
+  if (Number.isNaN(at.getTime())) return [];
+  const weekday = at.toLocaleDateString('fr-FR', { weekday: 'long' });
+  const day = at.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace('1er', '1');
+  const cited = text.toLowerCase();
+  const found = [
+    ...(cited.match(/(?:lun|mar|mercre|jeu|vendre|same)di|dimanche/g) ?? []).filter(
+      (word) => word !== weekday,
+    ),
+    ...[...cited.matchAll(new RegExp(`(\\d{1,2})(?:er)?\\s+(${MONTHS})`, 'g'))]
+      .filter(([, n, month]) => `${Number(n)} ${month}` !== day)
+      .map(([match]) => match),
+    ...(cited.match(service === 'midi' ? /dîner|soir(?![a-zé])/g : /déjeuner|midi/g) ?? []),
+  ];
+  return [...new Set(found)];
+}
+
 export const SERVICE_OVER = 'Les réservations pour ce service sont closes.';
+export const NO_FLOOR_PLAN = 'Renseignez votre plan de salle : sans lui, l’invitation ne part pas.';
 
 export type ServicePreview = {
   status: 'CAPACITY_UNKNOWN' | 'SERVICE_CLOSED' | 'SERVICE_FULL' | 'PLANNED';

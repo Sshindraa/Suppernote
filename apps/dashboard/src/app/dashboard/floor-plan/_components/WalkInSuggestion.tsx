@@ -14,7 +14,7 @@ export type WalkInChoice = {
 };
 
 export const NO_ANSWER_MESSAGE =
-  'Pas de réponse du serveur. Vérifiez si le groupe est installé, ou réessayez : il ne sera pas installé deux fois à cette table.';
+  'Pas de réponse du serveur. Vérifiez si le groupe est installé, ou réessayez, à cette table ou à une autre : il ne sera pas installé deux fois.';
 
 /** Limite de l'API pour un groupe sans réservation. */
 const MAX_PARTY_SIZE = 20;

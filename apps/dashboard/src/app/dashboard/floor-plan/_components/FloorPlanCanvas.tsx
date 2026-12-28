@@ -243,6 +243,13 @@ function planEntityExists(plan: FloorPlan, path: string): boolean | null {
   }
 }
 
+/** L'installation d'un groupe tant que le serveur ne l'a pas confirmée. */
+type WalkInIntent = { key: string; doubt: boolean; tables: string[]; notFound?: boolean };
+type WalkInRefusal = { taken?: boolean; intent?: WalkInIntent };
+/** Garde la trace de chaque table vers laquelle un envoi est resté sans réponse. */
+const withSend = (known: WalkInIntent | null, sent: WalkInIntent): WalkInIntent =>
+  known?.key === sent.key ? { ...sent, tables: [...known.tables, ...sent.tables] } : sent;
+
 /** Borne une échelle de zoom entre la limite du support et le maximum produit. */
 export function clampZoom(value: number, minZoom: number = MIN_ZOOM, maxZoom = MAX_ZOOM) {
   return Math.min(maxZoom, Math.max(minZoom, value));
@@ -3612,16 +3619,19 @@ export function FloorPlanCanvas({
   const [walkInFilter, setWalkInPartySize] = useState<number | null>(null);
   // Un autre jour, les boutons « Sans résa » sont masqués : leur filtre ne doit pas y survivre.
   const walkInPartySize = serviceIsToday ? walkInFilter : null;
+  // Panneau fermé : le groupe suivant aura sa propre clé.
+  useEffect(() => {
+    if (walkInFilter === null) setWalkInIntent(null);
+  }, [walkInFilter]);
   // Table visée pour ce groupe : si elle est prise entre-temps, aucune autre ne la remplace en silence.
+  // Le groupe en cours d'installation, quelle que soit la table : sa clé reste la même tant que son
+  // panneau est ouvert, le serveur ne l'installe donc qu'une fois. `tables` : envois sans réponse.
+  const [walkInIntent, setWalkInIntent] = useState<WalkInIntent | null>(null);
   const [walkInPick, setWalkInPick] = useState<{
     id: string;
     name: string;
     /** Refusée par le serveur : à ne plus proposer à ce groupe. */
     refused?: boolean;
-    /** Une réponse s'est perdue : ce groupe y est peut-être déjà. Cette clé permet de le savoir. */
-    retryKey?: string;
-    /** Vérifié : rien d'enregistré. La clé reste, pour qu'un envoi en retard ne double pas le groupe. */
-    notFound?: boolean;
   } | null>(null);
   // Nom déjà saisi quand la table a été refusée : il suit le groupe à la table suivante.
   const [walkInGuest, setWalkInGuest] = useState<string>();
@@ -4548,6 +4558,22 @@ export function FloorPlanCanvas({
     [orgId, loadReservations],
   );
 
+  // « Annuler » disparaît dès que l'installation est déplacée, terminée ou modifiée : le serveur le
+  // refuserait.
+  const walkInUndoRef = useRef(new Map<string, { tableId: string; partySize: number }>());
+  useEffect(() => {
+    for (const [id, sent] of walkInUndoRef.current) {
+      const row = reservations.find((reservation) => reservation.id === id);
+      if (
+        row &&
+        (row.state !== 'SEATED' || row.tableId !== sent.tableId || row.partySize !== sent.partySize)
+      ) {
+        toast.dismiss(id);
+        walkInUndoRef.current.delete(id);
+      }
+    }
+  }, [reservations]);
+
   // Place un client sans réservation. Rejette avec un message clair : le formulaire de la table
   // l'affiche, il n'y a donc pas de bandeau d'erreur global ici.
   const createWalkIn = useCallback(
@@ -4555,12 +4581,12 @@ export function FloorPlanCanvas({
       tableId: string,
       partySize: number,
       customerName?: string,
-      retryKey?: string,
+      intentKey?: string,
     ): Promise<void> => {
       if (!orgId) return;
       const table = floorPlan?.tables?.find((t) => t.id === tableId);
       const resolvedCustomerName = customerName?.trim() || WALK_IN_DEFAULT_NAME;
-      const idempotencyKey = retryKey ?? crypto.randomUUID();
+      const idempotencyKey = intentKey ?? crypto.randomUUID();
       let created: { id: string };
       await flushReleases(tableId);
       try {
@@ -4578,19 +4604,27 @@ export function FloorPlanCanvas({
         const unanswered = !status || status >= 500;
         // Le plan se remet à jour tout de suite : la table refusée ne doit plus être proposée.
         await loadReservations({ force: true });
-        // Le serveur a retrouvé notre groupe, déjà installé ailleurs ou reparti : rien à refaire.
-        if (code === 'WALK_IN_MOVED' || code === 'WALK_IN_NOT_ACTIVE') {
+        // Le serveur a retrouvé notre groupe, installé ailleurs, autrement ou reparti : rien à refaire.
+        if (
+          code === 'WALK_IN_MOVED' ||
+          code === 'WALK_IN_NOT_ACTIVE' ||
+          code === 'IDEMPOTENCY_CONFLICT'
+        ) {
           toast(getErrorMessage(err, 'Ce groupe a déjà été installé.'));
           return;
         }
         // Un groupe identique trouvé à cette table peut venir d'un autre appareil : on ne conclut
         // jamais que c'est le nôtre, et on n'offre donc pas de l'annuler. Un refus sans code vient
         // d'un serveur qui ne relit pas la clé : le doute reste.
-        const unverified = unanswered || (retryKey && !code);
+        const doubt = unanswered || Boolean(intentKey && !code);
         throw Object.assign(new Error(unanswered ? NO_ANSWER_MESSAGE : walkInErrorMessage(err)), {
           // `taken` : cette table-là est refusée, une autre peut convenir.
           taken: status === 409 && !isRoomWideRefusal(err),
-          retryKey: unverified ? idempotencyKey : undefined,
+          // Une fois un envoi sans réponse, la clé suit le groupe même après un refus certain.
+          intent:
+            doubt || intentKey
+              ? { key: idempotencyKey, doubt, tables: doubt ? [tableId] : [] }
+              : undefined,
         });
       }
       const now = new Date().toISOString();
@@ -4609,6 +4643,7 @@ export function FloorPlanCanvas({
           seatedAt: now,
         },
       ]);
+      walkInUndoRef.current.set(created.id, { tableId, partySize });
       toast(`${table?.name ?? 'Table'} : ${partySize} installé${partySize > 1 ? 's' : ''}`, {
         id: created.id,
         duration: RELEASE_UNDO_MS,
@@ -8648,19 +8683,19 @@ export function FloorPlanCanvas({
         defaultPartySize={walkInPartySize}
         onPlace={async (partySize, name) => {
           try {
-            await createWalkIn(selectedServiceTable.id, partySize, name);
+            await createWalkIn(selectedServiceTable.id, partySize, name, walkInIntent?.key);
             setWalkInPartySize(null);
           } catch (err) {
-            const { taken, retryKey } = err as { taken?: boolean; retryKey?: string };
+            const { taken, intent } = err as WalkInRefusal;
             // Prise entre-temps ou sans réponse : le groupe garde sa taille et son nom.
-            if (taken || retryKey) {
+            if (taken || intent) {
               setWalkInPartySize(partySize);
               setWalkInPick({
                 id: selectedServiceTable.id,
                 name: selectedServiceTable.displayName ?? selectedServiceTable.name,
                 refused: taken,
-                retryKey,
               });
+              if (intent) setWalkInIntent((known) => withSend(known, intent));
               setWalkInGuest(name);
               setSelectedServiceTableId(null);
             }
@@ -8673,23 +8708,24 @@ export function FloorPlanCanvas({
   const placeWalkIn = async (tableId: string) => {
     if (walkInPartySize === null) return;
     try {
-      const retryKey = walkInPick?.id === tableId ? walkInPick.retryKey : undefined;
-      await createWalkIn(tableId, walkInPartySize, walkInGuest, retryKey);
+      await createWalkIn(tableId, walkInPartySize, walkInGuest, walkInIntent?.key);
       setWalkInPartySize(null);
     } catch (err) {
-      const { taken, retryKey } = err as { taken?: boolean; retryKey?: string };
-      setWalkInPick((pick) => pick && { ...pick, refused: taken, retryKey, notFound: false });
+      const { taken, intent } = err as WalkInRefusal;
+      setWalkInPick((pick) => pick && { ...pick, refused: taken });
+      if (intent) setWalkInIntent((known) => withSend(known, intent));
       throw err;
     }
   };
   // « Vérifier » ne fait que lire : installer reste un autre bouton.
   const verifyWalkIn = async () => {
-    if (!walkInPick?.retryKey || walkInPartySize === null) return;
-    const { id, name, retryKey } = walkInPick;
+    if (!walkInIntent || !walkInPick || walkInPartySize === null) return;
+    const { name } = walkInPick;
+    const { key, tables } = walkInIntent;
     let found: { status: string; id?: string; tableId?: string; tableName?: string | null };
     try {
       found = await getRef.current(
-        `restaurants/${orgId}/floor-plan/walk-ins/by-key/${encodeURIComponent(retryKey)}`,
+        `restaurants/${orgId}/floor-plan/walk-ins/by-key/${encodeURIComponent(key)}`,
       );
     } catch {
       throw new Error(
@@ -8698,20 +8734,25 @@ export function FloorPlanCanvas({
     }
     await loadReservations({ force: true });
     if (found.status === 'not_found') {
-      setWalkInPick((pick) => pick && { ...pick, refused: false, notFound: true });
+      setWalkInPick((pick) => pick && { ...pick, refused: false });
+      setWalkInIntent({ key, tables, doubt: false, notFound: true });
       return;
     }
     setWalkInPartySize(null);
     const seatedId = found.id;
     if (!seatedId) {
       toast('Ce groupe avait été installé : l’installation a depuis été annulée ou terminée.');
-    } else if (found.tableId !== id) {
+    } else if (!found.tableId || !tables.includes(found.tableId)) {
       toast(
         found.tableName
           ? `Ce groupe est installé, à la table ${found.tableName}.`
           : 'Ce groupe est installé, sans table attribuée.',
       );
     } else {
+      walkInUndoRef.current.set(seatedId, {
+        tableId: found.tableId,
+        partySize: walkInPartySize,
+      });
       toast(`${name} : ${walkInPartySize} installé${walkInPartySize > 1 ? 's' : ''}`, {
         id: seatedId,
         duration: RELEASE_UNDO_MS,
@@ -11012,6 +11053,7 @@ export function FloorPlanCanvas({
                             onClick={() => {
                               setWalkInPartySize(walkInPartySize === size ? null : size);
                               setWalkInPick(null);
+                              setWalkInIntent(null);
                               setWalkInGuest(undefined);
                               setSelectedServiceTableId(null);
                               setUnassignedPanelOpen(false);
@@ -12275,10 +12317,8 @@ export function FloorPlanCanvas({
                       choices={walkInChoices}
                       chosenId={suggestedWalkInId}
                       lostName={walkInPick && !suggestedWalkInId ? walkInPick.name : null}
-                      onVerify={
-                        walkInPick?.retryKey && !walkInPick.notFound ? verifyWalkIn : undefined
-                      }
-                      notFound={walkInPick?.notFound}
+                      onVerify={walkInIntent?.doubt ? verifyWalkIn : undefined}
+                      notFound={walkInIntent?.notFound}
                       onPartySize={(size) => {
                         setWalkInPartySize(size);
                         setWalkInPick(null);

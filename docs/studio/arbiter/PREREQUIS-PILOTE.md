@@ -3,8 +3,8 @@
 | Prérequis                                             | État au 22/12                                                                                                                                             |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Liste explicite des établissements, fermée par défaut | Fait en local, non commité : liste vide ou non reconnue = aucune lecture                                                                                  |
-| Durée de conservation validée                         | Validée le 28/12 pour le pilote : 126 jours après la date locale du service, effacement au retrait                                                        |
-| Purge écrite et testée                                | Écrite, branchée chaque nuit et coupée par défaut ; essayée sur base jetable. À livrer et simuler                                                         |
+| Durée de conservation validée                         | Manque : 24 mois n'est qu'une cible écrite ; le protocole propose 30 jours après la dernière occasion                                                     |
+| Purge écrite et testée                                | Manque : aucune purge n'existe                                                                                                                            |
 | Accord écrit des trois établissements                 | À obtenir                                                                                                                                                 |
 | Migration `20261221163000_service_book_snapshots`     | Appliquée nulle part                                                                                                                                      |
 | Canal de réservation établi                           | À vérifier chez les volontaires : `PHONE` est la valeur par défaut (voir `SOURCES.md`)                                                                    |
@@ -12,4 +12,4 @@
 | Lecture des campagnes bornée par date                 | À faire avant des volumes réels                                                                                                                           |
 | Envoi programmé après une interruption                | Invitation visant un service : arrêtée après son heure (corrigé localement le 2026-12-23, non déployé). Sans service visé : envoyée en retard comme avant |
 
-Ordre proposé : la liste fermée, puis la purge livrée et simulée, et seulement ensuite la collecte.
+Ordre proposé : la liste fermée, puis la purge livrée et simulée, et seulement ensuite la collecte. Depuis le 28/12, la conservation est validée à 126 jours après la date du service et la purge est écrite, coupée par défaut : les deux lignes « conservation » et « purge » du tableau sont dépassées.

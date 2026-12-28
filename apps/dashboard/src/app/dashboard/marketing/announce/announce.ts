@@ -7,6 +7,7 @@ import {
 import { fromZonedInput, toZonedInput } from '@/lib/zoned-time';
 import type { Meal } from '../campaigns/new/campaign';
 import { withinHours } from '../LaunchCampaignDialog';
+import { advice, fixLight, photoStats } from './photo';
 
 /** Prix tel que le lit le client : « 16 € », « 14,50 € ». */
 function formatPrice(priceCents: number): string {
@@ -102,32 +103,73 @@ export function invitation(dish: Dish, date: string, meal: Meal) {
   };
 }
 
+async function load(src: string) {
+  const image = new Image();
+  image.crossOrigin = 'anonymous';
+  image.src = src;
+  await image.decode();
+  return image;
+}
+
+/** Dessine l'image dans un canevas dont le grand côté ne dépasse pas `max`. */
+function draw(image: HTMLImageElement, max: number, background?: string) {
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, max / Math.max(image.width, image.height));
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  if (background) {
+    context.fillStyle = background;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return { canvas, context };
+}
+
+function encode(canvas: HTMLCanvasElement, type: 'jpeg' | 'png', limit: number) {
+  for (const quality of [0.82, 0.6]) {
+    const data = canvas.toDataURL(`image/${type}`, quality);
+    if (data.length <= limit) return data;
+  }
+  throw new Error('IMAGE_TOO_LARGE');
+}
+
 /**
  * Réduit une image pour l'e-mail : JPEG pour une photo, PNG pour un logo (transparence). Ces deux
  * formats s'affichent dans toutes les messageries, pas le WebP du site.
  */
 export async function toEmailImage(src: string, type: 'jpeg' | 'png' = 'jpeg'): Promise<string> {
   const [max, limit] = type === 'png' ? [400, 200_000] : [1200, 400_000];
-  const image = new Image();
-  image.crossOrigin = 'anonymous';
-  image.src = src;
-  await image.decode();
-  const canvas = document.createElement('canvas');
-  const scale = Math.min(1, max / Math.max(image.width, image.height));
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
-  const context = canvas.getContext('2d')!;
-  if (type === 'jpeg') {
-    // Le JPEG n'a pas de transparence : fond blanc, sinon noir.
-    context.fillStyle = 'white';
-    context.fillRect(0, 0, canvas.width, canvas.height);
+  // Le JPEG n'a pas de transparence : fond blanc, sinon noir.
+  const { canvas } = draw(await load(src), max, type === 'jpeg' ? 'white' : undefined);
+  return encode(canvas, type, limit);
+}
+
+/** Une photo prise ou choisie par le gérant : la version d'origine et, si utile, la corrigée. */
+export type Shot = { original: string; corrected?: string; advice: string };
+
+export async function readShot(src: string): Promise<Shot> {
+  const original = await toEmailImage(src);
+  try {
+    const image = await load(original);
+    const small = draw(image, 900);
+    const stats = photoStats(
+      small.context.getImageData(0, 0, small.canvas.width, small.canvas.height).data,
+      small.canvas.width,
+      small.canvas.height,
+    );
+    const { canvas, context } = draw(image, 1200);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    let corrected: string | undefined;
+    if (fixLight(pixels.data, stats)) {
+      context.putImageData(pixels, 0, 0);
+      corrected = encode(canvas, 'jpeg', 400_000);
+    }
+    return { original, corrected, advice: advice(stats) };
+  } catch {
+    // La correction est un confort : sans elle, la photo part telle quelle.
+    return { original, advice: '' };
   }
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  for (const quality of [0.82, 0.6]) {
-    const data = canvas.toDataURL(`image/${type}`, quality);
-    if (data.length <= limit) return data;
-  }
-  throw new Error('IMAGE_TOO_LARGE');
 }
 
 /** L'aperçu passe par la même composition que l'envoi, avec un client d'exemple. */

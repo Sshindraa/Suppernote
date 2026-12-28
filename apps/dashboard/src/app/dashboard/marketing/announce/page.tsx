@@ -32,9 +32,10 @@ import {
   publishedDishes,
   toEmailImage,
   type Dish,
+  type Shot,
 } from './announce';
 import { MailPreview } from './MailPreview';
-import { PhotoField } from './PhotoField';
+import { DishPhoto } from './DishPhoto';
 import { useSender } from './useSender';
 
 const NO_FLOOR_PLAN = 'Renseignez votre plan de salle : sans lui, l’invitation ne part pas.';
@@ -122,6 +123,10 @@ function Composer({
   const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>({});
   // Par plat : une chaîne vide dit « sans photo », l'absence laisse celle de la carte.
   const [photos, setPhotos] = useState<Record<string, string>>({});
+  // La photo du gérant passe devant celle de la carte et le suit d'un plat à l'autre.
+  const [shot, setShot] = useState<Shot>();
+  const [original, setOriginal] = useState(false);
+  const [reading, setReading] = useState(false);
   const [unavailable, setUnavailable] = useState({ service: '', reason: '' });
   // `slot` : départ différé à 8 h, fixé au moment du toucher ; `null`, l'e-mail part maintenant.
   const [confirming, setConfirming] = useState<{ slot: SendSlot }>();
@@ -154,7 +159,11 @@ function Composer({
   const proposal = dish && validDate ? invitation(dish, date, meal) : { subject: '', body: '' };
   const subject = edits[draftKey]?.subject ?? proposal.subject;
   const body = edits[draftKey]?.body ?? proposal.body;
-  const photo = dish ? photos[dish.key] : undefined;
+  const photo = shot
+    ? (!original && shot.corrected) || shot.original
+    : dish
+      ? photos[dish.key]
+      : undefined;
   const state = unavailable.service === service ? unavailable.reason : '';
   // Sans plan de salle, le serveur retient une invitation qui porte un lien de réservation.
   const closed =
@@ -357,6 +366,24 @@ function Composer({
       <div className="min-w-0">
         {/* Une annonce enregistrée ne change plus : on la renvoie telle quelle. */}
         <fieldset disabled={sending || !!created} className="min-w-0 space-y-8">
+          {/* La photo d'abord : sur téléphone, on part de l'assiette qu'on a devant soi. */}
+          <DishPhoto
+            photo={photo || undefined}
+            shot={shot}
+            original={original}
+            reading={reading}
+            onReading={setReading}
+            onShot={(next) => {
+              setShot(next);
+              setOriginal(false);
+            }}
+            onOriginal={setOriginal}
+            onRemove={() => {
+              setShot(undefined);
+              if (dish) setPhotos((all) => ({ ...all, [dish.key]: '' }));
+            }}
+          />
+
           <div className="space-y-3">
             <h2 className="text-lg font-semibold">Quel plat ?</h2>
             {categories.map((category) => (
@@ -451,15 +478,6 @@ function Composer({
                 />
               </div>
 
-              <div className="space-y-2">
-                <h2 className="text-lg font-semibold">Photo</h2>
-                <PhotoField
-                  key={dish.key}
-                  photo={photo}
-                  onChange={(data) => setPhotos((all) => ({ ...all, [dish.key]: data }))}
-                />
-              </div>
-
               <div className="space-y-3">
                 <h2 className="text-lg font-semibold">À qui ?</h2>
                 <Recipients audience={audience} fill={false} onSelect={setGroupId} />
@@ -508,7 +526,7 @@ function Composer({
             <Button
               size="lg"
               className="rounded-full px-5"
-              disabled={!!problem || audience.loading || sending || !!lock}
+              disabled={!!problem || audience.loading || reading || sending || !!lock}
               onClick={() => setConfirming({ slot: nextSendSlot() })}
             >
               {sending && <Loader2 className="animate-spin" />}
@@ -519,7 +537,9 @@ function Composer({
                 size="lg"
                 variant="outline"
                 className="rounded-full px-5"
-                disabled={!validDate || !!contentProblem || audience.loading || sending || !!lock}
+                disabled={
+                  !validDate || !!contentProblem || audience.loading || reading || sending || !!lock
+                }
                 onClick={() => void saveDraft()}
               >
                 Enregistrer en brouillon

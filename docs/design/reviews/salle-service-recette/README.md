@@ -58,8 +58,8 @@ qui montre le doigt est ajouté à l'enregistrement).
 
 - **Serveur sans la route de vérification** (main, ou retour arrière) : « Vérifier » répond « Vérification
   impossible » et rien n'est conclu. Le serveur fictif est dans ce cas.
-- **Envoi très en retard** : « introuvable » vaut pour l'instant de la lecture. Réinstaller à la même table garde
-  la même clé, sans doublon. Choisir une autre table pendant que le premier envoi voyage encore en ferait deux.
+- **Panneau refermé** : la clé du groupe est oubliée. Un premier envoi qui arriverait ensuite, après une nouvelle
+  installation du même groupe, ferait deux installations.
 - **Serveur, « Annuler »** : sur main, l'annulation échoue sur une vraie base, car le journal d'audit refuse toute
   suppression. Le serveur fictif ne le montre pas. Corrigé dans la même PR séparée.
 - **Serveur, blocage de toute la salle** : reconnu à son texte, faute de code d'erreur (`/scene/complet`).
@@ -84,6 +84,13 @@ le devine plus.
 La route fait l'objet d'une PR séparée. Avec elle, les cas ont été essayés sur la vraie page, avec le vrai service
 et un PostgreSQL jetable, à 390 et 1440 px, sans aucune écriture au moment de « Vérifier » :
 `apres/jamais-arrivee-*.jpg` montre le premier envoi jamais arrivé et la table restée libre.
+
+## Un groupe, une installation
+
+La clé appartient au groupe, pas à la table : changer de table ou de nombre de personnes la garde, un bouton de
+taille en tête de page en crée une nouvelle. Essayé dans la salle dense avec le vrai service (PostgreSQL jetable),
+à 390 et 1440 px, premier envoi vers E4 reçu après le choix d'E10, puis avant : une seule installation dans les
+deux cas. « Annuler » disparaît dès que l'installation est déplacée, terminée ou modifiée.
 
 ## Trois gestes à faire essayer à un chef de rang, sans lui dire où toucher
 

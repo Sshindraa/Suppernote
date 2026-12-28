@@ -34,6 +34,7 @@ import { L16EndianProbe, WidebandProbe } from './wideband';
 import { logger } from '../../../shared/logger/pino';
 import { captureException } from '../../../shared/sentry/client';
 import { writeDebugLog } from './debug-log';
+import { describeTranscript } from './pii-redact';
 import { persistSttCall, persistLatencyTrace } from './session-persistence';
 import { speakTtsStreamed } from './tts-handler';
 import { logAudioOutSummary } from './outbound-audio';
@@ -380,7 +381,9 @@ export function handleTelnyxMessage(
       greetingPromise
         .then((greeting) => {
           session.greetingText = greeting;
-          writeDebugLog(`[stream] Speaking greeting: "${greeting}"`);
+          writeDebugLog(
+            `[stream] Speaking greeting ${JSON.stringify(describeTranscript(greeting))}`,
+          );
           return speakTtsStreamed(session, greeting);
         })
         .then(async () => {

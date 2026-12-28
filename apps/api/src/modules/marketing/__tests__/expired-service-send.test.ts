@@ -239,7 +239,6 @@ function world(options: World = {}) {
         ),
     },
     reservation: {
-      findFirst: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue(
         (options.booked ?? []).map((iso, i) => ({
           id: `r${i}`,

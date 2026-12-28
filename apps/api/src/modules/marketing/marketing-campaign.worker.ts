@@ -746,9 +746,9 @@ export async function processMarketingCampaignJob(
   });
   // Réservations, doublons et invitations récentes relus au départ. Une lecture en échec lève :
   // rien ne part.
-  const recheck = async (customerIds: string[]) => {
+  const recheck = (customerIds: string[]) => {
     const at = validNow(dependencies.now());
-    const verdict = await checkRecipientEligibility({
+    return checkRecipientEligibility({
       restaurantId: campaign.restaurantId,
       channel: campaign.channel,
       customerIds,
@@ -759,7 +759,6 @@ export async function processMarketingCampaignJob(
       avoid,
       now: at,
     });
-    return { ...verdict, at };
   };
   let processed = 0;
   let accepted = 0;
@@ -837,8 +836,8 @@ export async function processMarketingCampaignJob(
       log.warn({ campaignId: campaign.id, reason: nothingToBook }, 'marketing campaign stopped');
       break;
     }
-    let verdict = await recheck(messages.map((message) => message.customer.id));
-    for (const [index, message] of messages.entries()) {
+    const verdict = await recheck(messages.map((message) => message.customer.id));
+    for (const message of messages) {
       const current = await dependencies.db.marketingCampaign.findFirst({
         where: { id: campaign.id, restaurantId: campaign.restaurantId },
         select: { status: true },
@@ -851,15 +850,10 @@ export async function processMarketingCampaignJob(
         break;
       }
       if (await haltIfDue()) break;
-      // Une réservation prise depuis la relecture du lot : le reste du lot est relu.
-      const newBooking = await dependencies.db.reservation.findFirst({
-        where: { restaurantId: campaign.restaurantId, createdAt: { gte: verdict.at } },
-        select: { id: true },
-      });
-      if (newBooking) {
-        verdict = await recheck(messages.slice(index).map((next) => next.customer.id));
-      }
       const currentCustomer = message.customer;
+      // Relue pour cette personne, avant de réserver son message : une réservation prise, déplacée ou
+      // rétablie pendant l'envoi l'écarte.
+      const latestCheck = await recheck([currentCustomer.id]);
       const claim = await claimUnlessSolicited(dependencies, {
         restaurantId: campaign.restaurantId,
         campaignId: campaign.id,
@@ -920,7 +914,8 @@ export async function processMarketingCampaignJob(
           });
           continue;
         }
-        const refusal = verdict.refused.get(currentCustomer.id);
+        const refusal =
+          verdict.refused.get(currentCustomer.id) ?? latestCheck.refused.get(currentCustomer.id);
         if (refusal) {
           await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
             errorCode: refusal,

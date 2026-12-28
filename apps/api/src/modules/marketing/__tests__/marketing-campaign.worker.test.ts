@@ -82,7 +82,7 @@ function makeDependencies() {
     },
     customerConsent: { findFirst: vi.fn().mockResolvedValue(null) },
     customer: { findMany: vi.fn(), findFirst: vi.fn().mockResolvedValue({ id: 'customer-1' }) },
-    reservation: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn() },
+    reservation: { findMany: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(0),
     $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(db)),
   } as unknown as PrismaClient;

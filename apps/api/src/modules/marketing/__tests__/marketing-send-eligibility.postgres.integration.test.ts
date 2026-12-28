@@ -250,6 +250,62 @@ describe.skipIf(!run)('Règles d’éligibilité au départ, sur PostgreSQL', ()
     expect(sent).toEqual([other!.email]);
   });
 
+  it.each([
+    ['déplacée depuis un autre jour', 'fiche', {}],
+    ['déplacée, sans fiche, au téléphone avec des points', 'telephone', {}],
+    ['rétablie après une annulation', 'fiche', { state: 'CANCELLED', status: 'CANCELLED' }],
+  ] as const)(
+    'une réservation %s pendant l’envoi écarte la personne pas encore appelée',
+    async (_cas, identity, initial) => {
+      const people = await clients(3);
+      const day =
+        'state' in initial ? thursday.targetServiceStart : new Date(NOW.getTime() + 25 * DAY);
+      const bookings = new Map<string, string>();
+      for (const person of people) {
+        const { phone } = await prisma.customer.findUniqueOrThrow({ where: { id: person.id } });
+        const { id } = await prisma.reservation.create({
+          data: {
+            restaurantId,
+            ...(identity === 'fiche'
+              ? { customerId: person.id }
+              : { customerPhone: `0${phone.slice(3)}`.replace(/(\d\d)(?=\d)/g, '$1.') }),
+            customerName: 'Fictif',
+            partySize: 2,
+            reservedAt: day,
+            startsAt: day,
+            endsAt: new Date(day.getTime() + 2 * 3_600_000),
+            createdAt: new Date(NOW.getTime() - 30 * DAY),
+            ...initial,
+          },
+        });
+        bookings.set(person.email, id);
+      }
+      let moved = '';
+      onSend = async (to) => {
+        if (sent.length > 1) return;
+        moved = people.find((person) => person.email !== to)!.email;
+        await prisma.reservation.update({
+          where: { id: bookings.get(moved)! },
+          data: {
+            state: 'CONFIRMED',
+            status: 'CONFIRMED',
+            reservedAt: thursday.targetServiceStart,
+            startsAt: thursday.targetServiceStart,
+          },
+        });
+      };
+      const id = await campaign(people, thursday);
+
+      await send(id);
+
+      expect(sent).toHaveLength(2);
+      expect(sent).not.toContain(moved);
+      expect((await outcomes(id)).get(people.find((p) => p.email === moved)!.id)).toBe(
+        'ALREADY_BOOKED',
+      );
+    },
+  );
+
   it('remplissage : attendu à quelques jours près, écarté ; relance : déjà attendu, écarté', async () => {
     const [near, later, free] = await clients(3);
     await book(near!.id, new Date(thursday.targetServiceStart.getTime() + 3 * DAY));

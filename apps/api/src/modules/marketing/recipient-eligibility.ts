@@ -58,8 +58,8 @@ export function avoidRuleFor(campaign: {
 
 /**
  * Fiches, réservations et invitations utiles. Pour un petit lot (le départ), seulement les fiches des
- * destinataires et de leurs doubles d'adresse, leur historique, et toutes les réservations à partir
- * de `bookedFrom` : un téléphone saisi autrement y est encore reconnu.
+ * destinataires et de leurs doubles d'adresse, leur historique, et les réservations à partir de
+ * `bookedFrom` qui portent leur numéro ou leur adresse.
  */
 async function loadRecipientData(
   restaurantId: string,
@@ -108,16 +108,23 @@ async function loadRecipientData(
     : [];
   const customers = [...asked, ...twins];
   const ids = customers.map((row) => row.id);
+  // Une réservation sans fiche, ou rattachée à une autre : retrouvée par la fin du numéro ou par
+  // l'adresse, puis jugée exactement comme les autres. La base trie, pour ne pas tout relire.
+  const tails = customers
+    .map((row) => row.phone.replace(/\D/g, '').slice(-9))
+    .filter((tail) => tail.length >= 6);
+  const matched = await db.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM reservations
+    WHERE restaurant_id = ${restaurantId}
+      AND (reserved_at >= ${bookedFrom} OR starts_at >= ${bookedFrom})
+      AND (right(regexp_replace(customer_phone, '[^0-9]', '', 'g'), 9) = ANY(${tails}::text[])
+        OR lower(btrim(customer_email)) = ANY(${emails}::text[]))`;
   const [found, contacts] = await Promise.all([
     db.reservation.findMany({
       where: {
         restaurantId,
         ...reservations,
-        OR: [
-          { customerId: { in: ids } },
-          { reservedAt: { gte: bookedFrom } },
-          { startsAt: { gte: bookedFrom } },
-        ],
+        OR: [{ customerId: { in: ids } }, { id: { in: matched.map((row) => row.id) } }],
       },
       select: reservationSelect,
     }),

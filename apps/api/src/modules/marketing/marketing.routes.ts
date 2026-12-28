@@ -65,6 +65,7 @@ import {
 } from './marketing-unsubscribe.page';
 import {
   getMarketingCampaignReport,
+  getMarketingRevenueSummary,
   marketingCampaignReportToCsv,
 } from './marketing-report.service';
 import { getMarketingProviderReadiness } from './marketing-provider.service';
@@ -130,6 +131,7 @@ const photoDataUrl = z
   .string()
   .max(400_000)
   .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/);
+const TargetServiceSchema = z.object({ date: z.iso.date(), service: z.enum(['midi', 'soir']) });
 const CampaignCreateSchema = z.object({
   name: z.string().trim().min(1).max(100),
   objective: z.string().trim().min(1).max(120),
@@ -140,7 +142,7 @@ const CampaignCreateSchema = z.object({
   scheduledAt: z.coerce.date().nullable().optional(),
   timezone: z.string().trim().min(1).max(80).optional(),
   /// Service annoncé : sa fenêtre arrête l'envoi une fois le service complet ou passé.
-  targetService: z.object({ date: z.iso.date(), service: z.enum(['midi', 'soir']) }).optional(),
+  targetService: TargetServiceSchema.optional(),
   photo: photoDataUrl.optional(),
   /** Identité de la maison, telle que relue à l'écran. */
   house: z
@@ -170,6 +172,9 @@ const CampaignUpdateSchema = z
     bodyTemplate: z.string().trim().min(1).max(10_000).optional(),
     scheduledAt: z.coerce.date().nullable().optional(),
     timezone: z.string().trim().min(1).max(80).optional(),
+    /// Nouveau service annoncé : refusé sans `contentReviewed`, quand le gérant a relu le message.
+    targetService: TargetServiceSchema.optional(),
+    contentReviewed: z.boolean().optional(),
   })
   .refine((body) => Object.keys(body).length > 0, { message: 'at least one field is required' });
 
@@ -310,6 +315,9 @@ const CAMPAIGN_CONFLICT_MESSAGES: Record<string, string> = {
     'Les campagnes partent entre 8 h et 20 h. Programmez l’envoi dans ce créneau.',
   CAMPAIGN_NOT_EDITABLE: 'Cette campagne ne peut plus être modifiée.',
   CAMPAIGN_AUDIENCE_FROZEN: 'Les destinataires de cette campagne ne peuvent plus changer.',
+  CAMPAIGN_REVIEW_REQUIRED: 'Relisez le message avant de choisir ce nouveau service.',
+  TARGET_SERVICE_ENDED:
+    'Le service annoncé est passé, ou le sera à l’heure d’envoi. Choisissez un service à venir et relisez le message.',
   CAMPAIGN_TEST_NO_RECIPIENT:
     'Aucune adresse e-mail valide n’est enregistrée pour votre restaurant.',
   CAMPAIGN_TEST_FAILED: 'Le message de test n’est pas parti. Réessayez dans quelques minutes.',
@@ -724,7 +732,12 @@ export async function marketingRoutes(app: FastifyInstance) {
         const campaign = await updateMarketingCampaign({
           restaurantId: request.restaurantId!,
           campaignId: id,
-          changes: body,
+          changes: {
+            ...body,
+            targetService:
+              body.targetService &&
+              serviceWindow(body.targetService.date, body.targetService.service),
+          },
         });
         return reply.send({ data: campaign });
       } catch (error) {
@@ -807,6 +820,11 @@ export async function marketingRoutes(app: FastifyInstance) {
       }
     },
   );
+
+  // Total de toutes les campagnes, sans double comptage.
+  app.get('/marketing/revenue', { preHandler: requireMarketingAttribution }, async (request) => ({
+    data: await getMarketingRevenueSummary({ restaurantId: request.restaurantId! }),
+  }));
 
   app.get(
     '/marketing/campaigns/:id/report',

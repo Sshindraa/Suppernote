@@ -17,7 +17,6 @@ import { constat, issue } from './monde';
 
 const MARDI_10H = m.paris('2030-03-12', '10:00');
 const JEUDI_10H = m.paris(m.JEUDI, '10:00');
-const VENDREDI_10H = m.paris('2030-03-15', '10:00');
 
 beforeEach(() => {
   m.horloge(m.LUNDI_10H);
@@ -136,7 +135,6 @@ it('11 acceptés, 1 incertain, 16 non envoyés, puis reprise en brouillon', asyn
     { accepted: 11, toVerify: 1, notSent: 16 },
   );
 
-  const dejaVus = new Set(m.fauxResend.appels.map((appel) => appel.to));
   const reprise = await m.gerant(restaurant, 'POST', `/marketing/campaigns/${id}/resume`, {});
   const seconde = await m.gerant(restaurant, 'POST', `/marketing/campaigns/${id}/resume`, {});
   const copie = reprise.corps.data;
@@ -153,28 +151,8 @@ it('11 acceptés, 1 incertain, 16 non envoyés, puis reprise en brouillon', asyn
       reponses: [201, 409],
       statut: 'DRAFT',
       destinataires: 16,
-      serviceVise: null,
+      serviceVise: '2030-03-13T23:00:00.000Z',
       texteEncoreDate: true,
-    },
-  );
-
-  m.fauxResend.remettre();
-  await m.programmer(restaurant, copie.id, VENDREDI_10H);
-  await m.laisserPartir(copie.id, VENDREDI_10H);
-  constat(
-    'LIMITE : programmé vendredi sans relire, l’e-mail annonce encore « Jeudi midi »',
-    {
-      ...(await issue(copie.id)),
-      dejaAppeles: m.fauxResend.appels.filter((appel) => dejaVus.has(appel.to)).length,
-      jeudiMidi: m.fauxResend.appels.every((appel) => appel.html.includes('Jeudi midi')),
-    },
-    {
-      appels: 16,
-      messages: { ACCEPTED: 16 },
-      campagne: 'SENT',
-      motif: null,
-      dejaAppeles: 0,
-      jeudiMidi: true,
     },
   );
 });

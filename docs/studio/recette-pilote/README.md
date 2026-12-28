@@ -17,7 +17,7 @@ Les deux essais sont indépendants. Un gérant peut préparer et programmer son 
 bash docs/studio/recette-pilote/rejouer.sh
 ```
 
-Ajoutez `chaine`, `departs`, `essai` ou `rythme` pour une seule partie. Il faut Postgres 16, Redis, Node et les paquets du dépôt. Le script crée une base et un Redis neufs sur des ports libres, puis les efface. Il ne lit aucun `.env`. Les comptes attendus et observés sont réécrits dans [`comptes/`](comptes/).
+Ajoutez `chaine`, `departs`, `essai`, `reprise`, `rapport` ou `rythme` pour une seule partie. Il faut Postgres 16, Redis, Node et les paquets du dépôt. Le script crée une base et un Redis neufs sur des ports libres, puis les efface. Il ne lit aucun `.env`. Les comptes attendus et observés sont réécrits dans [`comptes/`](comptes/).
 
 ## Ce que la recette prouve, et ce qu'elle simule
 
@@ -66,10 +66,10 @@ Resend [ne signale une plainte qu'après une livraison](https://resend.com/docs/
 
 ## Limites reproduites, non corrigées
 
-- **Texte périmé.** Un brouillon repris après le service perd sa cible mais garde « Jeudi midi ». Programmé sans relecture, il part tel quel. Voir l'arbitrage 3.
+- **Texte périmé.** Un brouillon repris ne part plus sans nouveau service relu ([lot 2](REPRISE.md)), mais le texte lui-même n'est pas vérifié.
 - **Prix et photo.** Un brouillon repris plus tard n'est pas comparé à la carte publiée, et le droit d'utiliser une photo n'est pas enregistré. Constat de l'agent chargé de l'invitation, non rejoué ici. Pendant l'essai, relisez le prix juste avant l'envoi et n'utilisez que vos propres photos.
 - **Disponibilité.** Elle est vérifiée pour deux couverts. Un groupe de quatre peut recevoir l'annonce sans pouvoir réserver.
-- **Revenu.** Il vaut 0, estimé comme confirmé, pour une réservation web. Ne le lisez pas pendant le pilote.
+- **Revenu.** Une réservation web n'a pas de montant. Le rapport le dit désormais (`revenueCoverage`, [lot 3](REVENU-ET-TEST.md)), mais l'écran affiche encore 0 € : ne lisez pas ce chiffre pendant le pilote.
 - **Hors essai.** Les envois demandent `MARKETING_SENDS_ALL_RESTAURANTS=true` ; une liste d'adresses absente ne filtre alors rien. Pendant un essai, elle ferme tout.
 - **Annonce sans service visé.** Le contrôle de la page dépubliée ne s'y applique pas. Le pilote utilise une annonce qui vise un service.
 
@@ -116,4 +116,4 @@ Pendant le pilote, le rythme reste une observation : aucun message au gérant n'
 
 1. **Livrer les quatre corrections, puis ouvrir une fenêtre d'essai ?** Recommandé : oui, sur staging d'abord, puis une fenêtre courte en production, sans toucher au profil de livraison.
 2. **Garder les relevés 126 jours, avec effacement au retrait ?** Recommandé : oui. La purge s'écrit ensuite, avant tout relevé réel.
-3. **Refuser la reprise d'une annonce dont le service est passé tant que son texte est inchangé ?** Recommandé : oui. Le produit demande une relecture sans interpréter le texte. D'ici là, le pilote interdit cette reprise.
+3. **Reprise d'une annonce expirée.** Décidé le 28 décembre : elle sert de modèle et exige un nouveau service, relu. Voir le [lot 2](REPRISE.md).

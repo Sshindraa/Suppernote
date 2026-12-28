@@ -5,6 +5,20 @@ import { HOLDOUT_INCLUSION_REASON, STOPPED_SERVICE_CODES } from './marketing-cam
 import { HOLDOUT_MIN_CUSTOMERS } from './fill-service.service';
 import { TIER_PROBABILITY, type FillTier } from './fill-targeting';
 
+/**
+ * Revenu des visites honorées **associées** à une invitation : une association, jamais la preuve
+ * que la campagne a provoqué la vente.
+ */
+export type MarketingRevenueCoverage = {
+  visits: number;
+  pricedVisits: number;
+  /** Tickets de caisse, sinon montant confirmé sur la réservation. `null` : inconnu, pas zéro. */
+  amount: number | null;
+  /** Part encaissée : tickets de caisse seuls, nets des remboursements. `null` sans ticket. */
+  collectedAmount: number | null;
+  status: 'NO_VISIT' | 'NOT_REPORTED' | 'PARTIAL' | 'COMPLETE';
+};
+
 export type MarketingCampaignReport = {
   campaign: {
     id: string;
@@ -37,6 +51,12 @@ export type MarketingCampaignReport = {
     activeConversions: number;
     estimatedRevenue: number;
     confirmedRevenue: number;
+    /**
+     * Revenu réel des visites honorées, dont les deux champs ci-dessus ne disent pas s'il manque.
+     * Un ticket de caisse rapproché, net des remboursements, sinon le montant confirmé. `amount` est
+     * `null` quand aucune visite n'est chiffrée : ce n'est pas zéro.
+     */
+    revenueCoverage: MarketingRevenueCoverage;
   };
   cost: {
     amount: number | null;
@@ -83,6 +103,10 @@ export function marketingCampaignReportToCsv(report: MarketingCampaignReport): s
     ['confirmed_revenue_eur', report.attribution.confirmedRevenue],
     ['cost_eur', report.cost.amount],
     ['cost_status', report.cost.status],
+    ['visits_priced', report.attribution.revenueCoverage.pricedVisits],
+    ['visits_priced_revenue_eur', report.attribution.revenueCoverage.amount],
+    ['visits_priced_status', report.attribution.revenueCoverage.status],
+    ['visits_collected_revenue_eur', report.attribution.revenueCoverage.collectedAmount],
   ];
   return `\uFEFFmetric,value\n${rows.map(([metric, value]) => `${csvCell(metric)},${csvCell(value)}`).join('\n')}\n`;
 }
@@ -91,6 +115,106 @@ function amount(value: Prisma.Decimal | number | null | undefined): number {
   if (value === null || value === undefined) return 0;
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/** Mêmes tickets que le suivi des réservations web (`web-booking-metrics.ts`). */
+const visitRevenueSelect = (restaurantId: string) => ({
+  isTest: true,
+  confirmedRevenue: true,
+  reservationCheckMatches: {
+    where: {
+      restaurantId,
+      status: 'MATCHED',
+      posCheck: { restaurantId, closedAt: { not: null }, currency: 'EUR' },
+    },
+    select: { posCheck: { select: { id: true, total: true, refundedAmount: true } } },
+  },
+});
+
+/**
+ * Revenu unique de toutes les campagnes : chaque réservation et chaque ticket une seule fois.
+ * Ne jamais additionner les rapports de campagne, qui comptent chacun le ticket entier.
+ */
+export async function getMarketingRevenueSummary(args: {
+  restaurantId: string;
+}): Promise<MarketingRevenueCoverage> {
+  const reservations = await db.reservation.findMany({
+    where: {
+      restaurantId: args.restaurantId,
+      marketingConversions: {
+        some: {
+          active: true,
+          conversionType: MarketingConversionType.RESERVATION_HONORED,
+          campaign: { restaurantId: args.restaurantId },
+        },
+      },
+    },
+    select: { id: true, ...visitRevenueSelect(args.restaurantId) },
+  });
+  return revenueCoverage(
+    reservations.map((reservation) => ({
+      customerId: reservation.id,
+      reservationId: reservation.id,
+      conversionType: MarketingConversionType.RESERVATION_HONORED,
+      active: true,
+      reservation,
+    })),
+  );
+}
+
+type VisitRevenue = {
+  isTest?: boolean;
+  confirmedRevenue: Prisma.Decimal | null;
+  reservationCheckMatches?: {
+    posCheck: { id: string; total: Prisma.Decimal; refundedAmount: Prisma.Decimal };
+  }[];
+};
+
+function revenueCoverage(
+  conversions: {
+    customerId: string;
+    reservationId: string | null;
+    conversionType: MarketingConversionType;
+    active: boolean;
+    reservation: VisitRevenue | null;
+  }[],
+): MarketingRevenueCoverage {
+  const visits = new Map<string, VisitRevenue | null>();
+  for (const { active, conversionType, reservationId, customerId, reservation } of conversions) {
+    if (reservation?.isTest) continue;
+    if (active && conversionType === MarketingConversionType.RESERVATION_HONORED) {
+      visits.set(reservationId ?? customerId, reservation);
+    }
+  }
+  // Un ticket partagé par deux visites les chiffre toutes les deux, mais ne compte qu'une fois.
+  const checks = new Map<string, Prisma.Decimal>();
+  let total = new Prisma.Decimal(0);
+  let pricedVisits = 0;
+  for (const visit of visits.values()) {
+    const matches = visit?.reservationCheckMatches ?? [];
+    for (const { posCheck } of matches) {
+      checks.set(posCheck.id, posCheck.total.minus(posCheck.refundedAmount));
+    }
+    const confirmed = matches.length ? null : (visit?.confirmedRevenue ?? null);
+    if (confirmed !== null) total = total.plus(confirmed);
+    if (matches.length || confirmed !== null) pricedVisits++;
+  }
+  let collected = new Prisma.Decimal(0);
+  for (const net of checks.values()) collected = collected.plus(net);
+  total = total.plus(collected);
+  return {
+    visits: visits.size,
+    pricedVisits,
+    amount: pricedVisits ? Number(total.toFixed(2)) : null,
+    collectedAmount: checks.size ? Number(collected.toFixed(2)) : null,
+    status: !visits.size
+      ? 'NO_VISIT'
+      : !pricedVisits
+        ? 'NOT_REPORTED'
+        : pricedVisits < visits.size
+          ? 'PARTIAL'
+          : 'COMPLETE',
+  };
 }
 
 function increment(target: Record<string, number>, key: string): void {
@@ -154,7 +278,9 @@ export async function getMarketingCampaignReport(args: {
         reservationId: true,
         conversionType: true,
         active: true,
-        reservation: { select: { estimatedRevenue: true, confirmedRevenue: true } },
+        reservation: {
+          select: { estimatedRevenue: true, ...visitRevenueSelect(args.restaurantId) },
+        },
       },
     }),
   ]);
@@ -295,6 +421,7 @@ export async function getMarketingCampaignReport(args: {
       activeConversions,
       estimatedRevenue: Number(estimatedRevenue.toFixed(2)),
       confirmedRevenue: Number(confirmedRevenue.toFixed(2)),
+      revenueCoverage: revenueCoverage(conversions ?? []),
     },
     cost: {
       amount: pricedUsage > 0 ? Number(usageCost.toFixed(6)) : null,

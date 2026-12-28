@@ -1,4 +1,4 @@
-import { marketingEmailFooter, toMarketingHtml, type HouseMail } from '@suppernote/shared';
+import { type HouseMail } from '@suppernote/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   MarketingCampaignStatus,
@@ -13,7 +13,10 @@ import {
   compileCustomerSegmentWhere,
   parseCustomerSegmentDefinition,
 } from '../customers/customer-segment.service';
+import type { ServiceWindow } from './fill-forecast';
+import { composeMarketingEmail } from './marketing-email';
 import { marketingPilot, outsideMarketingPilot } from './marketing-pilot';
+import { hasServiceEnded } from './service-send-window';
 import { buildMarketingUnsubscribeUrl } from './marketing-unsubscribe.service';
 import { loadOptedOutCustomerIds } from './marketing-opt-out.service';
 import {
@@ -168,6 +171,24 @@ export function usesReservationLink(template: string): boolean {
   return /{{\s*reservationLink\s*}}/.test(template);
 }
 
+/** Nom du client pour un message ; vide s'il est inconnu (« Client » est posé par un appel sans nom). */
+export function templateCustomer(name: string | null | undefined) {
+  const known = name?.trim().replace(/^client$/i, '') ?? '';
+  return { firstName: known.split(/\s+/)[0], name: known };
+}
+
+/** Sans nom, la salutation s'en passe : « Bonjour, », jamais « Bonjour client, ». */
+function withoutMissingName(template: string, { customer }: MarketingTemplateContext): string {
+  if (customer.name) return template;
+  const name = String.raw`{{\s*customer\.(?:firstName|name)\s*}}`;
+  return template
+    .replace(
+      new RegExp(String.raw`^[^\S\n]*${name}[^\S\n]*,?[^\S\n]*(\S?)`, 'gm'),
+      (_, next: string) => next.toUpperCase(),
+    )
+    .replace(new RegExp(String.raw`[^\S\n]*${name}`, 'g'), '');
+}
+
 export function renderMarketingTemplate(
   template: string,
   context: MarketingTemplateContext,
@@ -179,14 +200,15 @@ export function renderMarketingTemplate(
     reservationLink: context.reservationLink,
     unsubscribeUrl: context.unsubscribeUrl,
   };
-  return template.replace(/{{\s*([a-zA-Z][a-zA-Z0-9.]*)\s*}}/g, (_match, key: string) => {
-    const value = values[key];
-    if (value === undefined) throw new Error(`template variable has no value: ${key}`);
-    return value;
-  });
+  return withoutMissingName(template, context).replace(
+    /{{\s*([a-zA-Z][a-zA-Z0-9.]*)\s*}}/g,
+    (_match, key: string) => {
+      const value = values[key];
+      if (value === undefined) throw new Error(`template variable has no value: ${key}`);
+      return value;
+    },
+  );
 }
-
-export { marketingEmailFooter };
 
 export function buildMarketingReservationLink(
   slug: string | null | undefined,
@@ -716,19 +738,15 @@ function previewContext(
   context: MarketingTemplateContext;
   usedFallbackCustomer: boolean;
 } {
-  const normalizedName = customerName?.trim() || '';
-  const firstName = normalizedName.split(/\s+/)[0] || 'Client';
+  const customer = templateCustomer(customerName);
   return {
     context: {
-      customer: {
-        firstName,
-        name: normalizedName || 'Client de démonstration',
-      },
+      customer,
       restaurant: { name: restaurantName || 'Votre restaurant' },
       reservationLink: 'https://suppernote.com/book/preview?campaignPreview=1',
       unsubscribeUrl: 'https://suppernote.com/marketing/unsubscribe?token=preview',
     },
-    usedFallbackCustomer: !normalizedName,
+    usedFallbackCustomer: !customer.name,
   };
 }
 
@@ -854,7 +872,8 @@ export async function testMarketingCampaign(args: {
 
 /**
  * Envoie un vrai exemplaire de test à l'adresse du gérant. Aucun message de campagne n'est créé et
- * aucun client n'est touché ; les liens sont ceux de l'aperçu, donc sans effet.
+ * aucun client n'est touché. Même composition que l'envoi, photo et logo compris ; les liens sont ceux
+ * de l'aperçu, donc sans effet.
  */
 export async function sendMarketingCampaignTest(args: {
   restaurantId: string;
@@ -865,10 +884,13 @@ export async function sendMarketingCampaignTest(args: {
   if (outsideMarketingPilot(args.restaurantId, 'EMAIL')) throw new Error('CAMPAIGN_TEST_FAILED');
   const from = env.MARKETING_EMAIL_FROM;
   if (!from) throw new Error('CAMPAIGN_TEST_FAILED');
-  const restaurant = await db.restaurant.findUnique({
-    where: { id: args.restaurantId },
-    select: { name: true, managerEmail: true, formattedAddress: true },
-  });
+  const [restaurant, visual] = await Promise.all([
+    db.restaurant.findUnique({
+      where: { id: args.restaurantId },
+      select: { name: true, managerEmail: true, formattedAddress: true },
+    }),
+    db.marketingCampaignVisual.findUnique({ where: { campaignId: campaign.id } }),
+  ]);
   const to = normalizeCustomerEmail(restaurant?.managerEmail ?? '');
   if (!restaurant || !to) throw new Error('CAMPAIGN_TEST_NO_RECIPIENT');
   const allowlist = marketingRecipientAllowlist();
@@ -877,9 +899,12 @@ export async function sendMarketingCampaignTest(args: {
   const result = await sendEmail({
     to,
     subject: `[Test] ${render.subject ?? restaurant.name}`,
-    html: toMarketingHtml(`${render.body}\n\n${marketingEmailFooter(restaurant)}`, {
-      [links.reservationLink]: 'Réserver une table',
-      [links.unsubscribeUrl]: 'Se désinscrire',
+    ...composeMarketingEmail({
+      body: render.body,
+      visual,
+      restaurant,
+      reservationUrl: links.reservationLink,
+      unsubscribeUrl: links.unsubscribeUrl,
     }),
     from: marketingFromHeader(restaurant.name, from),
     replyTo: to,
@@ -894,6 +919,9 @@ export async function sendMarketingCampaignTest(args: {
   return { sentTo: to };
 }
 
+/** Posé sur chaque destinataire d'un brouillon repris : la campagne d'origine. Cette liste ne se recalcule pas. */
+export const RESUMED_FROM = 'resumedFromCampaignId';
+
 export type MarketingCampaignUpdateInput = {
   name?: string;
   objective?: string;
@@ -903,6 +931,9 @@ export type MarketingCampaignUpdateInput = {
   bodyTemplate?: string;
   scheduledAt?: Date | null;
   timezone?: string;
+  /** Nouveau service annoncé ; exige `contentReviewed`, le gérant ayant relu le message pour lui. */
+  targetService?: ServiceWindow;
+  contentReviewed?: boolean;
 };
 
 /**
@@ -938,6 +969,21 @@ export async function updateMarketingCampaign(args: {
   }
   // L'accord et les coordonnées dépendent du canal : en changer recalcule aussi l'audience.
   const audienceChanged = segmentChanged || channelChanged;
+  if (audienceChanged) {
+    // La liste d'une reprise écarte les personnes déjà ou peut-être jointes : la refaire les ramènerait.
+    const member = await db.campaignAudienceMember.findFirst({
+      where: { campaignId: campaign.id },
+      select: { snapshot: true },
+    });
+    if ((member?.snapshot as Prisma.JsonObject | null)?.[RESUMED_FROM]) {
+      throw new Error('CAMPAIGN_AUDIENCE_FROZEN');
+    }
+  }
+  const { targetService } = args.changes;
+  if (targetService) {
+    if (!args.changes.contentReviewed) throw new Error('CAMPAIGN_REVIEW_REQUIRED');
+    assertServiceAhead(targetService, await restaurantTimezone(args.restaurantId), new Date());
+  }
   const nextSegmentId = args.changes.segmentId ?? campaign.segmentId ?? undefined;
   const nextBody = args.changes.bodyTemplate ?? campaign.bodyTemplate;
   const nextSubject = args.changes.subject === undefined ? campaign.subject : args.changes.subject;
@@ -998,6 +1044,10 @@ export async function updateMarketingCampaign(args: {
         bodyTemplate: content.bodyTemplate,
         scheduledAt: nextScheduledAt,
         timezone: nextTimezone,
+        ...(targetService && {
+          targetServiceStart: targetService.start,
+          targetServiceEnd: targetService.end,
+        }),
         ...(audienceChanged
           ? {
               segmentId: nextSegmentId,
@@ -1167,6 +1217,14 @@ export function withinSendHours(
  * shortcut: e-mail seulement, les liens signés rendent les SMS trop longs ; rouvrir le SMS avec des
  * liens courts et l'accord du fournisseur.
  */
+async function restaurantTimezone(id: string): Promise<string | undefined> {
+  return (await db.restaurant.findUnique({ where: { id }, select: { timezone: true } }))?.timezone;
+}
+
+function assertServiceAhead(target: ServiceWindow, timezone: string | undefined, at: Date): void {
+  if (hasServiceEnded(target, timezone, at)) throw new Error(TARGET_SERVICE_ENDED);
+}
+
 async function assertCampaignCanLaunch(campaign: MarketingCampaign, sendAt: Date): Promise<void> {
   if (campaign.status === MarketingCampaignStatus.DRAFT && campaign.audienceCount < 1) {
     throw new Error('AUDIENCE_EMPTY');
@@ -1174,11 +1232,10 @@ async function assertCampaignCanLaunch(campaign: MarketingCampaign, sendAt: Date
   if (campaign.channel === MarketingChannel.SMS || campaign.channel === MarketingChannel.WHATSAPP) {
     throw new Error('CAMPAIGN_CHANNEL_NOT_OPEN');
   }
-  const restaurant = await db.restaurant.findUnique({
-    where: { id: campaign.restaurantId },
-    select: { timezone: true },
-  });
-  if (!withinSendHours(campaign.timezone, restaurant?.timezone, sendAt)) {
+  const timezone = await restaurantTimezone(campaign.restaurantId);
+  const { targetServiceStart: start, targetServiceEnd: end } = campaign;
+  if (start && end) assertServiceAhead({ start, end }, timezone, sendAt);
+  if (!withinSendHours(campaign.timezone, timezone, sendAt)) {
     throw new Error(CAMPAIGN_OUTSIDE_HOURS);
   }
 }

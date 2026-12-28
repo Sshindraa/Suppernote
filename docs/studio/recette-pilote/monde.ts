@@ -193,7 +193,12 @@ Se désinscrire : {{unsubscribeUrl}}`;
 /** Annonce gardée en brouillon, par les routes de « Annoncer un plat ». */
 export async function brouillon(
   restaurant: Restaurant,
-  options: { texte?: string; service?: { date: string; service: 'midi' | 'soir' } | null } = {},
+  options: {
+    texte?: string;
+    service?: { date: string; service: 'midi' | 'soir' } | null;
+    photo?: string;
+    house?: object;
+  } = {},
 ) {
   const segment = await gerant(restaurant, 'POST', '/marketing/segments', {
     name: `Habitués ${randomUUID().slice(0, 8)}`,
@@ -211,6 +216,8 @@ export async function brouillon(
     segmentId: segment.corps.data.id,
     subject: 'Jeudi midi, la blanquette à 17 €',
     bodyTemplate: options.texte ?? TEXTE,
+    photo: options.photo,
+    house: options.house,
     ...(options.service === null
       ? {}
       : { targetService: options.service ?? { date: JEUDI, service: 'midi' } }),

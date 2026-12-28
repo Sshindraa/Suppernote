@@ -28,13 +28,13 @@ import {
   type StoppedServiceCode,
   renderMarketingTemplate,
   usesReservationLink,
-  marketingEmailFooter,
   marketingFromHeader,
   marketingRecipientAllowlist,
+  templateCustomer,
   withinSendHours,
 } from './marketing-campaign.service';
+import { composeMarketingEmail } from './marketing-email';
 import { outsideMarketingPilot } from './marketing-pilot';
-import { houseMailHtml, toMarketingHtml, type HouseMail } from '@suppernote/shared';
 import { selectVipReactivation } from './vip-reactivation';
 import { targetServiceTableStop } from './fill-service.service';
 import { targetServiceCheck } from './service-send-window';
@@ -428,9 +428,8 @@ async function sendOne(
     channel: campaign.channel,
     issuedAt: now,
   });
-  const displayName = message.customer.name?.trim() || 'client';
   const context = {
-    customer: { firstName: displayName.split(/\s+/)[0] || displayName, name: displayName },
+    customer: templateCustomer(message.customer.name),
     restaurant: { name: campaign.restaurant.name, slug: campaign.restaurant.slug },
     reservationLink: buildMarketingReservationLink(
       campaign.restaurant.slug,
@@ -461,42 +460,18 @@ async function sendOne(
     if (!message.customer.emailNormalized) throw new Error('NO_CONTACT');
     // Garde-fou : sans expéditeur dédié, sendEmail retomberait sur EMAIL_FROM.
     if (!deps.marketingEmailFrom) throw new Error('MARKETING_EMAIL_FROM_MISSING');
-    // Photo et identité de la maison, facultatives, écrites et validées par la route de création.
-    const house = campaign.visual?.house as (HouseMail & { logo?: string }) | null | undefined;
-    const images = [
-      { contentId: 'photo', dataUrl: campaign.visual?.photoDataUrl },
-      { contentId: 'logo', dataUrl: house?.logo },
-    ].flatMap(({ contentId, dataUrl }) => {
-      const [, contentType, content] =
-        /^data:(image\/(?:jpeg|png));base64,(.+)$/.exec(dataUrl ?? '') ?? [];
-      return content
-        ? [{ content, contentType, contentId, filename: `${contentId}.${contentType.slice(6)}` }]
-        : [];
-    });
-    const photoSrc = campaign.visual?.photoDataUrl ? 'cid:photo' : undefined;
-    const text = `${rendered}\n\n${marketingEmailFooter(campaign.restaurant)}`;
-    const html = house
-      ? houseMailHtml(house, {
-          text,
-          reservationUrl: context.reservationLink,
-          unsubscribeUrl: context.unsubscribeUrl,
-          photoSrc,
-          logoSrc: house.logo ? 'cid:logo' : undefined,
-        })
-      : (photoSrc
-          ? `<img src="${photoSrc}" alt="Photo du plat" style="max-width:100%;height:auto"><br><br>`
-          : '') +
-        toMarketingHtml(text, {
-          [context.reservationLink]: 'Réserver une table',
-          [context.unsubscribeUrl]: 'Se désinscrire',
-        });
     return {
       result: normalizeNotificationSendResult(
         await deps.sendEmail({
           to: message.customer.emailNormalized,
           subject: campaign.subject ?? campaign.restaurant.name,
-          html,
-          ...(images.length ? { attachments: images } : {}),
+          ...composeMarketingEmail({
+            body: rendered,
+            visual: campaign.visual,
+            restaurant: campaign.restaurant,
+            reservationUrl: context.reservationLink,
+            unsubscribeUrl: context.unsubscribeUrl,
+          }),
           from: marketingFromHeader(campaign.restaurant.name, deps.marketingEmailFrom),
           replyTo: normalizeCustomerEmail(campaign.restaurant.managerEmail),
           // Désinscription en un clic (RFC 8058) : Gmail et Outlook affichent un bouton natif.

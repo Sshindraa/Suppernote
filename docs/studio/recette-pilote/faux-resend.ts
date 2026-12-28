@@ -10,6 +10,7 @@ export type Appel = {
   html: string;
   from: string;
   headers: Record<string, string>;
+  attachments?: { content_id?: string; contentId?: string; content: string }[];
   issue: Issue;
 };
 /** `accepte` : identifiant rendu. `coupe` : pris en compte, réponse perdue. */

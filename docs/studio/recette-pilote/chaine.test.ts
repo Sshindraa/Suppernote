@@ -175,9 +175,9 @@ it('annonce du jeudi midi à 17 €, du brouillon à la visite honorée', async 
     { accepted: 0, delivered: 4, bounced: 1 },
   );
   constat(
-    'Revenu : ni estimé ni confirmé pour une réservation web',
-    { estime: final.attribution.estimatedRevenue, confirme: final.attribution.confirmedRevenue },
-    { estime: 0, confirme: 0 },
+    'Revenu d’une réservation web : non renseigné, et non zéro',
+    final.attribution.revenueCoverage,
+    { visits: 1, pricedVisits: 0, amount: null, collectedAmount: null, status: 'NOT_REPORTED' },
   );
   constat(
     'Maison témoin : ni message, ni lien, ni conversion',

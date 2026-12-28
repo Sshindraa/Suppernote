@@ -5,7 +5,7 @@
  * c'est une ligne au journal d'audit, la dernière réponse valant, donc réversible. « Pas venu » passe
  * par l'écriture habituelle des absences, qui est définitive.
  */
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient, type ReservationState } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import {
   addDaysToDateKey,
@@ -27,10 +27,11 @@ export const CLOSE_ANSWERS = [
   'unknown',
   'ongoing',
   'no_show',
+  'left',
   'clear',
 ] as const;
 export type CloseAnswer = (typeof CLOSE_ANSWERS)[number];
-/** Réponses conservées au journal (« no_show » change l'état, « clear » efface). */
+/** Réponses conservées au journal (« no_show » et « left » changent l'état, « clear » efface). */
 export type StoredAnswer = 'came' | 'counted_walk_in' | 'unknown' | 'ongoing';
 
 /** « Toujours à table » : la question revient après ce délai. */
@@ -67,6 +68,8 @@ export type ServiceClose = {
   welcomedCovers: number;
   walkInCovers: number;
   noShows: number;
+  /** Couverts attendus, créneau passé, que rien ni personne n'atteste. */
+  unknownCovers: number;
   /** Situations sans réponse. */
   toVerify: CloseItem[];
   /** Déjà répondues, donc corrigeables. */
@@ -104,6 +107,7 @@ export function summarizeClose(input: {
     welcomedCovers: 0,
     walkInCovers: 0,
     noShows: 0,
+    unknownCovers: 0,
     toVerify: [],
     answered: [],
     stillOpen: 0,
@@ -129,8 +133,11 @@ export function summarizeClose(input: {
       else result.stillOpen += 1;
     } else if (row.state === 'CONFIRMED') {
       const late = now.getTime() - row.startsAt.getTime() >= LATE_GRACE_MS;
-      if (late && (serviceOver || slotOver)) kind = 'arrival';
-      else result.stillOpen += 1;
+      if (late && (serviceOver || slotOver)) {
+        kind = 'arrival';
+        if (answer !== 'came' && answer !== 'counted_walk_in')
+          result.unknownCovers += row.partySize;
+      } else result.stillOpen += 1;
     } else if (row.state === 'PENDING') {
       if (row.startsAt <= now) kind = 'pending';
     }
@@ -248,66 +255,88 @@ export class ServiceCloseService {
   }
 
   /**
-   * `previous` est la réponse affichée sur l'appareil : si un collègue a répondu entre-temps,
-   * rien n'est écrit.
+   * `previous`, `startsAt` et `partySize` sont ceux affichés sur l'appareil : si un collègue a
+   * répondu ou modifié la réservation entre-temps, rien n'est écrit. Un renvoi de la même réponse
+   * (réponse réseau perdue) réussit sans rien réécrire.
    */
   async answer(input: {
     restaurantId: string;
     reservationId: string;
     answer: CloseAnswer;
     startsAt: Date;
+    partySize: number;
     previous: StoredAnswer | null;
     actor: string;
     now?: Date;
   }): Promise<void> {
     const now = input.now ?? new Date();
-    const state = input.answer === 'ongoing' ? 'SEATED' : 'CONFIRMED';
-    await this.prisma.$transaction(async (tx) => {
+    const expected: ReservationState =
+      input.answer === 'ongoing' || input.answer === 'left' ? 'SEATED' : 'CONFIRMED';
+    const written =
+      input.answer === 'no_show' ? 'NO_SHOW' : input.answer === 'left' ? 'HONORED' : null;
+
+    /** Sous verrou : lève si l'écran répondait à autre chose ; `done` si c'est déjà écrit. */
+    const check = async (tx: Prisma.TransactionClient) => {
       await tx.$queryRaw(
         Prisma.sql`SELECT id FROM "reservations" WHERE id = ${input.reservationId} AND restaurant_id = ${input.restaurantId} FOR UPDATE`,
       );
       const row = await tx.reservation.findFirst({
         where: { id: input.reservationId, restaurantId: input.restaurantId, isTest: false },
-        select: { state: true, startsAt: true, reservedAt: true },
+        select: { state: true, startsAt: true, reservedAt: true, partySize: true },
       });
       const startsAt = row ? (row.startsAt ?? row.reservedAt) : null;
       if (
         !row ||
         !startsAt ||
         startsAt.getTime() !== input.startsAt.getTime() ||
-        startsAt > now ||
-        (input.answer !== 'clear' && row.state !== state)
+        row.partySize !== input.partySize ||
+        startsAt > now
       ) {
         throw new ServiceCloseConflictError();
       }
+      if (row.state === written) return { done: true, startsAt };
+      // Effacer vaut aussi pour « Toujours à table ».
+      if (input.answer !== 'clear' && row.state !== expected) throw new ServiceCloseConflictError();
       const known = currentAnswer(
         { id: input.reservationId, state: row.state, startsAt } as CloseRow,
         await this.attestations(tx, [input.reservationId]),
         now,
       );
-      if (known !== input.previous && known !== input.answer) {
-        throw new ServiceCloseConflictError();
+      if (known === input.answer || (input.answer === 'clear' && !known)) {
+        return { done: true, startsAt };
       }
-      if (input.answer === 'no_show' || known === input.answer) return;
+      if (known !== input.previous) throw new ServiceCloseConflictError();
+      return { done: false, startsAt };
+    };
+
+    const { done } = await this.prisma.$transaction(async (tx) => {
+      const found = await check(tx);
+      if (found.done || written) return found;
       await tx.reservationAuditLog.create({
         data: {
           event: ATTENDANCE_EVENT,
           reservationId: input.reservationId,
           actor: input.actor,
-          metadata: { answer: input.answer, startsAt: startsAt.toISOString() },
+          metadata: { answer: input.answer, startsAt: found.startsAt.toISOString() },
         },
       });
+      return found;
     });
-    // shortcut: l'absence s'écrit après la vérification, hors de son verrou ; la précondition
-    // d'état et d'heure reste vérifiée par l'écriture elle-même.
-    if (input.answer === 'no_show') {
-      await ReservationService.update(
-        input.reservationId,
-        input.restaurantId,
-        { status: 'NO_SHOW' },
-        undefined,
-        { state: 'CONFIRMED', startsAt: input.startsAt },
-      );
-    }
+    if (done || !written) return;
+    // Le contrôle rejoue sous le verrou de l'écriture : aucune réponse ne se glisse entre les deux.
+    await ReservationService.update(
+      input.reservationId,
+      input.restaurantId,
+      written === 'NO_SHOW' ? { status: 'NO_SHOW' } : { state: 'HONORED' },
+      input.actor,
+      { state: expected, startsAt: input.startsAt },
+      {
+        guard: async (tx) => {
+          await check(tx);
+        },
+        // Clôture tardive : pas de série de remerciements. « Libérer la table » ne change pas.
+        feedbackEmail: false,
+      },
+    );
   }
 }

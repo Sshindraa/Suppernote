@@ -8,6 +8,7 @@ vi.unmock('@prisma/client');
 
 import { randomUUID } from 'node:crypto';
 import { db } from '../../../shared/db/client';
+import { ReservationService } from '../../reservations/reservation.service';
 import { ServiceCloseConflictError, ServiceCloseService } from '../service-close.service';
 
 const describeIntegration = process.env.AGENTIC_INT_TESTS === '1' ? describe : describe.skip;
@@ -84,6 +85,7 @@ describeIntegration('clôture du service — PostgreSQL', () => {
         reservationId: reservation.id,
         answer,
         startsAt: reservation.startsAt!,
+        partySize: reservation.partySize,
         previous,
         actor: 'staff:test',
         now,
@@ -107,5 +109,128 @@ describeIntegration('clôture du service — PostgreSQL', () => {
     // Réversible tant que ce n'est pas une absence.
     await say(early, 'clear', 'came');
     expect((await close.get(id, now)).toVerify.map((item) => item.id)).toEqual([early.id]);
+  });
+
+  const now = new Date('2026-12-19T00:30:00.000Z');
+  async function house() {
+    const id = `close-${randomUUID()}`;
+    await db.restaurant.create({
+      data: {
+        id,
+        name: 'Chez Deux Appareils',
+        slug: id,
+        openingHours: {},
+        managerPhone: '+33600000000',
+        managerEmail: 'close@example.com',
+        phoneNumber: `+332${Math.floor(Math.random() * 1e8)
+          .toString()
+          .padStart(8, '0')}`,
+        timezone: 'Europe/Paris',
+      },
+    });
+    const customer = await db.customer.create({
+      data: { restaurantId: id, phone: '+33611111111', emailNormalized: 'fictif@example.com' },
+    });
+    const startsAt = new Date('2026-12-18T18:30:00.000Z');
+    const book = (state: 'CONFIRMED' | 'SEATED' = 'CONFIRMED') =>
+      db.reservation.create({
+        data: {
+          restaurantId: id,
+          customerId: customer.id,
+          customerName: 'Fictif',
+          customerEmail: 'fictif@example.com',
+          partySize: 2,
+          state,
+          status: 'CONFIRMED',
+          channel: 'ADMIN',
+          startsAt,
+          reservedAt: startsAt,
+          endsAt: new Date(startsAt.getTime() + 2 * 3_600_000),
+        },
+      });
+    const say = (
+      reservationId: string,
+      answer: 'came' | 'no_show' | 'left' | 'ongoing' | 'clear',
+      previous: 'came' | 'ongoing' | null = null,
+      partySize = 2,
+    ) =>
+      close.answer({
+        restaurantId: id,
+        reservationId,
+        answer,
+        startsAt,
+        partySize,
+        previous,
+        actor: 'staff:test',
+        now,
+      });
+    const state = async (reservationId: string) =>
+      (await db.reservation.findUniqueOrThrow({ where: { id: reservationId } })).state;
+    const thanks = (reservationId: string) =>
+      db.outboxEvent.count({
+        where: { aggregateId: reservationId, topic: 'reputation-feedback-email' },
+      });
+    return { id, book, say, state, thanks };
+  }
+
+  it('« Venu » glissé entre la vérification et l’écriture d’une absence : rien n’est écrasé', async () => {
+    const { book, say, state } = await house();
+    const { id } = await book();
+    const original = ReservationService.update.bind(ReservationService);
+    const spy = vi.spyOn(ReservationService, 'update').mockImplementationOnce(async (...args) => {
+      await say(id, 'came'); // appareil B, dans sa propre transaction
+      return original(...args);
+    });
+    await expect(say(id, 'no_show')).rejects.toBeInstanceOf(ServiceCloseConflictError);
+    spy.mockRestore();
+    expect(await state(id)).toBe('CONFIRMED');
+  });
+
+  it('deux appareils vraiment simultanés : une seule réponse l’emporte', async () => {
+    const { book, say, state } = await house();
+    for (let i = 0; i < 10; i += 1) {
+      const { id } = await book();
+      const [absent, came] = await Promise.allSettled([say(id, 'no_show'), say(id, 'came')]);
+      expect([absent.status, came.status].filter((s) => s === 'fulfilled')).toHaveLength(1);
+      expect(await state(id)).toBe(absent.status === 'fulfilled' ? 'NO_SHOW' : 'CONFIRMED');
+    }
+  });
+
+  it('réponse perdue après écriture : le renvoi réussit sans rien doubler', async () => {
+    const { book, say } = await house();
+    const [a, b, c] = [await book(), await book(), await book('SEATED')];
+    await say(a.id, 'no_show');
+    await say(a.id, 'no_show');
+    await say(b.id, 'came');
+    await say(b.id, 'clear', 'came');
+    await say(b.id, 'clear', 'came');
+    await say(c.id, 'left');
+    await say(c.id, 'left');
+    expect(
+      await db.reservationAuditLog.count({
+        where: { reservationId: b.id, event: 'attendance_attested' },
+      }),
+    ).toBe(2);
+  });
+
+  it('couverts modifiés ou « Toujours à table » d’un collègue : le choix périmé est refusé', async () => {
+    const { book, say, state } = await house();
+    const booked = await book();
+    await expect(say(booked.id, 'came', null, 4)).rejects.toBeInstanceOf(ServiceCloseConflictError);
+    const seated = await book('SEATED');
+    await say(seated.id, 'ongoing');
+    await expect(say(seated.id, 'left')).rejects.toBeInstanceOf(ServiceCloseConflictError);
+    expect(await state(seated.id)).toBe('SEATED');
+  });
+
+  it('départ par la clôture sans e-mail ; « Libérer la table » garde le sien', async () => {
+    const { id, book, say, thanks, state } = await house();
+    const closed = await book('SEATED');
+    await say(closed.id, 'left');
+    expect(await state(closed.id)).toBe('HONORED');
+    expect(await thanks(closed.id)).toBe(0);
+    const freed = await book('SEATED');
+    await ReservationService.update(freed.id, id, { state: 'HONORED' }, 'staff:test');
+    expect(await thanks(freed.id)).toBe(1);
   });
 });

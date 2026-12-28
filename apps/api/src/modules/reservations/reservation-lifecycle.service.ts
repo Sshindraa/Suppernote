@@ -124,6 +124,10 @@ export type ReservationLifecycleResult = {
 };
 
 export type ReservationLifecycleTransitionInput = {
+  /** Contrôle métier joué sous le verrou de ligne, dans la transaction de l'écriture. */
+  guard?: (tx: Prisma.TransactionClient) => Promise<void>;
+  /** `false` : départ sans e-mail de remerciement (clôture du service). */
+  feedbackEmail?: false;
   reservationId: string;
   restaurantId: string;
   toState: ReservationState;
@@ -226,6 +230,7 @@ export class ReservationLifecycleService {
     const previous = queried === undefined ? args.snapshot : queried;
     if (!previous) throw new ReservationNotFoundError(args.reservationId);
     if (args.expected) assertStillAsRead(previous, args.expected);
+    await args.guard?.(tx);
 
     const fromState = previous.state as ReservationState;
     if (args.onlyIfFromState && fromState !== args.onlyIfFromState) {
@@ -352,6 +357,7 @@ export class ReservationLifecycleService {
     if (
       !sameState &&
       args.toState === 'HONORED' &&
+      args.feedbackEmail !== false &&
       reservation.customerEmail &&
       reservation.customerId &&
       !reservation.isTest

@@ -25,6 +25,7 @@ const summary = (over = {}) => ({
   welcomedCovers: 84,
   walkInCovers: 6,
   noShows: 3,
+  unknownCovers: 0,
   toVerify: [item('Alice'), item('Bruno'), item('Carla')],
   answered: [],
   stillOpen: 0,
@@ -68,7 +69,7 @@ describe('Fin de service', () => {
     await openDialog();
     await press('Les autres sont venus');
     await press('Enregistrer (3)');
-    expect(screen.getByRole('alert').textContent).toContain('2 réponses restent à enregistrer');
+    expect(screen.getByRole('alert').textContent).toContain('Connexion perdue');
     expect(screen.getByRole('button', { name: 'Enregistrer (2)' })).toBeTruthy();
   });
 
@@ -80,15 +81,28 @@ describe('Fin de service', () => {
     expect(screen.getByRole('alert').textContent).toContain('autre appareil');
   });
 
-  it('table restée occupée : « Parti » libère par le geste habituel', async () => {
+  it('table restée occupée : « Parti » passe par la clôture, avec sa synthèse', async () => {
     api.get.mockResolvedValue(summary({ toVerify: [item('Alice', { kind: 'table' })] }));
     render(<ServiceClose variant="salle" />);
     await press(/Fin de service · 1 à vérifier/);
     await press('Parti');
+    expect(document.body.textContent).toContain('1 départ');
+    expect(document.body.textContent).toContain('sans e-mail de remerciement');
     await press('Enregistrer (1)');
-    expect(api.patch).toHaveBeenCalledWith('restaurants/r1/floor-plan/reservations/Alice/state', {
-      state: 'HONORED',
-    });
+    expect(api.post.mock.calls[0][1]).toMatchObject({ answer: 'left', partySize: 2 });
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('réservation modifiée après le choix : le choix tombe, rien ne part', async () => {
+    const { rerender } = render(<ServiceClose variant="salle" refreshKey="a" />);
+    await press(/Fin de service · 3 à vérifier/);
+    await press('Les autres sont venus');
+    api.get.mockResolvedValue(
+      summary({ toVerify: [item('Alice', { partySize: 5 }), item('Bruno'), item('Carla')] }),
+    );
+    await act(async () => rerender(<ServiceClose variant="salle" refreshKey="b" />));
+    expect(document.body.textContent).toContain('2 présences');
+    expect(screen.getByRole('button', { name: 'Enregistrer (2)' })).toBeTruthy();
   });
 
   it('lecture seule : les chiffres, aucune réponse possible', async () => {

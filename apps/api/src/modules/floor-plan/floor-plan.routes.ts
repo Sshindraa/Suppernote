@@ -199,6 +199,7 @@ const CloseAnswerSchema = z
     reservationId: z.string().min(1),
     answer: z.enum(CLOSE_ANSWERS),
     startsAt: z.string().datetime({ offset: true }),
+    partySize: z.number().int().positive(),
     previous: z.enum(['came', 'counted_walk_in', 'unknown', 'ongoing']).nullable(),
   })
   .strict();

@@ -34,6 +34,7 @@ type Summary = {
   welcomedCovers: number;
   walkInCovers: number;
   noShows: number;
+  unknownCovers: number;
   toVerify: Item[];
   answered: Item[];
   stillOpen: number;
@@ -51,6 +52,18 @@ const ANSWER_LABELS: Record<StoredAnswer, string> = {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 const nameOf = (item: Item) => item.customerName || 'Sans nom';
 const clock = (item: Item) => format(parseISO(item.startsAt), 'HH:mm');
+/** Ce que l'écran montrait au moment du choix : s'il change, le choix tombe. */
+const seen = (item: Item) => `${item.kind}|${item.startsAt}|${item.partySize}|${item.answer}`;
+
+/** « 4 départs · 2 présences · 1 absence » : ce qu'« Enregistrer » va écrire. */
+const CHOICE_WORDS: Record<Choice, [string, string]> = {
+  left: ['départ', 'départs'],
+  came: ['présence', 'présences'],
+  no_show: ['absence', 'absences'],
+  unknown: ['présence inconnue', 'présences inconnues'],
+  counted_walk_in: ['déjà compté en « Sans résa »', 'déjà comptés en « Sans résa »'],
+  ongoing: ['table toujours occupée', 'tables toujours occupées'],
+};
 
 /**
  * Fin de service : le bilan de la journée et les seules situations à vérifier. Le même composant
@@ -66,14 +79,14 @@ export function ServiceClose({
   refreshKey?: unknown;
   onChanged?: () => void;
 }) {
-  const { orgId, get, post, patch } = useApi();
+  const { orgId, get, post } = useApi();
   const { activeSite, status: rights } = useSiteSelection();
   const canWrite = rights === 'ready' && activeSite?.role !== 'READ_ONLY';
   const [loaded, setLoaded] = useState<{ org: string; summary: Summary } | null>(null);
   // Changement d'établissement : jamais le bilan de la maison précédente.
   const data = loaded && loaded.org === orgId ? loaded.summary : null;
   const [open, setOpen] = useState(false);
-  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const [choices, setChoices] = useState<Record<string, { choice: Choice; seen: string }>>({});
   const [wrong, setWrong] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -100,35 +113,47 @@ export function ServiceClose({
   }, [load]);
 
   if (!data) return null;
-  const { toVerify, answered, welcomedCovers, walkInCovers, noShows } = data;
+  const { toVerify, answered, welcomedCovers, walkInCovers, noShows, unknownCovers } = data;
   const count = toVerify.length;
   const hasBilan = welcomedCovers + noShows + count + answered.length > 0;
   const date = format(parseISO(data.operatingDate), 'EEEE d MMMM', { locale: fr });
   const facts = [
     walkInCovers ? `dont ${walkInCovers} sans réservation` : null,
     noShows ? plural(noShows, 'absence') : null,
+    unknownCovers ? `présence inconnue pour ${plural(unknownCovers, 'personne')}` : null,
+    data.stillOpen ? `${plural(data.stillOpen, 'réservation')} en cours` : null,
   ].filter(Boolean);
-  const staged = toVerify.filter((item) => choices[item.id]);
+  const choiceOf = (item: Item) =>
+    choices[item.id]?.seen === seen(item) ? choices[item.id].choice : undefined;
+  const staged = toVerify.filter((item) => choiceOf(item));
   const unchosen = (kind: Item['kind']) =>
-    toVerify.filter((item) => item.kind === kind && !choices[item.id]);
-  const choose = (id: string, choice: Choice) =>
+    toVerify.filter((item) => item.kind === kind && !choiceOf(item));
+  const choose = (item: Item, choice: Choice) =>
     setChoices((current) => {
       const next = { ...current };
-      if (next[id] === choice) delete next[id];
-      else next[id] = choice;
+      if (choiceOf(item) === choice) delete next[item.id];
+      else next[item.id] = { choice, seen: seen(item) };
       return next;
     });
   const chooseAll = (kind: Item['kind'], choice: Choice) =>
     setChoices((current) => ({
       ...current,
-      ...Object.fromEntries(unchosen(kind).map((item) => [item.id, choice])),
+      ...Object.fromEntries(unchosen(kind).map((item) => [item.id, { choice, seen: seen(item) }])),
     }));
+  const summary = (Object.keys(CHOICE_WORDS) as Choice[])
+    .flatMap((choice) => {
+      const n = staged.filter((item) => choiceOf(item) === choice).length;
+      return n ? [plural(n, ...CHOICE_WORDS[choice])] : [];
+    })
+    .join(' · ');
+  const chosen = new Set(staged.map(choiceOf));
 
   const answer = (item: Item, value: string) =>
     post(`${base}/close/answers`, {
       reservationId: item.id,
       answer: value,
       startsAt: item.startsAt,
+      partySize: item.partySize,
       previous: item.answer,
     });
 
@@ -147,17 +172,14 @@ export function ServiceClose({
   const save = () =>
     run(async () => {
       let changed = 0;
-      for (const [index, item] of staged.entries()) {
-        const choice = choices[item.id];
+      for (const item of staged) {
         try {
-          if (choice === 'left') {
-            await patch(`${base}/reservations/${item.id}/state`, { state: 'HONORED' });
-          } else {
-            await answer(item, choice);
-          }
+          await answer(item, choiceOf(item)!);
         } catch (err) {
           if ((err as { status?: number }).status !== 409) {
-            return `Connexion perdue : ${plural(staged.length - index, 'réponse reste', 'réponses restent')} à enregistrer.`;
+            // La réponse a pu être écrite : la relecture la retire de la liste, la renvoyer
+            // est sans effet.
+            return 'Connexion perdue. Ce qui reste coché n’est pas confirmé : enregistrez à nouveau.';
           }
           changed += 1;
         }
@@ -182,11 +204,11 @@ export function ServiceClose({
     <Button
       type="button"
       size="sm"
-      variant={choices[item.id] === choice ? 'default' : 'outline'}
-      aria-pressed={choices[item.id] === choice}
+      variant={choiceOf(item) === choice ? 'default' : 'outline'}
+      aria-pressed={choiceOf(item) === choice}
       className="h-11 min-w-0 flex-1 px-2 transition-all duration-200"
       disabled={saving}
-      onClick={() => choose(item.id, choice)}
+      onClick={() => choose(item, choice)}
     >
       {label}
     </Button>
@@ -249,7 +271,7 @@ export function ServiceClose({
                     {choiceButton(item, 'no_show', 'Pas venu')}
                     {choiceButton(item, 'unknown', 'Je ne sais pas')}
                   </div>
-                  {wrong === item.id || choices[item.id] === 'counted_walk_in' ? (
+                  {wrong === item.id || choiceOf(item) === 'counted_walk_in' ? (
                     <div className="flex flex-wrap items-center gap-2">
                       {choiceButton(item, 'counted_walk_in', 'Déjà installé en « Sans résa »')}
                       <Button asChild variant="outline" size="sm" className="h-11">
@@ -347,11 +369,22 @@ export function ServiceClose({
             {message}
           </p>
         ) : null}
-        {staged.some((item) => ['no_show', 'left'].includes(choices[item.id])) ? (
-          <p className="text-xs text-muted-foreground">
-            Une absence ou un départ enregistré est définitif. L’absence s’inscrit sur la fiche du
-            client.
-          </p>
+        {summary ? (
+          <div className="text-sm">
+            <p className="font-medium text-foreground">{summary}</p>
+            {chosen.has('left') || chosen.has('no_show') ? (
+              <p className="text-xs text-muted-foreground">
+                {[
+                  chosen.has('left') ? 'Départs définitifs, sans e-mail de remerciement.' : null,
+                  chosen.has('no_show')
+                    ? 'Absences définitives, notées sur la fiche client.'
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              </p>
+            ) : null}
+          </div>
         ) : null}
         <DialogFooter className="gap-2">
           <Button

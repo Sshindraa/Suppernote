@@ -44,7 +44,7 @@ describe('clôture du service', () => {
 
   it('une réservation non renseignée n’est ni une visite ni une absence', () => {
     const summary = close([row({ partySize: 5 })]);
-    expect(summary).toMatchObject({ welcomedCovers: 0, noShows: 0 });
+    expect(summary).toMatchObject({ welcomedCovers: 0, noShows: 0, unknownCovers: 5 });
     expect(summary.toVerify).toMatchObject([{ kind: 'arrival', partySize: 5 }]);
   });
 
@@ -83,6 +83,7 @@ describe('clôture du service', () => {
       [said(came, 'came'), said(twice, 'counted_walk_in'), said(unknown, 'unknown')],
     );
     expect(summary.welcomedCovers).toBe(6);
+    expect(summary.unknownCovers).toBe(6);
     expect(summary.answered.map((item) => item.answer)).toEqual([
       'came',
       'counted_walk_in',

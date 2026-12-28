@@ -470,6 +470,11 @@ const EnvSchema = z
     // (IDs séparés par des virgules, obligatoire). Vide ou non reconnue : aucune lecture.
     SERVICE_BOOK_MEMORY_ENABLED: z.enum(['true', 'false']).default('false'),
     SERVICE_BOOK_MEMORY_RESTAURANT_IDS: z.string().optional(),
+    // Établissements retirés : jamais relevés, effacés par la purge. Gardé hors de la base, pour
+    // survivre à la restauration d'une sauvegarde. `""` = aucun ; ligne absente = ni collecte ni purge.
+    SERVICE_BOOK_MEMORY_WITHDRAWN_IDS: z.string().optional(),
+    // Purge quotidienne des relevés : `simulate` journalise les volumes, `delete` efface.
+    SERVICE_BOOK_MEMORY_PURGE_MODE: z.enum(['off', 'simulate', 'delete']).default('off'),
     // Companion (assistant du dashboard) : OpenRouter, avec OPENROUTER_API_KEY et OPENROUTER_BASE_URL partagées avec la voix.
     COMPANION_LLM_MODEL: z.string().default('anthropic/claude-sonnet-5.5'),
   })

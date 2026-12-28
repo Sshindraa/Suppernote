@@ -93,4 +93,14 @@ describe('registerJobSchedulers', () => {
       { name: 'reservation-payment-expiry', data: { kind: 'reservation-payment-expiry' } },
     );
   });
+
+  it('planifie la purge des relevés chaque jour à 4 h, heure de Paris', async () => {
+    await registerJobSchedulers();
+
+    expect(mocks.genericQueue.upsertJobScheduler).toHaveBeenCalledWith(
+      'service-book-memory-purge-daily',
+      { pattern: '0 4 * * *', tz: 'Europe/Paris' },
+      { name: 'purge-expired', data: {} },
+    );
+  });
 });

@@ -147,9 +147,13 @@ export class FakeServiceBookPrisma {
         select?: Record<string, unknown>;
       } = {},
     ) => {
-      const where = args.where ?? {};
+      const { serviceBookSnapshots, ...where } = args.where ?? {};
       return this.restaurants
         .filter((row) => matchesWhere(row, where))
+        .filter(
+          (row) =>
+            !serviceBookSnapshots || this.snapshots.some((snap) => snap.restaurantId === row.id),
+        )
         .map((row) => ({
           id: row.id,
           timezone: row.timezone,
@@ -236,6 +240,13 @@ export class FakeServiceBookPrisma {
       }
       if (args.take !== undefined) rows = rows.slice(0, args.take);
       return rows;
+    },
+    count: async (args: { where?: Record<string, unknown> }) =>
+      this.snapshots.filter((row) => matchesWhere(row, args.where)).length,
+    deleteMany: async (args: { where?: Record<string, unknown> }) => {
+      const before = this.snapshots.length;
+      this.snapshots = this.snapshots.filter((row) => !matchesWhere(row, args.where));
+      return { count: before - this.snapshots.length };
     },
     create: async (args: { data: Record<string, unknown>; select?: Record<string, unknown> }) => {
       const data = args.data;

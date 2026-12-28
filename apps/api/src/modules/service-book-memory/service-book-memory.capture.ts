@@ -473,6 +473,15 @@ export function parseServiceBookRestaurantAllowlist(raw: string | undefined): st
   );
 }
 
+/**
+ * Retraits : `""` = aucun. Ligne absente ou entrée non reconnue = `null`, on ne sait pas qui a été
+ * retiré : ni collecte ni purge.
+ */
+export function parseServiceBookWithdrawnIds(raw: string | undefined): string[] | null {
+  if (raw === undefined) return null;
+  return raw.trim() ? parseServiceBookRestaurantAllowlist(raw) : [];
+}
+
 export async function runDueServiceBookCaptures(args: {
   prisma: PrismaClient;
   clock?: () => Date;

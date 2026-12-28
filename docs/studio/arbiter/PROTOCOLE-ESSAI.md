@@ -42,13 +42,13 @@ Liste suivie à part dans `PREREQUIS-PILOTE.md`. Les invitations spontanées res
 - Accord écrit de trois établissements volontaires : ce qui est relevé, combien de temps, comment arrêter.
 - Migration `20261221163000_service_book_snapshots` appliquée. Elle ne l'est nulle part.
 - `SERVICE_BOOK_MEMORY_ENABLED=true` **et** `SERVICE_BOOK_MEMORY_RESTAURANT_IDS` avec les trois identifiants. Liste obligatoire : vide ou non reconnue, rien n'est relevé.
-- Une purge. Il n'en existe aucune aujourd'hui, et la conservation de 24 mois n'est qu'une cible écrite.
+- La purge ouverte (`SERVICE_BOOK_MEMORY_PURGE_MODE`), d'abord en simulation : [conservation des relevés](../../runbooks/service-book-memory-retention.md).
 - Aucune donnée nominative : les relevés ne contiennent que des comptes.
 
 ## Durée et purge
 
-Proposition : conserver les relevés jusqu'à 30 jours après la dernière occasion, puis les supprimer. Purge vérifiable : compter les lignes `service_book_snapshots` des trois établissements avant, supprimer celles-là seulement, compter de nouveau (attendu : zéro), consigner les deux comptes et la date. Toute suppression en production demande un accord explicite.
+Conservation validée pour le pilote : chaque relevé se garde 126 jours après la date locale du service. Au retrait d'un établissement, tous ses relevés sont effacés. La purge rend ses comptes par établissement ; les consigner avec la date. Toute suppression en production demande un accord explicite.
 
 ## Arrêt
 
-Arrêt immédiat à la demande d'un gérant, si une ligne apparaît pour un établissement hors liste, ou si un envoi découle de l'essai. Arrêter : retirer l'identifiant de la liste (une liste vide ne relève plus personne), redémarrer le process des workers, puis purger.
+Arrêt immédiat à la demande d'un gérant, si une ligne apparaît pour un établissement hors liste, ou si un envoi découle de l'essai. Arrêter : ajouter l'identifiant à `SERVICE_BOOK_MEMORY_WITHDRAWN_IDS`, recharger le process des workers, puis purger.

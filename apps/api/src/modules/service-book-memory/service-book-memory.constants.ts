@@ -32,8 +32,11 @@ export const SERVICE_BOOK_COMPARISON_MAX_OCCURRENCES = 8;
 export const SERVICE_BOOK_MIN_COMPARABLES_FOR_DESCRIPTIVE = 4;
 export const SERVICE_BOOK_MIN_COMPARABLES_FOR_COMPARISON = 8;
 
-/** Rétention cible documentée : 24 mois pour ces seuls agrégats (à valider avant activation). */
-export const SERVICE_BOOK_TARGET_RETENTION_MONTHS = 24;
+/**
+ * Rétention proposée pour le pilote : 84 jours de comparaison + 42 jours d'évaluation, comptés depuis
+ * la date locale du service. Le 126e jour est gardé, le 127e efface.
+ */
+export const SERVICE_BOOK_RETENTION_DAYS = SERVICE_BOOK_COMPARISON_WINDOW_WEEKS * 7 + 42;
 
 /**
  * Statuts des réservations comptés dans un instantané (règles partagées avec `service-context`) :

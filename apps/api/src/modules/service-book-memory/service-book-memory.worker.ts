@@ -6,6 +6,9 @@
  * (`SERVICE_BOOK_MEMORY_RESTAURANT_IDS`, obligatoire : une liste vide ne relève personne).
  * Ne lit que les réservations des services dont une échéance est due, et n'écrit
  * que des agrégats sans donnée personnelle.
+ *
+ * La même file porte la purge quotidienne (`purge-expired`), réglée par
+ * `SERVICE_BOOK_MEMORY_PURGE_MODE` et coupée par défaut.
  */
 
 import { Worker } from 'bullmq';
@@ -13,16 +16,27 @@ import { env } from '../../env';
 import { db } from '../../shared/db/client';
 import { redisQueue } from '../../shared/redis/client';
 import { jobLogger, setupWorkerListeners } from '../../shared/queue/workers/helper';
-import { runServiceBookMemoryJob } from './service-book-memory.runner';
+import { runServiceBookMemoryJob, runServiceBookPurgeJob } from './service-book-memory.runner';
 
 export const serviceBookMemoryWorker = new Worker(
   'service-book-memory',
   async (job) => {
     const log = jobLogger(job);
+    if (job.name === 'purge-expired') {
+      const purge = await runServiceBookPurgeJob({
+        prisma: db,
+        mode: env.SERVICE_BOOK_MEMORY_PURGE_MODE,
+        withdrawnRestaurantIdsRaw: env.SERVICE_BOOK_MEMORY_WITHDRAWN_IDS,
+        onWarning: (event, details) => log.warn(details, event),
+      });
+      log.info(purge, 'service book memory purge completed');
+      return purge;
+    }
     const result = await runServiceBookMemoryJob({
       prisma: db,
       enabled: env.SERVICE_BOOK_MEMORY_ENABLED === 'true',
       restaurantIdsRaw: env.SERVICE_BOOK_MEMORY_RESTAURANT_IDS,
+      withdrawnRestaurantIdsRaw: env.SERVICE_BOOK_MEMORY_WITHDRAWN_IDS,
       onWarning: (event, details) => log.warn(details, event),
     });
     if (result.skipped) {

@@ -644,6 +644,7 @@ describe('service-book-memory capture', () => {
       prisma: fake as never,
       enabled: true,
       restaurantIdsRaw: RESTAURANT_ID,
+      withdrawnRestaurantIdsRaw: '',
       clock: () => T_J_MINUS_1,
     });
     expect(enabled).toMatchObject({ skipped: false, captured: 1 });

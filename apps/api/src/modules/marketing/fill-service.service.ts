@@ -210,6 +210,17 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+/** Témoin : tirage mélangé avec la graine ; les premiers tirés ne reçoivent aucun message. */
+export function drawHoldout(ids: string[], count: number, seed: number): Set<string> {
+  const random = mulberry32(seed);
+  const shuffled = [...ids];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return new Set(shuffled.slice(0, count));
+}
+
 type ActiveReservation = { customerId: string | null; reservedAt: Date };
 
 /** Ce qui ne dépend pas du service visé : chargé une fois pour plusieurs dates. */
@@ -391,16 +402,13 @@ export function planOpenService(
     maxSends: Math.min(MAX_CAMPAIGN_AUDIENCE, context.budget ?? MAX_CAMPAIGN_AUDIENCE),
   });
 
-  // Témoin : tirage mélangé avec la graine enregistrée ; les premiers tirés ne reçoivent aucun message.
   const seed = args.seed ?? randomInt(0x7fffffff);
-  const random = mulberry32(seed);
-  const shuffled = [...selected];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
   const holdoutCount = Math.round(selected.length * HOLDOUT_RATE);
-  const holdoutIds = new Set(shuffled.slice(0, holdoutCount).map((row) => row.member.customerId));
+  const holdoutIds = drawHoldout(
+    selected.map((row) => row.member.customerId),
+    holdoutCount,
+    seed,
+  );
 
   return {
     status: 'PLANNED',

@@ -14,16 +14,20 @@ const FORECAST_MIN_SERVICES = 4;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Même découpage que « Ce soir » : midi avant 16 h (Paris), soir à partir de 16 h.
-export function dayBounds(date: string): ServiceWindow {
+export function dayBounds(date: string, timeZone = DEFAULT_RESTAURANT_TIMEZONE): ServiceWindow {
   return {
-    start: zonedTimeToUtc(date, '00:00', DEFAULT_RESTAURANT_TIMEZONE),
-    end: zonedTimeToUtc(addDays(date, 1), '00:00', DEFAULT_RESTAURANT_TIMEZONE),
+    start: zonedTimeToUtc(date, '00:00', timeZone),
+    end: zonedTimeToUtc(addDays(date, 1), '00:00', timeZone),
   };
 }
 
-export function serviceWindow(date: string, service: TonightService): ServiceWindow {
-  const day = dayBounds(date);
-  const cut = zonedTimeToUtc(date, `${SERVICE_SPLIT_HOUR}:00`, DEFAULT_RESTAURANT_TIMEZONE);
+export function serviceWindow(
+  date: string,
+  service: TonightService,
+  timeZone = DEFAULT_RESTAURANT_TIMEZONE,
+): ServiceWindow {
+  const day = dayBounds(date, timeZone);
+  const cut = zonedTimeToUtc(date, `${SERVICE_SPLIT_HOUR}:00`, timeZone);
   return service === 'midi' ? { start: day.start, end: cut } : { start: cut, end: day.end };
 }
 
@@ -51,11 +55,13 @@ export function forecastEmptyPlaces(args: {
   service: TonightService;
   freePlaces: number;
   now: Date;
+  timeZone?: string;
 }): { emptyPlaces: number; lateArrivals: number; forecastSource: ForecastSource } {
-  const leadMs = serviceWindow(args.date, args.service).start.getTime() - args.now.getTime();
+  const window = (date: string) => serviceWindow(date, args.service, args.timeZone);
+  const leadMs = window(args.date).start.getTime() - args.now.getTime();
   const arrivals: number[] = [];
   for (let k = 1; k <= FORECAST_LOOKBACK_WEEKS && arrivals.length < FORECAST_MAX_SERVICES; k++) {
-    const { start, end } = serviceWindow(addDays(args.date, -7 * k), args.service);
+    const { start, end } = window(addDays(args.date, -7 * k));
     const threshold = start.getTime() - leadMs;
     const inService = args.rows.filter((r) => r.reservedAt >= start && r.reservedAt < end);
     if (inService.length === 0) continue;

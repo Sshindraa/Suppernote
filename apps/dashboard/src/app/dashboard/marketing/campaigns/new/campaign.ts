@@ -126,7 +126,7 @@ export type Goal = 'service' | 'return' | 'menu' | 'custom';
 export const GOALS = {
   service: 'Remplir un service',
   return: 'Faire revenir des clients',
-  menu: 'Présenter la nouvelle carte',
+  menu: 'Annoncer une occasion',
   custom: 'Écrire un message libre',
 };
 

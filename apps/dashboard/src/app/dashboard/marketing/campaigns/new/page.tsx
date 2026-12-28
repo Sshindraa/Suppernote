@@ -20,8 +20,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
 import { takeCampaignDraft } from '@/features/companion/campaign-draft';
 import { useSiteSelection } from '@/features/sites/site-context';
+import { toast } from 'sonner';
 import { useApi } from '@/lib/api';
-import { featureLockFromError } from '@/lib/api-error';
+import { ApiError, featureLockFromError } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { parisToday } from '@/lib/paris-date';
 import { fromZonedInput, toZonedInput } from '@/lib/zoned-time';
@@ -29,6 +30,7 @@ import { getErrorMessage } from '@/types/api';
 import { groupName, Recipients, useAudience } from './Audience';
 import { ChannelPicker, MessageEditor, MessagePreview } from './Message';
 import { SavedDraft } from './SavedDraft';
+import { Selection, SelectionNotices, useSelection } from './Selection';
 import { channelChoices } from '../../offered-channels';
 import {
   CHANNEL_LABELS,
@@ -48,8 +50,8 @@ import {
 const steps = ['Objectif', 'Clients', 'Message', 'Vérification'];
 const choices = [
   { id: 'service', icon: CalendarDays, info: 'Proposer les tables disponibles.' },
-  { id: 'return', icon: UsersRound, info: 'Relancer après 90 jours d’absence.' },
-  { id: 'menu', icon: BookOpen, info: 'Annoncer les plats de saison.' },
+  { id: 'return', icon: UsersRound, info: 'Retrouver ceux qui ne viennent plus.' },
+  { id: 'menu', icon: BookOpen, info: 'Nouvelle carte, soirée, atelier.' },
   { id: 'custom', icon: PenLine, info: 'Préparer une invitation sur mesure.' },
 ] as const;
 
@@ -86,12 +88,16 @@ function Composer() {
   const [channel, setChannel] = useState<MarketingChannel>('EMAIL');
   const [meal, setMeal] = useState<Meal>('soir');
   const [date, setDate] = useState(parisToday);
+  const [eventDate, setEventDate] = useState('');
   const [manual, setManual] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [edits, setEdits] = useState<
     Partial<Record<Goal, { body?: string; subject?: string; name?: string; objective?: string }>>
   >({});
-  const [timezone, setTimezone] = useState('Europe/Paris');
+  const [timezonePick, setTimezone] = useState('');
+  /** Fuseau du restaurant, tel que l'aperçu des destinataires le donne. */
+  const [restaurantZone, setRestaurantZone] = useState('Europe/Paris');
+  const timezone = timezonePick || restaurantZone;
   const [schedule, setSchedule] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -206,15 +212,45 @@ function Composer() {
     top.current?.scrollIntoView?.({ block: 'nearest' });
   }
   const fill = goal === 'service';
-  const automatic = fill && !manual;
+  // Suppernote prépare les destinataires, sauf message libre ou choix d'un groupe à la main.
+  const automatic = goal !== 'custom' && !manual;
   const audience = useAudience({
-    goal: manual ? 'custom' : goal,
+    goal: goal === 'service' ? 'custom' : goal,
     date,
     meal,
     channel,
     selectedId,
+    active: step > 0 && !campaign && !automatic,
+    listOnly: true,
+  });
+  const selection = useSelection({
+    goal: !automatic
+      ? 'group'
+      : goal === 'menu'
+        ? 'occasion'
+        : goal === 'return'
+          ? 'return'
+          : 'service',
+    target:
+      goal === 'service'
+        ? { date, service: meal }
+        : goal === 'menu' && eventDate
+          ? { date: eventDate, service: meal }
+          : null,
+    segmentId: automatic ? undefined : audience.segment?.id,
+    channel,
+    // Une date indicative sert à juger la sélection ; sans elle, le serveur prend le prochain créneau.
+    sendAt: (schedule && fromZonedInput(schedule, timezone)?.toISOString()) || null,
     active: step > 0 && !campaign,
   });
+  const zone = selection.data?.timeZone;
+  // « Aujourd'hui » est celui du restaurant, dès que son fuseau est connu.
+  const today = toZonedInput(new Date(), restaurantZone).slice(0, 10);
+  if (zone && zone !== restaurantZone) {
+    setRestaurantZone(zone);
+    const local = toZonedInput(new Date(), zone).slice(0, 10);
+    if (date < local) setDate(local);
+  }
   const template = suggestion(goal, date, meal, channel);
   const draft = edits[goal] ?? {};
   function update(patch: typeof draft) {
@@ -232,26 +268,32 @@ function Composer() {
   }
   const body = draft.body ?? template.body;
   const subject = draft.subject ?? template.subject;
-  const name = draft.name ?? (manual ? 'Invitation · ' + template.when : GOALS[goal]);
+  const name =
+    draft.name ??
+    (manual ? 'Invitation · ' + template.when : fill ? 'Service · ' + template.when : GOALS[goal]);
   const objective = draft.objective ?? GOALS[goal];
   const subjectValue = channel === 'EMAIL' ? serialize(subject) : null;
   const messageError = messageProblem(body, subjectValue, channel);
-  const scheduledAt = !automatic && schedule ? fromZonedInput(schedule, timezone) : null;
-  const detailsProblem = automatic
-    ? ''
-    : !name.trim() || !objective.trim() || /\[[^\]]*\]/.test(name + objective)
+  // Date indicative : notée sur le brouillon, elle ne programme ni n'envoie rien.
+  const scheduledAt = schedule ? fromZonedInput(schedule, timezone) : null;
+  const detailsProblem =
+    !name.trim() || !objective.trim() || /\[[^\]]*\]/.test(name + objective)
       ? 'Complétez le nom et l’objectif de la campagne.'
       : schedule && (!scheduledAt || toZonedInput(scheduledAt, timezone) !== schedule)
         ? 'Vérifiez la date et l’heure choisies.'
         : '';
   const locked = featureLockFromError(error);
   const loadLock = featureLockFromError(loadError);
-  const dateProblem = fill && (!date || date < parisToday());
+  const dateProblem =
+    (fill && (!date || date < today)) || (goal === 'menu' && !!eventDate && eventDate < today);
   const editable = campaign === null || ['DRAFT', 'READY'].includes(campaign.status);
   const audienceLocked =
     campaign !== null && (campaign.status !== 'DRAFT' || campaign.segmentId === null);
-  const segmentIdValue = audience.segment?.id || selectedId || campaign?.segmentId || null;
-  const currentKey = keyOf({
+  // Un brouillon enregistré garde ses destinataires : on ne les recalcule pas en silence.
+  const segmentIdValue = campaign
+    ? campaign.segmentId
+    : (!automatic && (audience.segment?.id || selectedId)) || null;
+  const keyParts = {
     automatic,
     channel,
     subject: subjectValue,
@@ -264,9 +306,10 @@ function Composer() {
     meal,
     segmentId: segmentIdValue,
     manual,
-  });
+  };
+  const currentKey = keyOf(keyParts);
   const dirty = savedKey !== null && savedKey !== currentKey;
-  const audienceOk = campaign ? true : !audience.problem && !audience.loading;
+  const audienceOk = campaign ? true : selection.ready;
   const canSave =
     editable &&
     !dateProblem &&
@@ -292,26 +335,37 @@ function Composer() {
     };
     try {
       let saved: SavedCampaign;
-      if (automatic) {
-        const { data } = await post<{ data: Partial<SavedCampaign> & { id: string } }>(
-          'marketing/fill-service',
-          { ...message, date, service: meal },
-        );
+      if (!campaign) {
+        const { data } = await post<{
+          data: Partial<SavedCampaign> & { id: string; dropped?: number };
+        }>('marketing/recipients/draft', {
+          ...content,
+          segmentId: undefined,
+          ...selection.request,
+          recipients: selection.ids,
+        });
         if (!data?.id) throw new Error();
+        if (data.dropped) {
+          toast.info(
+            data.dropped > 1
+              ? `${data.dropped} clients ont été écartés depuis l’aperçu (réservation ou invitation).`
+              : 'Un client a été écarté depuis l’aperçu (réservation ou invitation).',
+          );
+        }
         saved = {
           id: data.id,
-          name: name.trim(),
-          objective: objective.trim(),
+          name: content.name,
+          objective: content.objective,
           channel,
           status: data.status ?? 'DRAFT',
           segmentId: null,
           subject: message.subject,
           bodyTemplate: message.bodyTemplate,
           timezone,
-          scheduledAt: null,
-          audienceCount: data.audienceCount ?? audience.plan?.sends ?? 0,
+          scheduledAt: content.scheduledAt,
+          audienceCount: data.audienceCount ?? selection.count,
         };
-      } else if (campaign) {
+      } else {
         const { channel: _channel, segmentId: _segmentId, ...withoutAudience } = content;
         const { data } = await patch<{ data: Partial<SavedCampaign> }>(
           `marketing/campaigns/${campaign.id}`,
@@ -331,30 +385,10 @@ function Composer() {
           status: data?.status ?? campaign.status,
           audienceCount: data?.audienceCount ?? campaign.audienceCount,
         };
-      } else {
-        const { data } = await post<{ data: Partial<SavedCampaign> & { id: string } }>(
-          'marketing/campaigns',
-          content,
-        );
-        if (!data?.id) throw new Error();
-        saved = {
-          name: content.name,
-          objective: content.objective,
-          channel: content.channel,
-          subject: content.subject,
-          bodyTemplate: content.bodyTemplate,
-          timezone: content.timezone,
-          scheduledAt: content.scheduledAt,
-          segmentId: content.segmentId,
-          status: 'DRAFT',
-          audienceCount: audience.group?.eligibleCount ?? 0,
-          ...data,
-          id: data.id,
-        };
       }
       setCampaign(saved);
       if (!campaign) setCreated(true);
-      setSavedKey(currentKey);
+      setSavedKey(keyOf({ ...keyParts, segmentId: saved.segmentId }));
       setRefreshKey((key) => key + 1);
       if (isNew) {
         setIsNew(false);
@@ -499,16 +533,16 @@ function Composer() {
                   </button>
                 ))}
               </div>
-              {fill && (
+              {(fill || goal === 'menu') && (
                 <div className="grid grid-cols-2 gap-3">
                   <label className="min-w-0 text-sm font-medium">
-                    Date du service
+                    {fill ? 'Date du service' : 'Date (facultatif)'}
                     <DateField
                       clearable
-                      min={parisToday()}
-                      value={date}
+                      min={today}
+                      value={fill ? date : eventDate}
                       className="mt-2 h-11 min-w-0 dark:[color-scheme:dark]"
-                      onChange={(next) => changeService(next, meal)}
+                      onChange={(next) => (fill ? changeService(next, meal) : setEventDate(next))}
                     />
                   </label>
                   <fieldset className="min-w-0">
@@ -524,7 +558,7 @@ function Composer() {
                               ? 'bg-primary text-primary-foreground shadow-sm'
                               : 'text-muted-foreground',
                           )}
-                          onClick={() => changeService(date, value)}
+                          onClick={() => (fill ? changeService(date, value) : setMeal(value))}
                         >
                           {value === 'midi' ? 'Midi' : 'Soir'}
                         </button>
@@ -546,33 +580,42 @@ function Composer() {
               />
             </div>
           )}
-          {step === 1 && (
-            <>
-              {manual && (
-                <div className="space-y-2 text-sm">
-                  <p>
-                    Vous choisissez les clients. Les places et les réservations existantes ne sont
-                    pas vérifiées.
-                  </p>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setManual(false);
-                      setSelectedId('');
-                    }}
-                  >
-                    Revenir au calcul du service
-                  </Button>
-                </div>
-              )}
-              <Recipients
-                audience={audience}
-                fill={automatic}
-                onSelect={setSelectedId}
-                chooseGroup={() => setManual(true)}
-              />
-            </>
-          )}
+          {step === 1 &&
+            (campaign ? (
+              <p className="text-sm text-muted-foreground">
+                Les destinataires de ce brouillon sont enregistrés. Pour en choisir d’autres,
+                préparez une nouvelle campagne.
+              </p>
+            ) : (
+              <>
+                {manual && (
+                  <div className="space-y-2 text-sm">
+                    <p>Vous choisissez le groupe. Les places ne sont pas vérifiées.</p>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setManual(false);
+                        setSelectedId('');
+                      }}
+                    >
+                      Revenir à la sélection de Suppernote
+                    </Button>
+                  </div>
+                )}
+                {!automatic && (
+                  <Recipients audience={audience} fill={false} onSelect={setSelectedId} />
+                )}
+                <Selection
+                  selection={selection}
+                  chooseLabel={
+                    fill && selection.failed
+                      ? 'Choisir un groupe sans vérifier les places'
+                      : 'Choisir un groupe moi-même'
+                  }
+                  onChooseGroup={automatic ? () => setManual(true) : undefined}
+                />
+              </>
+            ))}
           {step === 2 && (
             <>
               <MessageEditor
@@ -600,13 +643,16 @@ function Composer() {
                       ' ' +
                       meal
                     : GOALS[goal],
-                  automatic
-                    ? 'Clients du service'
-                    : audience.segment
-                      ? groupName(audience.segment)
-                      : campaign?.segmentId
-                        ? 'Destinataires enregistrés'
-                        : 'Choisir les clients',
+                  campaign
+                    ? 'Destinataires enregistrés'
+                    : selection.ready
+                      ? [
+                          !automatic && audience.segment && groupName(audience.segment),
+                          `${selection.count} ${selection.count > 1 ? 'clients sélectionnés' : 'client sélectionné'}`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : 'Choisir les clients',
                   CHANNEL_LABELS[channel],
                 ].map((value, index) => (
                   <div key={index} className="flex items-center justify-between gap-2 py-3 text-sm">
@@ -647,89 +693,96 @@ function Composer() {
                       value={campaign.segmentId ?? ''}
                       className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm opacity-70"
                     >
-                      <option value={campaign.segmentId ?? ''}>
-                        {campaign.segmentId ? 'Destinataires enregistrés' : 'Clients du service'}
-                      </option>
+                      <option value={campaign.segmentId ?? ''}>Destinataires enregistrés</option>
                     </select>
                   </label>
                 </div>
               )}
               {manual && !audienceLocked && (
                 <p className="text-sm">
-                  Groupe choisi manuellement. Les disponibilités du service ne sont pas vérifiées.
+                  Groupe choisi manuellement. Les places du service ne sont pas vérifiées.
                 </p>
               )}
               {dateProblem && <p role="alert">Choisissez une date à partir d’aujourd’hui.</p>}
-              {!audienceLocked && <Recipients audience={audience} fill={automatic} />}
-              {!automatic && (
-                <details open={detailsProblem ? true : undefined} className="space-y-3 text-sm">
-                  <summary className="cursor-pointer font-medium">
-                    Nom interne et date indicative
-                  </summary>
-                  <label className="block">
-                    Nom de la campagne
-                    <Input
-                      className="mt-1"
-                      value={name}
-                      placeholder="Relance déjeuner de septembre"
-                      maxLength={100}
-                      onChange={(event) => update({ name: event.target.value })}
-                    />
-                  </label>
-                  <label className="block">
-                    Objectif interne
-                    <Input
-                      className="mt-1"
-                      value={objective}
-                      placeholder="Remplir le service du midi"
-                      maxLength={120}
-                      onChange={(event) => update({ objective: event.target.value })}
-                    />
-                  </label>
-                  <label className="block">
-                    Date indicative
-                    <DateField
-                      clearable
-                      withTime
-                      value={schedule}
-                      className="mt-1"
-                      onChange={(next) => setSchedule(next)}
-                    />
-                  </label>
-                  <label className="block">
-                    Fuseau horaire
-                    <select
-                      value={timezone}
-                      onChange={(event) => setTimezone(event.target.value)}
-                      className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-2 transition-all duration-200"
-                    >
-                      {TIMEZONES.map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </details>
-              )}
+              {!campaign &&
+                (selection.ready ? (
+                  <SelectionNotices selection={selection} />
+                ) : (
+                  <>
+                    {!automatic && <Recipients audience={audience} fill={false} />}
+                    <Selection selection={selection} />
+                  </>
+                ))}
+              <details open={detailsProblem ? true : undefined} className="space-y-3 text-sm">
+                <summary className="cursor-pointer font-medium">
+                  Nom interne et date indicative
+                </summary>
+                <label className="block">
+                  Nom de la campagne
+                  <Input
+                    className="mt-1"
+                    value={name}
+                    placeholder="Relance déjeuner de septembre"
+                    maxLength={100}
+                    onChange={(event) => update({ name: event.target.value })}
+                  />
+                </label>
+                <label className="block">
+                  Objectif interne
+                  <Input
+                    className="mt-1"
+                    value={objective}
+                    placeholder="Remplir le service du midi"
+                    maxLength={120}
+                    onChange={(event) => update({ objective: event.target.value })}
+                  />
+                </label>
+                <label className="block">
+                  Date indicative
+                  <DateField
+                    clearable
+                    withTime
+                    value={schedule}
+                    className="mt-1"
+                    onChange={(next) => setSchedule(next)}
+                  />
+                </label>
+                <label className="block">
+                  Fuseau horaire
+                  <select
+                    value={timezone}
+                    onChange={(event) => setTimezone(event.target.value)}
+                    className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-2 transition-all duration-200"
+                  >
+                    {TIMEZONES.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </details>
               {(messageError || detailsProblem) && (
                 <p role="alert" className="text-sm text-destructive">
                   {messageError || detailsProblem}
                 </p>
               )}
               <p className="text-sm text-muted-foreground">
-                Vous enregistrez un brouillon. Aucun envoi ne sera programmé.
+                Vous enregistrez un brouillon. La date indicative sert à juger la sélection : elle
+                ne programme aucun envoi.
               </p>
               {locked ? (
                 <FeatureLockCard feature="Campagnes" lock={locked} />
               ) : (
                 !!error && (
                   <p role="alert" className="text-sm text-destructive">
-                    {getErrorMessage(error, '') === 'SEGMENT_NOT_FOUND'
-                      ? 'Ce groupe n’existe plus. Choisissez-en un autre.'
-                      : getErrorMessage(error, '') === 'AUDIENCE_TOO_LARGE'
-                        ? 'Choisissez un groupe plus restreint.'
-                        : 'Impossible d’enregistrer le brouillon. Vérifiez vos choix et réessayez.'}
+                    {error instanceof ApiError && error.code?.startsWith('SELECTION_')
+                      ? error.message
+                      : getErrorMessage(error, '') === 'SEGMENT_NOT_FOUND'
+                        ? 'Ce groupe n’existe plus. Choisissez-en un autre.'
+                        : getErrorMessage(error, '') === 'AUDIENCE_TOO_LARGE'
+                          ? 'Choisissez un groupe plus restreint.'
+                          : 'Impossible d’enregistrer le brouillon. Vérifiez vos choix et réessayez.'}
                   </p>
                 )
               )}

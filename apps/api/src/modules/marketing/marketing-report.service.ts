@@ -148,7 +148,10 @@ export async function getMarketingCampaignReport(args: {
       select: { clickedAt: true },
     }),
     db.marketingConversion.findMany({
-      where: { campaignId: campaign.id },
+      where: {
+        campaignId: campaign.id,
+        OR: [{ reservationId: null }, { reservation: { is: { restaurantId: args.restaurantId } } }],
+      },
       select: {
         customerId: true,
         reservationId: true,

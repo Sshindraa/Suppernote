@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FloorPlanTable, PlanningReservation } from '@/types/api';
-import { getFreeUntil, getMealMinutes, getTableStatus } from './table-status';
+import { fitsWalkIn, getFreeUntil, getMealMinutes, getTableStatus } from './table-status';
 
 const now = new Date('2026-11-11T21:00:00');
 const table = { id: 't5', isActive: true } as FloorPlanTable;
@@ -33,6 +33,17 @@ describe('table-status, lecture dans le temps', () => {
 
   it('garde une table assise occupée après la fin de son créneau', () => {
     expect(getTableStatus(table, [reservation('SEATED', -150, -30)], now).status).toBe('occupied');
+  });
+
+  it('ne propose pas une table à un groupe trop petit ou trop grand pour elle', () => {
+    const free = { status: 'free' as const, freeUntil: null, now, mealMinutes: 120 };
+    const six = { capacity: 6, minCapacity: 3 };
+    expect([2, 3, 6, 7].map((size) => fitsWalkIn(free, six, size))).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
   });
 
   it('prend la durée médiane des créneaux, 90 min sans réservation', () => {

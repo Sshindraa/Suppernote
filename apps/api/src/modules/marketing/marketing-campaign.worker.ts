@@ -1089,7 +1089,7 @@ export async function processMarketingCampaignJob(
       },
       data: {
         status: failed > 0 ? MarketingCampaignStatus.FAILED : MarketingCampaignStatus.SENT,
-        completedAt: now,
+        completedAt: validNow(dependencies.now()), // la fin de l'envoi, pas son départ
       },
     });
   }

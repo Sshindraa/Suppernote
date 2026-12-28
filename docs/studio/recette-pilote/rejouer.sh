@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Rejoue la recette : Postgres et Redis neufs sur des ports libres, effacés à la fin.
 # Aucun .env lu, aucune connexion hors de cette machine. Usage : rejouer.sh [chaine|concurrence|departs|essai|reprise|rapport|rythme]
+# CHARGE=1 rejouer.sh charge : mesures de 100 à 10 000 destinataires (plusieurs minutes).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
@@ -28,7 +29,7 @@ trap nettoyer EXIT
 export LC_ALL=C
 initdb -D "$atelier/pg" -U recette -A trust -E UTF8 --no-sync >/dev/null
 pg_ctl -D "$atelier/pg" -l "$atelier/pg.log" -w \
-  -o "-p $port_pg -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c fsync=off" start >/dev/null ||
+  -o "-p $port_pg -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c fsync=off ${CHARGE:+-c shared_preload_libraries=pg_stat_statements}" start >/dev/null ||
   { cat "$atelier/pg.log" >&2; exit 1; }
 redis-server --port "$port_redis" --bind 127.0.0.1 --save '' --appendonly no \
   --daemonize yes --dir "$atelier" >/dev/null
@@ -39,7 +40,7 @@ propre() { env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" "$@"; }
 propre DATABASE_URL="$base" DATABASE_DIRECT_URL="$base" \
   pnpm --filter @suppernote/database exec prisma migrate deploy | tail -n 1
 
-propre RECETTE_DATABASE_URL="$base" RECETTE_REDIS_URL="redis://127.0.0.1:$port_redis" \
+propre RECETTE_DATABASE_URL="$base" RECETTE_REDIS_URL="redis://127.0.0.1:$port_redis" CHARGE="${CHARGE:-}" \
   pnpm --filter @suppernote/api exec vitest run \
   --config ../../docs/studio/recette-pilote/vitest.config.mjs "$@"
 pnpm exec prettier --write --log-level warn docs/studio/recette-pilote/comptes

@@ -13,8 +13,8 @@ export type Appel = {
   attachments?: { content_id?: string; contentId?: string; content: string }[];
   issue: Issue;
 };
-/** `accepte` : identifiant rendu. `coupe` : pris en compte, réponse perdue. */
-export type Issue = 'accepte' | 'coupe';
+/** `accepte` : identifiant rendu. `coupe` : pris en compte, réponse perdue. `retenu` : aucune réponse. */
+export type Issue = 'accepte' | 'coupe' | 'retenu';
 
 export async function demarrerFauxResend() {
   const appels: Appel[] = [];
@@ -29,6 +29,7 @@ export async function demarrerFauxResend() {
       const id = `faux-${randomUUID()}`;
       appels.push({ ...message, to, id, issue });
       if (issue === 'coupe') return void req.socket.destroy();
+      if (issue === 'retenu') return;
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ id }));
     });

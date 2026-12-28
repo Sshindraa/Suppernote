@@ -600,6 +600,7 @@ vi.mock('ioredis', () => {
 
 // ── Mock BullMQ ──
 vi.mock('bullmq', () => {
+  class DelayedError extends Error {}
   class UnrecoverableError extends Error {}
   class Queue {
     name: string;
@@ -617,6 +618,7 @@ vi.mock('bullmq', () => {
     close = vi.fn();
   }
   return {
+    DelayedError,
     UnrecoverableError,
     Queue,
     Worker,

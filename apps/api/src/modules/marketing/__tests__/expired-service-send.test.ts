@@ -489,7 +489,11 @@ describe('traitement long et concurrence', () => {
 
   it('deux traitements en même temps : aucun doublon', async () => {
     const w = world({ accepted: 11, pending: 17 });
-    await Promise.all([w.run(), w.run()]);
+    // Le second peut voir un message encore en cours : il se reporte au lieu de finir.
+    const runs = await Promise.allSettled([w.run(), w.run()]);
+    expect(
+      runs.filter((run) => run.status === 'rejected' && run.reason.name !== 'DelayedError'),
+    ).toEqual([]);
     const recipients = w.sendEmail.mock.calls.map((c) => (c as unknown as [{ to: string }])[0].to);
     expect(recipients).toHaveLength(17);
     expect(new Set(recipients).size).toBe(17);

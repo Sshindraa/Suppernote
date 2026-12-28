@@ -8,6 +8,7 @@ import { sendSms } from '../../shared/telnyx/client';
 import { sendWhatsApp } from '../../shared/telnyx/client';
 import {
   classifyNotificationError,
+  NotificationProviderRefusedError,
   normalizeNotificationSendResult,
   type NotificationSendResult,
 } from '../../shared/queue/notification-idempotency';
@@ -78,6 +79,8 @@ type CampaignWorkerDb = Pick<
 
 /** Petit lot : la relecture reste légère et reste fraîche pendant l'envoi. */
 const SEND_BATCH_SIZE = 25;
+/** Autant d'échecs d'affilée chez le fournisseur ne viennent plus d'une adresse : on suspend. */
+const FAILURES_BEFORE_PAUSE = 3;
 
 export type MarketingCampaignWorkerDependencies = {
   db: CampaignWorkerDb;
@@ -762,6 +765,7 @@ export async function processMarketingCampaignJob(
   };
   let processed = 0;
   let accepted = 0;
+  let failuresInARow = 0;
   let failed = await failStaleMessageClaims(dependencies, campaign, now);
   // L'heure est relue avant chaque destinataire ; la disponibilité, elle, une fois par lot.
   let halted = false;
@@ -1021,13 +1025,16 @@ export async function processMarketingCampaignJob(
           await markCampaignCounter(dependencies, campaign.id, 'acceptedCount');
           accepted++;
         }
+        failuresInARow = 0;
       } catch (error) {
         // Réponse perdue ou panne du fournisseur : l'e-mail est peut-être parti, donc jamais « non envoyé ».
         const cause = error instanceof Error ? error.cause : undefined;
         const errorCode =
-          cause && classifyNotificationError(cause) === 'unknown'
-            ? 'PROVIDER_RESULT_UNKNOWN'
-            : safeErrorCode(error);
+          error instanceof NotificationProviderRefusedError
+            ? 'PROVIDER_REFUSED' // notre limiteur de débit : le fournisseur n'a pas été appelé
+            : cause && classifyNotificationError(cause) === 'unknown'
+              ? 'PROVIDER_RESULT_UNKNOWN'
+              : safeErrorCode(error);
         const transitioned = await markMessage(
           dependencies,
           message.id,
@@ -1046,6 +1053,12 @@ export async function processMarketingCampaignJob(
           { campaignId: campaign.id, messageId: message.id, errorCode },
           'marketing message failed',
         );
+        // Quota, clé refusée, fournisseur en panne : on s'arrête avant de consommer toute la liste.
+        if (++failuresInARow === FAILURES_BEFORE_PAUSE) {
+          halted = true;
+          await hold(TARGET_SERVICE_SEND_INTERRUPTED);
+          break;
+        }
       }
     }
   }
@@ -1058,6 +1071,14 @@ export async function processMarketingCampaignJob(
       where: { campaignId: campaign.id, status: MarketingMessageStatus.SENDING },
     }),
   ]);
+  if (pending === 0 && sending > 0 && token) {
+    // Réservé par un processus arrêté (redéploiement) : revenir quand il sera « à vérifier ».
+    await job.moveToDelayed(
+      validNow(dependencies.now()).getTime() + MARKETING_MESSAGE_STALE_AFTER_MS + 1000,
+      token,
+    );
+    throw new DelayedError();
+  }
   if (pending === 0 && sending === 0) {
     // Seule une campagne encore en envoi se termine : annulation et pause restent.
     await dependencies.db.marketingCampaign.updateMany({

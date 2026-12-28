@@ -8,6 +8,7 @@ vi.unmock('@prisma/client');
 
 import { randomUUID } from 'node:crypto';
 import { db } from '../../../shared/db/client';
+import { PresenceAttestedError } from '../../../shared/reservations/attendance';
 import { ReservationService } from '../../reservations/reservation.service';
 import { ServiceCloseConflictError, ServiceCloseService } from '../service-close.service';
 
@@ -232,5 +233,75 @@ describeIntegration('clôture du service — PostgreSQL', () => {
     const freed = await book('SEATED');
     await ReservationService.update(freed.id, id, { state: 'HONORED' }, 'staff:test');
     expect(await thanks(freed.id)).toBe(1);
+  });
+
+  it('un « Venu » d’un collègue : aucune absence depuis un autre écran sans correction voulue', async () => {
+    const { id, book, say, state } = await house();
+    const noShow = (rowId: string, expected?: 'CONFIRMED' | 'SEATED') =>
+      ReservationService.update(
+        rowId,
+        id,
+        { status: 'NO_SHOW' },
+        'staff:other',
+        expected && { state: expected, startsAt: rows.get(rowId)! },
+      );
+    const rows = new Map<string, Date>();
+    const make = async (state?: 'CONFIRMED' | 'SEATED') => {
+      const row = await book(state);
+      rows.set(row.id, row.startsAt!);
+      return row;
+    };
+
+    const came = await make();
+    await say(came.id, 'came');
+    await expect(noShow(came.id, 'CONFIRMED')).rejects.toBeInstanceOf(PresenceAttestedError); // POST
+    await expect(noShow(came.id)).rejects.toBeInstanceOf(PresenceAttestedError); // ancien PATCH
+    await expect(
+      ReservationService.update(came.id, id, { status: 'NO_SHOW', partySize: 3 }, 'staff:other'),
+    ).rejects.toBeInstanceOf(PresenceAttestedError); // PATCH avec couverts
+    expect(await state(came.id)).toBe('CONFIRMED');
+
+    // Installée entre-temps : un écran resté sur « confirmée » ne la marque pas absente.
+    const seated = await make('SEATED');
+    await expect(noShow(seated.id)).rejects.toBeInstanceOf(PresenceAttestedError);
+
+    // Correction voulue, tracée.
+    await ReservationService.update(
+      came.id,
+      id,
+      { status: 'NO_SHOW' },
+      'staff:other',
+      { state: 'CONFIRMED', startsAt: came.startsAt! },
+      { contradictsPresence: true },
+    );
+    expect(await state(came.id)).toBe('NO_SHOW');
+    const trace = await db.reservationAuditLog.findFirstOrThrow({
+      where: { reservationId: came.id, event: 'reservation_no_show' },
+    });
+    expect(trace.metadata).toMatchObject({ contradictedPresence: 'came' });
+  });
+
+  it('deux transactions : l’absence attend le « Venu » en cours d’écriture, puis refuse', async () => {
+    const { id, book, state } = await house();
+    const row = await book();
+    let noShow!: Promise<unknown>;
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "reservations" WHERE id = ${row.id} FOR UPDATE`;
+      await tx.reservationAuditLog.create({
+        data: {
+          event: 'attendance_attested',
+          reservationId: row.id,
+          actor: 'staff:b',
+          metadata: { answer: 'came', startsAt: row.startsAt!.toISOString() },
+        },
+      });
+      noShow = ReservationService.update(row.id, id, { status: 'NO_SHOW' }, 'staff:a', {
+        state: 'CONFIRMED',
+        startsAt: row.startsAt!,
+      }).catch((error) => error);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(await noShow).toBeInstanceOf(PresenceAttestedError);
+    expect(await state(row.id)).toBe('CONFIRMED');
   });
 });

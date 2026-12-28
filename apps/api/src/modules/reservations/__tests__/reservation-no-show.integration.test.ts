@@ -103,11 +103,33 @@ describe.skipIf(!enabled)('absence avec précondition sur PostgreSQL', () => {
     await app.close();
   });
 
-  it('risque constaté : le PATCH d’une vue périmée marque absente une table installée', async () => {
+  it('le PATCH d’une vue périmée ne marque plus absente une table installée', async () => {
     const id = await booking();
     await seatElsewhere(id);
     const res = await send('PATCH', `/reservations/${id}`, { status: 'NO_SHOW' });
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'PRESENCE_ATTESTED' });
+    expect(await stateOf(id)).toBe('SEATED');
+  });
+
+  it('« Venu » au journal : refus explicite, puis correction demandée', async () => {
+    const id = await booking();
+    await db.reservationAuditLog.create({
+      data: {
+        event: 'attendance_attested',
+        reservationId: id,
+        actor: 'test',
+        metadata: { answer: 'came', startsAt: read.startsAt },
+      },
+    });
+    const refused = await noShow(id, read);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ code: 'PRESENCE_ATTESTED' });
+    const forced = await send('POST', `/reservations/${id}/no-show`, {
+      expected: read,
+      contradictsPresence: true,
+    });
+    expect(forced.statusCode).toBe(200);
     expect(await stateOf(id)).toBe('NO_SHOW');
   });
 

@@ -290,7 +290,13 @@ export interface CustomerVisitSummary {
   lastVisitAt: string | null;
 }
 
-export type CustomerLifecycleStatus = 'new' | 'active' | 'regular' | 'at_risk' | 'dormant';
+export type CustomerLifecycleStatus =
+  | 'new'
+  | 'active'
+  | 'regular'
+  | 'books_often'
+  | 'at_risk'
+  | 'dormant';
 
 export interface CustomerLifecycle {
   status: CustomerLifecycleStatus;
@@ -298,7 +304,14 @@ export interface CustomerLifecycle {
 }
 
 export interface ServiceCardBadge {
-  kind: 'regular' | 'allergy' | 'diet' | 'accessibility' | 'occasion' | 'no_show_risk';
+  kind:
+    | 'regular'
+    | 'books_often'
+    | 'allergy'
+    | 'diet'
+    | 'accessibility'
+    | 'occasion'
+    | 'no_show_risk';
   label: string;
   detail: string;
 }

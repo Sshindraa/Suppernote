@@ -9,3 +9,12 @@ export function isCountedVisit(reservation: PresenceRow, now = new Date()): bool
   const presence = presenceOf(reservation, now);
   return isCertainPresence(presence) || presence === 'unrecorded';
 }
+
+/**
+ * L'estimation d'avant la règle de présence, « Je ne sais pas » compris : sert à la récence
+ * (ancienneté, réactivation, nom connu), pour qu'un ancien client ne redevienne pas nouveau.
+ * Ne prouve rien et ne se compte pas comme visite.
+ */
+export function isHistoricalVisit(reservation: PresenceRow, now = new Date()): boolean {
+  return presenceOf(reservation, now) === 'unknown' || isCountedVisit(reservation, now);
+}

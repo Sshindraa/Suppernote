@@ -5,8 +5,7 @@
  */
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '../../shared/db/client';
-
-export const ATTENDANCE_EVENT = 'attendance_attested';
+import { ATTENDANCE_EVENT } from '../../shared/reservations/attendance';
 
 export type Presence =
   /** Installée ou partie. */
@@ -91,6 +90,7 @@ export async function loadCustomerPresence(
   const rows = await reader.reservation.findMany({
     where: { restaurantId, isTest: false, customerId: { in: customerIds } },
     select: {
+      id: true,
       customerId: true,
       state: true,
       status: true,
@@ -98,8 +98,11 @@ export async function loadCustomerPresence(
       reservedAt: true,
       auditLog: attendanceSelect,
     },
-    orderBy: [{ reservedAt: 'asc' }, { id: 'asc' }],
   });
+  // Heure effective (après un déplacement aussi), l'identifiant départage.
+  const at = (row: { startsAt: Date | null; reservedAt: Date }) =>
+    (row.startsAt ?? row.reservedAt).getTime();
+  rows.sort((a, b) => at(a) - at(b) || a.id.localeCompare(b.id));
   for (const row of rows) {
     const customer = result.get(row.customerId!);
     if (!customer) continue;

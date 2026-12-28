@@ -2,8 +2,8 @@ import type { Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
 import { redisCache } from '../../shared/redis/client';
-import { isCountedVisit } from './customer-visit-rule';
-import { attendanceSelect, type PresenceRow } from './presence';
+import { isCountedVisit, isHistoricalVisit } from './customer-visit-rule';
+import { attendanceSelect, isCertainPresence, presenceOf, type PresenceRow } from './presence';
 
 /**
  * Lifecycle status of a customer, computed from the real visits (the same
@@ -11,7 +11,14 @@ import { attendanceSelect, type PresenceRow } from './presence';
  * nobody cancelled or marked absent). The legacy `visitCount` counted every
  * phone booking and is never used here.
  */
-export type CustomerLifecycleStatus = 'new' | 'active' | 'regular' | 'at_risk' | 'dormant';
+export type CustomerLifecycleStatus =
+  | 'new'
+  | 'active'
+  | 'regular'
+  /** Réserve assez pour un habitué, sans assez de présences prouvées pour l'affirmer. */
+  | 'books_often'
+  | 'at_risk'
+  | 'dormant';
 
 export interface CustomerLifecycle {
   status: CustomerLifecycleStatus;
@@ -53,7 +60,12 @@ export function vipReactivationWindow(now: Date) {
 export type LifecycleReservation = PresenceRow;
 
 export interface CustomerVisitStats {
+  /** Récence (voir `isHistoricalVisit`) : inchangée, mais rien n'y est prouvé. */
   visitDates: Date[];
+  /** Ce qui se compte comme visite : sans les « Je ne sais pas ». */
+  countedDates: Date[];
+  /** Présences prouvées : les seules qui fondent « Habitué ». */
+  provenDates: Date[];
   noShows365d: number;
 }
 
@@ -91,8 +103,8 @@ async function withCacheTimeout<T>(operation: Promise<T>): Promise<T> {
 export function summarizeVisits(stats: CustomerVisitStats, now: Date): CustomerVisitSummary {
   const since365 = now.getTime() - LIFECYCLE_THRESHOLDS.noShowWindowDays * DAY_MS;
   return {
-    visits: stats.visitDates.length,
-    visits365d: stats.visitDates.filter((date) => date.getTime() >= since365).length,
+    visits: stats.countedDates.length,
+    visits365d: stats.countedDates.filter((date) => date.getTime() >= since365).length,
     noShows365d: stats.noShows365d,
     lastVisitAt: stats.visitDates[stats.visitDates.length - 1] ?? null,
   };
@@ -105,6 +117,8 @@ export function summarizeLifecycleReservations(
 ): CustomerVisitStats {
   const noShowSince = now.getTime() - LIFECYCLE_THRESHOLDS.noShowWindowDays * DAY_MS;
   const visitDates: Date[] = [];
+  const countedDates: Date[] = [];
+  const provenDates: Date[] = [];
   let noShows365d = 0;
   for (const reservation of reservations) {
     const date = reservation.startsAt ?? reservation.reservedAt;
@@ -113,28 +127,45 @@ export function summarizeLifecycleReservations(
       if (date.getTime() >= noShowSince) noShows365d += 1;
       continue;
     }
-    if (isCountedVisit(reservation, now)) visitDates.push(date);
+    if (!isHistoricalVisit(reservation, now)) continue;
+    visitDates.push(date);
+    if (isCountedVisit(reservation, now)) countedDates.push(date);
+    if (isCertainPresence(presenceOf(reservation, now))) provenDates.push(date);
   }
-  visitDates.sort((a, b) => a.getTime() - b.getTime());
-  return { visitDates, noShows365d };
+  for (const dates of [visitDates, countedDates, provenDates]) {
+    dates.sort((a, b) => a.getTime() - b.getTime());
+  }
+  return { visitDates, countedDates, provenDates, noShows365d };
 }
 
-export function computeCustomerLifecycle(visitDates: Date[], now: Date): CustomerLifecycle {
+export function computeCustomerLifecycle(
+  visitDates: Date[],
+  now: Date,
+  provenDates: Date[] = [],
+): CustomerLifecycle {
   const t = LIFECYCLE_THRESHOLDS;
-  const visits = [...visitDates]
-    .filter((date) => date.getTime() < now.getTime())
-    .sort((a, b) => a.getTime() - b.getTime());
+  const past = (dates: Date[]) =>
+    dates
+      .filter((date) => date.getTime() < now.getTime())
+      .sort((a, b) => a.getTime() - b.getTime());
+  const visits = past(visitDates);
+  const proven = past(provenDates);
   const last = visits[visits.length - 1];
   if (!last) return { status: 'new', reason: 'Aucune visite pour l’instant' };
 
+  // Sans preuve, on parle de réservations : jamais d'une venue.
+  const lastProven = proven.some((date) => date.getTime() === last.getTime());
+  const allProven = proven.length >= visits.length;
+  const lastLabel = lastProven ? 'Dernière visite' : 'Dernière réservation';
   const daysSinceLast = Math.floor((now.getTime() - last.getTime()) / DAY_MS);
   const interval = visits.length >= t.rhythmMinVisits ? medianIntervalDays(visits) : null;
-  const habit = interval !== null ? `, venait ${rhythmLabel(interval)}` : '';
+  const habit =
+    interval !== null ? `, ${allProven ? 'venait' : 'réservait'} ${rhythmLabel(interval)}` : '';
 
   if (daysSinceLast > t.dormantAfterDays) {
     return {
       status: 'dormant',
-      reason: `Dernière visite il y a ${elapsedLabel(daysSinceLast)}${habit}`,
+      reason: `${lastLabel} il y a ${elapsedLabel(daysSinceLast)}${habit}`,
     };
   }
   if (
@@ -144,20 +175,30 @@ export function computeCustomerLifecycle(visitDates: Date[], now: Date): Custome
   ) {
     return {
       status: 'at_risk',
-      reason: `Dernière visite il y a ${elapsedLabel(daysSinceLast)}${habit}`,
+      reason: `${lastLabel} il y a ${elapsedLabel(daysSinceLast)}${habit}`,
     };
   }
   const windowStart = now.getTime() - t.regularWindowDays * DAY_MS;
-  const recentVisits = visits.filter((date) => date.getTime() >= windowStart).length;
-  if (recentVisits >= t.regularMinVisits) {
-    return { status: 'regular', reason: `${recentVisits} visites en ${t.regularWindowDays} jours` };
+  const recent = (dates: Date[]) => dates.filter((date) => date.getTime() >= windowStart).length;
+  if (recent(proven) >= t.regularMinVisits) {
+    return {
+      status: 'regular',
+      reason: `${recent(proven)} visites en ${t.regularWindowDays} jours`,
+    };
+  }
+  if (recent(visits) >= t.regularMinVisits) {
+    return {
+      status: 'books_often',
+      reason: `${recent(visits)} réservations en ${t.regularWindowDays} jours, venue non confirmée`,
+    };
   }
   if (visits.length <= t.newMaxVisits) {
-    return { status: 'new', reason: `Première visite il y a ${elapsedLabel(daysSinceLast)}` };
+    const first = lastProven ? 'Première visite' : 'Première réservation';
+    return { status: 'new', reason: `${first} il y a ${elapsedLabel(daysSinceLast)}` };
   }
   return {
     status: 'active',
-    reason: `${visits.length} visites, la dernière il y a ${elapsedLabel(daysSinceLast)}`,
+    reason: `${visits.length} ${allProven ? 'visites' : 'réservations'}, la dernière il y a ${elapsedLabel(daysSinceLast)}`,
   };
 }
 
@@ -252,7 +293,7 @@ export async function loadComputedCustomerVisits(
     const versionById = new Map(revisions.map((row) => [row.customerId, row.version.toString()]));
     keys = ids.map(
       (id) =>
-        `crm:visits:v1:${encodeURIComponent(restaurantId)}:${encodeURIComponent(id)}:${versionById.get(id) ?? '0'}`,
+        `crm:visits:v2:${encodeURIComponent(restaurantId)}:${encodeURIComponent(id)}:${versionById.get(id) ?? '0'}`,
     );
     const cached = await withCacheTimeout(redisCache.mget(...keys));
     for (let i = 0; i < ids.length; i++) {
@@ -317,7 +358,7 @@ export async function loadComputedCustomerVisits(
     const rows = byCustomer.get(id) ?? [];
     const stats = summarizeLifecycleReservations(rows, now);
     const value = {
-      lifecycle: computeCustomerLifecycle(stats.visitDates, now),
+      lifecycle: computeCustomerLifecycle(stats.visitDates, now, stats.provenDates),
       summary: summarizeVisits(stats, now),
     };
     results.set(id, value);
@@ -407,6 +448,7 @@ export async function countCustomersByLifecycle(
     new: 0,
     active: 0,
     regular: 0,
+    books_often: 0,
     at_risk: 0,
     dormant: 0,
   };

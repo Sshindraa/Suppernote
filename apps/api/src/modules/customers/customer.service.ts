@@ -320,10 +320,15 @@ export class CustomerService {
 
     if (profile) {
       if (profile.pastVisits > 0) {
+        const proven = profile.confirmedVisits >= profile.pastVisits;
         const last = profile.lastVisitAt
-          ? ` ; dernière visite le ${formatVoiceDate(profile.lastVisitAt, timezone, false)}`
+          ? ` ; dernière ${proven ? 'visite' : 'réservation'} le ${formatVoiceDate(profile.lastVisitAt, timezone, false)}`
           : '';
-        lines.push(`- Déjà venu ${profile.pastVisits} fois${last}.`);
+        lines.push(
+          proven
+            ? `- Déjà venu ${profile.pastVisits} fois${last}.`
+            : `- A déjà réservé ${profile.pastVisits} fois (venues confirmées : ${profile.confirmedVisits})${last}.`,
+        );
       } else {
         lines.push('- Aucune visite passée connue.');
       }

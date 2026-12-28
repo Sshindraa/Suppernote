@@ -847,7 +847,7 @@ export default function CrmCustomerPage() {
         )}
       >
         <Stat
-          label="Visites · 365 j"
+          label="Visites estimées · 365 j"
           value={customer.visitSummary?.visits365d ?? metrics?.honored365d ?? 0}
         />
         {isPro ? (

@@ -174,7 +174,7 @@ function CustomerMobileCard({
 
         <div className="mt-4 grid grid-cols-3 divide-x divide-border border-y border-border/60 py-3">
           <div className="px-2 text-center">
-            <p className="text-xs text-muted-foreground">Visites 365 j</p>
+            <p className="text-xs text-muted-foreground">Visites estimées 365 j</p>
             <p className="mt-1 text-base font-semibold text-foreground">
               {customer.visitSummary?.visits365d ?? '—'}
             </p>
@@ -683,7 +683,7 @@ export default function CustomersPage() {
                         : undefined
                     }
                   >
-                    {sortHeader('Visites 365 j', 'visits365d')}
+                    {sortHeader('Visites estimées 365 j', 'visits365d')}
                   </TableHead>
                   <TableHead>Statut</TableHead>
                   <TableHead

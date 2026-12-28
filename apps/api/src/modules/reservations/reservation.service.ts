@@ -518,7 +518,10 @@ export class ReservationService {
     actor = 'legacy:reservation-update',
     expected?: ConfirmationPrecondition,
     // Lus seulement par une transition d'état seule (sans changement de couverts).
-    options?: Pick<ReservationLifecycleTransitionInput, 'guard' | 'feedbackEmail'>,
+    options?: Pick<
+      ReservationLifecycleTransitionInput,
+      'guard' | 'feedbackEmail' | 'contradictsPresence'
+    >,
   ) {
     const reservation = await db.reservation.findUniqueOrThrow({
       where: { id, restaurantId },

@@ -1,3 +1,4 @@
+import { PresenceAttestedError } from '../../shared/reservations/attendance';
 import { FastifyInstance, FastifyReply } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -95,6 +96,8 @@ const NoShowReservationSchema = z
         state: z.enum(['CONFIRMED', 'SEATED']),
       })
       .strict(),
+    // Après un refus PRESENCE_ATTESTED, à la demande explicite de la personne.
+    contradictsPresence: z.literal(true).optional(),
   })
   .strict();
 
@@ -464,19 +467,25 @@ export async function reservationRoutes(app: FastifyInstance) {
     restaurantId: string,
     data: Prisma.ReservationUpdateInput,
     expected?: { startsAt: string; partySize?: number; state?: 'CONFIRMED' | 'SEATED' },
+    contradictsPresence?: true,
   ) {
     try {
       const updated = expected
-        ? await ReservationService.update(id, restaurantId, data, undefined, {
-            ...expected,
-            startsAt: new Date(expected.startsAt),
-          })
+        ? await ReservationService.update(
+            id,
+            restaurantId,
+            data,
+            undefined,
+            { ...expected, startsAt: new Date(expected.startsAt) },
+            { contradictsPresence },
+          )
         : await ReservationService.update(id, restaurantId, data);
       return reply.send(updated);
     } catch (err) {
       if (
         err instanceof ReservationConfirmationBlockedError ||
-        err instanceof StaleConfirmationError
+        err instanceof StaleConfirmationError ||
+        err instanceof PresenceAttestedError
       ) {
         return reply.status(err.statusCode).send({ error: err.message, code: err.code });
       }
@@ -507,14 +516,21 @@ export async function reservationRoutes(app: FastifyInstance) {
 
   app.post('/reservations/:id/no-show', { preHandler: requireOrg() }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const { expected } = NoShowReservationSchema.parse(req.body);
+    const { expected, contradictsPresence } = NoShowReservationSchema.parse(req.body);
     const restaurantId = req.restaurantId!;
     const known = await db.reservation.findFirst({
       where: { id, restaurantId },
       select: { id: true },
     });
     if (!known) return reply.status(404).send({ error: 'Réservation introuvable.' });
-    return updateReservation(reply, id, restaurantId, { status: 'NO_SHOW' }, expected);
+    return updateReservation(
+      reply,
+      id,
+      restaurantId,
+      { status: 'NO_SHOW' },
+      expected,
+      contradictsPresence,
+    );
   });
 
   app.delete('/reservations/:id', { preHandler: requireOrg() }, async (req, reply) => {

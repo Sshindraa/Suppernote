@@ -5,6 +5,7 @@
  * c'est une ligne au journal d'audit, la dernière réponse valant, donc réversible. « Pas venu » passe
  * par l'écriture habituelle des absences, qui est définitive.
  */
+import { ATTENDANCE_EVENT } from '../../shared/reservations/attendance';
 import { Prisma, type PrismaClient, type ReservationState } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import {
@@ -19,7 +20,6 @@ import {
   type ResolvedService,
 } from '../service-context/service-resolution';
 import { isWalkInReservation } from '../service-context/service-indicators';
-import { ATTENDANCE_EVENT } from '../customers/presence';
 import { rebuildCustomerMetricSnapshot } from '../customers/customer-crm.service';
 import { logger } from '../../shared/logger/pino';
 
@@ -362,6 +362,8 @@ export class ServiceCloseService {
         guard: async (tx) => {
           await check(tx);
         },
+        // « Pas venu » par-dessus un « Venu » affiché (`previous` vérifié sous verrou) : voulu.
+        contradictsPresence: input.previous === 'came' || input.previous === 'counted_walk_in',
         // Clôture tardive : pas de série de remerciements. « Libérer la table » ne change pas.
         feedbackEmail: false,
       },

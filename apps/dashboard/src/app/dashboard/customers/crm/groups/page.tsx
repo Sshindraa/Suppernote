@@ -495,7 +495,10 @@ export default function CustomerGroupsPage() {
                     <p className="text-sm font-medium">Sur 12 mois, tous restaurants</p>
                     <div className="grid grid-cols-2 gap-2">
                       <SummaryTile label="Restaurants" value={String(detail.summary.siteCount)} />
-                      <SummaryTile label="Visites" value={String(detail.summary.visits365d)} />
+                      <SummaryTile
+                        label="Visites estimées"
+                        value={String(detail.summary.visits365d)}
+                      />
                       <SummaryTile
                         label="Dépense"
                         value={euros.format(Number(detail.summary.spend365d))}

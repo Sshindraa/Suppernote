@@ -4649,3 +4649,7 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 ## 2026-12-28 · Studio : reprise d'annonce et revenu attribué (lots 2 et 3)
 
 Nouveau service sur un brouillon repris (relecture obligatoire), e-mail de test identique à l'envoi, couverture du revenu à quatre états avec `collectedAmount` (tickets seuls) et total `GET /marketing/revenue` sans double comptage. Association, jamais causalité : ne pas additionner les rapports de campagne. Détail : `docs/studio/recette-pilote/REVENU-ET-TEST.md` et `REPRISE.md`. Écrans non faits.
+
+## 2026-12-28 — Studio : règles d’éligibilité au départ (PR 939, brouillon)
+
+Le worker de campagnes rappelle `checkRecipientEligibility` par lot de 25 (règle par objectif), tient les 7 jours entre campagnes simultanées (verrou par restaurant à la réservation du message), suspend au lieu d’envoyer en cas de doute (registre des désinscriptions illisible, lecture en échec, y compris campagnes sans service visé) et reprend les motifs en clair dans le rapport. Aucune migration, aucun envoi réel. Contient 934, 936 et 938 : à fusionner après elles. Détail : `docs/studio/09-SELECTION-DESTINATAIRES.md`.

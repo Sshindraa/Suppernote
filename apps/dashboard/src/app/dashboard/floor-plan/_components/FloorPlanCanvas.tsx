@@ -87,6 +87,7 @@ import {
   AlertTriangle,
   CircleCheck,
   CircleHelp,
+  UserPlus,
   UserRound,
   UserX,
   Users,
@@ -150,8 +151,14 @@ import {
 import { useUndoHistory } from './useUndoHistory';
 import { PlanWriteQueue, type PlanWriteStatus } from './plan-write-queue';
 import { ServiceCopilotSimulator } from './ServiceCopilotSimulator';
-import { WALK_IN_DEFAULT_NAME, WalkInPlacement, walkInErrorMessage } from './WalkInPlacement';
-import { WalkInSuggestion } from './WalkInSuggestion';
+import {
+  WALK_IN_DEFAULT_NAME,
+  WalkInPlacement,
+  isRoomWideRefusal,
+  walkInErrorMessage,
+} from './WalkInPlacement';
+import { OffscreenTables } from './OffscreenTables';
+import { NO_ANSWER_MESSAGE, WalkInSuggestion } from './WalkInSuggestion';
 import { FloorLegend } from './FloorLegend';
 import { ReservationDatePicker } from '@/components/reservation/reservation-date-picker';
 import { dashboardDateTheme } from '@/components/ui/use-calendar';
@@ -235,6 +242,13 @@ function planEntityExists(plan: FloorPlan, path: string): boolean | null {
       return null;
   }
 }
+
+/** L'installation d'un groupe tant que le serveur ne l'a pas confirmée. */
+type WalkInIntent = { key: string; doubt: boolean; tables: string[]; notFound?: boolean };
+type WalkInRefusal = { taken?: boolean; intent?: WalkInIntent };
+/** Garde la trace de chaque table vers laquelle un envoi est resté sans réponse. */
+const withSend = (known: WalkInIntent | null, sent: WalkInIntent): WalkInIntent =>
+  known?.key === sent.key ? { ...sent, tables: [...known.tables, ...sent.tables] } : sent;
 
 /** Borne une échelle de zoom entre la limite du support et le maximum produit. */
 export function clampZoom(value: number, minZoom: number = MIN_ZOOM, maxZoom = MAX_ZOOM) {
@@ -830,7 +844,7 @@ function getServiceHeader(
           freeUntil: getFreeUntil(table, reservations, now, timeZone),
           mealMinutes,
         },
-        table.capacity,
+        { capacity: table.capacity },
         1,
       ),
   );
@@ -2038,6 +2052,8 @@ type TableCardProps = {
   onReservationLongPress?: () => void;
   /** Table hors du filtre en cours : contour fin, sans aplat, jamais grisée. */
   outlined?: boolean;
+  /** Faux quand une autre table est juste dessous : le prénom y serait recouvert. */
+  nameBelow?: boolean;
 };
 
 function TableCard({
@@ -2063,6 +2079,7 @@ function TableCard({
   compact = false,
   onReservationLongPress,
   outlined = false,
+  nameBelow = true,
 }: TableCardProps) {
   const timeZone = useRestaurantTimeZone();
   const { width, height, rotation } = getTableSize(table);
@@ -2162,14 +2179,32 @@ function TableCard({
   const ringH = liveBodyHeight - 2;
   const ringR = isRound ? ringW / 2 - 2 : 10;
   const liveRingPath = `M ${ringW / 2} 2 H ${ringW - 2 - ringR} a ${ringR} ${ringR} 0 0 1 ${ringR} ${ringR} V ${ringH - 2 - ringR} a ${ringR} ${ringR} 0 0 1 ${-ringR} ${ringR} H ${2 + ringR} a ${ringR} ${ringR} 0 0 1 ${-ringR} ${-ringR} V ${2 + ringR} a ${ringR} ${ringR} 0 0 1 ${ringR} ${-ringR} Z`;
+  // Plan dézoomé : les deux lignes gardent 12 px à l'écran, dans la limite de la table.
+  const numberSize = roomy ? 30 : 18;
+  const liveTextSize =
+    status && !compact && zoom < 1
+      ? Math.max(
+          roomy ? 14 : 12,
+          Math.min(
+            12 / zoom,
+            isRound ? liveBodyWidth * 0.15 : (liveBodyHeight - 16 - numberSize) / 2.3,
+          ),
+        )
+      : null;
+  const liveTextStyle = liveTextSize ? { fontSize: liveTextSize } : undefined;
   // Ronde ou petite table : les libellés longs y seraient coupés.
-  const narrow = isRound || liveBodyWidth < 150;
+  const narrow = isRound || (liveBodyWidth * 12) / Math.max(12, liveTextSize ?? 12) < 150;
   const chairs = getRenderedTableChairs(table, width, height);
   const arrival = status?.status === 'upcoming' ? status.reservation?.startsAt : undefined;
   const arrivalTime = arrival ? clockAt(arrival, timeZone) : null;
   const statusLabel = compact && status?.status === 'late' ? 'Retard' : liveStatusLabel;
   // Carte de service sur téléphone : le texte garde sa taille à l'écran quand le plan dézoome.
   const screenPx = compact && status && zoom < 1 ? (px: number) => px / zoom : null;
+  // Autant de taille que la carte en laisse : une petite ronde n'a pas la place d'écrire « fin ».
+  const cardHeight = liveBodyHeight * zoom;
+  const numberPx = cardHeight >= 26 ? 13 : 11;
+  const shortEnd = liveBodyWidth * zoom < 56;
+  const detailPx = cardHeight >= 26 && !shortEnd ? 11 : 10;
 
   return (
     <div
@@ -2355,7 +2390,7 @@ function TableCard({
                   'leading-none',
                   liveState === 'free' ? 'text-floor-table-text/70' : liveInkClass,
                 )}
-                style={screenPx ? { fontSize: screenPx(11) } : undefined}
+                style={screenPx ? { fontSize: screenPx(numberPx) } : undefined}
               >
                 {displayName}
               </p>
@@ -2380,8 +2415,9 @@ function TableCard({
               <p
                 className={cn(
                   'max-w-full truncate text-xs font-medium leading-none',
-                  liveState === 'free' ? 'text-floor-table-text/70' : 'text-floor-table-text/90',
+                  'text-floor-table-text/90',
                 )}
+                style={liveTextStyle}
               >
                 {table.capacity} places
               </p>
@@ -2396,6 +2432,7 @@ function TableCard({
                   isRound ? 'items-center' : 'items-start',
                   liveInkClass,
                 )}
+                style={liveTextStyle}
               >
                 {liveState === 'reserved' ? (
                   <span className="max-w-full truncate font-semibold">
@@ -2508,15 +2545,17 @@ function TableCard({
                   'flex min-w-0 max-w-full items-center gap-1 text-xs font-medium leading-tight',
                   liveInkClass,
                 )}
-                style={screenPx ? { fontSize: screenPx(9), lineHeight: 1 } : undefined}
+                style={screenPx ? { fontSize: screenPx(detailPx), lineHeight: 1 } : undefined}
               >
                 {screenPx && tone === 'free' ? (
-                  <span>libre</span>
+                  <span className="whitespace-nowrap">libre · {table.capacity}</span>
                 ) : status.status === 'free' ? (
                   <CircleCheck size={screenPx?.(8) ?? 12} className="shrink-0 text-success" />
                 ) : screenPx && occupied ? (
-                  <span className="tabular-nums">
-                    {over ? `+${formatMinutes(overrunMinutes!)}` : `fin ${liveEndTime}`}
+                  <span className="whitespace-nowrap tabular-nums">
+                    {over
+                      ? `+${formatMinutes(overrunMinutes!)}`
+                      : `${shortEnd ? '→' : 'fin '}${liveEndTime}`}
                   </span>
                 ) : screenPx && liveStartTime ? (
                   // Sur une petite carte, l'heure dit plus que le mot « Réservée ». Le repère ne
@@ -2549,7 +2588,7 @@ function TableCard({
           ) : null}
         </div>
         {/* Petite carte : le prénom ne tient pas dedans, il se lit dessous. */}
-        {screenPx && lit && liveReservation && !isOverlay ? (
+        {screenPx && nameBelow && lit && liveReservation && !isOverlay ? (
           <span
             aria-hidden="true"
             className="pointer-events-none absolute z-10 truncate text-center font-semibold text-floor-table-text"
@@ -2731,11 +2770,13 @@ function ZoneCard({
   isSelected,
   editable,
   placingTable,
+  zoom,
   onClick,
   onPointerDown,
   onResizeStart,
 }: {
   zone: FloorPlanZone;
+  zoom: number;
   isSelected?: boolean;
   editable?: boolean;
   placingTable?: boolean;
@@ -2780,13 +2821,12 @@ function ZoneCard({
     >
       <span
         className={cn(
-          editable
-            ? cn(
-                'pointer-events-none absolute left-2 top-0 rounded bg-background px-1.5 py-0.5 text-xs font-semibold',
-                zone.y >= 12 && '-translate-y-1/2',
-              )
-            : 'text-xs font-medium opacity-60',
+          'pointer-events-none absolute left-2 top-0 rounded px-1.5 py-0.5 text-xs',
+          editable ? 'bg-background font-semibold' : 'bg-card font-medium',
+          (!editable || zone.y >= 12) && '-translate-y-1/2',
         )}
+        // En service, le nom de la zone garde sa taille à l'écran quand le plan dézoome.
+        style={editable ? undefined : { fontSize: 12 / Math.min(1, zoom), lineHeight: 1.2 }}
       >
         {zone.name}
       </span>
@@ -2840,6 +2880,8 @@ type DraggableTableProps = {
   compact?: boolean;
   onReservationLongPress?: () => void;
   outlined?: boolean;
+  /** Faux quand une autre table est juste dessous : le prénom y serait recouvert. */
+  nameBelow?: boolean;
 };
 
 function DraggableTable({
@@ -2863,6 +2905,7 @@ function DraggableTable({
   compact = false,
   onReservationLongPress,
   outlined = false,
+  nameBelow = true,
 }: DraggableTableProps) {
   const {
     attributes,
@@ -2908,6 +2951,7 @@ function DraggableTable({
       compact={compact}
       onReservationLongPress={onReservationLongPress}
       outlined={outlined}
+      nameBelow={nameBelow}
       className={cn(
         draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
         droppable && isOver && 'ring-2 ring-primary ring-offset-1',
@@ -3575,7 +3619,22 @@ export function FloorPlanCanvas({
   const [walkInFilter, setWalkInPartySize] = useState<number | null>(null);
   // Un autre jour, les boutons « Sans résa » sont masqués : leur filtre ne doit pas y survivre.
   const walkInPartySize = serviceIsToday ? walkInFilter : null;
-  const [walkInTableId, setWalkInTableId] = useState<string | null>(null);
+  // Panneau fermé : le groupe suivant aura sa propre clé.
+  useEffect(() => {
+    if (walkInFilter === null) setWalkInIntent(null);
+  }, [walkInFilter]);
+  // Table visée pour ce groupe : si elle est prise entre-temps, aucune autre ne la remplace en silence.
+  // Le groupe en cours d'installation, quelle que soit la table : sa clé reste la même tant que son
+  // panneau est ouvert, le serveur ne l'installe donc qu'une fois. `tables` : envois sans réponse.
+  const [walkInIntent, setWalkInIntent] = useState<WalkInIntent | null>(null);
+  const [walkInPick, setWalkInPick] = useState<{
+    id: string;
+    name: string;
+    /** Refusée par le serveur : à ne plus proposer à ce groupe. */
+    refused?: boolean;
+  } | null>(null);
+  // Nom déjà saisi quand la table a été refusée : il suit le groupe à la table suivante.
+  const [walkInGuest, setWalkInGuest] = useState<string>();
   // Durée d'un repas appliquée par le serveur au walk-in : elle décide si la table peut le recevoir.
   const [serverMealMinutes, setServerMealMinutes] = useState<number | null>(null);
   useEffect(() => {
@@ -3814,6 +3873,10 @@ export function FloorPlanCanvas({
    * renvoie l'échelle appliquée ainsi que le défilement qui centre la zone,
    * pour pouvoir enchaîner le cadrage sans attendre le prochain rendu.
    */
+  const [planOverflows, setPlanOverflows] = useState(false);
+  // Le panneau « Sans résa » prend sa place en bas : le plan garde la sienne tant qu'il y tient.
+  const restingHeightRef = useRef(0);
+  const walkInOpenRef = useRef(false);
   const fitCanvasToViewport = useCallback(
     (focusTables = false) => {
       const viewport = canvasViewportRef.current;
@@ -3865,6 +3928,23 @@ export function FloorPlanCanvas({
         });
         nextZoom = clampZoom(Math.min(contentZoom, MAX_ZOOM), fitMinimum, MAX_ZOOM);
       }
+      // Même au plus petit, la salle ne tient pas : autant garder des cartes lisibles et défiler.
+      // La décision se prend panneau « Sans résa » fermé : l'ouvrir ne doit pas faire sauter le plan.
+      const restingViewportHeight = walkInOpenRef.current
+        ? restingHeightRef.current - roomInset
+        : viewportHeight;
+      if (live && compactTableCards && bounds) {
+        const fit = Math.min(viewportWidth / bounds.width, restingViewportHeight / bounds.height);
+        // Il manque trois fois rien : la salle entière plutôt qu'un défilement.
+        if (fit < MIN_ZOOM_TOUCH) nextZoom = fit >= MIN_ZOOM_TOUCH * 0.9 ? fit : TOUCH_FIT_FLOOR;
+      }
+      const overflows = Boolean(
+        live &&
+        stageBounds &&
+        (stageBounds.width * nextZoom > viewportWidth + 1 ||
+          stageBounds.height * nextZoom > viewportHeight + 1),
+      );
+      setPlanOverflows(overflows);
       const scroll =
         live && serviceTab === 'plan' && bounds && stageBounds
           ? {
@@ -3887,7 +3967,7 @@ export function FloorPlanCanvas({
       autoZoomRef.current = nextZoom;
       fitZoomRef.current = live && !focusTables ? nextZoom : fullCanvasZoom;
       setZoom(nextZoom);
-      return { zoom: nextZoom, scroll };
+      return { zoom: nextZoom, scroll, overflows };
     },
     [canvasHeight, canvasWidth, compactTableCards, live, serviceTab, touchCanvasLayout],
   );
@@ -3998,9 +4078,12 @@ export function FloorPlanCanvas({
     if (!viewport) return;
 
     const fitToSize = () => {
+      if (!walkInOpenRef.current) restingHeightRef.current = viewport.clientHeight;
       if (userAdjustedZoomRef.current) return;
+      const zoomBefore = zoomRef.current;
       const fit = fitCanvasToViewport(true);
-      if (!fit) return;
+      // Plan plus grand que l'écran : ouvrir une fiche ne doit pas ramener la vue au centre.
+      if (!fit || (fit.overflows && fit.zoom === zoomBefore)) return;
       window.requestAnimationFrame(() => {
         viewport.scrollLeft = fit.scroll.left;
         viewport.scrollTop = fit.scroll.top;
@@ -4475,13 +4558,35 @@ export function FloorPlanCanvas({
     [orgId, loadReservations],
   );
 
+  // « Annuler » disparaît dès que l'installation est déplacée, terminée ou modifiée : le serveur le
+  // refuserait.
+  const walkInUndoRef = useRef(new Map<string, { tableId: string; partySize: number }>());
+  useEffect(() => {
+    for (const [id, sent] of walkInUndoRef.current) {
+      const row = reservations.find((reservation) => reservation.id === id);
+      if (
+        row &&
+        (row.state !== 'SEATED' || row.tableId !== sent.tableId || row.partySize !== sent.partySize)
+      ) {
+        toast.dismiss(id);
+        walkInUndoRef.current.delete(id);
+      }
+    }
+  }, [reservations]);
+
   // Place un client sans réservation. Rejette avec un message clair : le formulaire de la table
   // l'affiche, il n'y a donc pas de bandeau d'erreur global ici.
   const createWalkIn = useCallback(
-    async (tableId: string, partySize: number, customerName?: string): Promise<void> => {
+    async (
+      tableId: string,
+      partySize: number,
+      customerName?: string,
+      intentKey?: string,
+    ): Promise<void> => {
       if (!orgId) return;
       const table = floorPlan?.tables?.find((t) => t.id === tableId);
       const resolvedCustomerName = customerName?.trim() || WALK_IN_DEFAULT_NAME;
+      const idempotencyKey = intentKey ?? crypto.randomUUID();
       let created: { id: string };
       await flushReleases(tableId);
       try {
@@ -4491,11 +4596,36 @@ export function FloorPlanCanvas({
             tableId,
             partySize,
             customerName: resolvedCustomerName,
-            idempotencyKey: crypto.randomUUID(),
+            idempotencyKey,
           },
         );
       } catch (err) {
-        throw new Error(walkInErrorMessage(err));
+        const { status, code } = (err ?? {}) as { status?: number; code?: string | null };
+        const unanswered = !status || status >= 500;
+        // Le plan se remet à jour tout de suite : la table refusée ne doit plus être proposée.
+        await loadReservations({ force: true });
+        // Le serveur a retrouvé notre groupe, installé ailleurs, autrement ou reparti : rien à refaire.
+        if (
+          code === 'WALK_IN_MOVED' ||
+          code === 'WALK_IN_NOT_ACTIVE' ||
+          code === 'IDEMPOTENCY_CONFLICT'
+        ) {
+          toast(getErrorMessage(err, 'Ce groupe a déjà été installé.'));
+          return;
+        }
+        // Un groupe identique trouvé à cette table peut venir d'un autre appareil : on ne conclut
+        // jamais que c'est le nôtre, et on n'offre donc pas de l'annuler. Un refus sans code vient
+        // d'un serveur qui ne relit pas la clé : le doute reste.
+        const doubt = unanswered || Boolean(intentKey && !code);
+        throw Object.assign(new Error(unanswered ? NO_ANSWER_MESSAGE : walkInErrorMessage(err)), {
+          // `taken` : cette table-là est refusée, une autre peut convenir.
+          taken: status === 409 && !isRoomWideRefusal(err),
+          // Une fois un envoi sans réponse, la clé suit le groupe même après un refus certain.
+          intent:
+            doubt || intentKey
+              ? { key: idempotencyKey, doubt, tables: doubt ? [tableId] : [] }
+              : undefined,
+        });
       }
       const now = new Date().toISOString();
       setReservations((prev) => [
@@ -4513,6 +4643,7 @@ export function FloorPlanCanvas({
           seatedAt: now,
         },
       ]);
+      walkInUndoRef.current.set(created.id, { tableId, partySize });
       toast(`${table?.name ?? 'Table'} : ${partySize} installé${partySize > 1 ? 's' : ''}`, {
         id: created.id,
         duration: RELEASE_UNDO_MS,
@@ -4980,6 +5111,27 @@ export function FloorPlanCanvas({
       };
     });
   }, [placedTables]);
+  // Le prénom d'une petite carte s'écrit dessous, sur une quinzaine de pixels.
+  const crowdedBelowIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!live) return ids;
+    placedTables.forEach((table, index) => {
+      const { left, right, bottom } = tableVisualBounds[index];
+      if (
+        tableVisualBounds.some(
+          (other, otherIndex) =>
+            otherIndex !== index &&
+            other.left < right &&
+            other.right > left &&
+            other.bottom > bottom &&
+            other.top < bottom + 6 / zoom,
+        )
+      ) {
+        ids.add(table.id);
+      }
+    });
+    return ids;
+  }, [live, placedTables, tableVisualBounds, zoom]);
   const tableFocusBounds = useMemo<ContentBounds | null>(() => {
     if (tableVisualBounds.length === 0) return null;
     const left = Math.min(...tableVisualBounds.map((item) => item.left)) - 16;
@@ -5021,6 +5173,16 @@ export function FloorPlanCanvas({
   // Mise à jour pendant le rendu (convention du fichier, cf. zoomRef) : la
   // lecture par ref dans le cadrage évite tout recadrage automatique quand le
   // restaurateur déplace ou redimensionne une table.
+  const shownTableBoxes = useMemo(() => {
+    if (!live || !contentBounds) return [];
+    const inset = compactTableCards ? ROOM_INSET_PHONE : ROOM_INSET;
+    return tableVisualBounds.map(({ left, right, top, bottom }) => ({
+      left: (left - contentBounds.x) * zoom + inset,
+      right: (right - contentBounds.x) * zoom + inset,
+      top: (top - contentBounds.y) * zoom + inset,
+      bottom: (bottom - contentBounds.y) * zoom + inset,
+    }));
+  }, [live, compactTableCards, contentBounds, tableVisualBounds, zoom]);
   contentBoundsRef.current = contentBounds;
   tableBoundsRef.current = tableFocusBounds;
   const tableCombinations = useMemo<FloorPlanTableCombination[]>(
@@ -8477,6 +8639,9 @@ export function FloorPlanCanvas({
   ) : null;
   // Réservée pour plus tard : la table est vide maintenant, le serveur refuse si le repas chevauche.
   const reservedLater = selectedServiceStatus?.status === 'reserved';
+  // Table promise et vide : un groupe de passage doit savoir pourquoi, et où aller.
+  const promised =
+    reservedLater || ['upcoming', 'late'].includes(selectedServiceStatus?.status ?? '');
   const { freeUntil: nextArrival, mealMinutes, now: statusNow } = selectedServiceStatus ?? {};
   const walkInTooShort =
     Boolean(nextArrival && statusNow && mealMinutes) &&
@@ -8485,10 +8650,27 @@ export function FloorPlanCanvas({
     !selectedServiceTable ||
     !serviceIsToday ||
     loadedLiveDate !== liveDate ? null : walkInTooShort ? (
-      <p className={cn('w-full text-xs text-muted-foreground', className)}>
-        Pas d’installation sans réservation : un repas dure {formatMinutes(mealMinutes!)} et la
-        table est attendue à {clockAt(nextArrival!, timeZone)}.
-      </p>
+      <div className={cn('w-full space-y-2', className)}>
+        <p className="text-xs text-muted-foreground">
+          Pas d’installation sans réservation : un repas dure {formatMinutes(mealMinutes!)} et la
+          table est attendue à {clockAt(nextArrival!, timeZone)}.
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-11 w-full transition-all duration-200"
+          onClick={() => {
+            setWalkInPartySize(selectedServiceTable.capacity);
+            setWalkInPick(null);
+            setWalkInGuest(undefined);
+            setSelectedServiceTableId(null);
+          }}
+        >
+          <UserPlus size={15} aria-hidden="true" className="mr-1.5" />
+          Sans résa : une autre table
+        </Button>
+      </div>
     ) : (
       <WalkInPlacement
         key={selectedServiceTable.id}
@@ -8496,22 +8678,96 @@ export function FloorPlanCanvas({
           id: selectedServiceTable.id,
           name: selectedServiceTable.displayName ?? selectedServiceTable.name,
           capacity: selectedServiceTable.capacity,
+          minCapacity: selectedServiceTable.minCapacity,
         }}
         defaultPartySize={walkInPartySize}
         onPlace={async (partySize, name) => {
-          await createWalkIn(selectedServiceTable.id, partySize, name);
-          setWalkInPartySize(null);
+          try {
+            await createWalkIn(selectedServiceTable.id, partySize, name, walkInIntent?.key);
+            setWalkInPartySize(null);
+          } catch (err) {
+            const { taken, intent } = err as WalkInRefusal;
+            // Prise entre-temps ou sans réponse : le groupe garde sa taille et son nom.
+            if (taken || intent) {
+              setWalkInPartySize(partySize);
+              setWalkInPick({
+                id: selectedServiceTable.id,
+                name: selectedServiceTable.displayName ?? selectedServiceTable.name,
+                refused: taken,
+              });
+              if (intent) setWalkInIntent((known) => withSend(known, intent));
+              setWalkInGuest(name);
+              setSelectedServiceTableId(null);
+            }
+            throw err;
+          }
         }}
         className={className}
       />
     );
+  const placeWalkIn = async (tableId: string) => {
+    if (walkInPartySize === null) return;
+    try {
+      await createWalkIn(tableId, walkInPartySize, walkInGuest, walkInIntent?.key);
+      setWalkInPartySize(null);
+    } catch (err) {
+      const { taken, intent } = err as WalkInRefusal;
+      setWalkInPick((pick) => pick && { ...pick, refused: taken });
+      if (intent) setWalkInIntent((known) => withSend(known, intent));
+      throw err;
+    }
+  };
+  // « Vérifier » ne fait que lire : installer reste un autre bouton.
+  const verifyWalkIn = async () => {
+    if (!walkInIntent || !walkInPick || walkInPartySize === null) return;
+    const { name } = walkInPick;
+    const { key, tables } = walkInIntent;
+    let found: { status: string; id?: string; tableId?: string; tableName?: string | null };
+    try {
+      found = await getRef.current(
+        `restaurants/${orgId}/floor-plan/walk-ins/by-key/${encodeURIComponent(key)}`,
+      );
+    } catch {
+      throw new Error(
+        'Vérification impossible pour le moment. Réessayez, ou regardez en salle avant d’installer.',
+      );
+    }
+    await loadReservations({ force: true });
+    if (found.status === 'not_found') {
+      setWalkInPick((pick) => pick && { ...pick, refused: false });
+      setWalkInIntent({ key, tables, doubt: false, notFound: true });
+      return;
+    }
+    setWalkInPartySize(null);
+    const seatedId = found.id;
+    if (!seatedId) {
+      toast('Ce groupe avait été installé : l’installation a depuis été annulée ou terminée.');
+    } else if (!found.tableId || !tables.includes(found.tableId)) {
+      toast(
+        found.tableName
+          ? `Ce groupe est installé, à la table ${found.tableName}.`
+          : 'Ce groupe est installé, sans table attribuée.',
+      );
+    } else {
+      walkInUndoRef.current.set(seatedId, {
+        tableId: found.tableId,
+        partySize: walkInPartySize,
+      });
+      toast(`${name} : ${walkInPartySize} installé${walkInPartySize > 1 ? 's' : ''}`, {
+        id: seatedId,
+        duration: RELEASE_UNDO_MS,
+        action: { label: 'Annuler', onClick: () => void cancelWalkIn(seatedId) },
+      });
+    }
+  };
   // « Sans résa » : la plus petite table qui convient, et à capacité égale celle libre le plus longtemps.
   const walkInChoices =
     live && canWrite && serviceIsToday && serviceTab === 'plan' && walkInPartySize !== null
       ? placedTables
           .flatMap((table) => {
             const status = tableStatuses.get(table.id);
-            return status && fitsWalkIn(status, table.capacity, walkInPartySize)
+            const refused = walkInPick?.refused && walkInPick.id === table.id;
+            return status && !refused && fitsWalkIn(status, table, walkInPartySize)
               ? [{ table, freeUntil: status.freeUntil }]
               : [];
           })
@@ -8528,8 +8784,39 @@ export function FloorPlanCanvas({
             nextAt: freeUntil ? clockAt(freeUntil, timeZone) : null,
           }))
       : [];
-  const suggestedWalkInId =
-    (walkInChoices.find((choice) => choice.id === walkInTableId) ?? walkInChoices[0])?.id ?? null;
+  const suggestedWalkInId = walkInPick
+    ? (walkInChoices.find((choice) => choice.id === walkInPick.id)?.id ?? null)
+    : (walkInChoices[0]?.id ?? null);
+  const firstWalkInChoice = walkInChoices[0];
+  // Table suggérée hors champ : la vue va la chercher, une fois le panneau ouvert.
+  const showSuggestedTable = useEffectEvent((tableId: string) => {
+    const viewport = canvasViewportRef.current;
+    const box = shownTableBoxes[placedTables.findIndex((table) => table.id === tableId)];
+    if (!viewport || !box || !(planOverflows || userAdjustedZoomRef.current)) return;
+    const { scrollLeft, scrollTop, clientWidth, clientHeight } = viewport;
+    if (
+      box.left < scrollLeft ||
+      box.right > scrollLeft + clientWidth ||
+      box.top < scrollTop ||
+      box.bottom > scrollTop + clientHeight
+    ) {
+      viewport.scrollTo({
+        left: (box.left + box.right - clientWidth) / 2,
+        top: (box.top + box.bottom - clientHeight) / 2,
+        behavior: 'smooth',
+      });
+    }
+  });
+  useEffect(() => {
+    if (!suggestedWalkInId) return;
+    const frame = window.requestAnimationFrame(() => showSuggestedTable(suggestedWalkInId));
+    return () => window.cancelAnimationFrame(frame);
+  }, [suggestedWalkInId]);
+  useEffect(() => {
+    if (!walkInPick && firstWalkInChoice) {
+      setWalkInPick({ id: firstWalkInChoice.id, name: firstWalkInChoice.name });
+    }
+  }, [walkInPick, firstWalkInChoice]);
   const unassignedReservations = useMemo(
     () =>
       (loadedLiveDate === liveDate ? reservations : [])
@@ -9083,6 +9370,17 @@ export function FloorPlanCanvas({
   useEffect(() => {
     setMobileServiceDetailsOpen(false);
   }, [selectedServiceTableId]);
+  useEffect(() => {
+    if (!live || (!selectedServiceTableId && walkInFilter === null)) return;
+    const close = (event: KeyboardEvent) => {
+      // Un menu ou un dialogue ouvert par-dessus se ferme d'abord.
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (selectedServiceTableId) setSelectedServiceTableId(null);
+      else setWalkInPartySize(null);
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [live, selectedServiceTableId, walkInFilter]);
 
   const selectedServiceStatusDotClass = statusDotClasses[selectedServiceStatus?.status ?? 'free'];
 
@@ -9120,6 +9418,8 @@ export function FloorPlanCanvas({
         }
         className={cn(
           'floor-plan-mobile-service-sheet pointer-events-auto overflow-y-auto rounded-2xl border border-border bg-background p-3 shadow-2xl lg:hidden',
+          // Sinon la fiche, au-dessus de tout, cache les tables proposées.
+          headerAssignment && 'invisible',
           // Plus haute quand un client attend la table : ses boutons doivent se voir sans défiler.
           nextParty ? 'max-h-[28rem]' : 'max-h-[18rem]',
         )}
@@ -9206,7 +9506,7 @@ export function FloorPlanCanvas({
             ) : null}
 
             <div className="mt-3 flex flex-wrap gap-2">
-              {canWrite && reservedLater ? walkInPlacement('basis-full') : null}
+              {canWrite && reservedLater && !walkInTooShort ? walkInPlacement('basis-full') : null}
               {!canWrite || serviceIsAhead ? null : selectedServiceReservation?.state ===
                   'SEATED' && !canRelease(selectedServiceReservation) ? (
                 <p className="text-sm text-muted-foreground">
@@ -9225,7 +9525,11 @@ export function FloorPlanCanvas({
                       : void updateReservationState(selectedServiceReservation.id, 'SEATED')
                   }
                 >
-                  {selectedServiceReservation.state === 'SEATED' ? 'Libérer la table' : 'Installer'}
+                  <span className="truncate">
+                    {selectedServiceReservation.state === 'SEATED'
+                      ? 'Libérer la table'
+                      : `Installer ${selectedServiceReservation.customerName || 'le client'}`}
+                  </span>
                 </Button>
               ) : (
                 walkInPlacement()
@@ -9244,6 +9548,18 @@ export function FloorPlanCanvas({
                   Voir la réservation
                 </Button>
               ) : null}
+              {canWrite && serviceIsToday && selectedServiceReservation?.state === 'SEATED' ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-11 basis-full transition-all duration-200"
+                  onClick={() => void openHeaderAssignment(selectedServiceReservation)}
+                >
+                  Changer de table
+                </Button>
+              ) : null}
+              {canWrite && promised && walkInTooShort ? walkInPlacement('basis-full') : null}
             </div>
 
             {otherTableReservationsContent}
@@ -9563,7 +9879,7 @@ export function FloorPlanCanvas({
                     : ''}
                 </span>
               </div>
-              {canWrite && reservedLater ? walkInPlacement('w-full') : null}
+              {canWrite && reservedLater && !walkInTooShort ? walkInPlacement('w-full') : null}
               <div className="mt-3 flex gap-2">
                 {canWrite &&
                   !serviceIsAhead &&
@@ -9621,6 +9937,7 @@ export function FloorPlanCanvas({
                   </Button>
                 </div>
               )}
+              {canWrite && promised && walkInTooShort ? walkInPlacement('w-full') : null}
               {copilotAllowed &&
                 canWrite &&
                 !serviceIsAhead &&
@@ -10308,6 +10625,10 @@ export function FloorPlanCanvas({
   // inchangées, mais le défilement ne peut plus atteindre le vide extérieur.
   const stageWidth = (liveViewportBounds?.width ?? canvasWidth) * zoom;
   const stageHeight = (liveViewportBounds?.height ?? canvasHeight) * zoom;
+  walkInOpenRef.current = walkInPartySize !== null;
+  const roomInset = compactTableCards ? ROOM_INSET_PHONE : ROOM_INSET;
+  // Salle plus grande que le cadre, au cadrage de départ ou après un zoom.
+  const stageOverflows = planOverflows || zoom > autoZoomRef.current;
   const canvasTransform = liveViewportBounds
     ? `translate(${-liveViewportBounds.x * zoom}px, ${-liveViewportBounds.y * zoom}px) scale(${zoom})`
     : `scale(${zoom})`;
@@ -10731,7 +11052,9 @@ export function FloorPlanCanvas({
                             )}
                             onClick={() => {
                               setWalkInPartySize(walkInPartySize === size ? null : size);
-                              setWalkInTableId(null);
+                              setWalkInPick(null);
+                              setWalkInIntent(null);
+                              setWalkInGuest(undefined);
                               setSelectedServiceTableId(null);
                               setUnassignedPanelOpen(false);
                             }}
@@ -11189,7 +11512,10 @@ export function FloorPlanCanvas({
                       liveViewportBounds &&
                         cn('flex flex-col', compactTableCards ? 'p-1.5' : 'p-3'),
                       // À l'échelle cadrée rien ne défile ; le défilement revient si l'on zoome.
-                      liveViewportBounds && zoom === autoZoomRef.current && 'overflow-hidden',
+                      liveViewportBounds &&
+                        !planOverflows &&
+                        zoom === autoZoomRef.current &&
+                        'overflow-hidden',
                       !live && 'min-h-[14rem] md:min-h-[22rem]',
                       !live &&
                         panMode &&
@@ -11415,6 +11741,23 @@ export function FloorPlanCanvas({
                           'floor-plan-parquet pointer-events-none absolute inset-2 rounded-2xl bg-card',
                           !shownPlan?.walls?.length && 'border-4 border-floor-table-muted/35',
                         )}
+                        // Le sol suit la salle, même quand elle dépasse l'écran.
+                        style={{
+                          minWidth: stageWidth + 2 * roomInset - 16,
+                          minHeight: stageHeight + 2 * roomInset - 16,
+                        }}
+                      />
+                    ) : null}
+                    {liveViewportBounds && walkInPartySize !== null ? (
+                      <div
+                        aria-hidden="true"
+                        className="min-h-0 shrink"
+                        style={{
+                          flexBasis: Math.max(
+                            0,
+                            (restingHeightRef.current - stageHeight) / 2 - roomInset,
+                          ),
+                        }}
                       />
                     ) : null}
                     <div
@@ -11424,7 +11767,10 @@ export function FloorPlanCanvas({
                         // le focus d'une table pendant le rétrécissement du panneau la
                         // décale sans que le cadrage la remette à zéro.
                         liveViewportBounds
-                          ? 'm-auto shrink-0 overflow-clip [overflow-clip-margin:12rem]'
+                          ? cn(
+                              'shrink-0 overflow-clip [overflow-clip-margin:12rem]',
+                              walkInPartySize === null ? 'm-auto' : 'mx-auto mb-auto',
+                            )
                           : undefined,
                       )}
                       data-testid={liveViewportBounds ? 'floor-plan-live-stage' : undefined}
@@ -11481,6 +11827,7 @@ export function FloorPlanCanvas({
                           <ZoneCard
                             key={zone.id}
                             zone={zone}
+                            zoom={zoom}
                             editable={!live}
                             isSelected={!live && selectedZoneId === zone.id}
                             placingTable={tablePlacementZoneId === zone.id}
@@ -11758,7 +12105,7 @@ export function FloorPlanCanvas({
                           const tableServer = table.assignedServer?.trim() || null;
                           const walkInFit =
                             status && walkInPartySize !== null
-                              ? fitsWalkIn(status, table.capacity, walkInPartySize)
+                              ? fitsWalkIn(status, table, walkInPartySize)
                               : null;
                           const isFilteredOut =
                             (walkInFit === false ||
@@ -11795,7 +12142,17 @@ export function FloorPlanCanvas({
                               draggableReservation={live}
                               editable={!live}
                               zoom={zoom}
-                              compact={compactTableCards}
+                              compact={
+                                compactTableCards ||
+                                // Carte trop petite à cette échelle pour trois lignes lisibles.
+                                (live &&
+                                  zoom < 1 &&
+                                  getTableBodyGeometry(width, height, table.shape === 'round')
+                                    .bodyHeight *
+                                    zoom <
+                                    (table.shape === 'round' ? 70 : 48))
+                              }
+                              nameBelow={!crowdedBelowIds.has(table.id)}
                               assignmentCandidate={
                                 walkInFit === true ||
                                 unassignedPlacement.suggestions.some(
@@ -11950,19 +12307,29 @@ export function FloorPlanCanvas({
                   canWrite &&
                   serviceIsToday &&
                   serviceTab === 'plan' &&
+                  loadedLiveDate === liveDate &&
                   walkInPartySize !== null &&
                   !selectedServiceTable ? (
                     <WalkInSuggestion
                       partySize={walkInPartySize}
+                      guest={walkInGuest}
+                      meal={formatMinutes(serverMealMinutes ?? getMealMinutes(reservations))}
                       choices={walkInChoices}
-                      chosenId={walkInTableId}
-                      onChoose={setWalkInTableId}
-                      onPlace={async (tableId) => {
-                        await createWalkIn(tableId, walkInPartySize);
-                        setWalkInPartySize(null);
+                      chosenId={suggestedWalkInId}
+                      lostName={walkInPick && !suggestedWalkInId ? walkInPick.name : null}
+                      onVerify={walkInIntent?.doubt ? verifyWalkIn : undefined}
+                      notFound={walkInIntent?.notFound}
+                      onPartySize={(size) => {
+                        setWalkInPartySize(size);
+                        setWalkInPick(null);
                       }}
+                      onChoose={({ id, name }) => setWalkInPick({ id, name })}
+                      onPlace={placeWalkIn}
                       onClose={() => setWalkInPartySize(null)}
                     />
+                  ) : null}
+                  {live && stageOverflows ? (
+                    <OffscreenTables viewportRef={canvasViewportRef} boxes={shownTableBoxes} />
                   ) : null}
                   {live && placedTables.length > 0 ? (
                     <div

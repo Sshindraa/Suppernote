@@ -13,6 +13,7 @@ vi.mock('../../../shared/db/client', () => ({
   db: {
     marketingCampaign: { findFirst: vi.fn(), update: vi.fn() },
     customer: { findFirst: vi.fn() },
+    reservation: { findFirst: vi.fn() },
     marketingAttributionLink: { upsert: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
     marketingConversion: {
       create: vi.fn(),
@@ -30,6 +31,7 @@ describe('marketing attribution', () => {
     process.env.MARKETING_ATTRIBUTION_SECRET = 'a'.repeat(48);
     vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({ id: 'campaign-1' } as never);
     vi.mocked(db.customer.findFirst).mockResolvedValue({ id: 'customer-1' } as never);
+    vi.mocked(db.reservation.findFirst).mockResolvedValue({ id: 'reservation-1' } as never);
   });
 
   it('creates an expiring signed link whose payload carries no customer id', async () => {
@@ -107,6 +109,24 @@ describe('marketing attribution', () => {
       where: { id: 'campaign-1' },
       data: { conversionCount: { increment: 1 } },
     });
+  });
+
+  it('refuse une réservation introuvable, sans rien écrire', async () => {
+    vi.mocked(db.reservation.findFirst).mockResolvedValue(null);
+    await expect(
+      recordMarketingConversion({
+        restaurantId: 'restaurant-1',
+        campaignId: 'campaign-1',
+        customerId: 'customer-1',
+        reservationId: 'reservation-inconnue',
+        conversionType: MarketingConversionType.RESERVATION_HONORED,
+      }),
+    ).rejects.toThrow('RESERVATION_NOT_FOUND');
+    expect(db.reservation.findFirst).toHaveBeenCalledWith({
+      where: { id: 'reservation-inconnue', restaurantId: 'restaurant-1' },
+      select: { id: true },
+    });
+    expect(db.marketingConversion.create).not.toHaveBeenCalled();
   });
 
   it('deactivates active conversions only within the tenant', async () => {

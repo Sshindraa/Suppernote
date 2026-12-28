@@ -3,6 +3,24 @@
 // `{ equals: chaîne }`) ou qui mentionnent explicitement `isTest` (ex. purge)
 // passent telles quelles. `{ id: { not } }` / `{ id: { in } }` restent filtrées :
 // ce sont des requêtes de blocage (« hors réservation déplacée »).
+/**
+ * « Sans résa » annulé : une erreur de saisie, ni une annulation client ni un test. La ligne reste
+ * (le journal d'audit est en ajout seul) mais les lectures en masse l'ignorent, sauf si la requête
+ * mentionne `source`.
+ */
+export const VOIDED_WALK_IN_SOURCE = 'WALK_IN_UNDONE';
+// `source` est nullable : `{ not }` seul écarterait aussi les lignes sans origine.
+const NOT_VOIDED = { OR: [{ source: null }, { source: { not: VOIDED_WALK_IN_SOURCE } }] };
+/** Lectures seules : une écriture en masse (anonymisation, suppression) doit tout voir. */
+const READ_OPERATIONS = new Set([
+  'findMany',
+  'findFirst',
+  'findFirstOrThrow',
+  'count',
+  'groupBy',
+  'aggregate',
+]);
+
 const SCOPED_OPERATIONS = new Set([
   'findMany',
   'findFirst',
@@ -31,12 +49,19 @@ export function scopeReservationArgs(operation: string, args: unknown): unknown 
   const base: Record<string, unknown> = isRecord(args) ? args : {};
   const where = base.where;
 
-  if (isRecord(where) && ('isTest' in where || targetsSingleId(where.id))) return args;
+  if (isRecord(where) && targetsSingleId(where.id)) return args;
 
-  if (where === undefined || where === null) {
-    return { ...base, where: { isTest: false } };
+  const scopes: unknown[] = [];
+  if (!isRecord(where) || !('isTest' in where)) scopes.push({ isTest: false });
+  if (READ_OPERATIONS.has(operation) && (!isRecord(where) || !('source' in where))) {
+    scopes.push(NOT_VOIDED);
   }
-  return { ...base, where: { AND: [where, { isTest: false }] } };
+  if (scopes.length === 0) return args;
+
+  return {
+    ...base,
+    where: where === undefined || where === null ? { AND: scopes } : { AND: [where, ...scopes] },
+  };
 }
 
 export const testReservationScopeExtension = {

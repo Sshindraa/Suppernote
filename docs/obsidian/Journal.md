@@ -4653,3 +4653,7 @@ Nouveau service sur un brouillon repris (relecture obligatoire), e-mail de test 
 ## 2026-12-28 — Studio : règles d’éligibilité au départ (PR 939, brouillon)
 
 Le worker de campagnes rappelle `checkRecipientEligibility` par lot de 25 (règle par objectif), tient les 7 jours entre campagnes simultanées (verrou par restaurant à la réservation du message), suspend au lieu d’envoyer en cas de doute (registre des désinscriptions illisible, lecture en échec, y compris campagnes sans service visé) et reprend les motifs en clair dans le rapport. Aucune migration, aucun envoi réel. Contient 934, 936 et 938 : à fusionner après elles. Détail : `docs/studio/09-SELECTION-DESTINATAIRES.md`.
+
+## 2026-12-28 — Marketing : stabilisation avant l’essai (PR 939, brouillon)
+
+Réservations relues par destinataire avant chaque envoi (déplacées ou rétablies comprises), suspension après 3 échecs fournisseur d’affilée, envoi interrompu clos après 15 min, fin d’envoi datée de sa fin. Matrice des pannes, livraison et mesures : `docs/studio/10-STABILISATION-PILOTE.md`. Fusionner 939 = mise en production (envois fermés).

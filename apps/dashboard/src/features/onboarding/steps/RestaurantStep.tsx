@@ -653,7 +653,7 @@ function RestaurantForm({ onComplete, accountEmail }: StepProps & { accountEmail
                   event.preventDefault();
                   if (suggestions[0] && !selectingPlace) void selectPlace(suggestions[0]);
                 }}
-                placeholder="Nom de votre établissement et sa ville"
+                placeholder="Nom du restaurant et ville"
                 autoComplete="off"
                 className="h-12 rounded-full border-0 bg-muted pl-12 pr-12 text-base placeholder:text-muted-foreground/70 placeholder:opacity-100 md:text-base"
                 aria-label="Rechercher votre établissement sur Google Maps"

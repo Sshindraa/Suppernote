@@ -30,8 +30,8 @@ export function HoursStep({ onComplete }: StepProps) {
         await updateTask('complete', 'hours');
         onComplete('floor');
       }}
-      renderSubmit={({ saving, disabled }) => (
-        <SubmitButton saving={saving} disabled={disabled}>
+      renderSubmit={({ saving, disabled, disabledReason }) => (
+        <SubmitButton saving={saving} disabled={disabled} disabledReason={disabledReason}>
           Continuer
         </SubmitButton>
       )}

@@ -18,6 +18,7 @@ import {
   isClosedByClosure,
   parseClosures,
 } from '@suppernote/shared';
+import { buildFixedGreeting } from '../voice/agent-identity';
 import { requireOrg, requirePlatformOperator } from '../../plugins/clerk';
 import { publicReadMax } from '../../plugins/rate-limit';
 import { ForwardingDeclarationError, ProvisioningService } from '../admin/provisioning.service';
@@ -1476,10 +1477,10 @@ export async function restaurantRoutes(app: FastifyInstance) {
 
   const DEMO_SCRIPTS: Record<string, (name: string) => string> = {
     reservation: (name) =>
-      `Bonjour, ici ${name}. Je regarde les disponibilités pour deux personnes ce soir. Vous souhaiteriez venir vers quelle heure ?`,
-    cancellation: (name) => `Bonjour, ici ${name}. Bien sûr. À quel nom est la réservation ?`,
+      `${buildFixedGreeting(name)} Je regarde les disponibilités pour deux personnes ce soir. Vous souhaiteriez venir vers quelle heure ?`,
+    cancellation: (name) => `${buildFixedGreeting(name)} Bien sûr. À quel nom est la réservation ?`,
     menu: (name) =>
-      `Bonjour, ici ${name}. Je peux regarder ça avec vous. Vous cherchez plutôt un plat ou une entrée végétarienne ?`,
+      `${buildFixedGreeting(name)} Je peux regarder ça avec vous. Vous cherchez plutôt un plat ou une entrée végétarienne ?`,
   };
 
   const postDemoCall = async (req: FastifyRequest, reply: FastifyReply) => {

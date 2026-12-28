@@ -90,10 +90,13 @@ const FRENCH_MONTHS_SHORT = [
   'nov.',
   'déc.',
 ];
-const FALLBACK_RESTAURANT_IMAGE =
-  'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80';
-const FALLBACK_DISH_IMAGE =
-  'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=600&q=80';
+// Sans photo, un aplat : jamais l'image d'un autre établissement.
+function heroBackground(image?: string): CSSProperties {
+  return {
+    backgroundColor: 'hsl(var(--reservation-ink))',
+    backgroundImage: `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.45), rgba(0,0,0,0.75))${image ? `, url("${image}")` : ''}`,
+  };
+}
 
 function formatLongFrenchDate(date: Date) {
   return `${FRENCH_DAYS[date.getDay()]} ${date.getDate()} ${FRENCH_MONTHS[
@@ -1138,9 +1141,7 @@ export default function ReservationWidget({
       <div className={backgroundClass} style={backgroundStyle}>
         <div
           className="absolute inset-x-0 top-0 z-[1] h-[50dvh] bg-cover bg-center lg:h-[42dvh]"
-          style={{
-            backgroundImage: `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.45), rgba(0,0,0,0.75)), url("${FALLBACK_RESTAURANT_IMAGE}")`,
-          }}
+          style={heroBackground()}
         />
         <div className="absolute inset-x-0 top-0 z-[2] flex h-[46dvh] flex-col items-center justify-center px-6 text-center lg:h-[24dvh]">
           <Skeleton className="h-4 w-20 bg-white/30" />
@@ -1204,18 +1205,20 @@ export default function ReservationWidget({
   }
 
   const restaurantImage =
-    restaurant?.heroImageUrl ||
-    restaurant?.coverImageUrl ||
-    restaurant?.imageUrl ||
-    FALLBACK_RESTAURANT_IMAGE;
-  const cardImage =
-    restaurant?.imageUrl || restaurant?.coverImageUrl || restaurantImage || FALLBACK_DISH_IMAGE;
+    restaurant?.heroImageUrl || restaurant?.coverImageUrl || restaurant?.imageUrl;
+  const cardImage = restaurant?.imageUrl || restaurant?.coverImageUrl || restaurantImage;
+  const ambianceImages = (
+    restaurant?.galleryImages?.length
+      ? restaurant.galleryImages.slice(0, 3)
+      : [cardImage, restaurantImage]
+  ).filter(Boolean);
+  const hasAmbiance = Boolean(ambianceImages.length || restaurant?.tags?.length);
   // La photo du haut de page ne doit pas se répéter dans la carte récapitulative.
   const summaryImage = [
     ...(restaurant?.galleryImages ?? []),
     restaurant?.imageUrl,
     restaurant?.coverImageUrl,
-  ].find((img) => img && img !== restaurantImage && img !== FALLBACK_RESTAURANT_IMAGE);
+  ].find((img) => img && img !== restaurantImage);
   const restaurantSubtitle =
     restaurant?.cuisine && restaurant?.city
       ? `${restaurant.cuisine} · ${restaurant.city}`
@@ -1524,9 +1527,7 @@ export default function ReservationWidget({
           <>
             <div
               className={cn('absolute inset-x-0 top-0 z-[1] h-[50dvh] bg-cover bg-center')}
-              style={{
-                backgroundImage: `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.45), rgba(0,0,0,0.75)), url("${restaurantImage}")`,
-              }}
+              style={heroBackground(restaurantImage)}
             />
 
             <div
@@ -1765,10 +1766,12 @@ export default function ReservationWidget({
                             : 'Votre réservation'}
                         </p>
                         <div className="relative flex items-center gap-3">
-                          <div
-                            className="h-24 w-24 shrink-0 rounded-[1.45rem] bg-cover bg-center shadow-sm sm:h-28 sm:w-28 sm:rounded-[1.6rem] lg:h-[4.9rem] lg:w-[4.9rem] lg:rounded-[1.1rem]"
-                            style={{ backgroundImage: `url("${cardImage}")` }}
-                          />
+                          {cardImage && (
+                            <div
+                              className="h-24 w-24 shrink-0 rounded-[1.45rem] bg-cover bg-center shadow-sm sm:h-28 sm:w-28 sm:rounded-[1.6rem] lg:h-[4.9rem] lg:w-[4.9rem] lg:rounded-[1.1rem]"
+                              style={{ backgroundImage: `url("${cardImage}")` }}
+                            />
+                          )}
                           <div className="min-w-0 flex-1">
                             {!(modification && step === 2) && (
                               <span
@@ -1812,51 +1815,54 @@ export default function ReservationWidget({
                         </div>
                       </div>
 
-                      <div
-                        className={cn(
-                          'hidden grid-cols-[minmax(0,1.2fr)_auto_minmax(0,1fr)] items-start gap-3 rounded-[1.4rem] border border-white/60 bg-white/40 p-3 shadow-sm backdrop-blur-2xl sm:grid lg:rounded-[1.1rem] lg:p-3',
-                          modification && step === 2 && 'grid-cols-1',
-                        )}
-                      >
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[hsl(var(--reservation-soft))]">
-                            Ambiance
-                          </p>
-                          <div className="mt-2 flex items-center">
-                            {(restaurant?.galleryImages?.length
-                              ? restaurant.galleryImages.slice(0, 3)
-                              : [cardImage, restaurantImage, FALLBACK_DISH_IMAGE]
-                            ).map((img, idx) => (
-                              <div
-                                key={idx}
-                                className="-mr-2 h-8 w-8 rounded-full border-2 border-white/80 bg-cover bg-center shadow-sm lg:h-7 lg:w-7"
-                                style={{ backgroundImage: `url("${img}")` }}
-                              />
-                            ))}
-                            {restaurant?.tags?.length ? (
-                              <span className="ml-3 text-[11px] font-extrabold text-[hsl(var(--reservation-soft))]">
-                                {restaurant.tags.slice(0, 2).join(' · ')}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                        {!(modification && step === 2) && (
-                          <>
-                            <div className="min-h-12 w-px self-stretch bg-[hsl(var(--reservation-line))]" />
+                      {(hasAmbiance || !(modification && step === 2)) && (
+                        <div
+                          className={cn(
+                            'hidden grid-cols-[minmax(0,1.2fr)_auto_minmax(0,1fr)] items-start gap-3 rounded-[1.4rem] border border-white/60 bg-white/40 p-3 shadow-sm backdrop-blur-2xl sm:grid lg:rounded-[1.1rem] lg:p-3',
+                            ((modification && step === 2) || !hasAmbiance) && 'grid-cols-1',
+                          )}
+                        >
+                          {hasAmbiance && (
                             <div>
                               <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[hsl(var(--reservation-soft))]">
-                                Votre date
+                                Ambiance
                               </p>
-                              <p className="mt-2 text-sm font-black leading-tight text-[hsl(var(--reservation-ink))]">
-                                {selectedDateShort}
-                              </p>
-                              <p className="text-xs font-semibold text-[hsl(var(--reservation-soft))]">
-                                {partySize} pers.
-                              </p>
+                              <div className="mt-2 flex items-center">
+                                {ambianceImages.map((img, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="-mr-2 h-8 w-8 rounded-full border-2 border-white/80 bg-cover bg-center shadow-sm lg:h-7 lg:w-7"
+                                    style={{ backgroundImage: `url("${img}")` }}
+                                  />
+                                ))}
+                                {restaurant?.tags?.length ? (
+                                  <span className="ml-3 text-[11px] font-extrabold text-[hsl(var(--reservation-soft))]">
+                                    {restaurant.tags.slice(0, 2).join(' · ')}
+                                  </span>
+                                ) : null}
+                              </div>
                             </div>
-                          </>
-                        )}
-                      </div>
+                          )}
+                          {!(modification && step === 2) && (
+                            <>
+                              {hasAmbiance && (
+                                <div className="min-h-12 w-px self-stretch bg-[hsl(var(--reservation-line))]" />
+                              )}
+                              <div>
+                                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[hsl(var(--reservation-soft))]">
+                                  Votre date
+                                </p>
+                                <p className="mt-2 text-sm font-black leading-tight text-[hsl(var(--reservation-ink))]">
+                                  {selectedDateShort}
+                                </p>
+                                <p className="text-xs font-semibold text-[hsl(var(--reservation-soft))]">
+                                  {partySize} pers.
+                                </p>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </>
                   )}
                 </div>

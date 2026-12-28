@@ -11,6 +11,7 @@ import {
   CANCELLATION_PRESETS,
   cancellationSummary,
   CUSTOM_CANCELLATION,
+  DEFAULT_MAX_PARTY,
   MAX_PER_SIZE,
   TEMPLATES,
   durationLabel,
@@ -589,6 +590,11 @@ export function RulesPanel({
             />
             <span className="text-sm text-muted-foreground">personnes</span>
           </div>
+          {v.maxParty < DEFAULT_MAX_PARTY && (
+            <p className="text-xs leading-5 text-muted-foreground">
+              Au-delà de {v.maxParty} personnes, vos clients ne pourront pas réserver en ligne.
+            </p>
+          )}
           {v.maxParty > v.partyCapacity && (
             <p className="text-xs leading-5 text-muted-foreground">
               Plus que votre plus grande table ({v.partyCapacity} pers.) : il faudra rapprocher des

@@ -296,17 +296,26 @@ describe('Salle : « Sans résa », réponse perdue et second appareil', () => {
   };
   let answers: Array<() => Response>;
   let deleted: string[];
+  /** Réponses de « Vérifier », et adresses lues. */
+  let lookups: Array<() => Response>;
+  let asked: string[];
   const keys = () => writes.map((w) => /"idempotencyKey":"([^"]+)"/.exec(w)?.[1]);
 
   beforeEach(() => {
     reservations = [];
     answers = [];
     deleted = [];
+    lookups = [];
+    asked = [];
     const base = globalThis.fetch;
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       if (init?.method === 'DELETE') {
         deleted.push(url);
         return json(200, {});
+      }
+      if (url.includes('/walk-ins/by-key/')) {
+        asked.push(url);
+        return lookups.shift()!();
       }
       if (init?.method !== 'POST' || !url.includes('/walk-ins')) return base(url, init);
       writes.push(String(init.body));
@@ -375,49 +384,82 @@ describe('Salle : « Sans résa », réponse perdue et second appareil', () => {
     expect(deleted[0]).toContain('/walk-ins/le-notre');
   });
 
-  describe('« Vérifier », quand le serveur relit la clé', () => {
-    const loseThenVerify = async (answer: () => Response) => {
+  describe('« Vérifier » : lecture seule', () => {
+    const found = (body: object) => () => json(200, body);
+    const loseThenVerify = async (lookup: () => Response, taken = true) => {
       answers = [
         () => {
-          reservations = [twin];
+          if (taken) reservations = [twin];
           return lost();
         },
-        answer,
       ];
+      lookups = [lookup];
       await install();
-      expectUnverified();
       await press('Vérifier');
       await wait(100);
-      expect(keys()[1]).toBe(keys()[0]);
+      // Quelle que soit la réponse : un seul envoi de création, celui d'origine, et rien d'autre.
+      expect(writes).toHaveLength(1);
+      expect(asked[0]).toContain(`/walk-ins/by-key/${keys()[0]}`);
+      expect(deleted).toEqual([]);
+    };
+    const panel = () => screen.getByRole('region', { name: 'Placer 4 personnes sans réservation' });
+    const gone = () => {
+      expect(screen.queryByRole('button', { name: 'Vérifier' })).toBeNull();
+      expect(screen.queryByRole('region', { name: /^Placer 4/ })).toBeNull();
     };
 
-    it('c’est notre groupe : installé, et « Annuler » vise son identifiant', async () => {
-      await loseThenVerify(() => json(201, { id: 'le-notre' }));
-      expect(screen.queryByRole('alert')).toBeNull();
+    it('retrouvée : le dit, et « Annuler » vise l’identifiant du serveur', async () => {
+      const at = (tableId: string) => ({ status: 'seated', id: 'le-notre', tableId });
+      await loseThenVerify(found({ ...at('t4'), tableName: 'T4' }));
+      gone();
       await undo();
       expect(deleted[0]).toContain('/walk-ins/le-notre');
     });
 
-    it('c’est un autre groupe : la table est prise, sans doute ni annulation', async () => {
-      await loseThenVerify(() =>
-        json(409, { error: 'Cette table est encore occupée.', code: 'TABLE_OCCUPIED' }),
+    it('déplacée : dit à quelle table, sans « Annuler »', async () => {
+      await loseThenVerify(
+        found({ status: 'seated', id: 'le-notre', tableId: 't7', tableName: 'T7' }),
       );
-      expect(screen.getByRole('alert').textContent).toContain('T4 n’est plus disponible.');
+      expect(vi.mocked(toast).mock.calls).toEqual([['Ce groupe est installé, à la table T7.']]);
+      gone();
+    });
+
+    it('terminée ou annulée : le dit', async () => {
+      await loseThenVerify(found({ status: 'ended' }));
+      expect(vi.mocked(toast).mock.calls[0][0]).toMatch(/annulée ou terminée/);
+      gone();
+    });
+
+    it('jamais arrivée, table redevenue libre : rien n’est créé sans un geste explicite', async () => {
+      await loseThenVerify(found({ status: 'not_found' }), false);
+      await wait(20_000);
+      expect(writes).toHaveLength(1);
+      expect(panel().textContent).toContain('Aucune installation enregistrée');
       expect(screen.queryByRole('button', { name: 'Vérifier' })).toBeNull();
       expect(toast).not.toHaveBeenCalled();
+
+      answers = [() => json(201, { id: 'le-notre' })];
+      await press('Installer 4 personnes à T4');
+      await wait(100);
+      // Même clé : si le premier envoi arrivait quand même, il ne créerait pas un second groupe.
+      expect(keys()[1]).toBe(keys()[0]);
     });
 
-    it('un serveur qui ne relit pas la clé laisse le doute affiché', async () => {
-      await loseThenVerify(() => json(409, { error: 'Cette table est encore occupée.' }));
-      expectUnverified();
+    it('jamais arrivée, table prise par un autre : le dit, sans rien envoyer', async () => {
+      await loseThenVerify(found({ status: 'not_found' }));
+      expect(screen.getByRole('alert').textContent).toContain('T4 n’est plus disponible.');
+      expect(panel().textContent).toContain('Votre groupe n’y est pas enregistré');
     });
 
-    it('groupe déplacé depuis : le dit et ferme, sans « Annuler »', async () => {
-      const message = 'Ce groupe est déjà installé, à la table T7.';
-      await loseThenVerify(() => json(409, { error: message, code: 'WALK_IN_MOVED' }));
-      expect(vi.mocked(toast).mock.calls).toEqual([[message]]);
-      expect(screen.queryByRole('button', { name: 'Vérifier' })).toBeNull();
-      expect(deleted).toEqual([]);
+    it.each([
+      ['serveur indisponible', () => json(503, {})],
+      ['serveur qui n’a pas encore la route', () => json(404, {})],
+    ])('%s : le doute reste, rien n’est conclu', async (_, lookup) => {
+      await loseThenVerify(lookup);
+      expect(panel().textContent).toContain('T4 : installation à vérifier.');
+      expect(panel().textContent).toContain('Vérification impossible');
+      expect(screen.getByRole('button', { name: 'Vérifier' })).toBeTruthy();
+      expect(toast).not.toHaveBeenCalled();
     });
   });
 

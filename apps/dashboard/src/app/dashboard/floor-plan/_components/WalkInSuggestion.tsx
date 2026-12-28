@@ -14,7 +14,7 @@ export type WalkInChoice = {
 };
 
 export const NO_ANSWER_MESSAGE =
-  'Pas de réponse du serveur. Vérifiez votre connexion, puis réessayez : le groupe ne sera pas installé deux fois à cette table.';
+  'Pas de réponse du serveur. Vérifiez si le groupe est installé, ou réessayez : il ne sera pas installé deux fois à cette table.';
 
 /** Limite de l'API pour un groupe sans réservation. */
 const MAX_PARTY_SIZE = 20;
@@ -32,6 +32,7 @@ export function WalkInSuggestion({
   chosenId,
   lostName,
   onVerify,
+  notFound = false,
   onPartySize,
   onChoose,
   onPlace,
@@ -45,8 +46,10 @@ export function WalkInSuggestion({
   choices: WalkInChoice[];
   chosenId: string | null;
   lostName: string | null;
-  /** Une réponse s'est perdue pour cette table : renvoie la même demande pour savoir. */
+  /** Une réponse s'est perdue pour cette table : demande au serveur ce qu'il en est, sans rien créer. */
   onVerify?: () => Promise<void>;
+  /** Vérifié : le serveur n'a enregistré aucune installation pour ce groupe. */
+  notFound?: boolean;
   onPartySize: (partySize: number) => void;
   onChoose: (table: WalkInChoice) => void;
   /** Doit rejeter avec un `Error` dont le message est affiché tel quel. */
@@ -55,6 +58,8 @@ export function WalkInSuggestion({
 }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // À part : quand la table est prise, seul l'échec de « Vérifier » reste à dire.
+  const [verifyError, setVerifyError] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   // Au clavier, le focus entre dans le panneau, puis revient d'où il venait à la fermeture.
   useLayoutEffect(() => {
@@ -74,13 +79,14 @@ export function WalkInSuggestion({
   const people = `${partySize} personne${partySize > 1 ? 's' : ''}`;
   const group = guest ? `${guest} (${people})` : people;
 
-  const run = async (request: () => Promise<void>) => {
+  const run = async (request: () => Promise<void>, fail = setError) => {
     setSubmitting(true);
     setError(null);
+    setVerifyError(null);
     try {
       await request();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Impossible de placer ce client.');
+      fail(err instanceof Error ? err.message : 'Impossible de placer ce client.');
     } finally {
       setSubmitting(false);
     }
@@ -94,14 +100,20 @@ export function WalkInSuggestion({
         : `${lostName} n’est plus disponible.`
       : `Aucune table libre pour ${people}.`;
   const detail = chosen
-    ? `Un repas de ${meal} tient · ${chosen.nextAt ? `réservée à ${chosen.nextAt}` : 'rien d’autre prévu aujourd’hui'}`
-    : lostName && onVerify
-      ? 'Le serveur n’a pas répondu et la table n’est plus libre. Vérifiez si c’est votre groupe avant d’en choisir une autre.'
-      : choices.length
-        ? `Choisissez une autre table pour ${group}.`
-        : lostName
-          ? `Aucune autre table libre pour ${group}.`
-          : 'Libérez une table ou proposez la liste d’attente.';
+    ? notFound
+      ? 'Aucune installation enregistrée pour ce groupe. Vous pouvez l’installer.'
+      : `Un repas de ${meal} tient · ${chosen.nextAt ? `réservée à ${chosen.nextAt}` : 'rien d’autre prévu aujourd’hui'}`
+    : verifyError
+      ? verifyError
+      : lostName && onVerify
+        ? 'Le serveur n’a pas répondu et la table n’est plus libre. Vérifiez si c’est votre groupe avant d’en choisir une autre.'
+        : notFound
+          ? `Votre groupe n’y est pas enregistré. ${choices.length ? 'Choisissez une autre table.' : 'Aucune autre table n’est libre.'}`
+          : choices.length
+            ? `Choisissez une autre table pour ${group}.`
+            : lostName
+              ? `Aucune autre table libre pour ${group}.`
+              : 'Libérez une table ou proposez la liste d’attente.';
 
   return (
     <section
@@ -117,9 +129,9 @@ export function WalkInSuggestion({
         {title}
         <span className="block text-xs font-normal text-muted-foreground">{detail}</span>
       </p>
-      {chosen && (error || onVerify) ? (
+      {chosen && (verifyError || error || onVerify) ? (
         <p role="alert" className="order-first w-full text-sm text-destructive">
-          {error ?? NO_ANSWER_MESSAGE}
+          {verifyError ?? error ?? NO_ANSWER_MESSAGE}
         </p>
       ) : null}
       <PartySizeStepper
@@ -129,6 +141,7 @@ export function WalkInSuggestion({
         disabled={submitting}
         onChange={(size) => {
           setError(null);
+          setVerifyError(null);
           onPartySize(size);
         }}
       >
@@ -152,6 +165,7 @@ export function WalkInSuggestion({
               disabled={submitting}
               onClick={() => {
                 setError(null);
+                setVerifyError(null);
                 onChoose(choice);
               }}
             >
@@ -176,12 +190,13 @@ export function WalkInSuggestion({
           </span>
         </Button>
       ) : null}
-      {lostName && onVerify ? (
+      {onVerify ? (
         <Button
           type="button"
+          variant={chosen ? 'outline' : 'default'}
           className="h-11 transition-all duration-200 max-sm:order-4 max-sm:flex-1"
           disabled={submitting}
-          onClick={() => void run(onVerify)}
+          onClick={() => void run(onVerify, setVerifyError)}
         >
           {submitting ? (
             <Loader2 size={15} aria-hidden="true" className="mr-1.5 animate-spin" />

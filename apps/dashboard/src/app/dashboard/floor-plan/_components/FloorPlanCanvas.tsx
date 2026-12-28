@@ -3618,8 +3618,10 @@ export function FloorPlanCanvas({
     name: string;
     /** Refusée par le serveur : à ne plus proposer à ce groupe. */
     refused?: boolean;
-    /** Une réponse s'est perdue : ce groupe y est peut-être déjà. Reprendre cette clé le dira. */
+    /** Une réponse s'est perdue : ce groupe y est peut-être déjà. Cette clé permet de le savoir. */
     retryKey?: string;
+    /** Vérifié : rien d'enregistré. La clé reste, pour qu'un envoi en retard ne double pas le groupe. */
+    notFound?: boolean;
   } | null>(null);
   // Nom déjà saisi quand la table a été refusée : il suit le groupe à la table suivante.
   const [walkInGuest, setWalkInGuest] = useState<string>();
@@ -8676,8 +8678,45 @@ export function FloorPlanCanvas({
       setWalkInPartySize(null);
     } catch (err) {
       const { taken, retryKey } = err as { taken?: boolean; retryKey?: string };
-      setWalkInPick((pick) => pick && { ...pick, refused: taken, retryKey });
+      setWalkInPick((pick) => pick && { ...pick, refused: taken, retryKey, notFound: false });
       throw err;
+    }
+  };
+  // « Vérifier » ne fait que lire : installer reste un autre bouton.
+  const verifyWalkIn = async () => {
+    if (!walkInPick?.retryKey || walkInPartySize === null) return;
+    const { id, name, retryKey } = walkInPick;
+    let found: { status: string; id?: string; tableId?: string; tableName?: string | null };
+    try {
+      found = await getRef.current(
+        `restaurants/${orgId}/floor-plan/walk-ins/by-key/${encodeURIComponent(retryKey)}`,
+      );
+    } catch {
+      throw new Error(
+        'Vérification impossible pour le moment. Réessayez, ou regardez en salle avant d’installer.',
+      );
+    }
+    await loadReservations({ force: true });
+    if (found.status === 'not_found') {
+      setWalkInPick((pick) => pick && { ...pick, refused: false, notFound: true });
+      return;
+    }
+    setWalkInPartySize(null);
+    const seatedId = found.id;
+    if (!seatedId) {
+      toast('Ce groupe avait été installé : l’installation a depuis été annulée ou terminée.');
+    } else if (found.tableId !== id) {
+      toast(
+        found.tableName
+          ? `Ce groupe est installé, à la table ${found.tableName}.`
+          : 'Ce groupe est installé, sans table attribuée.',
+      );
+    } else {
+      toast(`${name} : ${walkInPartySize} installé${walkInPartySize > 1 ? 's' : ''}`, {
+        id: seatedId,
+        duration: RELEASE_UNDO_MS,
+        action: { label: 'Annuler', onClick: () => void cancelWalkIn(seatedId) },
+      });
     }
   };
   // « Sans résa » : la plus petite table qui convient, et à capacité égale celle libre le plus longtemps.
@@ -12236,7 +12275,10 @@ export function FloorPlanCanvas({
                       choices={walkInChoices}
                       chosenId={suggestedWalkInId}
                       lostName={walkInPick && !suggestedWalkInId ? walkInPick.name : null}
-                      onVerify={walkInPick?.retryKey ? () => placeWalkIn(walkInPick.id) : undefined}
+                      onVerify={
+                        walkInPick?.retryKey && !walkInPick.notFound ? verifyWalkIn : undefined
+                      }
+                      notFound={walkInPick?.notFound}
                       onPartySize={(size) => {
                         setWalkInPartySize(size);
                         setWalkInPick(null);

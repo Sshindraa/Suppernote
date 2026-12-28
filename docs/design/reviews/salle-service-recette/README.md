@@ -56,9 +56,10 @@ qui montre le doigt est ajouté à l'enregistrement).
 
 ## Limites
 
-- **Serveur, réponse perdue** : sur main, `createWalkIn` contrôle la table avant de relire la clé. Le même envoi
-  répété reçoit 409 au lieu de l'installation déjà faite. Cas : `/perdu`, installer quatre personnes à T14, puis
-  « Vérifier ». Le serveur fictif garde ce comportement.
+- **Serveur sans la route de vérification** (main, ou retour arrière) : « Vérifier » répond « Vérification
+  impossible » et rien n'est conclu. Le serveur fictif est dans ce cas.
+- **Envoi très en retard** : « introuvable » vaut pour l'instant de la lecture. Réinstaller à la même table garde
+  la même clé, sans doublon. Choisir une autre table pendant que le premier envoi voyage encore en ferait deux.
 - **Serveur, « Annuler »** : sur main, l'annulation échoue sur une vraie base, car le journal d'audit refuse toute
   suppression. Le serveur fictif ne le montre pas. Corrigé dans la même PR séparée.
 - **Serveur, blocage de toute la salle** : reconnu à son texte, faute de code d'erreur (`/scene/complet`).
@@ -73,18 +74,16 @@ Deux appareils installent quatre personnes sans nom. Le premier perd sa réponse
 relit la salle. Table, taille, nom et nouveauté sont identiques : rien ne dit de qui vient le groupe. L'écran ne
 le devine plus.
 
-- L'écran affiche « T14 : installation à vérifier », sans annulation. « Vérifier » renvoie la même demande avec
-  **la même clé d'idempotence**.
-- « Annuler » n'existe qu'avec un identifiant renvoyé par le serveur en réponse à cette clé.
-- Un refus accompagné d'un code (`TABLE_OCCUPIED`) est certain : la table est à un autre groupe. Un refus sans code
-  vient d'un serveur qui ne relit pas la clé : le doute reste affiché.
-- `WALK_IN_MOVED` et `WALK_IN_NOT_ACTIVE` disent que le groupe a déjà été installé, puis déplacé ou parti.
+- L'écran affiche « T14 : installation à vérifier », sans annulation.
+- « Vérifier » **ne fait que lire** (`GET …/walk-ins/by-key/:clé`). Il répond : installé (avec « Annuler » sur
+  l'identifiant du serveur), à une autre table, annulé ou terminé, introuvable, ou vérification impossible.
+- Introuvable : « Installer » reste un geste à part, avec la même clé.
 
-À la main : `/jumeau`, puis installer quatre personnes à T14.
+À la main : `/jumeau`, puis installer quatre personnes à T14. Le serveur fictif n'a pas la route de vérification.
 
-La relecture de la clé par le serveur fait l'objet d'une PR séparée. Sans elle, « Vérifier » ne lève pas le doute.
-Avec elle, trois cas ont été essayés sur la vraie page, avec le vrai service et un PostgreSQL jetable, à 390 et
-1440 px : notre groupe (installé, puis annulé), celui d'un autre appareil, et notre groupe déplacé entre-temps.
+La route fait l'objet d'une PR séparée. Avec elle, les cas ont été essayés sur la vraie page, avec le vrai service
+et un PostgreSQL jetable, à 390 et 1440 px, sans aucune écriture au moment de « Vérifier » :
+`apres/jamais-arrivee-*.jpg` montre le premier envoi jamais arrivé et la table restée libre.
 
 ## Trois gestes à faire essayer à un chef de rang, sans lui dire où toucher
 

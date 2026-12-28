@@ -807,6 +807,60 @@ describe('NewMarketingCampaignPage', () => {
     expect(apiMocks.patch.mock.calls[0]![1]).not.toHaveProperty('channel');
   });
 
+  it.each([
+    [
+      'midi',
+      '2099-02-13T23:00:00.000Z',
+      'Remplir un service',
+      'Remplir un service · 14/02/2099 midi',
+    ],
+    ['soir', '2099-07-14T14:00:00.000Z', 'Saint-Valentin', 'Saint-Valentin · 14/07/2099 soir'],
+    ['sans service', null, 'Faire revenir des clients', 'Faire revenir des clients'],
+  ])(
+    'rouvre un brouillon avec son objectif et son service : %s',
+    async (_, start, objective, row) => {
+      window.history.replaceState(null, '', '?id=campaign-1');
+      apiMocks.get.mockImplementation((path: string) =>
+        Promise.resolve({
+          data:
+            path === 'marketing/campaigns/campaign-1'
+              ? { ...saved, segmentId: null, objective, targetServiceStart: start }
+              : [],
+        }),
+      );
+      render(<NewMarketingCampaignPage />);
+
+      expect(await screen.findByText(row)).toBeVisible();
+      expect(screen.queryByText('Écrire un message libre')).toBeNull();
+      // L'objectif et le service ne se changent plus : aucun choix qui se perdrait en silence.
+      click('Modifier · Objectif');
+      expect(screen.getByText(row)).toBeVisible();
+      expect(screen.queryByRole('button', { name: /Écrire un message libre/ })).toBeNull();
+      expect(screen.queryByLabelText('Date du service')).toBeNull();
+    },
+  );
+
+  it('dès le premier enregistrement, ferme l’envoi et le test quand les envois sont coupés', async () => {
+    apiMocks.get.mockImplementation((path: string) =>
+      Promise.resolve({
+        data: path === 'marketing/providers/readiness' ? { sendsEnabled: false } : [segment],
+      }),
+    );
+    const selectionAnswer = selectionApi(() => selectionPreview);
+    apiMocks.post.mockImplementation((path: string) =>
+      path === 'marketing/campaigns/campaign-1/preview'
+        ? Promise.resolve({ data: campaignPreview })
+        : selectionAnswer(path),
+    );
+    await openService();
+    click('Vérification');
+    click('Enregistrer le brouillon');
+
+    expect(await screen.findByText(/Les envois ne sont pas encore ouverts/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Envoyer' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'M’envoyer un test' })).toBeDisabled();
+  });
+
   it('si l’aperçu échoue après la création, propose de relancer l’aperçu sans recréer', async () => {
     let previewCalls = 0;
     apiMocks.post.mockImplementation((path: string) => {

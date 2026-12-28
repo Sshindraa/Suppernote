@@ -38,6 +38,7 @@ import {
   TIMEZONES,
   messageProblem,
   readable,
+  savedService,
   serialize,
   suggestion,
   withOptOut,
@@ -45,6 +46,7 @@ import {
   type MarketingChannel,
   type Meal,
   type SavedCampaign,
+  type Service,
 } from './campaign';
 
 const steps = ['Objectif', 'Clients', 'Message', 'Vérification'];
@@ -106,7 +108,6 @@ function Composer() {
   const [loadError, setLoadError] = useState<unknown>();
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [sendsEnabled, setSendsEnabled] = useState(true);
   const [isNew, setIsNew] = useState(true);
   const [created, setCreated] = useState(false);
   const [reload, setReload] = useState(0);
@@ -126,11 +127,8 @@ function Composer() {
     let current = true;
     setLoadingCampaign(true);
     setLoadError(undefined);
-    Promise.all([
-      get<{ data: SavedCampaign }>(`marketing/campaigns/${encodeURIComponent(id)}`),
-      get<{ data: { sendsEnabled: boolean } }>('marketing/providers/readiness').catch(() => null),
-    ])
-      .then(([response, readiness]) => {
+    get<{ data: SavedCampaign }>(`marketing/campaigns/${encodeURIComponent(id)}`)
+      .then((response) => {
         if (!current) return;
         const existing = response.data;
         const tz = existing.timezone || 'Europe/Paris';
@@ -153,7 +151,6 @@ function Composer() {
             body: bodyText,
           },
         });
-        setSendsEnabled(readiness?.data?.sendsEnabled !== false);
         setSavedKey(
           keyOf({
             automatic: false,
@@ -223,6 +220,13 @@ function Composer() {
     active: step > 0 && !campaign && !automatic,
     listOnly: true,
   });
+  const target: Service | null = campaign
+    ? savedService(campaign.targetServiceStart)
+    : fill
+      ? { date, service: meal }
+      : goal === 'menu' && eventDate
+        ? { date: eventDate, service: meal }
+        : null;
   const selection = useSelection({
     goal: !automatic
       ? 'group'
@@ -231,12 +235,7 @@ function Composer() {
         : goal === 'return'
           ? 'return'
           : 'service',
-    target:
-      goal === 'service'
-        ? { date, service: meal }
-        : goal === 'menu' && eventDate
-          ? { date: eventDate, service: meal }
-          : null,
+    target,
     segmentId: automatic ? undefined : audience.segment?.id,
     channel,
     // Une date indicative sert à juger la sélection ; sans elle, le serveur prend le prochain créneau.
@@ -285,7 +284,20 @@ function Composer() {
   const locked = featureLockFromError(error);
   const loadLock = featureLockFromError(loadError);
   const dateProblem =
-    (fill && (!date || date < today)) || (goal === 'menu' && !!eventDate && eventDate < today);
+    !campaign &&
+    ((fill && (!date || date < today)) || (goal === 'menu' && !!eventDate && eventDate < today));
+  // Une campagne enregistrée porte son objectif ; l'écran de choix ne vaut plus pour elle.
+  const goalLabel = [
+    campaign ? campaign.objective : GOALS[goal],
+    target &&
+      (target.date
+        ? new Date(target.date + 'T12:00:00').toLocaleDateString('fr-FR')
+        : 'Date à préciser') +
+        ' ' +
+        target.service,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const editable = campaign === null || ['DRAFT', 'READY'].includes(campaign.status);
   const audienceLocked =
     campaign !== null && (campaign.status !== 'DRAFT' || campaign.segmentId === null);
@@ -364,6 +376,7 @@ function Composer() {
           timezone,
           scheduledAt: content.scheduledAt,
           audienceCount: data.audienceCount ?? selection.count,
+          targetServiceStart: data.targetServiceStart,
         };
       } else {
         const { channel: _channel, segmentId: _segmentId, ...withoutAudience } = content;
@@ -495,81 +508,92 @@ function Composer() {
               ][step]
             }
           </h2>
-          {step === 0 && (
-            <>
-              <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
-                {choices.map(({ id, icon: Icon, info }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={goal === id}
-                    onClick={() => {
-                      if (goal !== id) {
-                        setGoal(id);
-                        setManual(false);
-                        setSelectedId('');
-                        setSchedule('');
-                      }
-                    }}
-                    className={cn(
-                      'relative flex items-center gap-3 rounded-xl border p-3 pr-9 text-left transition-all duration-200 sm:flex-col sm:items-start sm:justify-start sm:gap-2 sm:p-4',
-                      goal === id
-                        ? 'border-foreground bg-muted/60'
-                        : 'border-border bg-card hover:border-foreground/50',
-                    )}
-                  >
-                    <Icon className="size-5 shrink-0" />
-                    {goal === id && (
-                      <span className="absolute right-3 top-3 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground">
-                        <Check className="size-3.5" />
-                      </span>
-                    )}
-                    <span className="block">
-                      <span className="block text-sm font-semibold sm:text-base">{GOALS[id]}</span>
-                      <span className="mt-1 hidden text-sm text-muted-foreground sm:block">
-                        {info}
-                      </span>
-                    </span>
-                  </button>
-                ))}
+          {step === 0 &&
+            (campaign ? (
+              <div className="space-y-2">
+                <p className="font-medium">{goalLabel}</p>
+                <p className="text-sm text-muted-foreground">
+                  L’objectif et le service de ce brouillon sont enregistrés. Pour en choisir
+                  d’autres, préparez une nouvelle campagne.
+                </p>
               </div>
-              {(fill || goal === 'menu') && (
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="min-w-0 text-sm font-medium">
-                    {fill ? 'Date du service' : 'Date (facultatif)'}
-                    <DateField
-                      clearable
-                      min={today}
-                      value={fill ? date : eventDate}
-                      className="mt-2 h-11 min-w-0 dark:[color-scheme:dark]"
-                      onChange={(next) => (fill ? changeService(next, meal) : setEventDate(next))}
-                    />
-                  </label>
-                  <fieldset className="min-w-0">
-                    <legend className="mb-2 text-sm font-medium">Service</legend>
-                    <div className="flex h-11 rounded-lg border border-border bg-muted/60 p-1">
-                      {(['midi', 'soir'] as const).map((value) => (
-                        <button
-                          key={value}
-                          aria-pressed={meal === value}
-                          className={cn(
-                            'flex-1 rounded-md text-sm font-medium transition-all duration-200',
-                            meal === value
-                              ? 'bg-primary text-primary-foreground shadow-sm'
-                              : 'text-muted-foreground',
-                          )}
-                          onClick={() => (fill ? changeService(date, value) : setMeal(value))}
-                        >
-                          {value === 'midi' ? 'Midi' : 'Soir'}
-                        </button>
-                      ))}
-                    </div>
-                  </fieldset>
+            ) : (
+              <>
+                <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
+                  {choices.map(({ id, icon: Icon, info }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={goal === id}
+                      onClick={() => {
+                        if (goal !== id) {
+                          setGoal(id);
+                          setManual(false);
+                          setSelectedId('');
+                          setSchedule('');
+                        }
+                      }}
+                      className={cn(
+                        'relative flex items-center gap-3 rounded-xl border p-3 pr-9 text-left transition-all duration-200 sm:flex-col sm:items-start sm:justify-start sm:gap-2 sm:p-4',
+                        goal === id
+                          ? 'border-foreground bg-muted/60'
+                          : 'border-border bg-card hover:border-foreground/50',
+                      )}
+                    >
+                      <Icon className="size-5 shrink-0" />
+                      {goal === id && (
+                        <span className="absolute right-3 top-3 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground">
+                          <Check className="size-3.5" />
+                        </span>
+                      )}
+                      <span className="block">
+                        <span className="block text-sm font-semibold sm:text-base">
+                          {GOALS[id]}
+                        </span>
+                        <span className="mt-1 hidden text-sm text-muted-foreground sm:block">
+                          {info}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
                 </div>
-              )}
-              {dateProblem && <p role="alert">Choisissez une date à partir d’aujourd’hui.</p>}
-            </>
-          )}
+                {(fill || goal === 'menu') && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="min-w-0 text-sm font-medium">
+                      {fill ? 'Date du service' : 'Date (facultatif)'}
+                      <DateField
+                        clearable
+                        min={today}
+                        value={fill ? date : eventDate}
+                        className="mt-2 h-11 min-w-0 dark:[color-scheme:dark]"
+                        onChange={(next) => (fill ? changeService(next, meal) : setEventDate(next))}
+                      />
+                    </label>
+                    <fieldset className="min-w-0">
+                      <legend className="mb-2 text-sm font-medium">Service</legend>
+                      <div className="flex h-11 rounded-lg border border-border bg-muted/60 p-1">
+                        {(['midi', 'soir'] as const).map((value) => (
+                          <button
+                            key={value}
+                            aria-pressed={meal === value}
+                            className={cn(
+                              'flex-1 rounded-md text-sm font-medium transition-all duration-200',
+                              meal === value
+                                ? 'bg-primary text-primary-foreground shadow-sm'
+                                : 'text-muted-foreground',
+                            )}
+                            onClick={() => (fill ? changeService(date, value) : setMeal(value))}
+                          >
+                            {value === 'midi' ? 'Midi' : 'Soir'}
+                          </button>
+                        ))}
+                      </div>
+                    </fieldset>
+                  </div>
+                )}
+                {dateProblem && <p role="alert">Choisissez une date à partir d’aujourd’hui.</p>}
+              </>
+            ))}
           {step < 3 && channelChoices(channel).length > 1 && (
             <div className="space-y-2">
               {step === 0 && <p className="text-sm font-medium">Mode de contact</p>}
@@ -634,15 +658,7 @@ function Composer() {
             <fieldset disabled={saving || !editable} className="min-w-0 space-y-4">
               <div className="divide-y divide-border rounded-xl border border-border px-4">
                 {[
-                  fill
-                    ? GOALS.service +
-                      ' · ' +
-                      (date
-                        ? new Date(date + 'T12:00:00').toLocaleDateString('fr-FR')
-                        : 'Date à préciser') +
-                      ' ' +
-                      meal
-                    : GOALS[goal],
+                  goalLabel,
                   campaign
                     ? 'Destinataires enregistrés'
                     : selection.ready
@@ -848,7 +864,6 @@ function Composer() {
                 campaign={campaign}
                 editable={editable}
                 dirty={dirty}
-                sendsEnabled={sendsEnabled}
                 refreshKey={refreshKey}
                 newDraft={created || isNew}
               />

@@ -4661,3 +4661,7 @@ Réservations relues par destinataire avant chaque envoi (déplacées ou rétabl
 ## 2026-12-28 — Marketing : recette de staging de la PR 939
 
 Branche déployée sur staging seul (20bf9aab), parcours rejoué envois fermés, prérequis lus en états. Manque pour un premier e-mail : restaurant pilote, adresses de test dans les deux listes (liste générale figée par PM2), client d’essai, webhook Resend. Procédure : `docs/studio/11-PREMIER-ENVOI-STAGING.md`.
+
+## 2026-12-28 — Marketing : brouillon rouvert, boutons d’envoi, reprise hors horaires (PR 939)
+
+Un brouillon rouvert garde objectif, date et service (non modifiables) ; « Envoyer » et « M’envoyer un test » attendent l’état des envois ; reprise proposée après une heure d’envoi passée. Staging : restaurant pilote posé, envois fermés. Mot de passe PostgreSQL commun à staging et production : rotation suspendue, décision de Hamza.

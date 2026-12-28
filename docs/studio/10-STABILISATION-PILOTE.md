@@ -17,7 +17,7 @@ rien ne repart seul, et la reprise n'inclut ni un message accepté ni un résult
 | Résultat inconnu (délai, réponse perdue, erreur 5xx)  | `PAUSED` après 3 échecs d'affilée                          | `TARGET_SERVICE_SEND_INTERRUPTED`           | 3 `FAILED` « à vérifier », le reste `PENDING`               | oui, sans les « à vérifier »                              |
 | Lecture en panne (base, registre des désinscriptions) | `PAUSED` après les 5 essais de la file (environ 75 s)      | `TARGET_SERVICE_SEND_INTERRUPTED`           | rien de consommé                                            | oui, complète                                             |
 | Processus arrêté en plein envoi (redéploiement)       | reste `SENDING`, puis se clôt environ 15 minutes plus tard | `STALE_CLAIM_MANUAL_REVIEW`                 | au plus un « à vérifier » par envoi en cours, le reste part | rien à reprendre                                          |
-| Heure d'envoi passée (8 h à 20 h)                     | `PAUSED`                                                   | `CAMPAIGN_OUTSIDE_HOURS`                    | le reste `PENDING`                                          | oui côté serveur, **bouton absent à l'écran**             |
+| Heure d'envoi passée (8 h à 20 h)                     | `PAUSED`                                                   | `CAMPAIGN_OUTSIDE_HOURS`                    | le reste `PENDING`                                          | oui                                                       |
 | Service complet, fermé, passé                         | `PAUSED`                                                   | `TARGET_SERVICE_FULL`, `_CLOSED`, `_ENDED`… | le reste `PENDING`                                          | oui                                                       |
 | Personne écartée au dernier contrôle                  | inchangé                                                   | —                                           | `CANCELLED` avec son motif                                  | —                                                         |
 
@@ -27,11 +27,8 @@ Compteurs : `acceptedCount` et `failedCount` de la campagne, et `delivery` + `au
 du rapport, couvrent chaque destinataire une seule fois. Un échec certain ne compte pas dans les sept
 jours ; un résultat inconnu compte.
 
-Deux points pour l'interface :
-
-1. `CAMPAIGN_OUTSIDE_HOURS` manque dans `serviceStop` (`dashboard/marketing/page.tsx`) : la campagne
-   est suspendue sans bouton de reprise.
-2. Après un processus arrêté, la campagne affiche « Envoi en cours » pendant environ 15 minutes.
+Reste pour l'interface : après un processus arrêté, la campagne affiche « Envoi en cours » pendant
+environ 15 minutes.
 
 ## Livraison
 

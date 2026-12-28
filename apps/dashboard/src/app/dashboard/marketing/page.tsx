@@ -257,6 +257,7 @@ function campaignErrorLabel(code: string): string {
     NO_CONTACT_OR_UNAVAILABLE: 'Aucun destinataire consentant joignable',
     LEGACY_REACTIVATION_AUDIENCE_EMPTY: 'Aucun destinataire consentant joignable',
     TARGET_SERVICE_FULL: 'Votre service est complet : les messages restants ne sont pas partis',
+    CAMPAIGN_OUTSIDE_HOURS: 'Les campagnes partent entre 8 h et 20 h : relancez dans ce créneau',
     MARKETING_EMAIL_FROM_MISSING: 'L’envoi d’e-mails n’est pas encore ouvert sur votre compte',
     MARKETING_DAILY_BUDGET_EXCEEDED: 'Budget d’e-mails du jour atteint : reprogrammez l’envoi',
   };
@@ -277,6 +278,7 @@ function serviceStop(
     TARGET_SERVICE_NO_FLOOR_PLAN:
       'Votre page de réservation ne propose aucun créneau : aucun plan de salle n’est enregistré.',
     TARGET_SERVICE_SEND_INTERRUPTED: 'L’envoi n’a pas pu se terminer après plusieurs essais.',
+    CAMPAIGN_OUTSIDE_HOURS: 'Les campagnes partent entre 8 h et 20 h.',
     TARGET_SERVICE_RESUMED: 'Reprise dans un nouveau brouillon.',
   }[campaign.lastErrorCode ?? ''];
   if (!reason) return null;

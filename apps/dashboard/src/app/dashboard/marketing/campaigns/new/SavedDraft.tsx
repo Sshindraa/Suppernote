@@ -29,7 +29,6 @@ export function SavedDraft({
   campaign,
   editable = true,
   dirty = false,
-  sendsEnabled = true,
   refreshKey = 0,
   newDraft = true,
 }: {
@@ -37,17 +36,31 @@ export function SavedDraft({
   campaign?: SavedCampaign | null;
   editable?: boolean;
   dirty?: boolean;
-  sendsEnabled?: boolean;
   refreshKey?: number;
   newDraft?: boolean;
 }) {
-  const { post } = useApi();
+  const { get, post } = useApi();
   const router = useRouter();
   const [preview, setPreview] = useState<CampaignPreview>();
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
   const [action, setAction] = useState<'test' | null>(null);
   const [launching, setLaunching] = useState(false);
+  /** Inconnu tant que la réponse manque : les boutons d'envoi attendent. */
+  const [sendsEnabled, setSendsEnabled] = useState<boolean>();
+  useEffect(() => {
+    let current = true;
+    get<{ data: { sendsEnabled: boolean } }>('marketing/providers/readiness')
+      .then(({ data }) => data.sendsEnabled !== false)
+      // Sans réponse, le serveur refuse lui-même l'envoi quand il est coupé.
+      .catch(() => true)
+      .then((enabled) => {
+        if (current) setSendsEnabled(enabled);
+      });
+    return () => {
+      current = false;
+    };
+  }, [get]);
   useEffect(() => {
     let current = true;
     setFailed(false);
@@ -118,7 +131,7 @@ export function SavedDraft({
                   variant="outline"
                   size="sm"
                   onClick={() => void sendTest()}
-                  disabled={action !== null || dirty}
+                  disabled={action !== null || dirty || !sendsEnabled}
                   className="transition-all duration-200"
                 >
                   {action === 'test' && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
@@ -136,7 +149,7 @@ export function SavedDraft({
                   Envoyer
                 </Button>
               </div>
-              {(dirty || !sendsEnabled) && (
+              {(dirty || sendsEnabled === false) && (
                 <p className="text-xs text-muted-foreground">
                   {dirty
                     ? 'Enregistrez vos modifications avant d’envoyer.'

@@ -459,6 +459,20 @@ describe('MarketingPage', () => {
     expect(screen.queryByText(/complet|incident est survenu/)).toBeNull();
   });
 
+  it('heure d’envoi passée : dit pourquoi et propose la reprise', async () => {
+    await renderWith({
+      ...stopped,
+      lastErrorCode: 'CAMPAIGN_OUTSIDE_HOURS',
+      sendOutcome: { accepted: 11, toVerify: 1, notSent: 16 },
+    });
+
+    expect(
+      screen.getByText('Les campagnes partent entre 8 h et 20 h. Envoi interrompu.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/incident est survenu/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reprendre en brouillon' })).toBeInTheDocument();
+  });
+
   it('sans plan de salle : dit pourquoi l’invitation est retenue', async () => {
     await renderWith({
       ...stopped,

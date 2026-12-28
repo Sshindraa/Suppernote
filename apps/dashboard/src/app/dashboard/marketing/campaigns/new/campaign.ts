@@ -1,3 +1,5 @@
+import { toZonedInput } from '@/lib/zoned-time';
+
 export type MarketingChannel = 'SMS' | 'EMAIL' | 'WHATSAPP';
 
 export type Segment = {
@@ -61,6 +63,7 @@ export type SavedCampaign = {
   timezone: string;
   scheduledAt: string | null;
   audienceCount: number;
+  targetServiceStart?: string | null;
 };
 
 export type CampaignTestPreview = {
@@ -131,6 +134,14 @@ export const GOALS = {
 };
 
 export type Meal = 'midi' | 'soir';
+export type Service = { date: string; service: Meal };
+
+/** Service noté sur la campagne. Le serveur découpe la journée à l'heure de Paris : midi part de 0 h. */
+export function savedService(start: string | null | undefined): Service | null {
+  if (!start) return null;
+  const [date = '', time] = toZonedInput(new Date(start), 'Europe/Paris').split('T');
+  return { date, service: time === '00:00' ? 'midi' : 'soir' };
+}
 export const SERVICE_OVER = 'Les réservations pour ce service sont closes.';
 
 export type ServicePreview = {

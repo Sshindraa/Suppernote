@@ -68,7 +68,7 @@ async function loadRecipientData(
   bookedFrom: Date,
   contactOptions: { sentOnly: boolean; campaignId?: string },
 ) {
-  const active = { restaurantId, archivedAt: null, mergedIntoId: null };
+  const active = { archivedAt: null, mergedIntoId: null };
   const select = { id: true, phone: true, emailNormalized: true } as const;
   const reservationSelect = {
     customerId: true,
@@ -79,22 +79,30 @@ async function loadRecipientData(
     startsAt: true,
     reservedAt: true,
   } as const;
-  const reservations = { restaurantId, isTest: false, NOT: { state: 'CANCELLED' as const } };
+  const reservations = { isTest: false, NOT: { state: 'CANCELLED' as const } };
   if (customerIds.length > SCOPED_UP_TO) {
     return Promise.all([
-      db.customer.findMany({ where: active, select }),
-      db.reservation.findMany({ where: reservations, select: reservationSelect }),
+      db.customer.findMany({ where: { restaurantId, ...active }, select }),
+      db.reservation.findMany({
+        where: { restaurantId, ...reservations },
+        select: reservationSelect,
+      }),
       loadMarketingContacts(restaurantId, since, contactOptions),
     ]);
   }
   const asked = await db.customer.findMany({
-    where: { ...active, id: { in: customerIds } },
+    where: { restaurantId, ...active, id: { in: customerIds } },
     select,
   });
   const emails = asked.flatMap((row) => row.emailNormalized ?? []);
   const twins = emails.length
     ? await db.customer.findMany({
-        where: { ...active, emailNormalized: { in: emails }, id: { notIn: customerIds } },
+        where: {
+          restaurantId,
+          ...active,
+          emailNormalized: { in: emails },
+          id: { notIn: customerIds },
+        },
         select,
       })
     : [];
@@ -103,6 +111,7 @@ async function loadRecipientData(
   const [found, contacts] = await Promise.all([
     db.reservation.findMany({
       where: {
+        restaurantId,
         ...reservations,
         OR: [
           { customerId: { in: ids } },

@@ -129,9 +129,9 @@ describe("erreur d'oreille systématique", () => {
         ears: [ears()],
         identicalRespellings: [
           {
-            letters: ['a', '2', 's', 'a', 'm'],
+            letters: ['o', '2', 'l', 'o', 'n'],
             readbackTurnId: 't6',
-            readbackText: 'Je note A, double A, S, A, M. C’est bien ça ?',
+            readbackText: 'Je note A, double O, L, O, N. C’est bien ça ?',
             firstTurnIds: ['t6'],
             secondTurnIds: ['t12'],
           },
@@ -143,7 +143,7 @@ describe("erreur d'oreille systématique", () => {
       'systematic_ear_error',
       'ears_live_wrong',
     ]);
-    expect(issues[1].title).toContain('a 2 s a m');
+    expect(issues[1].title).toContain('o 2 l o n');
   });
 });
 

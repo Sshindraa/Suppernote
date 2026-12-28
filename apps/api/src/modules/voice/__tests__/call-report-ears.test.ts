@@ -4,7 +4,7 @@ import { tokenize } from '../call-report/tokens';
 
 describe('isSpelledAt', () => {
   it('reconnaît une épellation (lettres isolées adjacentes)', () => {
-    const tokens = tokenize('mon nom est h o u e t merci');
+    const tokens = tokenize('mon nom est b o u e l merci');
     expect(isSpelledAt(tokens, 3)).toBe(true);
     expect(isSpelledAt(tokens, 7)).toBe(true);
     expect(isSpelledAt(tokens, 1)).toBe(false);
@@ -17,7 +17,7 @@ describe('isSpelledAt', () => {
   });
 
   it('suit une épellation qui mêle lettres et chiffres', () => {
-    const tokens = tokenize('a 2 s a 2 m');
+    const tokens = tokenize('o 2 l o 2 n');
     expect(tokens.every((_, index) => isSpelledAt(tokens, index))).toBe(true);
   });
 });
@@ -52,10 +52,10 @@ describe('compareEars', () => {
 
   it('signale une lettre perdue en direct que les deux oreilles après coup entendent (8043662c)', () => {
     const result = compareEars({
-      live: 'au nom de assam a m',
+      live: 'au nom de ollon a m',
       engines: {
-        nova: 'au nom de assam a 2 s a 2 m',
-        whisper: 'au nom de assam a deux s a deux m',
+        nova: 'au nom de ollon o 2 l o 2 n',
+        whisper: 'au nom de ollon o deux l o deux n',
       },
     });
     expect(result).toHaveLength(1);
@@ -83,8 +83,8 @@ describe('compareEars', () => {
 
   it("signale qu'une seule oreille diffère sur une lettre", () => {
     const result = compareEars({
-      live: 'h o u e t',
-      engines: { nova: 'h o u e t', whisper: 'h o u e s' },
+      live: 'b o u e l',
+      engines: { nova: 'b o u e l', whisper: 'b o u e s' },
     });
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({

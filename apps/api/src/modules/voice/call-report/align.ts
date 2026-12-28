@@ -2,7 +2,7 @@
  * Alignement mot à mot de deux suites de jetons (distance d'édition pondérée).
  *
  * La substitution coûte moins qu'une suppression plus une insertion quand les deux mots se
- * ressemblent, pour que « assam » / « assan » soit un seul écart et non deux.
+ * ressemblent, pour que « ollon » / « ollom » soit un seul écart et non deux.
  */
 export type AlignOp =
   | { type: 'match'; refIndex: number; hypIndex: number }

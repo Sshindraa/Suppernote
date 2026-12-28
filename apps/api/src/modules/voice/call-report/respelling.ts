@@ -10,7 +10,7 @@
 import { tokenize } from './tokens';
 
 export interface Respelling {
-  /** La suite de lettres (et chiffres, « a 2 s ») transcrite, identique les deux fois. */
+  /** La suite de lettres (et chiffres, « o 2 l ») transcrite, identique les deux fois. */
   letters: string[];
   /** Le tour de la réponse de l'agent qui reprenait ces lettres. */
   readbackTurnId: string;

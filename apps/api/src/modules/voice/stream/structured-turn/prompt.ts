@@ -245,7 +245,7 @@ export function buildStructuredTurnMessages(input: {
   secondOpinion?: { heard: string; secondHeard: string };
 }): ChatMessage[] {
   const nameLetters = nameLettersData(input.state.draft.customerName);
-  // Le nom est attendu : les lettres épelées dans les mots de l'appelant sont déchiffrées par le code (« a 2 s a 2 m »
+  // Le nom est attendu : les lettres épelées dans les mots de l'appelant sont déchiffrées par le code (« o 2 l o 2 n »
   // = A, S ×2, A, M ×2) pour que le modèle n'ait plus à le faire (appel 8043662c : lettre doublée perdue au premier passage).
   const spelledName = NAME_AWAITING.has(input.state.lastAwaiting)
     ? nameLetterSequence(spelledLettersOf(input.transcript))

@@ -358,10 +358,10 @@ describe('juge de fin de tour séparé : désaccord avec le modèle', () => {
     withVoice(session, 2_000);
     outputs.push(turn({ turnComplete: false, interpretation: 'unclear', confidence: 'low' }));
 
-    await processTranscriptStreaming(session, 'non h o u e', mgr);
+    await processTranscriptStreaming(session, 'non b o u e', mgr);
 
     expect(spoken()).toEqual([]);
-    expect(session.structuredTurn?.pendingFragment).toBe('non h o u e');
+    expect(session.structuredTurn?.pendingFragment).toBe('non b o u e');
   });
 
   it('borne le seuil de silence (0 désactive)', () => {

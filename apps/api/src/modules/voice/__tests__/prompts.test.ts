@@ -283,20 +283,20 @@ describe('buildSystemPrompt', () => {
         ).content as string
       ).split('ÉTAT VÉRIFIÉ : ')[1];
 
-    const verified = JSON.parse(stateOf('au nom de a 2 s a 2 m', 'customerName').split('\n')[0]);
-    expect(verified.spelledName).toBe('ASSAMM');
+    const verified = JSON.parse(stateOf('au nom de o 2 l o 2 n', 'customerName').split('\n')[0]);
+    expect(verified.spelledName).toBe('OLLONN');
     expect(verified.spelledLetters).toEqual([
-      { letter: 'A', count: 1 },
-      { letter: 'S', count: 2 },
-      { letter: 'A', count: 1 },
-      { letter: 'M', count: 2 },
+      { letter: 'O', count: 1 },
+      { letter: 'L', count: 2 },
+      { letter: 'O', count: 1 },
+      { letter: 'N', count: 2 },
     ]);
     expect(
-      JSON.parse(stateOf('m a 2 s o n', 'customerNameConfirmation').split('\n')[0]).spelledLetters,
+      JSON.parse(stateOf('m o 2 l o n', 'customerNameConfirmation').split('\n')[0]).spelledLetters,
     ).toHaveLength(5);
     // Pas d'épellation dans la parole, ou un autre message attendu : rien n'est ajouté.
     expect(stateOf('oui c’est ça', 'customerNameConfirmation')).not.toContain('spelled');
-    expect(stateOf('a 2 s a 2 m', 'open')).not.toContain('spelled');
+    expect(stateOf('o 2 l o 2 n', 'open')).not.toContain('spelled');
   });
 
   it('donne au modèle des principes de conversation, pas des phrases (appel b686b241)', () => {

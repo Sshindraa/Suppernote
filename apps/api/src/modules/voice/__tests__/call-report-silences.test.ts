@@ -77,7 +77,7 @@ describe('attributeSilenceCause', () => {
   });
 
   it("reconnaît une pause d'épellation quand l'appelant finit sur des lettres isolées", () => {
-    expect(attributeSilenceCause(base({ callerText: 'mon nom est h o u e' })).cause).toBe(
+    expect(attributeSilenceCause(base({ callerText: 'mon nom est b o u e' })).cause).toBe(
       'spelling_pause',
     );
   });

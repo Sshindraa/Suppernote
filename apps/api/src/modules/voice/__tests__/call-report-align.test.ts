@@ -36,12 +36,12 @@ describe('alignTokens', () => {
   });
 
   it('repère une lettre isolée perdue comme une suppression', () => {
-    const ops = alignTokens(['a', 'deux', 's', 'a', 'deux', 'm'], ['a', 'deux', 's', 'deux', 'm']);
+    const ops = alignTokens(['o', 'deux', 'l', 'o', 'deux', 'n'], ['o', 'deux', 'l', 'deux', 'n']);
     expect(ops.filter((op) => op.type !== 'match')).toEqual([{ type: 'del', refIndex: 3 }]);
   });
 
   it('aligne deux mots proches comme une substitution, pas comme une suppression plus insertion', () => {
-    const ops = alignTokens(['nom', 'assam'], ['nom', 'assan']);
+    const ops = alignTokens(['nom', 'ollon'], ['nom', 'ollom']);
     expect(ops.filter((op) => op.type !== 'match')).toEqual([
       { type: 'sub', refIndex: 1, hypIndex: 1 },
     ]);
@@ -55,13 +55,13 @@ describe('alignTokens', () => {
 
 describe('divergenceRuns', () => {
   it('regroupe les insertions consécutives en une plage', () => {
-    const ref = ['a', 'deux', 's', 'a', 'deux', 'm', 'oui'];
-    const hyp = ['a', 'deux', 's', 'a', 'deux', 'f', 'a', '2', 'm', 'oui'];
+    const ref = ['o', 'deux', 'l', 'o', 'deux', 'n', 'oui'];
+    const hyp = ['o', 'deux', 'l', 'o', 'deux', 'f', 'o', '2', 'n', 'oui'];
     const runs = divergenceRuns(ref, hyp, alignTokens(ref, hyp));
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ refStart: 5, hypStart: 5 });
     expect(runs[0].ref).toEqual([]);
-    expect(runs[0].hyp).toEqual(['f', 'a', '2']);
+    expect(runs[0].hyp).toEqual(['f', 'o', '2']);
   });
 
   it('ne renvoie rien quand tout concorde', () => {

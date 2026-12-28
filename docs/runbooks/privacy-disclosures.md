@@ -27,8 +27,10 @@ restent à organiser avant de présenter la documentation client comme finalisé
 Les listes internes identifient les chemins intégrés dans le code. Une option, un secours
 ou une expérimentation n'est pas présenté comme actif pour tous les clients.
 PostgreSQL et Redis sont des composants auto-hébergés, pas des fournisseurs
-externes distincts d'OVHcloud. Aucun usage actif de Twilio, Brevo ou Postmark
+externes distincts d'OVHcloud. Aucun usage actif de Twilio ou Postmark
 n'a été identifié dans les chemins décrits ; ils sont retirés des mentions.
+Brevo envoie les SMS en production depuis le 15 novembre 2026 (`SMS_PROVIDER=brevo`,
+voir `email-sms-deliverability.md`).
 
 ## Fournisseurs et preuves locales
 
@@ -38,6 +40,7 @@ n'a été identifié dans les chemins décrits ; ils sont retirés des mentions.
 | Cloudflare                   | `infra/nginx/suppernote.conf`, `apps/api/src/modules/connect/cloudflare-saas.service.ts`                                |
 | Clerk                        | `apps/api/src/plugins/clerk.ts`                                                                                         |
 | Resend                       | `apps/api/src/shared/email/index.ts`, notifications de démonstration                                                    |
+| Brevo                        | `apps/api/src/shared/brevo/sms-client.ts` ; bascule consignée au journal du 15 novembre 2026, sans DPA archivé          |
 | Google Workspace             | Messagerie de réception confirmée dans l'audit §10.39 et le runbook des demandes de démo                                |
 | Google Places                | `apps/api/src/modules/connect/google-places.service.ts`                                                                 |
 | Cerebras                     | `apps/api/src/modules/voice/llm-provider.ts`                                                                            |

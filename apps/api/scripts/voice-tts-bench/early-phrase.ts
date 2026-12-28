@@ -26,7 +26,7 @@ const REPLIES = [
   "D'accord, et à quel nom dois-je noter la réservation ?",
   'La terrasse est ouverte, mais les places dépendent de la météo. Souhaitez-vous réserver ?',
   'Demain à vingt heures trente, pour quatre personnes, au nom de Martin. Puis-je réserver ?',
-  'A, S, S, A, M. Est-ce bien cela ?',
+  'O, L, L, O, N. Est-ce bien cela ?',
 ] as const;
 type Mode = 'early' | 'whole';
 interface Send {
@@ -178,7 +178,7 @@ function selfCheck() {
       assert(sends.every((s, i) => i === 0 || s.atMs >= sends[i - 1].atMs));
     }
   }
-  assert.equal(schedule(REPLIES[6], 'early', 5.5)[0].text, 'A, S, S, A, M.');
+  assert.equal(schedule(REPLIES[6], 'early', 5.5)[0].text, 'O, L, L, O, N.');
   const played = playout([
     { atMs: 100, bytes: Buffer.alloc(800, 1) },
     { atMs: 250, bytes: Buffer.alloc(800, 2) },

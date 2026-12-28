@@ -213,7 +213,7 @@ export function cleanTextForTts(text: string, language: VoiceLanguageCode = 'fr'
       .replace(/€/g, ' euros')
       .replace(/%/g, ' pour cent')
       .replace(/\bMme\.?\s/gi, 'Madame ')
-      // Pas après « , » : dans une relecture épelée (« A, S, S, A, M, M. »), le M final est une lettre.
+      // Pas après « , » : dans une relecture épelée (« O, L, L, O, N, N. »), le M final est une lettre.
       .replace(/(?<!,\s?)\bM\.\s/g, 'Monsieur ');
   }
 
@@ -479,7 +479,7 @@ async function speakTtsFragment(
 
     // 2. Cache MISS ➔ Requête de streaming à Cartesia (avec 1 retry)
     writeDebugLog(
-      `[speakTtsStreamed] Cache MISS. Streaming from Cartesia for sentence: "${trimmed}"`,
+      `[speakTtsStreamed] Cache MISS. Streaming from Cartesia for sentence ${JSON.stringify(describeTranscript(trimmed))}`,
     );
     try {
       // Demander directement à Cartesia le format compatible Telnyx Media Stream
@@ -704,7 +704,7 @@ async function speakTtsFragment(
       }
     } catch (err: unknown) {
       writeDebugLog(
-        `[speakTtsStreamed] Cartesia stream process error for sentence: "${trimmed}"`,
+        `[speakTtsStreamed] Cartesia stream process error for sentence ${JSON.stringify(describeTranscript(trimmed))}`,
         err,
       );
       logger.error(

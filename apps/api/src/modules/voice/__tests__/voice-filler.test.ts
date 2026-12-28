@@ -144,7 +144,7 @@ describe('voice filler : choix du son', () => {
     expect(chooseVoiceFiller(choiceInput({ lastAwaiting: 'customerName' }))).toEqual({
       skip: 'spelling',
     });
-    expect(chooseVoiceFiller(choiceInput({ transcript: 'h o u e t' }))).toEqual({
+    expect(chooseVoiceFiller(choiceInput({ transcript: 'b o u e l' }))).toEqual({
       skip: 'spelling',
     });
   });

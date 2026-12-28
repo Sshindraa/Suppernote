@@ -1,5 +1,6 @@
 import { db } from '../../shared/db/client';
-import { PAST_VISIT_STATES } from './customer-visit-rule';
+import { isCountedVisit } from './customer-visit-rule';
+import { attendanceSelect, type PresenceRow } from './presence';
 import { CUSTOMER_PREFERENCE_KEYS, type CustomerPreferenceKey } from './customer-crm.service';
 
 /**
@@ -23,10 +24,7 @@ export interface CustomerVoiceProfile {
   lastReservationName: string | null;
 }
 
-interface ReservationForHistory {
-  state: string;
-  startsAt: Date | null;
-  reservedAt: Date;
+interface ReservationForHistory extends PresenceRow {
   partySize: number;
 }
 
@@ -58,7 +56,7 @@ export function summarizeVisitHistory(
   for (const reservation of reservations) {
     const date = reservation.startsAt ?? reservation.reservedAt;
     if (date.getTime() < now.getTime()) {
-      if (!PAST_VISIT_STATES.has(reservation.state)) continue;
+      if (!isCountedVisit(reservation, now)) continue;
       pastPartySizes.push(reservation.partySize);
       if (!lastVisit || date > lastVisit) lastVisit = date;
     } else if (UPCOMING_STATES.has(reservation.state) && (!upcomingDate || date < upcomingDate)) {
@@ -134,6 +132,7 @@ export async function loadCustomerVoiceProfile(
         reservedAt: true,
         partySize: true,
         customerName: true,
+        auditLog: attendanceSelect,
       },
       orderBy: { reservedAt: 'desc' },
       take: HISTORY_LIMIT,

@@ -1,0 +1,113 @@
+/**
+ * La règle de présence : ce qu'on sait d'une réservation, à partir des données existantes.
+ * Contrat de lecture commun (CRM, voix, marketing) : une visite « certaine » n'est jamais déduite
+ * du seul passage de l'heure.
+ */
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { db } from '../../shared/db/client';
+
+export const ATTENDANCE_EVENT = 'attendance_attested';
+
+export type Presence =
+  /** Installée ou partie. */
+  | 'recorded'
+  /** L'équipe a répondu « Venu ». */
+  | 'attested'
+  /** Venue, couverts déjà comptés sur une installation « Sans résa ». */
+  | 'walk_in_counted'
+  /** Passée, jamais renseignée : l'ancienne estimation la compte comme visite. */
+  | 'unrecorded'
+  /** L'équipe a répondu « Je ne sais pas » : ni visite, ni absence. */
+  | 'unknown'
+  | 'no_show'
+  | 'cancelled'
+  | 'upcoming'
+  /** Demande jamais confirmée. */
+  | 'pending';
+
+export type PresenceRow = {
+  state: string;
+  status?: string | null;
+  startsAt: Date | null;
+  reservedAt: Date;
+  /** Réponses au journal, la plus récente d'abord (voir `attendanceSelect`). */
+  auditLog?: ReadonlyArray<{ metadata: unknown }>;
+};
+
+/** À ajouter au `select` d'une réservation pour que la règle voie les réponses de l'équipe. */
+export const attendanceSelect = {
+  where: { event: ATTENDANCE_EVENT },
+  orderBy: { createdAt: 'desc' },
+  take: 1,
+  select: { metadata: true },
+} satisfies Prisma.Reservation$auditLogArgs;
+
+export function presenceOf(row: PresenceRow, now: Date): Presence {
+  const startsAt = row.startsAt ?? row.reservedAt;
+  if (row.state === 'NO_SHOW' || row.status === 'NO_SHOW') return 'no_show';
+  if (row.status === 'CANCELLED' || ['CANCELLED', 'FAILED', 'EXPIRED'].includes(row.state)) {
+    return 'cancelled';
+  }
+  if (startsAt.getTime() >= now.getTime()) return 'upcoming';
+  if (row.state === 'SEATED' || row.state === 'HONORED') return 'recorded';
+  if (row.state !== 'CONFIRMED') return 'pending';
+  const said = (row.auditLog?.[0]?.metadata ?? null) as {
+    answer?: string;
+    startsAt?: string;
+  } | null;
+  // Une réservation déplacée depuis la réponse redevient non renseignée.
+  if (said?.startsAt !== startsAt.toISOString()) return 'unrecorded';
+  if (said.answer === 'came') return 'attested';
+  if (said.answer === 'counted_walk_in') return 'walk_in_counted';
+  return said.answer === 'unknown' ? 'unknown' : 'unrecorded';
+}
+
+/** Présence prouvée : la seule à présenter comme certaine. */
+export function isCertainPresence(presence: Presence): boolean {
+  return presence === 'recorded' || presence === 'attested' || presence === 'walk_in_counted';
+}
+
+export type CustomerPresence = {
+  /** Visites prouvées, de la plus ancienne à la plus récente. */
+  certainVisits: Date[];
+  /** Réservations passées jamais renseignées : une estimation, pas une preuve. */
+  estimatedVisits: Date[];
+  noShows: Date[];
+};
+
+/**
+ * Lecture commune pour les usages à venir (marketing) : une réservation compte une fois, dans une
+ * seule liste. Annulations, « Je ne sais pas » et réservations à venir n'apparaissent nulle part.
+ */
+export async function loadCustomerPresence(
+  restaurantId: string,
+  customerIds: string[],
+  now = new Date(),
+  reader: Pick<PrismaClient, 'reservation'> = db,
+): Promise<Map<string, CustomerPresence>> {
+  const result = new Map<string, CustomerPresence>(
+    customerIds.map((id) => [id, { certainVisits: [], estimatedVisits: [], noShows: [] }]),
+  );
+  const rows = await reader.reservation.findMany({
+    where: { restaurantId, isTest: false, customerId: { in: customerIds } },
+    select: {
+      customerId: true,
+      state: true,
+      status: true,
+      startsAt: true,
+      reservedAt: true,
+      auditLog: attendanceSelect,
+    },
+    orderBy: [{ reservedAt: 'asc' }, { id: 'asc' }],
+  });
+  for (const row of rows) {
+    const customer = result.get(row.customerId!);
+    if (!customer) continue;
+    const presence = presenceOf(row, now);
+    const date = row.startsAt ?? row.reservedAt;
+    if (isCertainPresence(presence)) customer.certainVisits.push(date);
+    else if (presence === 'unrecorded') customer.estimatedVisits.push(date);
+    else if (presence === 'no_show') customer.noShows.push(date);
+  }
+  return result;
+}

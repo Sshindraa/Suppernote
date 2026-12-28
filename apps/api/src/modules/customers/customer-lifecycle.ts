@@ -3,6 +3,7 @@ import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
 import { redisCache } from '../../shared/redis/client';
 import { isCountedVisit } from './customer-visit-rule';
+import { attendanceSelect, type PresenceRow } from './presence';
 
 /**
  * Lifecycle status of a customer, computed from the real visits (the same
@@ -49,12 +50,7 @@ export function vipReactivationWindow(now: Date) {
   return { minDate, maxDate };
 }
 
-export interface LifecycleReservation {
-  state: string;
-  status?: string | null;
-  startsAt: Date | null;
-  reservedAt: Date;
-}
+export type LifecycleReservation = PresenceRow;
 
 export interface CustomerVisitStats {
   visitDates: Date[];
@@ -117,7 +113,7 @@ export function summarizeLifecycleReservations(
       if (date.getTime() >= noShowSince) noShows365d += 1;
       continue;
     }
-    if (isCountedVisit(reservation)) visitDates.push(date);
+    if (isCountedVisit(reservation, now)) visitDates.push(date);
   }
   visitDates.sort((a, b) => a.getTime() - b.getTime());
   return { visitDates, noShows365d };
@@ -209,7 +205,14 @@ export async function loadCustomerVisitStats(
       isTest: false,
       customerId: { in: ids },
     },
-    select: { customerId: true, state: true, status: true, startsAt: true, reservedAt: true },
+    select: {
+      customerId: true,
+      state: true,
+      status: true,
+      startsAt: true,
+      reservedAt: true,
+      auditLog: attendanceSelect,
+    },
   });
   const byCustomer = new Map<string, LifecycleReservation[]>();
   for (const reservation of reservations) {
@@ -220,6 +223,7 @@ export async function loadCustomerVisitStats(
       status: String(reservation.status),
       startsAt: reservation.startsAt,
       reservedAt: reservation.reservedAt,
+      auditLog: reservation.auditLog,
     });
     byCustomer.set(reservation.customerId, list);
   }
@@ -285,7 +289,14 @@ export async function loadComputedCustomerVisits(
   if (!missing.length) return results;
   const reservations = await db.reservation.findMany({
     where: { restaurantId, isTest: false, customerId: { in: missing } },
-    select: { customerId: true, state: true, status: true, startsAt: true, reservedAt: true },
+    select: {
+      customerId: true,
+      state: true,
+      status: true,
+      startsAt: true,
+      reservedAt: true,
+      auditLog: attendanceSelect,
+    },
   });
   const byCustomer = new Map<string, LifecycleReservation[]>();
   for (const reservation of reservations) {

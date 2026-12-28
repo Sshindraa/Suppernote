@@ -8,6 +8,8 @@ vi.unmock('@prisma/client');
 
 import { randomUUID } from 'node:crypto';
 import { db } from '../../../shared/db/client';
+import { loadCustomerVisitStats } from '../../customers/customer-lifecycle';
+import { loadCustomerPresence } from '../../customers/presence';
 import { ReservationService } from '../../reservations/reservation.service';
 import { ServiceCloseConflictError, ServiceCloseService } from '../service-close.service';
 
@@ -150,7 +152,7 @@ describeIntegration('clôture du service — PostgreSQL', () => {
       });
     const say = (
       reservationId: string,
-      answer: 'came' | 'no_show' | 'left' | 'ongoing' | 'clear',
+      answer: 'came' | 'no_show' | 'left' | 'ongoing' | 'clear' | 'unknown',
       previous: 'came' | 'ongoing' | null = null,
       partySize = 2,
     ) =>
@@ -232,5 +234,26 @@ describeIntegration('clôture du service — PostgreSQL', () => {
     const freed = await book('SEATED');
     await ReservationService.update(freed.id, id, { state: 'HONORED' }, 'staff:test');
     expect(await thanks(freed.id)).toBe(1);
+  });
+
+  it('« Je ne sais pas » retire la visite du compte et périme le cache ; « Venu » la prouve', async () => {
+    const { id, book, say } = await house();
+    const [a, b] = [await book(), await book()];
+    const customerId = a.customerId!;
+    const version = async () =>
+      (await db.customerVisitCacheRevision.findUnique({ where: { customerId } }))!.version;
+    const visits = async () =>
+      (await loadCustomerVisitStats(id, [customerId], now)).get(customerId)!.visitDates.length;
+    expect(await visits()).toBe(2); // estimation historique, inchangée
+    const before = await version();
+    await say(a.id, 'unknown');
+    await say(b.id, 'came');
+    expect(await visits()).toBe(1);
+    expect(await version()).toBeGreaterThan(before);
+    const presence = (await loadCustomerPresence(id, [customerId], now)).get(customerId)!;
+    expect(presence.certainVisits).toHaveLength(1);
+    expect(presence.estimatedVisits).toHaveLength(0);
+    const snapshot = await db.customerMetricSnapshot.findUnique({ where: { customerId } });
+    expect(snapshot?.honored365d).toBe(1);
   });
 });

@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { isCountedVisit } from './customer-visit-rule';
+import { attendanceSelect } from './presence';
 import { logger } from '../../shared/logger/pino';
 
 type CrmWriter = Pick<
@@ -606,6 +607,7 @@ export async function calculateCustomerMetricSnapshot(
       partySize: true,
       estimatedRevenue: true,
       confirmedRevenue: true,
+      auditLog: attendanceSelect,
     },
   });
 
@@ -639,7 +641,7 @@ export async function calculateCustomerMetricSnapshot(
     }
 
     // Same visit rule as the visit counts shown everywhere (customer-visit-rule.ts).
-    if (isCountedVisit({ state, status }) && reservationDate < now) {
+    if (reservationDate < now && isCountedVisit({ ...reservation, state, status }, now)) {
       visitDates.push(reservationDate);
       if (!lastHonoredAt || reservationDate > lastHonoredAt) lastHonoredAt = reservationDate;
       if (dateInWindow(reservationDate, day30, now)) honored30d += 1;

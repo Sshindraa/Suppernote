@@ -1112,6 +1112,7 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
           partySize: body.partySize,
           customerName: body.customerName,
           idempotencyKey: body.idempotencyKey,
+          actorUserId: req.userId,
         });
         return reply.status(201).send({ id: result.id });
       } catch (err) {
@@ -1155,11 +1156,12 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
       }
 
       try {
-        await service.cancelWalkIn(id, reservationId);
+        await service.cancelWalkIn(id, reservationId, { userId: req.userId, role: req.siteRole });
         return reply.status(204).send();
       } catch (err) {
         if (err instanceof TableAllocationError) {
-          return reply.status(409).send({ error: err.message });
+          const status = err.code === 'WALK_IN_NOT_YOURS' ? 403 : 409;
+          return reply.status(status).send({ error: err.message, code: err.code });
         }
         throw err;
       }

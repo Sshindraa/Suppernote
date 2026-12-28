@@ -416,7 +416,35 @@ describe('floorPlanRoutes', () => {
       expect((await call('other-rest')).statusCode).toBe(403);
       expect(spy).not.toHaveBeenCalled();
       expect((await call('test-rest-1')).statusCode).toBe(204);
-      expect(spy).toHaveBeenCalledWith('test-rest-1', 'walk-1');
+      expect(spy).toHaveBeenCalledWith('test-rest-1', 'walk-1', {
+        userId: 'test-user-1',
+        role: 'OWNER',
+      });
+    });
+
+    it('ouvre l’annulation à l’équipe de service, la refuse à la lecture seule', async () => {
+      const app = await getApp();
+      const spy = vi.spyOn(FloorPlanService.prototype, 'cancelWalkIn').mockResolvedValue();
+      const call = (role: string) =>
+        app.inject({
+          method: 'DELETE',
+          url: '/restaurants/test-rest-1/floor-plan/walk-ins/walk-1',
+          headers: {
+            authorization: 'Bearer test',
+            'x-test-site-role': role,
+            'x-test-enforce-role-policy': '1',
+          },
+        });
+
+      expect((await call('READ_ONLY')).statusCode).toBe(403);
+      expect(spy).not.toHaveBeenCalled();
+      expect((await call('STAFF')).statusCode).toBe(204);
+      expect(spy.mock.calls[0][2]).toEqual({ userId: 'test-user-1', role: 'STAFF' });
+
+      spy.mockRejectedValue(new TableAllocationError('WALK_IN_NOT_YOURS', 'non'));
+      const refused = await call('STAFF');
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json()).toEqual({ error: 'non', code: 'WALK_IN_NOT_YOURS' });
     });
   });
 
@@ -464,6 +492,7 @@ describe('floorPlanRoutes', () => {
         tableId: 'table-1',
         partySize: 3,
         idempotencyKey: 'k1',
+        actorUserId: 'test-user-1',
       });
     });
 

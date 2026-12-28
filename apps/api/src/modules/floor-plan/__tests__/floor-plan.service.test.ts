@@ -12,6 +12,7 @@
  *   (Concurrence réelle : walk-in-idempotency.integration.test.ts.)
  * - P3: multi-floor-plan list and create.
  */
+import { hashPayload } from '../../agentic-reservations/core/idempotency.service';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Prisma } from '@prisma/client';
 import { FloorPlanNotFoundError, FloorPlanService } from '../floor-plan.service';
@@ -396,7 +397,13 @@ describe('FloorPlanService', () => {
         undefined,
       );
       mocks.reservation.updateMany.mockResolvedValue({ count: 1 });
-      await svc.cancelWalkIn('rest-1', 'walk-1');
+      const seated = { tableId: 't1', partySize: 3, customerName: 'Nora' };
+      mocks.reservation.findFirst.mockResolvedValue({
+        ...seated,
+        idempotencyPayloadHash: hashPayload({ restaurantId: 'rest-1', ...seated }),
+      });
+      const manager = { userId: 'u1', role: 'MANAGER' as const };
+      await svc.cancelWalkIn('rest-1', 'walk-1', manager);
       expect(mocks.reservation.updateMany.mock.calls[0][0].where).toMatchObject({
         id: 'walk-1',
         restaurantId: 'rest-1',
@@ -412,7 +419,9 @@ describe('FloorPlanService', () => {
       expect(mocks.reservationAuditLog.create).toHaveBeenCalledTimes(1);
 
       mocks.reservation.updateMany.mockResolvedValue({ count: 0 });
-      await expect(svc.cancelWalkIn('rest-1', 'walk-1')).rejects.toThrow(TableAllocationError);
+      await expect(svc.cancelWalkIn('rest-1', 'walk-1', manager)).rejects.toThrow(
+        TableAllocationError,
+      );
     });
   });
 

@@ -88,6 +88,7 @@ describeIntegration('client sans réservation : envois répétés et simultanés
       tableId: string;
       partySize: number;
       customerName: string;
+      actorUserId: string;
     }> = {},
     service = floorPlans,
   ) =>
@@ -98,6 +99,10 @@ describeIntegration('client sans réservation : envois répétés et simultanés
       idempotencyKey,
       ...over,
     });
+
+  const manager = { userId: 'manager', role: 'MANAGER' as const };
+  const lea = { userId: 'lea', role: 'STAFF' as const };
+  const sam = { userId: 'sam', role: 'STAFF' as const };
 
   const release = (reservationId: string) =>
     reservations.transitionState({
@@ -137,7 +142,7 @@ describeIntegration('client sans réservation : envois répétés et simultanés
     expect(await seat(key, { customerName: ' Sans  réservation ' })).toEqual(placed);
     expect(await totals()).toEqual(ONE);
 
-    await floorPlans.cancelWalkIn(room.restaurantId, placed.id);
+    await floorPlans.cancelWalkIn(room.restaurantId, placed.id, manager);
     expect((await totals()).counted).toBe(0);
   });
 
@@ -158,16 +163,15 @@ describeIntegration('client sans réservation : envois répétés et simultanés
     ]);
     const refused = outcomes.filter((o) => o.status === 'rejected');
     expect(refused).toHaveLength(1);
-    expect(refused[0].reason).toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect(refused[0].reason).toMatchObject({ code: 'WALK_IN_MOVED' });
 
     const other = randomUUID();
     room = await createRoom();
     await seat(other, { customerName: 'Nora' });
-    for (const change of [
-      { tableId: room.t2, customerName: 'Nora' },
-      { partySize: 3, customerName: 'Nora' },
-      { customerName: 'Paul' },
-    ]) {
+    await expect(seat(other, { tableId: room.t2, customerName: 'Nora' })).rejects.toMatchObject({
+      code: 'WALK_IN_MOVED',
+    });
+    for (const change of [{ partySize: 3, customerName: 'Nora' }, { customerName: 'Paul' }]) {
       await expect(seat(other, change)).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
     }
     expect(await totals()).toMatchObject({ rows: 1, seatedAudits: 1, invalidations: 1 });
@@ -220,7 +224,7 @@ describeIntegration('client sans réservation : envois répétés et simultanés
   it('installation annulée : une ancienne demande ne la recrée pas', async () => {
     const key = randomUUID();
     const placed = await seat(key);
-    await floorPlans.cancelWalkIn(room.restaurantId, placed.id);
+    await floorPlans.cancelWalkIn(room.restaurantId, placed.id, manager);
 
     const replays = await Promise.allSettled([seat(key), seat(key, {}, otherInstance), seat(key)]);
     for (const replay of replays) {
@@ -233,15 +237,16 @@ describeIntegration('client sans réservation : envois répétés et simultanés
 
   it('annulation : une saisie annulée, ni un test ni une annulation client', async () => {
     const placed = await seat(randomUUID());
-    await floorPlans.cancelWalkIn(room.restaurantId, placed.id);
+    await floorPlans.cancelWalkIn(room.restaurantId, placed.id, manager);
 
     const row = await raw.reservation.findUniqueOrThrow({ where: { id: placed.id } });
     expect(row).toMatchObject({ state: 'CANCELLED', source: 'WALK_IN_UNDONE', isTest: false });
     // Le journal reste complet : installation puis annulation.
     const events = await raw.reservationAuditLog.findMany({
-      where: { reservationId: null, actor: room.restaurantId },
+      where: { reservationId: placed.id },
+      orderBy: { createdAt: 'asc' },
     });
-    expect(events.map((e) => e.event)).toEqual(['walk_in_undone']);
+    expect(events.map((e) => e.event)).toEqual(['reservation_seated', 'walk_in_undone']);
     expect(await totals()).toMatchObject({ seatedAudits: 1, counted: 0 });
 
     // Aucune statistique ne la voit : annulations, absences, visites, total du carnet.
@@ -312,7 +317,7 @@ describeIntegration('client sans réservation : envois répétés et simultanés
 
     const cancelled = randomUUID();
     const undone = await seat(cancelled);
-    await floorPlans.cancelWalkIn(room.restaurantId, undone.id);
+    await floorPlans.cancelWalkIn(room.restaurantId, undone.id, manager);
     expect(await floorPlans.findWalkIn(room.restaurantId, cancelled)).toEqual({ status: 'ended' });
   });
 
@@ -320,7 +325,7 @@ describeIntegration('client sans réservation : envois répétés et simultanés
     const key = randomUUID();
     const placed = await seat(key);
     const [cancelled] = await Promise.allSettled([
-      floorPlans.cancelWalkIn(room.restaurantId, placed.id),
+      floorPlans.cancelWalkIn(room.restaurantId, placed.id, manager),
       seat(key, {}, otherInstance),
       seat(key),
     ]);
@@ -336,7 +341,9 @@ describeIntegration('client sans réservation : envois répétés et simultanés
     expect(here.id).not.toBe(away.id);
     expect(await seat(key)).toEqual(here);
     expect(await seat(key, there)).toEqual(away);
-    await expect(floorPlans.cancelWalkIn(room.restaurantId, away.id)).rejects.toMatchObject({
+    await expect(
+      floorPlans.cancelWalkIn(room.restaurantId, away.id, manager),
+    ).rejects.toMatchObject({
       code: 'TABLE_NOT_AVAILABLE',
     });
     expect((await totals()).rows).toBe(1);
@@ -349,5 +356,125 @@ describeIntegration('client sans réservation : envois répétés et simultanés
     await raw.idempotencyRecord.deleteMany({ where: { key } });
     await expect(seat(key)).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
     expect((await totals()).rows).toBe(1);
+  });
+
+  it('première demande reçue après le changement de table : un seul groupe installé', async () => {
+    const group = randomUUID();
+    const atT2 = await seat(group, { tableId: room.t2 });
+    // La demande partie vers T1 arrive enfin : table libre, mais le groupe est déjà assis.
+    await expect(seat(group)).rejects.toMatchObject({
+      code: 'WALK_IN_MOVED',
+      message: expect.stringContaining('T2'),
+    });
+    expect((await totals()).rows).toBe(1);
+    expect(await prisma.reservation.findUniqueOrThrow({ where: { id: atT2.id } })).toMatchObject({
+      tableId: room.t2,
+    });
+  });
+
+  it('les deux demandes du même groupe en même temps, sur deux tables : une seule passe', async () => {
+    for (let i = 0; i < 5; i += 1) {
+      room = await createRoom();
+      const group = randomUUID();
+      const outcomes = await Promise.allSettled([
+        seat(group),
+        seat(group, { tableId: room.t2 }, otherInstance),
+      ]);
+      expect(outcomes.map((o) => o.status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect((await totals()).rows).toBe(1);
+    }
+  });
+
+  it('deux groupes distincts, même taille et même nom : deux installations', async () => {
+    await seat(randomUUID(), { customerName: 'Martin' });
+    await seat(randomUUID(), { customerName: 'Martin', tableId: room.t2 });
+    expect((await totals()).counted).toBe(2);
+  });
+
+  it('équipe de service : sa propre installation seulement ; responsable : toutes', async () => {
+    const mine = await seat(randomUUID(), { actorUserId: 'lea' });
+    for (const actor of [sam, { userId: 'lea', role: 'READ_ONLY' as const }, { userId: 'lea' }]) {
+      await expect(
+        floorPlans.cancelWalkIn(room.restaurantId, mine.id, actor),
+      ).rejects.toMatchObject({ code: 'WALK_IN_NOT_YOURS' });
+    }
+    await floorPlans.cancelWalkIn(room.restaurantId, mine.id, lea);
+
+    const theirs = await seat(randomUUID(), { actorUserId: 'sam' });
+    await floorPlans.cancelWalkIn(room.restaurantId, theirs.id, manager);
+
+    const journal = await raw.reservationAuditLog.findMany({
+      where: { reservationId: { in: [mine.id, theirs.id] } },
+      orderBy: { createdAt: 'asc' },
+      select: { event: true, actor: true },
+    });
+    expect(journal.map((e) => `${e.event} ${e.actor}`)).toEqual([
+      'reservation_seated staff:lea',
+      'walk_in_undone staff:lea',
+      'reservation_seated staff:sam',
+      'walk_in_undone staff:manager',
+    ]);
+  });
+
+  it('un autre établissement ne peut ni voir ni annuler', async () => {
+    const placed = await seat(randomUUID(), { actorUserId: 'lea' });
+    const elsewhere = await createRoom();
+    for (const actor of [lea, manager]) {
+      await expect(
+        floorPlans.cancelWalkIn(elsewhere.restaurantId, placed.id, actor),
+      ).rejects.toThrow();
+    }
+    expect((await totals()).counted).toBe(1);
+  });
+
+  it('après deux minutes, plus personne n’annule', async () => {
+    const placed = await seat(randomUUID(), { actorUserId: 'lea' });
+    await raw.reservation.update({
+      where: { id: placed.id },
+      data: { startsAt: new Date(Date.now() - 121_000) },
+    });
+    for (const actor of [lea, manager]) {
+      await expect(
+        floorPlans.cancelWalkIn(room.restaurantId, placed.id, actor),
+      ).rejects.toMatchObject({ code: 'TABLE_NOT_AVAILABLE' });
+    }
+    expect((await totals()).counted).toBe(1);
+  });
+
+  it('groupe déplacé, modifié ou parti : « Annuler » ne le touche pas', async () => {
+    const moved = await seat(randomUUID(), { actorUserId: 'lea' });
+    await tables.reallocate(room.restaurantId, moved.id, room.t2);
+    for (const actor of [lea, manager]) {
+      await expect(
+        floorPlans.cancelWalkIn(room.restaurantId, moved.id, actor),
+      ).rejects.toMatchObject({ code: 'WALK_IN_CHANGED' });
+    }
+    await release(moved.id);
+    await expect(floorPlans.cancelWalkIn(room.restaurantId, moved.id, manager)).rejects.toThrow();
+
+    const resized = await seat(randomUUID());
+    await raw.reservation.update({ where: { id: resized.id }, data: { partySize: 2 } });
+    await expect(
+      floorPlans.cancelWalkIn(room.restaurantId, resized.id, manager),
+    ).rejects.toMatchObject({ code: 'WALK_IN_CHANGED' });
+  });
+
+  it('déplacement et annulation au même instant : jamais les deux', async () => {
+    for (let i = 0; i < 10; i += 1) {
+      room = await createRoom();
+      const placed = await seat(randomUUID(), { actorUserId: 'lea' });
+      const [move, cancel] = await Promise.allSettled([
+        tables.reallocate(room.restaurantId, placed.id, room.t2),
+        otherInstance.cancelWalkIn(room.restaurantId, placed.id, lea),
+      ]);
+      const row = await raw.reservation.findUniqueOrThrow({ where: { id: placed.id } });
+      if (cancel.status === 'fulfilled') {
+        expect(row.state).toBe('CANCELLED');
+        expect(row.tableId).toBe(room.t1);
+        expect(move.status).toBe('rejected');
+      } else {
+        expect(row).toMatchObject({ state: 'SEATED', tableId: room.t2 });
+      }
+    }
   });
 });

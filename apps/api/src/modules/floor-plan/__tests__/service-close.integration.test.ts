@@ -59,6 +59,12 @@ describeIntegration('clôture du service — PostgreSQL', () => {
     };
     const early = await book('2026-12-18T18:30:00.000Z', 4);
     const late = await book('2026-12-18T22:00:00.000Z', 2); // 23 h à Paris
+    // Sans résa annulé : ni compté, ni demandé.
+    const undone = await book('2026-12-18T19:00:00.000Z', 6);
+    await db.reservation.update({
+      where: { id: undone.id },
+      data: { state: 'CANCELLED', status: 'CANCELLED', source: 'WALK_IN_UNDONE' },
+    });
 
     const before = await close.get(id, now);
     expect(before.operatingDate).toBe('2026-12-18');

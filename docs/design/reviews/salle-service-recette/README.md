@@ -56,9 +56,11 @@ qui montre le doigt est ajouté à l'enregistrement).
 
 ## Limites
 
-- **Serveur, réponse perdue** : `createWalkIn` contrôle la table avant de relire la clé d'idempotence. Le même
-  envoi répété reçoit 409 au lieu de l'installation déjà faite. Cas : `/perdu`, installer quatre personnes à
-  T14, renvoyer la même requête. L'écran reste prudent ; la règle n'est pas modifiée.
+- **Serveur, réponse perdue** : sur main, `createWalkIn` contrôle la table avant de relire la clé. Le même envoi
+  répété reçoit 409 au lieu de l'installation déjà faite. Cas : `/perdu`, installer quatre personnes à T14, puis
+  « Vérifier ». Le serveur fictif garde ce comportement.
+- **Serveur, « Annuler »** : sur main, l'annulation échoue sur une vraie base, car le journal d'audit refuse toute
+  suppression. Le serveur fictif ne le montre pas. Corrigé dans la même PR séparée.
 - **Serveur, blocage de toute la salle** : reconnu à son texte, faute de code d'erreur (`/scene/complet`).
 - Sur ordinateur, le plan rétrécit encore quand « Sans résa » s'ouvre (table de 224 à 197 px, 182 avant). Au
   téléphone il remonte de 32 px sans changer d'échelle ; sur tablette il ne bouge pas.
@@ -71,18 +73,18 @@ Deux appareils installent quatre personnes sans nom. Le premier perd sa réponse
 relit la salle. Table, taille, nom et nouveauté sont identiques : rien ne dit de qui vient le groupe. L'écran ne
 le devine plus.
 
-- Un nouvel essai du même groupe à la même table, dans les deux minutes, reprend **la même clé d'idempotence**.
+- L'écran affiche « T14 : installation à vérifier », sans annulation. « Vérifier » renvoie la même demande avec
+  **la même clé d'idempotence**.
 - « Annuler » n'existe qu'avec un identifiant renvoyé par le serveur en réponse à cette clé.
-- Sinon : table encore libre, « réessayez » ; table prise, « installation à vérifier », sans annulation.
+- Un refus accompagné d'un code (`TABLE_OCCUPIED`) est certain : la table est à un autre groupe. Un refus sans code
+  vient d'un serveur qui ne relit pas la clé : le doute reste affiché.
+- `WALK_IN_MOVED` et `WALK_IN_NOT_ACTIVE` disent que le groupe a déjà été installé, puis déplacé ou parti.
 
 À la main : `/jumeau`, puis installer quatre personnes à T14.
 
-**Contrat serveur proposé, non réalisé.** `POST /floor-plan/walk-ins` garde son corps et sa réponse. La clé est
-cherchée avant le contrôle de la table et hors de la transaction d'écriture, limitée au restaurant. Si elle
-existe avec la même table et la même taille : 201 avec l'`id` d'origine ; avec un autre contenu : 409. Le nouvel
-essai donnerait alors une réponse certaine dans tous les cas, sans migration. À la lecture du code, la relecture
-actuelle se fait après l'échec d'unicité, dans la même transaction, que PostgreSQL a déjà annulée ; elle ne filtre
-pas non plus par restaurant. Ces deux points n'ont pas été reproduits.
+La relecture de la clé par le serveur fait l'objet d'une PR séparée. Sans elle, « Vérifier » ne lève pas le doute.
+Avec elle, trois cas ont été essayés sur la vraie page, avec le vrai service et un PostgreSQL jetable, à 390 et
+1440 px : notre groupe (installé, puis annulé), celui d'un autre appareil, et notre groupe déplacé entre-temps.
 
 ## Trois gestes à faire essayer à un chef de rang, sans lui dire où toucher
 

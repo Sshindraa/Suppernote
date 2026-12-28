@@ -31,7 +31,7 @@ export function WalkInSuggestion({
   choices,
   chosenId,
   lostName,
-  unverified = false,
+  onVerify,
   onPartySize,
   onChoose,
   onPlace,
@@ -45,8 +45,8 @@ export function WalkInSuggestion({
   choices: WalkInChoice[];
   chosenId: string | null;
   lostName: string | null;
-  /** Une réponse s'est perdue pour cette table : le groupe y est peut-être déjà. */
-  unverified?: boolean;
+  /** Une réponse s'est perdue pour cette table : renvoie la même demande pour savoir. */
+  onVerify?: () => Promise<void>;
   onPartySize: (partySize: number) => void;
   onChoose: (table: WalkInChoice) => void;
   /** Doit rejeter avec un `Error` dont le message est affiché tel quel. */
@@ -74,11 +74,11 @@ export function WalkInSuggestion({
   const people = `${partySize} personne${partySize > 1 ? 's' : ''}`;
   const group = guest ? `${guest} (${people})` : people;
 
-  const place = async (tableId: string) => {
+  const run = async (request: () => Promise<void>) => {
     setSubmitting(true);
     setError(null);
     try {
-      await onPlace(tableId);
+      await request();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Impossible de placer ce client.');
     } finally {
@@ -89,14 +89,14 @@ export function WalkInSuggestion({
   const title = chosen
     ? `${chosen.name} · ${chosen.capacity} places`
     : lostName
-      ? unverified
+      ? onVerify
         ? `${lostName} : installation à vérifier.`
         : `${lostName} n’est plus disponible.`
       : `Aucune table libre pour ${people}.`;
   const detail = chosen
     ? `Un repas de ${meal} tient · ${chosen.nextAt ? `réservée à ${chosen.nextAt}` : 'rien d’autre prévu aujourd’hui'}`
-    : lostName && unverified
-      ? 'Le serveur n’a pas répondu et la table n’est plus libre. Regardez en salle si c’est votre groupe avant d’en choisir une autre.'
+    : lostName && onVerify
+      ? 'Le serveur n’a pas répondu et la table n’est plus libre. Vérifiez si c’est votre groupe avant d’en choisir une autre.'
       : choices.length
         ? `Choisissez une autre table pour ${group}.`
         : lostName
@@ -117,7 +117,7 @@ export function WalkInSuggestion({
         {title}
         <span className="block text-xs font-normal text-muted-foreground">{detail}</span>
       </p>
-      {chosen && (error || unverified) ? (
+      {chosen && (error || onVerify) ? (
         <p role="alert" className="order-first w-full text-sm text-destructive">
           {error ?? NO_ANSWER_MESSAGE}
         </p>
@@ -166,7 +166,7 @@ export function WalkInSuggestion({
           className="h-11 transition-all duration-200 max-sm:order-4 max-sm:flex-1"
           disabled={submitting}
           aria-label={`Installer ${people} à ${chosen.name}`}
-          onClick={() => void place(chosen.id)}
+          onClick={() => void run(() => onPlace(chosen.id))}
         >
           {submitting ? (
             <Loader2 size={15} aria-hidden="true" className="mr-1.5 animate-spin" />
@@ -174,6 +174,19 @@ export function WalkInSuggestion({
           <span>
             Installer <span className="max-sm:hidden">{people} </span>à {chosen.name}
           </span>
+        </Button>
+      ) : null}
+      {lostName && onVerify ? (
+        <Button
+          type="button"
+          className="h-11 transition-all duration-200 max-sm:order-4 max-sm:flex-1"
+          disabled={submitting}
+          onClick={() => void run(onVerify)}
+        >
+          {submitting ? (
+            <Loader2 size={15} aria-hidden="true" className="mr-1.5 animate-spin" />
+          ) : null}
+          Vérifier
         </Button>
       ) : null}
       <Button

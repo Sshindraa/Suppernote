@@ -375,6 +375,52 @@ describe('Salle : « Sans résa », réponse perdue et second appareil', () => {
     expect(deleted[0]).toContain('/walk-ins/le-notre');
   });
 
+  describe('« Vérifier », quand le serveur relit la clé', () => {
+    const loseThenVerify = async (answer: () => Response) => {
+      answers = [
+        () => {
+          reservations = [twin];
+          return lost();
+        },
+        answer,
+      ];
+      await install();
+      expectUnverified();
+      await press('Vérifier');
+      await wait(100);
+      expect(keys()[1]).toBe(keys()[0]);
+    };
+
+    it('c’est notre groupe : installé, et « Annuler » vise son identifiant', async () => {
+      await loseThenVerify(() => json(201, { id: 'le-notre' }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      await undo();
+      expect(deleted[0]).toContain('/walk-ins/le-notre');
+    });
+
+    it('c’est un autre groupe : la table est prise, sans doute ni annulation', async () => {
+      await loseThenVerify(() =>
+        json(409, { error: 'Cette table est encore occupée.', code: 'TABLE_OCCUPIED' }),
+      );
+      expect(screen.getByRole('alert').textContent).toContain('T4 n’est plus disponible.');
+      expect(screen.queryByRole('button', { name: 'Vérifier' })).toBeNull();
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('un serveur qui ne relit pas la clé laisse le doute affiché', async () => {
+      await loseThenVerify(() => json(409, { error: 'Cette table est encore occupée.' }));
+      expectUnverified();
+    });
+
+    it('groupe déplacé depuis : le dit et ferme, sans « Annuler »', async () => {
+      const message = 'Ce groupe est déjà installé, à la table T7.';
+      await loseThenVerify(() => json(409, { error: message, code: 'WALK_IN_MOVED' }));
+      expect(vi.mocked(toast).mock.calls).toEqual([[message]]);
+      expect(screen.queryByRole('button', { name: 'Vérifier' })).toBeNull();
+      expect(deleted).toEqual([]);
+    });
+  });
+
   it('depuis la fiche de la table : même prudence, le groupe garde sa taille', async () => {
     answers = [
       () => {

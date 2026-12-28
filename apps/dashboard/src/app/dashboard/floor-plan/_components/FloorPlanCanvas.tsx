@@ -3618,13 +3618,11 @@ export function FloorPlanCanvas({
     name: string;
     /** Refusée par le serveur : à ne plus proposer à ce groupe. */
     refused?: boolean;
-    /** Une réponse s'est perdue : ce groupe y est peut-être déjà installé. */
-    unverified?: boolean;
+    /** Une réponse s'est perdue : ce groupe y est peut-être déjà. Reprendre cette clé le dira. */
+    retryKey?: string;
   } | null>(null);
   // Nom déjà saisi quand la table a été refusée : il suit le groupe à la table suivante.
   const [walkInGuest, setWalkInGuest] = useState<string>();
-  // Installation envoyée sans réponse : un nouvel essai reprend la même clé, donc jamais de doublon.
-  const unansweredWalkInRef = useRef<{ request: string; key: string; at: number } | null>(null);
   // Durée d'un repas appliquée par le serveur au walk-in : elle décide si la table peut le recevoir.
   const [serverMealMinutes, setServerMealMinutes] = useState<number | null>(null);
   useEffect(() => {
@@ -4551,15 +4549,16 @@ export function FloorPlanCanvas({
   // Place un client sans réservation. Rejette avec un message clair : le formulaire de la table
   // l'affiche, il n'y a donc pas de bandeau d'erreur global ici.
   const createWalkIn = useCallback(
-    async (tableId: string, partySize: number, customerName?: string): Promise<void> => {
+    async (
+      tableId: string,
+      partySize: number,
+      customerName?: string,
+      retryKey?: string,
+    ): Promise<void> => {
       if (!orgId) return;
       const table = floorPlan?.tables?.find((t) => t.id === tableId);
       const resolvedCustomerName = customerName?.trim() || WALK_IN_DEFAULT_NAME;
-      const request = JSON.stringify([tableId, partySize, resolvedCustomerName]);
-      const pending = unansweredWalkInRef.current;
-      // Même délai que l'annulation côté serveur : au-delà, un groupe identique est un autre groupe.
-      const retried = pending?.request === request && Date.now() - pending.at <= 2 * 60_000;
-      const idempotencyKey = retried ? pending.key : crypto.randomUUID();
+      const idempotencyKey = retryKey ?? crypto.randomUUID();
       let created: { id: string };
       await flushReleases(tableId);
       try {
@@ -4573,22 +4572,25 @@ export function FloorPlanCanvas({
           },
         );
       } catch (err) {
-        const status = (err as { status?: number } | null)?.status;
+        const { status, code } = (err ?? {}) as { status?: number; code?: string | null };
         const unanswered = !status || status >= 500;
-        if (unanswered && !retried) {
-          unansweredWalkInRef.current = { request, key: idempotencyKey, at: Date.now() };
-        }
         // Le plan se remet à jour tout de suite : la table refusée ne doit plus être proposée.
         await loadReservations({ force: true });
+        // Le serveur a retrouvé notre groupe, déjà installé ailleurs ou reparti : rien à refaire.
+        if (code === 'WALK_IN_MOVED' || code === 'WALK_IN_NOT_ACTIVE') {
+          toast(getErrorMessage(err, 'Ce groupe a déjà été installé.'));
+          return;
+        }
         // Un groupe identique trouvé à cette table peut venir d'un autre appareil : on ne conclut
-        // jamais que c'est le nôtre, et on n'offre donc pas de l'annuler.
+        // jamais que c'est le nôtre, et on n'offre donc pas de l'annuler. Un refus sans code vient
+        // d'un serveur qui ne relit pas la clé : le doute reste.
+        const unverified = unanswered || (retryKey && !code);
         throw Object.assign(new Error(unanswered ? NO_ANSWER_MESSAGE : walkInErrorMessage(err)), {
           // `taken` : cette table-là est refusée, une autre peut convenir.
           taken: status === 409 && !isRoomWideRefusal(err),
-          unverified: unanswered || retried,
+          retryKey: unverified ? idempotencyKey : undefined,
         });
       }
-      unansweredWalkInRef.current = null;
       const now = new Date().toISOString();
       setReservations((prev) => [
         ...prev,
@@ -8647,15 +8649,15 @@ export function FloorPlanCanvas({
             await createWalkIn(selectedServiceTable.id, partySize, name);
             setWalkInPartySize(null);
           } catch (err) {
-            const { taken, unverified } = err as { taken?: boolean; unverified?: boolean };
+            const { taken, retryKey } = err as { taken?: boolean; retryKey?: string };
             // Prise entre-temps ou sans réponse : le groupe garde sa taille et son nom.
-            if (taken || unverified) {
+            if (taken || retryKey) {
               setWalkInPartySize(partySize);
               setWalkInPick({
                 id: selectedServiceTable.id,
                 name: selectedServiceTable.displayName ?? selectedServiceTable.name,
                 refused: taken,
-                unverified,
+                retryKey,
               });
               setWalkInGuest(name);
               setSelectedServiceTableId(null);
@@ -8666,6 +8668,18 @@ export function FloorPlanCanvas({
         className={className}
       />
     );
+  const placeWalkIn = async (tableId: string) => {
+    if (walkInPartySize === null) return;
+    try {
+      const retryKey = walkInPick?.id === tableId ? walkInPick.retryKey : undefined;
+      await createWalkIn(tableId, walkInPartySize, walkInGuest, retryKey);
+      setWalkInPartySize(null);
+    } catch (err) {
+      const { taken, retryKey } = err as { taken?: boolean; retryKey?: string };
+      setWalkInPick((pick) => pick && { ...pick, refused: taken, retryKey });
+      throw err;
+    }
+  };
   // « Sans résa » : la plus petite table qui convient, et à capacité égale celle libre le plus longtemps.
   const walkInChoices =
     live && canWrite && serviceIsToday && serviceTab === 'plan' && walkInPartySize !== null
@@ -12222,25 +12236,13 @@ export function FloorPlanCanvas({
                       choices={walkInChoices}
                       chosenId={suggestedWalkInId}
                       lostName={walkInPick && !suggestedWalkInId ? walkInPick.name : null}
-                      unverified={walkInPick?.unverified}
+                      onVerify={walkInPick?.retryKey ? () => placeWalkIn(walkInPick.id) : undefined}
                       onPartySize={(size) => {
                         setWalkInPartySize(size);
                         setWalkInPick(null);
                       }}
                       onChoose={({ id, name }) => setWalkInPick({ id, name })}
-                      onPlace={async (tableId) => {
-                        try {
-                          await createWalkIn(tableId, walkInPartySize, walkInGuest);
-                          setWalkInPartySize(null);
-                        } catch (err) {
-                          const { taken, unverified } = err as {
-                            taken?: boolean;
-                            unverified?: boolean;
-                          };
-                          setWalkInPick((pick) => pick && { ...pick, refused: taken, unverified });
-                          throw err;
-                        }
-                      }}
+                      onPlace={placeWalkIn}
                       onClose={() => setWalkInPartySize(null)}
                     />
                   ) : null}

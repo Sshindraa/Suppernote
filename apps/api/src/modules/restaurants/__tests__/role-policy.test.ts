@@ -38,6 +38,7 @@ describe('équipe de service (STAFF)', () => {
     ['POST', '/reservations/:id/no-show'],
     ['POST', '/reservations/:id/allocate-table'],
     ['POST', '/restaurants/:id/floor-plan/walk-ins'],
+    ['DELETE', '/restaurants/:id/floor-plan/walk-ins/:reservationId'],
     ['PATCH', '/restaurants/:id/floor-plan/reservations/:reservationId/state'],
     ['PATCH', '/restaurants/:id/floor-plan/reservations/:reservationId/assign-table'],
     ['DELETE', '/restaurants/:id/waiting-list/:entryId'],

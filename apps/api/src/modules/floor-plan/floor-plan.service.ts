@@ -19,12 +19,23 @@ import {
 } from './availability-capacity-aware.service.js';
 import { resolveServiceDurationMinutes } from './floor-plan.types.js';
 import { TableAllocationError, TableAllocationService } from './table-allocation.service.js';
+import type { RestaurantSiteRole } from '../restaurants/site-context';
+import { VOIDED_WALK_IN_SOURCE } from '../../shared/db/test-reservation-scope';
 import { observeReservationMutation } from '../../shared/observability/reservation-contract';
 import { creationProjection } from '../../shared/reservations/reservation-state';
 import { isReservationOverlapViolation } from '../../shared/reservations/overlap-violation';
+import {
+  computeIdempotencyScope,
+  hashPayload,
+} from '../agentic-reservations/core/idempotency.service';
 
 /** Fenêtre pour annuler un « sans réservation » saisi par erreur. */
 const WALK_IN_CANCEL_WINDOW_MS = 2 * 60_000;
+
+/** Même durée que les autres clés d'idempotence ; la purge quotidienne efface les clés expirées. */
+const WALK_IN_KEY_TTL_MS = 24 * 3_600_000;
+
+const WALK_IN_NAME = 'Sans réservation';
 
 /** Capacité minimale par défaut d'une table (1 personne) */
 const DEFAULT_TABLE_MIN_CAPACITY = 1;
@@ -42,6 +53,49 @@ export class FloorPlanNotFoundError extends Error {
     this.name = 'FloorPlanNotFoundError';
   }
 }
+
+const walkInScope = (restaurantId: string) =>
+  computeIdempotencyScope({ restaurantId, channel: 'API', clientId: 'walk-in' });
+
+export type WalkInLookup =
+  | { status: 'not_found' | 'ended' }
+  | { status: 'seated'; id: string; tableId: string | null; tableName: string | null };
+
+/** Même convention que les réservations saisies par l'équipe. */
+const walkInActor = (restaurantId: string, userId?: string | null) =>
+  userId ? `staff:${userId}` : restaurantId;
+
+/** Ce qui a été installé : sert au rejeu, et à refuser d'annuler une installation modifiée. */
+const walkInHash = (walkIn: {
+  restaurantId: string;
+  tableId: string;
+  partySize: number;
+  customerName?: string | null;
+}) =>
+  hashPayload({
+    restaurantId: walkIn.restaurantId,
+    tableId: walkIn.tableId,
+    partySize: walkIn.partySize,
+    customerName: walkIn.customerName?.normalize('NFC').replace(/\s+/g, ' ').trim() || WALK_IN_NAME,
+  });
+
+const walkInTooLate = () =>
+  new TableAllocationError(
+    'TABLE_NOT_AVAILABLE',
+    'Cette installation ne peut plus être annulée : libérez la table.',
+  );
+
+const walkInNotYours = () =>
+  new TableAllocationError(
+    'WALK_IN_NOT_YOURS',
+    'Seule la personne qui a installé ce groupe, ou un responsable, peut annuler.',
+  );
+
+const walkInKeyConflict = () =>
+  new TableAllocationError(
+    'IDEMPOTENCY_CONFLICT',
+    'Cette demande a déjà servi pour une autre installation. Recommencez.',
+  );
 
 const FLOOR_PLAN_INCLUDE = {
   sections: {
@@ -719,6 +773,8 @@ export class FloorPlanService {
     partySize: number;
     customerName?: string;
     idempotencyKey: string;
+    /** Membre connecté qui installe : lui seul, dans l'équipe de service, pourra annuler. */
+    actorUserId?: string | null;
   }): Promise<{ id: string }> {
     const now = new Date();
     // Même durée de repas que le moteur de disponibilités : la table reste bloquée au téléphone, en
@@ -731,13 +787,30 @@ export class FloorPlanService {
       restaurant?.exposureSettings?.capacitySpecials,
     );
     const endsAt = new Date(now.getTime() + serviceDurationMinutes * 60 * 1000);
-    const idempotencyScope = 'walk-in';
-    const payloadHash = `${args.restaurantId}:${args.tableId}:${args.idempotencyKey}`;
+    const idempotencyScope = walkInScope(args.restaurantId);
+    const payloadHash = walkInHash(args);
+    const record = { scope: idempotencyScope, key: args.idempotencyKey };
     let replayed = false;
     let createdStatus: string | undefined;
     let createdState: string | undefined;
 
     const result = await this.prisma.$transaction(async (tx) => {
+      // La clé passe avant la table : au second envoi, c'est notre propre groupe qui l'occupe.
+      // ON CONFLICT DO NOTHING attend la fin d'un envoi simultané sans annuler la transaction.
+      const { count } = await tx.idempotencyRecord.createMany({
+        data: {
+          ...record,
+          payloadHash,
+          status: 'pending',
+          expiresAt: new Date(now.getTime() + WALK_IN_KEY_TTL_MS),
+        },
+        skipDuplicates: true,
+      });
+      if (count === 0) {
+        replayed = true;
+        return this.replayWalkIn(tx, { ...args, scope: idempotencyScope, payloadHash });
+      }
+
       await this.tableAllocation.assertTableAvailableForSeating(
         {
           restaurantId: args.restaurantId,
@@ -756,7 +829,7 @@ export class FloorPlanService {
             restaurantId: args.restaurantId,
             tableId: args.tableId,
             partySize: args.partySize,
-            customerName: args.customerName ?? 'Sans réservation',
+            customerName: args.customerName ?? WALK_IN_NAME,
             reservedAt: now,
             channel: 'API',
             ...creationProjection('SEATED'),
@@ -776,7 +849,7 @@ export class FloorPlanService {
           data: {
             event: 'reservation_seated',
             reservationId: reservation.id,
-            actor: args.restaurantId,
+            actor: walkInActor(args.restaurantId, args.actorUserId),
             // Une création walk-in n'est pas une transition PENDING → SEATED:
             // aucune réservation n'existait avant l'INSERT.
             fromState: null,
@@ -785,17 +858,16 @@ export class FloorPlanService {
           },
         });
 
+        await tx.idempotencyRecord.update({
+          where: { scope_key: record },
+          data: { status: 'completed', reservationId: reservation.id },
+        });
+
         return { id: reservation.id };
       } catch (err) {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-          const existing = await tx.reservation.findFirst({
-            where: { idempotencyScope, idempotencyKey: args.idempotencyKey },
-            select: { id: true },
-          });
-          if (existing) {
-            replayed = true;
-            return { id: existing.id };
-          }
+          // Clé déjà purgée, mais sa réservation existe encore. Transaction annulée : ne rien relire.
+          throw walkInKeyConflict();
         }
         if (isReservationOverlapViolation(err)) {
           throw new TableAllocationError(
@@ -827,35 +899,143 @@ export class FloorPlanService {
   }
 
   /**
-   * Annule un « sans réservation » qui vient d'être saisi : c'est une erreur de saisie, pas une
-   * annulation. La ligne est supprimée pour ne compter dans aucune statistique, et une trace
-   * sans lien avec elle reste au journal d'audit.
+   * Second envoi d'une même clé. La clé désigne un groupe, pas une table : tant qu'il est installé,
+   * aucune autre demande du même groupe n'installe quoi que ce soit, où qu'elle vise.
    */
-  async cancelWalkIn(restaurantId: string, reservationId: string): Promise<void> {
+  private async replayWalkIn(
+    tx: Prisma.TransactionClient,
+    args: {
+      restaurantId: string;
+      tableId: string;
+      scope: string;
+      idempotencyKey: string;
+      payloadHash: string;
+    },
+  ): Promise<{ id: string }> {
+    const record = await tx.idempotencyRecord.findUnique({
+      where: { scope_key: { scope: args.scope, key: args.idempotencyKey } },
+    });
+    if (!record) throw walkInKeyConflict();
+
+    const seated = record.reservationId
+      ? await tx.reservation.findFirst({
+          where: { id: record.reservationId, restaurantId: args.restaurantId, state: 'SEATED' },
+          select: { id: true, tableId: true, table: { select: { name: true } } },
+        })
+      : null;
+    if (!seated) {
+      throw new TableAllocationError(
+        'WALK_IN_NOT_ACTIVE',
+        'Ce groupe avait bien été installé, mais son installation a depuis été annulée ou terminée.',
+      );
+    }
+    if (seated.tableId !== args.tableId) {
+      throw new TableAllocationError(
+        'WALK_IN_MOVED',
+        seated.table
+          ? `Ce groupe est déjà installé, à la table ${seated.table.name}.`
+          : 'Ce groupe est déjà installé, sans table attribuée.',
+      );
+    }
+    if (record.payloadHash !== args.payloadHash) {
+      throw new TableAllocationError(
+        'IDEMPOTENCY_CONFLICT',
+        `Ce groupe est déjà installé${seated.table ? ` à la table ${seated.table.name}` : ''}, avec un autre nombre de personnes ou un autre nom.`,
+      );
+    }
+    return { id: seated.id };
+  }
+
+  /**
+   * « Vérifier » après une réponse perdue : qu'est devenu l'envoi portant cette clé ? Lecture seule.
+   * `not_found` veut dire que rien n'est enregistré à cet instant, pas que rien n'arrivera.
+   */
+  async findWalkIn(restaurantId: string, idempotencyKey: string): Promise<WalkInLookup> {
+    const record = await this.prisma.idempotencyRecord.findUnique({
+      where: { scope_key: { scope: walkInScope(restaurantId), key: idempotencyKey } },
+    });
+    if (!record?.reservationId) return { status: 'not_found' };
+
+    const row = await this.prisma.reservation.findFirst({
+      where: { id: record.reservationId, restaurantId },
+      select: { id: true, state: true, tableId: true, table: { select: { name: true } } },
+    });
+    if (row?.state !== 'SEATED') return { status: 'ended' };
+    return {
+      status: 'seated',
+      id: row.id,
+      tableId: row.tableId,
+      tableName: row.table?.name ?? null,
+    };
+  }
+
+  /**
+   * Annule un « sans réservation » qui vient d'être saisi : c'est une erreur de saisie, pas une
+   * annulation. Le journal d'audit est en ajout seul, la ligne reste donc, marquée
+   * `WALK_IN_UNDONE` : ni le service ni les statistiques ne la lisent.
+   */
+  async cancelWalkIn(
+    restaurantId: string,
+    reservationId: string,
+    actor: { userId?: string | null; role?: RestaurantSiteRole },
+  ): Promise<void> {
+    if (!actor.role || actor.role === 'READ_ONLY') throw walkInNotYours();
     await this.prisma.$transaction(async (tx) => {
-      // Le journal référence la réservation : ses lignes partent d'abord. Un refus annule tout.
-      await tx.reservationAuditLog.deleteMany({ where: { reservationId } });
-      const { count } = await tx.reservation.deleteMany({
-        where: {
-          id: reservationId,
-          restaurantId,
-          source: 'WALK_IN',
-          state: 'SEATED',
-          startsAt: { gte: new Date(Date.now() - WALK_IN_CANCEL_WINDOW_MS) },
+      const recent = {
+        id: reservationId,
+        restaurantId,
+        source: 'WALK_IN',
+        state: 'SEATED' as const,
+        startsAt: { gte: new Date(Date.now() - WALK_IN_CANCEL_WINDOW_MS) },
+      };
+      const row = await tx.reservation.findFirst({
+        where: recent,
+        select: {
+          tableId: true,
+          partySize: true,
+          customerName: true,
+          idempotencyPayloadHash: true,
         },
       });
-      if (count === 0) {
+      if (!row) throw walkInTooLate();
+
+      if (actor.role === 'STAFF') {
+        const own = await tx.reservationAuditLog.findFirst({
+          where: {
+            reservationId,
+            event: 'reservation_seated',
+            actor: walkInActor(restaurantId, actor.userId),
+          },
+          select: { id: true },
+        });
+        if (!actor.userId || !own) throw walkInNotYours();
+      }
+      // Déplacé ou modifié depuis l'installation : « Annuler » ne vaut plus pour ce qu'il est devenu.
+      const { idempotencyPayloadHash, ...seatedAs } = row;
+      if (
+        !row.tableId ||
+        walkInHash({ ...seatedAs, restaurantId, tableId: row.tableId }) !== idempotencyPayloadHash
+      ) {
         throw new TableAllocationError(
-          'TABLE_NOT_AVAILABLE',
-          'Cette installation ne peut plus être annulée : libérez la table.',
+          'WALK_IN_CHANGED',
+          'Ce groupe a changé de table ou a été modifié depuis : libérez sa table depuis le plan.',
         );
       }
+
+      // Les valeurs lues font partie de la condition : un déplacement simultané fait échouer l'écriture.
+      const { count } = await tx.reservation.updateMany({
+        where: { ...recent, ...seatedAs, restaurantId },
+        data: { state: 'CANCELLED', status: 'CANCELLED', source: VOIDED_WALK_IN_SOURCE },
+      });
+      if (count === 0) throw walkInTooLate();
       await tx.reservationAuditLog.create({
         data: {
           event: 'walk_in_undone',
-          actor: restaurantId,
+          reservationId,
+          actor: walkInActor(restaurantId, actor.userId),
           fromState: 'SEATED',
-          metadata: { source: 'WALK_IN', reservationId },
+          toState: 'CANCELLED',
+          metadata: { source: 'WALK_IN' },
         },
       });
     });

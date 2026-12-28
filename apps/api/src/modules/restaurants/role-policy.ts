@@ -61,6 +61,8 @@ export const STAFF_RULES: readonly Rule[] = [
   { methods: ['POST'], path: '/reservations/:id/no-show' },
   { methods: ['POST'], path: '/reservations/:id/allocate-table' },
   { methods: ['POST'], path: '/restaurants/:id/floor-plan/walk-ins' },
+  // « Annuler » : le service ne défait que ses propres installations (`cancelWalkIn`).
+  { methods: ['DELETE'], path: '/restaurants/:id/floor-plan/walk-ins/:reservationId' },
   { path: '/restaurants/:id/floor-plan/reservations', below: true },
   { path: '/restaurants/:id/waiting-list', below: true },
   { path: '/restaurants/:id/service-copilot', below: true },

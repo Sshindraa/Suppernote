@@ -44,6 +44,7 @@ export async function runAnonymization(prisma: PrismaClient): Promise<Anonymizat
     where: {
       createdAt: { lt: cutoffAnonymize },
       customerName: { not: 'ANON' }, // Pas déjà anonymisé
+      source: undefined, // La rétention couvre aussi les « Sans résa » annulés.
     },
     select: {
       id: true,

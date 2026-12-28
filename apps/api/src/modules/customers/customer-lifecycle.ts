@@ -165,7 +165,7 @@ export function computeCustomerLifecycle(visitDates: Date[], now: Date): Custome
   };
 }
 
-function medianIntervalDays(visits: Date[]): number {
+export function medianIntervalDays(visits: Date[]): number {
   const gaps: number[] = [];
   for (let index = 1; index < visits.length; index += 1) {
     gaps.push((visits[index].getTime() - visits[index - 1].getTime()) / DAY_MS);
@@ -182,7 +182,7 @@ function rhythmLabel(intervalDays: number): string {
   return `tous les ${Math.round(intervalDays / 30)} mois`;
 }
 
-function elapsedLabel(days: number): string {
+export function elapsedLabel(days: number): string {
   if (days < 1) return 'moins d’un jour';
   if (days < 14) return days === 1 ? '1 jour' : `${days} jours`;
   if (days < 60) return `${Math.floor(days / 7)} semaines`;

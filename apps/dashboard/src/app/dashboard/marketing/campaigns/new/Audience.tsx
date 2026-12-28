@@ -26,12 +26,14 @@ type Target = {
   channel: MarketingChannel;
   selectedId: string;
   active: boolean;
+  /** Seulement la liste des groupes : les destinataires sont comptés ailleurs. */
+  listOnly?: boolean;
 };
 type Result = { plan?: ServicePreview; group?: AudiencePreview; error?: unknown };
 
 const MESSAGE_NOUN = { EMAIL: 'e-mail', SMS: 'SMS', WHATSAPP: 'message WhatsApp' };
 
-export function useAudience({ goal, date, meal, channel, selectedId, active }: Target) {
+export function useAudience({ goal, date, meal, channel, selectedId, active, listOnly }: Target) {
   const { orgId, get, post } = useApi();
   const [attempt, retry] = useState(0);
   const [segments, setSegments] = useState<Segment[]>();
@@ -69,7 +71,7 @@ export function useAudience({ goal, date, meal, channel, selectedId, active }: T
       );
   const segmentId = segment?.id;
   const key = JSON.stringify([orgId, fill, date, meal, channel, segmentId, attempt]);
-  const ready = !!orgId && active && (fill ? !!date : !!segmentId);
+  const ready = !!orgId && active && !listOnly && (fill ? !!date : !!segmentId);
   useEffect(() => {
     if (!ready) return;
     let current = true;
@@ -124,7 +126,7 @@ export function useAudience({ goal, date, meal, channel, selectedId, active }: T
     group,
     problem,
     error,
-    loading: !problem && !plan && !group,
+    loading: !problem && (listOnly ? !segments : !plan && !group),
     retry: () => {
       setSegmentsError(undefined);
       retry((value) => value + 1);

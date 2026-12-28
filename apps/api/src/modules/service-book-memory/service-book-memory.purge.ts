@@ -40,22 +40,24 @@ export async function purgeServiceBookSnapshots(args: {
   for (const { id: restaurantId, timezone } of restaurants) {
     try {
       const isWithdrawn = withdrawn.includes(restaurantId);
-      const where = {
-        restaurantId,
-        ...(isWithdrawn
-          ? {}
-          : {
-              operatingDate: {
-                lt: addDaysToDateKey(
-                  dayKeyInRestaurantTimeZone(args.now, timezone),
-                  -SERVICE_BOOK_RETENTION_DAYS,
-                ),
-              },
-            }),
-      };
+      // Retrait : aucun filtre de date. Sinon, seulement les services plus vieux que la conservation.
+      const expired = isWithdrawn
+        ? {}
+        : {
+            operatingDate: {
+              lt: addDaysToDateKey(
+                dayKeyInRestaurantTimeZone(args.now, timezone),
+                -SERVICE_BOOK_RETENTION_DAYS,
+              ),
+            },
+          };
       const concerned = args.dryRun
-        ? await args.prisma.serviceBookSnapshot.count({ where })
-        : (await args.prisma.serviceBookSnapshot.deleteMany({ where })).count;
+        ? await args.prisma.serviceBookSnapshot.count({ where: { restaurantId, ...expired } })
+        : (
+            await args.prisma.serviceBookSnapshot.deleteMany({
+              where: { restaurantId, ...expired },
+            })
+          ).count;
       if (concerned === 0) continue;
       const rows = await args.prisma.serviceBookSnapshot.count({ where: { restaurantId } });
       result.restaurants.push({

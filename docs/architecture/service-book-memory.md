@@ -76,7 +76,7 @@ n'est pas comparable à un 19 h–23 h.
 - **Atomicité et immutabilité** : unicité `(restaurant_id, service_id, deadline)`, insertion seule
   (`create`), jamais de `update`. Un rejeu ou une exécution concurrente renvoie `duplicate` (ou code
   `P2002` intercepté) sans remplacer les chiffres. La migration ajoute un trigger SQL qui refuse tout
-  `UPDATE` ; `DELETE` reste possible pour la purge de rétention future.
+  `UPDATE` ; `DELETE` reste possible pour la purge.
 - **Activation** : le scheduler `service-book-memory-5min` (`*/5 * * * *`) est enregistré au boot, mais
   le worker ne fait rien tant que `SERVICE_BOOK_MEMORY_ENABLED != true`. Le flag est `false` par défaut.
 - **Liste d'établissements obligatoire, fermée par défaut** : `SERVICE_BOOK_MEMORY_RESTAURANT_IDS`
@@ -91,8 +91,12 @@ n'est pas comparable à un 19 h–23 h.
   jour : 6 observations/jour au plus, soit ~6 lectures ciblées + 6 insertions, plus une vérification
   d'existence par échéance et une vérification d'empreinte précédente. Aucune lecture de réservation
   pour un jour fermé ou sans échéance due.
-- **Rétention cible** : 24 mois pour ces seuls agrégats, à valider avant activation. Aucune purge
-  n'est implémentée dans ce lot.
+- **Rétention du pilote** : 126 jours après la date locale du service (`SERVICE_BOOK_RETENTION_DAYS`).
+  La tâche quotidienne `service-book-memory-purge-daily` l'applique, réglée par
+  `SERVICE_BOOK_MEMORY_PURGE_MODE` et coupée par défaut. Procédure :
+  [conservation des relevés](../runbooks/service-book-memory-retention.md).
+- **Retrait** : un établissement de `SERVICE_BOOK_MEMORY_WITHDRAWN_IDS` n'est plus relevé, même s'il
+  reste autorisé, et la purge efface tous ses relevés. La liste vit hors de la base.
 - **Compteurs techniques** (`suppernote_service_book_snapshot_collections_total{outcome}`) :
   `success` (relevé écrit), `late` (sous-ensemble de `success` avec `delaySeconds > 0` et dans la
   tolérance), `missed` (échéance hors tolérance), `duplicate` (rejeu/collision), `error` (échec
@@ -238,7 +242,8 @@ seulement le rythme.
 1. Relire et appliquer la migration additive `20261221163000_service_book_snapshots` sur la base
    cible (non appliquée ici ; sauvegarde et revue SQL selon les règles du dépôt). Régénérer le client
    Prisma (`pnpm db:generate`).
-2. Valider la rétention cible de 24 mois (et la future purge, non implémentée).
+2. Poser la liste des retraits (`""` s'il n'y en a aucun) et simuler la purge, selon
+   [la procédure de conservation](../runbooks/service-book-memory-retention.md).
 3. Activer explicitement : `SERVICE_BOOK_MEMORY_ENABLED=true` **et**
    `SERVICE_BOOK_MEMORY_RESTAURANT_IDS=<ids>` (obligatoire). Redémarrer le process workers
    (les schedulers sont inscrits au boot ; le worker no-op tant que le flag est faux).

@@ -1,5 +1,7 @@
 # Conservation des relevés : ce qu'il faut décider
 
+> Décidé le 28 décembre : 126 jours après la date du service et effacement au retrait, purge glissante. Procédure : [conservation des relevés](../../../runbooks/service-book-memory-retention.md). Le reste de cette page est l'étude qui a précédé.
+
 Rien n'est approuvé, supprimé, migré ni activé. Les exemples sont dans `conservation.test.ts`, sur des objets fictifs en mémoire.
 
 ## Données utiles, au minimum

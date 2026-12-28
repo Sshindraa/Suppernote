@@ -47,6 +47,7 @@ describe('liste blanche de la collecte : fermée par défaut', () => {
     const result = await runServiceBookMemoryJob({
       prisma: fake as never,
       enabled: true,
+      withdrawnRestaurantIdsRaw: '',
       restaurantIdsRaw: raw,
       clock: () => DUE,
     });
@@ -96,6 +97,7 @@ describe('liste blanche de la collecte : fermée par défaut', () => {
     const result = await runServiceBookMemoryJob({
       prisma: fake as never,
       enabled: true,
+      withdrawnRestaurantIdsRaw: '',
       restaurantIdsRaw: raw,
       clock: () => DUE,
     });
@@ -115,6 +117,7 @@ describe('liste blanche de la collecte : fermée par défaut', () => {
       runServiceBookMemoryJob({
         prisma: world().fake as never,
         enabled: true,
+        withdrawnRestaurantIdsRaw: '',
         restaurantIdsRaw,
         clock: () => now,
       });

@@ -12,4 +12,4 @@
 | Lecture des campagnes bornée par date                 | À faire avant des volumes réels                                                                                                                           |
 | Envoi programmé après une interruption                | Invitation visant un service : arrêtée après son heure (corrigé localement le 2026-12-23, non déployé). Sans service visé : envoyée en retard comme avant |
 
-Ordre proposé : la liste fermée, puis la purge et son test, puis la conservation validée, et seulement ensuite la collecte.
+Ordre proposé : la liste fermée, puis la purge livrée et simulée, et seulement ensuite la collecte. Depuis le 28/12, la conservation est validée à 126 jours après la date du service et la purge est écrite, coupée par défaut : les deux lignes « conservation » et « purge » du tableau sont dépassées.

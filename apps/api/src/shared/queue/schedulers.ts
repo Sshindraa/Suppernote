@@ -399,4 +399,14 @@ export async function registerJobSchedulers(): Promise<void> {
       { name: 'capture-due', data: {} },
     ),
   );
+
+  // Purge des relevés expirés ou retirés : quotidienne à 4h (cette heure existe aux deux changements
+  // d'heure). Le worker no-op tant que SERVICE_BOOK_MEMORY_PURGE_MODE=off.
+  await register('service-book-memory/purge-daily', () =>
+    queues.serviceBookMemory.upsertJobScheduler(
+      'service-book-memory-purge-daily',
+      { pattern: '0 4 * * *', tz: 'Europe/Paris' },
+      { name: 'purge-expired', data: {} },
+    ),
+  );
 }

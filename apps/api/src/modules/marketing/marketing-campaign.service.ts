@@ -1217,8 +1217,12 @@ export function withinSendHours(
  * shortcut: e-mail seulement, les liens signés rendent les SMS trop longs ; rouvrir le SMS avec des
  * liens courts et l'accord du fournisseur.
  */
-async function restaurantTimezone(id: string): Promise<string | undefined> {
-  return (await db.restaurant.findUnique({ where: { id }, select: { timezone: true } }))?.timezone;
+async function restaurantTimezone(restaurantId: string): Promise<string | undefined> {
+  const restaurant = await db.restaurant.findUnique({
+    where: { id: restaurantId },
+    select: { timezone: true },
+  });
+  return restaurant?.timezone;
 }
 
 function assertServiceAhead(target: ServiceWindow, timezone: string | undefined, at: Date): void {

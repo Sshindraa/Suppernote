@@ -229,7 +229,7 @@ function Segmented({
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium text-foreground">{label}</p>
-      <div className="flex gap-2" role="group" aria-label={label}>
+      <div className="flex gap-1.5" role="group" aria-label={label}>
         {options.map((option) => {
           const selected = value === option.value;
           return (
@@ -239,7 +239,7 @@ function Segmented({
               aria-pressed={selected}
               onClick={() => onChange(option.value)}
               className={cn(
-                'flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border px-2 py-2.5 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                'flex min-h-11 flex-auto items-center justify-center gap-2 rounded-xl border px-1 py-2.5 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                 option.description && 'flex-col gap-0.5 py-3',
                 selected
                   ? 'border-foreground bg-foreground text-background'

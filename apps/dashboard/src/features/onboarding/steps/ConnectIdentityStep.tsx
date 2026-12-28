@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Check, Clock3, ImagePlus, MapPin, Monitor, Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ChoiceSelect } from '../choice-select';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useApi } from '@/lib/api';
@@ -37,6 +38,14 @@ const DAY_LABELS: Record<string, string> = {
   sat: 'Sam',
   sun: 'Dim',
 };
+
+const regionName = new Intl.DisplayNames(['fr'], { type: 'region' });
+/** Les pays francophones, plus celui déjà enregistré s'il est ailleurs. */
+function countryOptions(current: string) {
+  const codes = ['FR', 'BE', 'CH', 'LU', 'MC'];
+  if (/^[A-Z]{2}$/.test(current) && !codes.includes(current)) codes.push(current);
+  return codes.map((code) => ({ value: code, label: regionName.of(code) ?? code }));
+}
 
 export function ConnectIdentityStep({
   onComplete,
@@ -515,16 +524,16 @@ export function ConnectIdentityStep({
                   />
                 </label>
               </div>
-              <label className="block space-y-1 text-sm">
-                Pays
-                <Input
+              <div className="space-y-1 text-sm">
+                <p>Pays</p>
+                <ChoiceSelect
+                  label="Pays"
                   value={location.country}
-                  onChange={(event) => changeLocation('country', event.target.value.toUpperCase())}
-                  autoComplete="country"
-                  maxLength={2}
-                  className="transition-all duration-200"
+                  options={countryOptions(location.country)}
+                  onChange={(value) => changeLocation('country', value)}
+                  triggerClassName="w-full"
                 />
-              </label>
+              </div>
             </div>
           )}
         </div>

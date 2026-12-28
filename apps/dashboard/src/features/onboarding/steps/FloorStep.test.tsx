@@ -212,6 +212,9 @@ it('déduit le groupe maximum de la plus grande table, sans le demander', async 
   expect(
     screen.getByRole('spinbutton', { name: 'Nombre maximum de personnes par réservation' }),
   ).toHaveValue(4);
+  expect(
+    screen.getByText(/Au-delà de 4 personnes, vos clients ne pourront pas/),
+  ).toBeInTheDocument();
 });
 
 it('exige une condition d’annulation quand « Autre condition » est choisie', async () => {

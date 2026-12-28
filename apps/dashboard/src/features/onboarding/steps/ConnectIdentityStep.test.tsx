@@ -130,14 +130,21 @@ it('géocode une adresse corrigée sans garder les anciennes coordonnées', asyn
   );
   expect(fetch).toHaveBeenCalledWith(expect.stringContaining('2%20rue%20des%20Tables'));
 });
-it('refuse une position introuvable et permet de la préciser', async () => {
+it('signale une adresse absente de la carte, puis l’accepte telle quelle', async () => {
   mocks.restaurant.lat = null;
-  vi.mocked(fetch).mockResolvedValue(new Response('[]'));
+  vi.mocked(fetch).mockImplementation(async () => new Response('[]'));
   render(<ConnectIdentityStep onComplete={vi.fn()} />);
   submit();
-  expect(await screen.findByRole('alert')).toHaveTextContent('Adresse introuvable');
-  expect(screen.getByLabelText('Latitude')).toBeVisible();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Nous ne trouvons pas cette adresse');
+  expect(screen.queryByLabelText('Latitude')).toBeNull();
   expect(mocks.patch).not.toHaveBeenCalled();
+  submit();
+  await waitFor(() =>
+    expect(mocks.patch).toHaveBeenCalledWith(
+      'restaurants/local-test/connect',
+      expect.objectContaining({ formattedAddress: '1 rue des Tables', lat: null, lng: null }),
+    ),
+  );
 });
 it('reprend le brouillon Google restauré après le premier rendu', async () => {
   mocks.restaurant.name = '';
@@ -177,17 +184,15 @@ it('n’avance pas si la complétion échoue après la sauvegarde', async () => 
   expect(complete).not.toHaveBeenCalled();
 });
 
-it('permet de réessayer sans perdre l’adresse si la localisation est indisponible', async () => {
+it('ne bloque pas non plus quand la carte est injoignable', async () => {
   mocks.restaurant.lat = null;
   vi.mocked(fetch).mockRejectedValue(new Error('offline'));
   render(<ConnectIdentityStep onComplete={vi.fn()} />);
   submit();
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'La position ne peut pas être vérifiée',
-  );
-  expect(screen.getByLabelText('Latitude')).toBeVisible();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Nous ne trouvons pas cette adresse');
   expect(screen.getByLabelText('Rue et numéro')).toHaveValue('1 rue des Tables');
-  expect(mocks.patch).not.toHaveBeenCalled();
+  submit();
+  await waitFor(() => expect(mocks.patch).toHaveBeenCalled());
 });
 
 it('laisse corriger un lien effacé sans le remplacer automatiquement', () => {

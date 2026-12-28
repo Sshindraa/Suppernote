@@ -4629,3 +4629,5 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 
 2026-12-27 — « Annoncer un plat » part d'une photo : bloc photo en tête (appareil sur téléphone, ou choix), lumière corrigée sur l'appareil et réversible (`announce/photo.ts`), un seul conseil (floue, reflet, sombre). La version montrée est celle envoyée. Seuils non étalonnés, aucun essai sur vrai téléphone.
 - 2026-12-27 : page de réservation — au-delà de la limite de groupe en ligne, elle affiche « Plus de N personnes » avec le numéro à appeler au lieu de « Complet ». `/public/widget/:slug` et `/restaurants/:id/public` renvoient en plus `maxPartySize` et `contactPhone`.
+- 2026-12-27 : décision — le dashboard s'ouvre quand seul manque le numéro Suppernote (pool vide), avec un bandeau. Les deux canaux restent obligatoires pour tout ce qui dépend du restaurateur (`isDashboardOpen`).
+- 2026-12-28 : page en ligne — une adresse absente de la carte est signalée une fois puis acceptée sans latitude ni longitude (la publication ne les exigeait pas). Restent exigées par OpenAI Reserve.

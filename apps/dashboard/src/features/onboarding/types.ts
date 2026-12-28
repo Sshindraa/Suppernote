@@ -154,6 +154,18 @@ export const ONBOARDING_TASK_KEYS: OnboardingTaskKey[] = [
   'connect-activation',
 ];
 
+/**
+ * Le dashboard s'ouvre quand tout est terminé, ou quand seul manque le numéro que Suppernote doit
+ * encore attribuer : le restaurateur ne peut rien y faire, et ses réservations en ligne arrivent.
+ */
+export function isDashboardOpen(steps: OnboardingStep[], phoneAssigned: boolean): boolean {
+  return ONBOARDING_TASK_KEYS.every(
+    (key) =>
+      (key === 'phone' && !phoneAssigned) ||
+      steps.some((step) => step.key === key && step.status === 'completed'),
+  );
+}
+
 /** Les anciennes tâches restent acceptées par l’API et rejoignent l’éditeur Connect. */
 export function resolveOnboardingTask(key: string | null): OnboardingTaskKey | undefined {
   if (key === 'channels' || key === 'connect-location' || key === 'connect-cuisine')

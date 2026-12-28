@@ -112,7 +112,8 @@ export function ConnectIdentityStep({
   );
   const [customCuisine, setCustomCuisine] = useState('');
   const [editingLocation, setEditingLocation] = useState(false);
-  const [manualCoordinates, setManualCoordinates] = useState(false);
+  // Adresse déjà signalée comme absente de la carte : un second envoi l'accepte telle quelle.
+  const [unlocatedAddress, setUnlocatedAddress] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -263,30 +264,22 @@ export function ConnectIdentityStep({
             `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`,
           );
           if (!response.ok) throw new Error('geocoding');
-          const results: Array<{ lat: string; lon: string }> = await response.json();
-          coordinates = {
-            lat: results[0] ? Number(results[0].lat) : null,
-            lng: results[0] ? Number(results[0].lon) : null,
-          };
+          const [found]: Array<{ lat: string; lon: string }> = await response.json();
+          coordinates = found
+            ? { lat: Number(found.lat), lng: Number(found.lon) }
+            : { lat: null, lng: null };
         } catch {
+          coordinates = { lat: null, lng: null };
+        }
+        // La position sert à la carte : elle ne doit jamais empêcher la mise en ligne.
+        if (coordinates.lat === null && unlocatedAddress !== query) {
+          setUnlocatedAddress(query);
           setEditingLocation(true);
-          setManualCoordinates(true);
-          setError('La position ne peut pas être vérifiée. Réessayez ou précisez les coordonnées.');
+          setError(
+            'Nous ne trouvons pas cette adresse sur la carte. Vérifiez-la : si elle est juste, continuez.',
+          );
           return;
         }
-      }
-      if (
-        coordinates.lat === null ||
-        coordinates.lng === null ||
-        !Number.isFinite(coordinates.lat) ||
-        !Number.isFinite(coordinates.lng) ||
-        Math.abs(coordinates.lat) > 90 ||
-        Math.abs(coordinates.lng) > 180
-      ) {
-        setEditingLocation(true);
-        setManualCoordinates(true);
-        setError('Adresse introuvable. Vérifiez-la ou précisez sa position.');
-        return;
       }
       setLocation((current) => ({ ...current, ...coordinates }));
       if (coverImageUrl && coverImageUrl !== restaurant.coverImageUrl)
@@ -532,27 +525,6 @@ export function ConnectIdentityStep({
                   className="transition-all duration-200"
                 />
               </label>
-              {manualCoordinates && (
-                <div className="grid grid-cols-2 gap-3">
-                  {(['lat', 'lng'] as const).map((key) => (
-                    <label key={key} className="block space-y-1 text-sm">
-                      {key === 'lat' ? 'Latitude' : 'Longitude'}
-                      <Input
-                        type="number"
-                        step="any"
-                        value={location[key] ?? ''}
-                        onChange={(event) =>
-                          setLocation((current) => ({
-                            ...current,
-                            [key]: event.target.value === '' ? null : Number(event.target.value),
-                          }))
-                        }
-                        className="transition-all duration-200"
-                      />
-                    </label>
-                  ))}
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -665,8 +637,13 @@ export function ConnectIdentityStep({
             )}
           </div>
         </details>
+        {/* Le formulaire défile : sans cela le message reste sous l'écran. */}
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p
+            ref={(node) => node?.scrollIntoView?.({ block: 'nearest' })}
+            role="alert"
+            className="text-sm text-destructive"
+          >
             {error}
           </p>
         )}

@@ -83,6 +83,14 @@ it('un nouveau service à venir, relu, puis lancé : seules les personnes jamais
   // La relecture cochée ne suffit pas : « jeudi midi » est resté dans le message.
   expect((await modifier(NOUVEAU)).statut).toBe(200);
   constat('Ancienne date gardée : envoi refusé', await programmer(), 'CAMPAIGN_STALE_DATE');
+  const restaurantId = (await m.campagne(id)).restaurantId;
+  const liste = await m.gerant({ id: restaurantId }, 'GET', '/marketing/campaigns');
+  constat(
+    'La liste le sait aussi, sans tenter l’envoi',
+    (liste.corps.data as Array<{ id: string; stale?: unknown[] }>).find((c) => c.id === id)?.stale
+      ?.length,
+    2,
+  );
   const relu = await modifier({
     ...NOUVEAU,
     subject: 'Vendredi midi, la blanquette à 17 €',

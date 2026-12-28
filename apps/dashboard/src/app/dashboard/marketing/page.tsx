@@ -1,5 +1,6 @@
 'use client';
 
+import type { staleInvitation } from '@suppernote/shared';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, MoreHorizontal } from 'lucide-react';
@@ -62,6 +63,8 @@ type Campaign = {
   bodyTemplate: string;
   targetServiceStart: string | null;
   targetServiceEnd?: string | null;
+  /** Mentions qui contredisent le service annoncé, jugées par le serveur. */
+  stale?: ReturnType<typeof staleInvitation>;
   audienceCount: number;
   acceptedCount: number;
   deliveredCount: number;
@@ -695,6 +698,8 @@ export default function MarketingPage() {
               const report = reports[campaign.id];
               const stop = serviceStop(campaign);
               const ended = launchable(campaign) && serviceEnded(campaign.targetServiceEnd);
+              const stale = (launchable(campaign) && !ended && campaign.stale) || [];
+              const composer = `/dashboard/marketing/campaigns/new?id=${encodeURIComponent(campaign.id)}`;
               return (
                 <Card
                   key={campaign.id}
@@ -769,6 +774,15 @@ export default function MarketingPage() {
                         </div>
                       )}
                       {ended && <p className="mt-2 text-sm">{SERVICE_ENDED}</p>}
+                      {stale.length > 0 && (
+                        <p className="mt-2 text-sm">
+                          Envoi bloqué :{' '}
+                          {[...new Set(stale.flatMap(({ mentions }) => mentions))]
+                            .map((mention) => `« ${mention} »`)
+                            .join(', ')}{' '}
+                          ne correspond pas au service annoncé.
+                        </p>
+                      )}
                       {launchable(campaign) && campaign.audienceCount === 0 && (
                         <p className="mt-2 text-xs text-muted-foreground">
                           Aucun destinataire consentant pour le moment : rien à envoyer.
@@ -799,6 +813,19 @@ export default function MarketingPage() {
                             href={`/dashboard/marketing/campaigns/new?id=${encodeURIComponent(campaign.id)}`}
                           >
                             Choisir un nouveau service
+                          </Link>
+                        </Button>
+                      ) : stale.length > 0 ? (
+                        <Button asChild size="sm" className="transition-all duration-200">
+                          {/* Le titre seul ne se modifie pas à l'étape Message. */}
+                          <Link
+                            href={
+                              stale.every(({ field }) => field === 'headline')
+                                ? composer
+                                : `${composer}&step=message`
+                            }
+                          >
+                            Revoir le message
                           </Link>
                         </Button>
                       ) : launchable(campaign) ? (

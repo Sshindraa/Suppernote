@@ -232,6 +232,30 @@ describe('MarketingPage', () => {
     );
   });
 
+  it('ancienne date : propose « Revoir le message » au lieu d’« Envoyer »', async () => {
+    const draft = { ...campaign, channel: 'EMAIL', status: 'DRAFT' };
+    apiMocks.get.mockImplementation((path: string) => {
+      if (path.startsWith('marketing/automations')) return Promise.resolve({ data: [automation] });
+      if (path.startsWith('marketing/providers/readiness')) return Promise.resolve({ data: null });
+      return Promise.resolve({
+        data: [
+          { ...draft, id: 'c-old', stale: [{ field: 'body', mentions: ['jeudi midi'] }] },
+          { ...draft, id: 'c-title', stale: [{ field: 'headline', mentions: ['jeudi midi'] }] },
+          { ...draft, id: 'c-ok', stale: [] },
+        ],
+      });
+    });
+    render(<MarketingPage />);
+
+    const links = await screen.findAllByRole('link', { name: 'Revoir le message' });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/dashboard/marketing/campaigns/new?id=c-old&step=message',
+      '/dashboard/marketing/campaigns/new?id=c-title',
+    ]);
+    expect(screen.getAllByText(/« jeudi midi » ne correspond pas/)).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Envoyer' })).toHaveLength(1);
+  });
+
   it('ne propose pas d’envoyer un brouillon sans destinataire et traduit les incidents', async () => {
     apiMocks.get.mockImplementation((path: string) => {
       if (path.startsWith('marketing/automations')) return Promise.resolve({ data: [automation] });

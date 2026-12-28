@@ -182,7 +182,8 @@ function Composer() {
             manual: true,
           }),
         );
-        setStep(serviceEnded(existing.targetServiceEnd) ? 0 : 3);
+        const asked = new URLSearchParams(window.location.search).get('step');
+        setStep(serviceEnded(existing.targetServiceEnd) ? 0 : asked === 'message' ? 2 : 3);
         setRefreshKey((key) => key + 1);
       })
       .catch((err: unknown) => {

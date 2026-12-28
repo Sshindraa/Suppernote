@@ -647,7 +647,14 @@ async function sendOutcome(campaignId: string): Promise<SendOutcome> {
 export async function listMarketingCampaigns(args: {
   restaurantId: string;
   limit?: number;
-}): Promise<Array<MarketingCampaign & { sendOutcome?: SendOutcome }>> {
+}): Promise<
+  Array<
+    MarketingCampaign & {
+      sendOutcome?: SendOutcome;
+      stale?: ReturnType<typeof staleInvitation>;
+    }
+  >
+> {
   const limit = Math.min(Math.max(args.limit ?? 50, 1), 100);
   const campaigns = await db.marketingCampaign.findMany({
     where: { restaurantId: args.restaurantId },
@@ -671,13 +678,19 @@ export async function listMarketingCampaigns(args: {
     conversionCount: bookedBy.get(campaign.id) ?? 0,
   }));
   return Promise.all(
-    counted.map(async (campaign) =>
-      (campaign.status === MarketingCampaignStatus.PAUSED &&
+    counted.map(async (campaign) => {
+      // Même règle qu'au départ : la liste ne propose pas un envoi que le serveur refuserait.
+      if (
+        campaign.status === MarketingCampaignStatus.DRAFT ||
+        campaign.status === MarketingCampaignStatus.READY
+      )
+        return { ...campaign, stale: await staleMentions(campaign) };
+      return (campaign.status === MarketingCampaignStatus.PAUSED &&
         (STOPPED_SERVICE_CODES as readonly (string | null)[]).includes(campaign.lastErrorCode)) ||
-      campaign.lastErrorCode === TARGET_SERVICE_RESUMED
+        campaign.lastErrorCode === TARGET_SERVICE_RESUMED
         ? { ...campaign, sendOutcome: await sendOutcome(campaign.id) }
-        : campaign,
-    ),
+        : campaign;
+    }),
   );
 }
 

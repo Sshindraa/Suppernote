@@ -1024,7 +1024,7 @@ export class FloorPlanService {
 
       // Les valeurs lues font partie de la condition : un déplacement simultané fait échouer l'écriture.
       const { count } = await tx.reservation.updateMany({
-        where: { ...recent, ...seatedAs },
+        where: { ...recent, ...seatedAs, restaurantId },
         data: { state: 'CANCELLED', status: 'CANCELLED', source: VOIDED_WALK_IN_SOURCE },
       });
       if (count === 0) throw walkInTooLate();

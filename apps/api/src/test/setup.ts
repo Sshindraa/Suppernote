@@ -864,6 +864,8 @@ process.env.DATABASE_URL ??= 'postgresql://sokar:***@localhost:5432/sokar';
 process.env.REDIS_URL ??= 'redis://localhost:6379';
 process.env.NODE_ENV = 'test';
 process.env.TZ = 'Europe/Paris';
+// Les tests du parcours général ouvrent les envois à tous ; un test d'essai retire cette ouverture.
+process.env.MARKETING_SENDS_ALL_RESTAURANTS = 'true';
 // URL vars requises par le schéma Zod de env.ts (validation centralisée).
 // Valeurs localhost pour les tests — le .refine() prod allowlist ne s'active
 // qu'en NODE_ENV=production.

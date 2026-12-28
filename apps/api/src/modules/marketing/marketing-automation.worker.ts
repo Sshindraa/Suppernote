@@ -6,6 +6,7 @@ import { redisQueue } from '../../shared/redis/client';
 import { setupWorkerListeners, jobLogger } from '../../shared/queue/workers/helper';
 import { evaluateMarketingAutomations } from './marketing-automation.service';
 import { withinSendHours } from './marketing-campaign.service';
+import { outsideMarketingPilot } from './marketing-pilot';
 
 export type MarketingAutomationJobData = {
   kind: 'scan';
@@ -66,12 +67,20 @@ export async function processMarketingAutomationJob(
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: 100,
-    select: { id: true, restaurantId: true, timezone: true },
+    select: {
+      id: true,
+      restaurantId: true,
+      channel: true,
+      timezone: true,
+      restaurant: { select: { timezone: true } },
+    },
   });
   let queued = 0;
   for (const campaign of pendingCampaigns) {
     // Hors horaires, la campagne reste prête : un prochain passage l'enverra dans la journée.
-    if (!withinSendHours(campaign.timezone, now)) continue;
+    if (!withinSendHours(campaign.timezone, campaign.restaurant.timezone, now)) continue;
+    // Essai d'un autre établissement : elle reste prête, intacte.
+    if (outsideMarketingPilot(campaign.restaurantId, campaign.channel)) continue;
     try {
       await dependencies.enqueueCampaign(
         'send-campaign',

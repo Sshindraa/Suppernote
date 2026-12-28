@@ -13,6 +13,7 @@ import {
   compileCustomerSegmentWhere,
   parseCustomerSegmentDefinition,
 } from '../customers/customer-segment.service';
+import { marketingPilot, outsideMarketingPilot } from './marketing-pilot';
 import { buildMarketingUnsubscribeUrl } from './marketing-unsubscribe.service';
 import { loadOptedOutCustomerIds } from './marketing-opt-out.service';
 import {
@@ -220,17 +221,24 @@ export function buildMarketingReservationLink(
 /**
  * Interrupteur global de sécurité du pilote : `MARKETING_RECIPIENT_ALLOWLIST` (adresses e-mail ou
  * numéros, séparés par des virgules). Renseigné, seuls ces contacts reçoivent un message marketing,
- * tous restaurants confondus ; vide ou absent, aucune restriction. Contrairement à
+ * tous restaurants confondus ; vide ou absent, aucune restriction, sauf pendant un essai
+ * (`marketing-pilot.ts`), où une liste inutilisable n'autorise personne. Contrairement à
  * `EMAIL_TEST_ALLOWLIST`, il ne touche ni les confirmations ni les alertes.
  */
 export function marketingRecipientAllowlist(
   environment: NodeJS.ProcessEnv = process.env,
 ): Set<string> | null {
-  const entries = (environment.MARKETING_RECIPIENT_ALLOWLIST ?? '')
-    .split(',')
-    .map((entry) => entry.trim().toLowerCase())
-    .filter((entry) => entry.length > 0);
-  return entries.length > 0 ? new Set(entries) : null;
+  const pilot = marketingPilot(environment);
+  if (pilot !== undefined) return pilot?.recipients ?? new Set();
+  const raw = environment.MARKETING_RECIPIENT_ALLOWLIST?.trim();
+  if (!raw) return null;
+  // Posée mais sans adresse lisible (« , ») : personne, jamais tout le monde.
+  return new Set(
+    raw
+      .split(',')
+      .map((entry) => entry.trim().toLowerCase())
+      .filter((entry) => entry.length > 0),
+  );
 }
 
 /** Nom affiché = restaurant, entre guillemets : une virgule dans le nom ne casse pas l'en-tête. */
@@ -854,6 +862,7 @@ export async function sendMarketingCampaignTest(args: {
 }): Promise<{ sentTo: string }> {
   const { campaign, render } = await previewMarketingCampaign(args);
   if (campaign.channel !== 'EMAIL') throw new Error('CAMPAIGN_CHANNEL_NOT_OPEN');
+  if (outsideMarketingPilot(args.restaurantId, 'EMAIL')) throw new Error('CAMPAIGN_TEST_FAILED');
   const from = env.MARKETING_EMAIL_FROM;
   if (!from) throw new Error('CAMPAIGN_TEST_FAILED');
   const restaurant = await db.restaurant.findUnique({
@@ -1014,6 +1023,8 @@ export const TARGET_SERVICE_SEND_INTERRUPTED = 'TARGET_SERVICE_SEND_INTERRUPTED'
 export const TARGET_SERVICE_NO_FLOOR_PLAN = 'TARGET_SERVICE_NO_FLOOR_PLAN';
 /** Le gérant a repris l'invitation arrêtée dans un nouveau brouillon (`campaign-resume.service.ts`). */
 export const TARGET_SERVICE_RESUMED = 'TARGET_SERVICE_RESUMED';
+/** L'heure d'envoi est passée avant ou pendant le départ : le reste attend le gérant, jamais le lendemain. */
+export const CAMPAIGN_OUTSIDE_HOURS = 'CAMPAIGN_OUTSIDE_HOURS';
 export const STOPPED_SERVICE_CODES = [
   TARGET_SERVICE_FULL,
   TARGET_SERVICE_ENDED,
@@ -1022,6 +1033,7 @@ export const STOPPED_SERVICE_CODES = [
   TARGET_SERVICE_SEND_INTERRUPTED,
   TARGET_SERVICE_NO_FLOOR_PLAN,
   TARGET_SERVICE_RESUMED,
+  CAMPAIGN_OUTSIDE_HOURS,
 ] as const;
 export type StoppedServiceCode = (typeof STOPPED_SERVICE_CODES)[number];
 
@@ -1038,7 +1050,9 @@ export function dayWindow(now: Date): { start: Date; end: Date } {
  * Reste du budget e-mail du jour d'envoi `sendAt` (UTC), lu sous verrou de transaction. Il retire les
  * e-mails acceptés ce jour-là, les envois en cours ou suspendus, les campagnes programmées pour ce jour
  * et les automatisations prêtes (elles partent à la même passe). `excludeCampaignId` retire la campagne
- * qui se contrôle elle-même. Une campagne READY manuelle ne réserve rien.
+ * qui se contrôle elle-même. Une campagne READY manuelle ne réserve rien. Pendant un essai, ce que les
+ * autres restaurants gardent en attente ne part pas, donc ne réserve rien ; leurs e-mails déjà acceptés
+ * ce jour-là restent comptés, le quota du fournisseur est commun.
  */
 export async function remainingDailyEmailBudget(
   tx: Prisma.TransactionClient,
@@ -1060,6 +1074,11 @@ async function countRemainingDailyEmailBudget(
   excludeCampaignId?: string,
 ): Promise<number> {
   const { start, end } = dayWindow(sendAt);
+  const pilot = marketingPilot();
+  // Un envoi arrêté attend un geste du gérant, qui repassera ce contrôle : il ne réserve rien.
+  const notHeld = {
+    OR: [{ lastErrorCode: null }, { lastErrorCode: { notIn: [...STOPPED_SERVICE_CODES] } }],
+  };
   const [acceptedOnDay, awaitingSend] = await Promise.all([
     tx.campaignMessage.count({
       where: { channel: MarketingChannel.EMAIL, acceptedAt: { gte: start, lt: end } },
@@ -1070,17 +1089,17 @@ async function countRemainingDailyEmailBudget(
         campaignId: excludeCampaignId ? { not: excludeCampaignId } : undefined,
         status: { in: [MarketingMessageStatus.PENDING, MarketingMessageStatus.SENDING] },
         campaign: {
+          ...(pilot && { restaurantId: pilot.restaurantId }),
           OR: [
             { status: MarketingCampaignStatus.SENDING },
-            // Une invitation arrêtée pour son service visé n'attend plus rien.
-            { status: MarketingCampaignStatus.PAUSED, lastErrorCode: null },
-            {
-              status: MarketingCampaignStatus.PAUSED,
-              lastErrorCode: { notIn: [...STOPPED_SERVICE_CODES] },
-            },
+            { status: MarketingCampaignStatus.PAUSED, ...notHeld },
             { status: MarketingCampaignStatus.SCHEDULED, scheduledAt: { gte: start, lt: end } },
             { status: MarketingCampaignStatus.READY, automationDispatches: { some: {} } },
-            { status: MarketingCampaignStatus.READY, legacyReactivation: { isNot: null } },
+            {
+              status: MarketingCampaignStatus.READY,
+              legacyReactivation: { isNot: null },
+              ...notHeld,
+            },
           ],
         },
       },
@@ -1122,16 +1141,24 @@ export async function prepareMarketingCampaign(args: {
 
 export const SEND_HOURS = { start: 8, end: 20 } as const;
 
-/** Vrai entre 8 h et 20 h, heure locale de la campagne. */
-export function withinSendHours(timezone: string | null | undefined, at: Date): boolean {
-  const hour = Number(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone: timezone || 'Europe/Paris',
-      hour: '2-digit',
-      hourCycle: 'h23',
-    }).format(at),
-  );
-  return hour >= SEND_HOURS.start && hour < SEND_HOURS.end;
+/**
+ * Vrai entre 8 h et 20 h, à la fois à l'heure de la campagne et à celle du restaurant : ses clients ne
+ * reçoivent rien la nuit. Un fuseau illisible ne prouve rien, donc n'autorise rien.
+ */
+export function withinSendHours(
+  campaignTimezone: string | null | undefined,
+  restaurantTimezone: string | null | undefined,
+  at: Date,
+): boolean {
+  return [campaignTimezone, restaurantTimezone].every((timezone) => {
+    try {
+      const { time } = utcToZonedParts(at, timezone || 'Europe/Paris');
+      const hour = Number(time.slice(0, 2));
+      return hour >= SEND_HOURS.start && hour < SEND_HOURS.end;
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**
@@ -1140,14 +1167,20 @@ export function withinSendHours(timezone: string | null | undefined, at: Date): 
  * shortcut: e-mail seulement, les liens signés rendent les SMS trop longs ; rouvrir le SMS avec des
  * liens courts et l'accord du fournisseur.
  */
-function assertCampaignCanLaunch(campaign: MarketingCampaign, sendAt: Date): void {
+async function assertCampaignCanLaunch(campaign: MarketingCampaign, sendAt: Date): Promise<void> {
   if (campaign.status === MarketingCampaignStatus.DRAFT && campaign.audienceCount < 1) {
     throw new Error('AUDIENCE_EMPTY');
   }
   if (campaign.channel === MarketingChannel.SMS || campaign.channel === MarketingChannel.WHATSAPP) {
     throw new Error('CAMPAIGN_CHANNEL_NOT_OPEN');
   }
-  if (!withinSendHours(campaign.timezone, sendAt)) throw new Error('CAMPAIGN_OUTSIDE_HOURS');
+  const restaurant = await db.restaurant.findUnique({
+    where: { id: campaign.restaurantId },
+    select: { timezone: true },
+  });
+  if (!withinSendHours(campaign.timezone, restaurant?.timezone, sendAt)) {
+    throw new Error(CAMPAIGN_OUTSIDE_HOURS);
+  }
 }
 
 export async function scheduleMarketingCampaign(args: {
@@ -1166,7 +1199,7 @@ export async function scheduleMarketingCampaign(args: {
   ) {
     throw new Error('CAMPAIGN_NOT_READY');
   }
-  assertCampaignCanLaunch(campaign, scheduledAt);
+  await assertCampaignCanLaunch(campaign, scheduledAt);
   return db.$transaction(async (tx) => {
     if (campaign.channel === MarketingChannel.EMAIL) {
       await assertDailyEmailBudget(tx, campaign.audienceCount, scheduledAt);
@@ -1225,7 +1258,7 @@ export async function startMarketingCampaign(args: {
       throw new Error('CAMPAIGN_NOT_DUE');
     }
   }
-  assertCampaignCanLaunch(campaign, now);
+  await assertCampaignCanLaunch(campaign, now);
   // Le lancement repasse le contrôle pour le jour réel d'envoi, sans compter ses propres messages.
   await db.$transaction(async (tx) => {
     if (campaign.channel === MarketingChannel.EMAIL) {

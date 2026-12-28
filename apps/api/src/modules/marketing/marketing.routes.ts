@@ -68,6 +68,7 @@ import {
   marketingCampaignReportToCsv,
 } from './marketing-report.service';
 import { getMarketingProviderReadiness } from './marketing-provider.service';
+import { marketingSendsOpen } from './marketing-pilot';
 import { serviceWindow } from './fill-forecast';
 import { createServiceFillDraft, previewServiceFill } from './fill-service.service';
 import {
@@ -383,7 +384,8 @@ export async function marketingRoutes(app: FastifyInstance) {
   app.get(
     '/marketing/providers/readiness',
     { preHandler: requireMarketingCampaigns },
-    async (_request, reply) => reply.send({ data: getMarketingProviderReadiness() }),
+    async (request, reply) =>
+      reply.send({ data: getMarketingProviderReadiness(process.env, request.restaurantId!) }),
   );
 
   app.get(
@@ -786,7 +788,7 @@ export async function marketingRoutes(app: FastifyInstance) {
     },
     async (request, reply) => {
       const { id } = CampaignIdParamsSchema.parse(request.params);
-      if (process.env.MARKETING_SENDS_ENABLED !== 'true') {
+      if (!marketingSendsOpen(request.restaurantId!)) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {
@@ -951,7 +953,7 @@ export async function marketingRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const { id } = CampaignIdParamsSchema.parse(request.params);
       const body = CampaignScheduleBodySchema.parse(request.body);
-      if (process.env.MARKETING_SENDS_ENABLED !== 'true') {
+      if (!marketingSendsOpen(request.restaurantId!)) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {
@@ -1024,7 +1026,7 @@ export async function marketingRoutes(app: FastifyInstance) {
     { preHandler: requireMarketingCampaigns },
     async (request, reply) => {
       const { id } = CampaignIdParamsSchema.parse(request.params);
-      if (process.env.MARKETING_SENDS_ENABLED !== 'true') {
+      if (!marketingSendsOpen(request.restaurantId!)) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {

@@ -58,6 +58,8 @@ type CampaignWhere = {
   scheduledAt?: Range;
   automationDispatches?: { some: object };
   legacyReactivation?: { isNot: null };
+  lastErrorCode?: null | { notIn: string[] };
+  restaurantId?: string;
 };
 type MessageWhere = {
   channel?: Filter;
@@ -74,6 +76,8 @@ type MessageRow = {
     scheduledAt: Date | null;
     isAutomation?: boolean;
     isVipList?: boolean;
+    lastErrorCode?: string;
+    restaurantId?: string;
   };
 };
 
@@ -94,8 +98,14 @@ function matchesRange(value: Date | null, range: Range | undefined): boolean {
 }
 
 function matchesCampaign(campaign: MessageRow['campaign'], where: CampaignWhere): boolean {
-  if (where.OR) return where.OR.some((clause) => matchesCampaign(campaign, clause));
+  const code = campaign.lastErrorCode ?? null;
   return (
+    (where.OR === undefined || where.OR.some((clause) => matchesCampaign(campaign, clause))) &&
+    (where.lastErrorCode === undefined ||
+      (where.lastErrorCode === null
+        ? code === null
+        : code !== null && !where.lastErrorCode.notIn.includes(code))) &&
+    (where.restaurantId === undefined || campaign.restaurantId === where.restaurantId) &&
     matchesFilter(campaign.status, where.status) &&
     matchesRange(campaign.scheduledAt, where.scheduledAt) &&
     (where.automationDispatches === undefined || campaign.isAutomation === true) &&
@@ -347,6 +357,27 @@ describe('marketing campaign control plane', () => {
       expect(db.marketingCampaign.updateMany).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    ['relance VIP retenue', { status: 'READY', isVipList: true }, undefined, 40],
+    ['essai, attente d’un autre', { status: 'SENDING', restaurantId: 'b' }, 'a', 40],
+    ['essai, sa propre attente', { status: 'SENDING', restaurantId: 'a' }, 'a', 10],
+    ['hors essai', { status: 'SENDING', restaurantId: 'b' }, undefined, 10],
+  ])('budget restant du jour : %s', async (_, campaign, pilot, left) => {
+    if (pilot) {
+      vi.stubEnv('MARKETING_SENDS_ALL_RESTAURANTS', 'false');
+      vi.stubEnv('MARKETING_PILOT_RESTAURANT_ID', pilot);
+      vi.stubEnv('MARKETING_RECIPIENT_ALLOWLIST', 'testeur@example.test');
+    }
+    mockMessages(
+      emailRows(30, {
+        status: 'PENDING',
+        acceptedAt: null,
+        campaign: { scheduledAt: null, lastErrorCode: 'CAMPAIGN_OUTSIDE_HOURS', ...campaign },
+      }),
+    );
+    await expect(readRemainingDailyEmailBudget(BUDGET_NOW)).resolves.toBe(left);
+  });
 
   it('refuse un envoi immédiat qui dépasse le reste du jour, sans rien lancer', async () => {
     mockCampaigns([{ id: 'campaign-b', status: MarketingCampaignStatus.READY, audienceCount: 20 }]);

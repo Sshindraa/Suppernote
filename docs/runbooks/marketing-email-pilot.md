@@ -54,6 +54,12 @@ Références : [ADR du plan de contrôle CRM/marketing](../architecture/adr-crm-
 - **`EMAIL_TEST_ALLOWLIST` ne convient pas à la production.** Elle filtre **tous** les e-mails du site
   (confirmations, alertes, démos). Elle n'existe côté CI que pour staging (`EMAIL_TEST_ALLOWLIST_STAGING`).
   En production, utilisez `MARKETING_RECIPIENT_ALLOWLIST`, qui ne touche que les messages marketing.
+- **Essai limité à un établissement.** Posez aussi `MARKETING_PILOT_RESTAURANT_ID` : les autres restaurants sont
+  traités comme si les envois étaient coupés, et une liste incomplète ferme tout. Ne posez pas
+  `MARKETING_SENDS_ALL_RESTAURANTS=true` pendant l'essai : la combinaison n'autorise personne. Sans ligne d'essai
+  ni cette ouverture, rien ne part, même avec `MARKETING_SENDS_ENABLED=true`. Preuves : [`ESSAI-ISOLE.md`](../studio/recette-pilote/ESSAI-ISOLE.md).
+- **Heures d'envoi.** De 8 h à 20 h, à l'heure de l'annonce et à celle du restaurant, relues avant chaque
+  destinataire. Hors créneau, l'envoi est mis en pause (`CAMPAIGN_OUTSIDE_HOURS`) et attend le gérant.
 - **Secrets non propagés par la CI.** `RESEND_WEBHOOK_SECRET`, `MARKETING_UNSUBSCRIBE_SECRET`,
   `MARKETING_ATTRIBUTION_SECRET`, `MARKETING_EMAIL_FROM`, `MARKETING_SENDS_ENABLED` et `MARKETING_RECIPIENT_ALLOWLIST` ne passent par
   aucun workflow ni `sync-env.sh` : ils se posent à la main dans `apps/api/.env` du VPS, puis
@@ -272,6 +278,7 @@ production la fenêtre d'envoi.
 | A4  | Poser `MARKETING_UNSUBSCRIBE_SECRET` (≥ 32 caractères, distinct de l'attribution), `MARKETING_ATTRIBUTION_SECRET`, `MARKETING_OPTOUT_HASH_SECRET` (≥ 32 caractères, **à sauvegarder** : sans elle aucun envoi, et la perdre rend le registre d'opposition inutilisable), et `MARKETING_UNSUBSCRIBE_BASE_URL` = `https://api.suppernote.com/marketing/unsubscribe` | `GET` d'un lien généré affiche la page de confirmation sur le bon domaine                                                           |
 | A5  | `MARKETING_WHATSAPP_ENABLED=false`, `MARKETING_SENDS_ENABLED=false`                                                                                                                                                                                                                                                                                               | `GET /marketing/providers/readiness` : `sendsEnabled=false`, `whatsapp.configured=false`                                            |
 | A6  | `MARKETING_RECIPIENT_ALLOWLIST=<adresse-1>,<adresse-2>` (vos adresses de test, en minuscules)                                                                                                                                                                                                                                                                     | `readiness.recipientAllowlistActive=true` (la liste elle-même n'est jamais renvoyée)                                                |
+| A6b | `MARKETING_PILOT_RESTAURANT_ID=<identifiant du restaurant de l'essai>`                                                                                                                                                                                                                                                                                            | `readiness.pilot=THIS_RESTAURANT` pour lui, `OTHER_RESTAURANT` pour un autre                                                        |
 | A7  | Chez Suppernote a la capacité `marketing.campaigns` (plan Pro)                                                                                                                                                                                                                                                                                                    | Le menu Marketing du dashboard s'ouvre sans message de plan                                                                         |
 
 ### Étape B — Destinataires de test et consentement

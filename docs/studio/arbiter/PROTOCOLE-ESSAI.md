@@ -40,7 +40,7 @@ Critères proposés, à valider avant de commencer : au plus 2 alertes inutiles 
 Liste suivie à part dans `PREREQUIS-PILOTE.md`. Les invitations spontanées restent en observation pendant l’essai.
 
 - Accord écrit de trois établissements volontaires : ce qui est relevé, combien de temps, comment arrêter.
-- Migration `20261221163000_service_book_snapshots` appliquée. Elle ne l'est nulle part.
+- Migration `20261221163000_service_book_snapshots` appliquée sur la base visée : elle est dans `main`, à vérifier au moment du pilote.
 - `SERVICE_BOOK_MEMORY_ENABLED=true` **et** `SERVICE_BOOK_MEMORY_RESTAURANT_IDS` avec les trois identifiants. Liste obligatoire : vide ou non reconnue, rien n'est relevé.
 - Une purge. Il n'en existe aucune aujourd'hui, et la conservation de 24 mois n'est qu'une cible écrite.
 - Aucune donnée nominative : les relevés ne contiennent que des comptes.

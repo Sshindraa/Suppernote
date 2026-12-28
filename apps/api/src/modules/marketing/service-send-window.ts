@@ -20,6 +20,7 @@ import {
 } from '../../shared/timezone/restaurant-time';
 import { addDays, parisParts } from '../companion/query-data';
 import { SERVICE_SPLIT_HOUR } from '../companion/tonight';
+import { isPublicConnectPage } from '../connect/connect.types';
 import { serviceWindow, type ServiceWindow } from './fill-forecast';
 import {
   TARGET_SERVICE_BOOKING_CLOSED,
@@ -32,7 +33,11 @@ export type TargetServiceRestaurant = {
   timezone?: string | null;
   openingHours?: unknown;
   closures?: unknown;
-  exposureSettings?: { minLeadTimeMinutes: number } | null;
+  slug: string | null;
+  siteStatus: string;
+  publishedAt: Date | null;
+  agenticOptIn: boolean;
+  exposureSettings: { minLeadTimeMinutes: number; connectPublished: boolean } | null;
 };
 
 /**
@@ -115,7 +120,8 @@ function slotsInWindow(
  * - fin du service atteinte : `TARGET_SERVICE_ENDED` ;
  * - fermeture exceptionnelle, ou horaires qui n'ouvrent pas ce service : `TARGET_SERVICE_CLOSED` ;
  * - plus aucun créneau réservable à cause de l'heure : `TARGET_SERVICE_BOOKING_CLOSED`. Le délai en
- *   ligne ne compte que si le message porte le lien de réservation.
+ *   ligne ne compte que si le message porte le lien de réservation ;
+ * - même motif si le message porte ce lien et que la page publique ne prend plus de réservation.
  * Des horaires absents ne prouvent rien. La place restante est jugée à part, sur ces mêmes créneaux
  * et ce même délai (`isTargetServiceFull`).
  */
@@ -139,6 +145,10 @@ export function targetServiceCheck(
         ? TARGET_SERVICE_BOOKING_CLOSED
         : TARGET_SERVICE_CLOSED
       : null;
+  // Mêmes conditions que `getPublishedBySlug` pour réserver : sinon le lien reçu ne mène à rien.
+  const deadLink =
+    hasReservationLink &&
+    (!isPublicConnectPage(restaurant) || ['ARCHIVED', 'SUSPENDED'].includes(restaurant.siteStatus));
   const lastSlot = slots.at(-1)?.at;
   const leadMinutes = hasReservationLink
     ? (restaurant.exposureSettings?.minLeadTimeMinutes ?? DEFAULT_ONLINE_MIN_LEAD_TIME_MINUTES)
@@ -150,7 +160,7 @@ export function targetServiceCheck(
     stop: (now) => {
       if (now >= window.end) return TARGET_SERVICE_ENDED;
       if (neverBookable) return neverBookable;
-      if (lastSlot && isSlotTooSoon(lastSlot, leadMinutes, now)) {
+      if (deadLink || (lastSlot && isSlotTooSoon(lastSlot, leadMinutes, now))) {
         return TARGET_SERVICE_BOOKING_CLOSED;
       }
       return null;

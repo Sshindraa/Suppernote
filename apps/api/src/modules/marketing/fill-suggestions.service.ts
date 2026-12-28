@@ -25,6 +25,7 @@ import {
   serviceCapacity,
 } from './fill-service.service';
 import { TIER_PROBABILITY, type FillTier } from './fill-targeting';
+import { marketingSendsOpen } from './marketing-pilot';
 
 const SUGGESTION_HORIZON_DAYS = 7;
 const SUGGESTION_LIMIT = 3;
@@ -75,7 +76,7 @@ async function enrich(
   rows: OpenRow[],
   now: Date,
 ): Promise<Array<FillSuggestion & { score: number; estimateCost?: () => Promise<CostEstimate> }>> {
-  const sendsEnabled = process.env.MARKETING_SENDS_ENABLED === 'true';
+  const sendsEnabled = marketingSendsOpen(restaurantId);
   // Une seule cause affichée : envois coupés, puis budget, puis aucun envoi.
   const blockedReason = (budgetExhausted: boolean, sends: number): PrepareBlockedReason | null =>
     !sendsEnabled

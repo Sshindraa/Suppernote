@@ -9,6 +9,7 @@ import {
   isMarketingOptOutRegisterConfigured,
   registerMarketingOptOut,
 } from './marketing-opt-out.service';
+import { marketingPilot, marketingSendsOpen } from './marketing-pilot';
 
 export type MarketingProvider = 'telnyx' | 'brevo' | 'resend';
 
@@ -25,6 +26,8 @@ export type MarketingProviderChannelReadiness = {
 export type MarketingProviderReadiness = {
   sendsEnabled: boolean;
   sendGate: { enabled: boolean; missing: string[] };
+  /** Présent pendant un essai limité à un établissement ; les autres voient les envois fermés. */
+  pilot?: 'THIS_RESTAURANT' | 'OTHER_RESTAURANT' | 'MISCONFIGURED';
   /** Vrai quand `MARKETING_RECIPIENT_ALLOWLIST` limite les envois à des contacts de test. */
   recipientAllowlistActive: boolean;
   /** Faux : sans `MARKETING_OPTOUT_HASH_SECRET`, aucun message n'est envoyé (registre d'opposition illisible). */
@@ -59,8 +62,10 @@ function channelReadiness(
 /** Return provider readiness without exposing keys, addresses or secrets. */
 export function getMarketingProviderReadiness(
   environment: MarketingProviderEnvironment = process.env,
+  restaurantId = '',
 ): MarketingProviderReadiness {
-  const sendsEnabled = environment.MARKETING_SENDS_ENABLED === 'true';
+  const sendsEnabled = marketingSendsOpen(restaurantId, environment);
+  const pilot = marketingPilot(environment);
   const sms =
     environment.SMS_PROVIDER?.trim().toLowerCase() === 'brevo'
       ? channelReadiness(environment, ['BREVO_API_KEY'], ['BREVO_SMS_WEBHOOK_SECRET'])
@@ -91,8 +96,22 @@ export function getMarketingProviderReadiness(
     sendsEnabled,
     sendGate: {
       enabled: sendsEnabled,
-      missing: sendsEnabled ? [] : ['MARKETING_SENDS_ENABLED'],
+      missing: sendsEnabled
+        ? []
+        : [
+            environment.MARKETING_SENDS_ENABLED === 'true'
+              ? // Jamais l'ouverture à tous : on ne suggère que le chemin restreint.
+                'MARKETING_PILOT_RESTAURANT_ID'
+              : 'MARKETING_SENDS_ENABLED',
+          ],
     },
+    ...(pilot !== undefined && {
+      pilot: !pilot
+        ? 'MISCONFIGURED'
+        : pilot.restaurantId === restaurantId
+          ? 'THIS_RESTAURANT'
+          : 'OTHER_RESTAURANT',
+    }),
     recipientAllowlistActive: Boolean(environment.MARKETING_RECIPIENT_ALLOWLIST?.trim()),
     optOutRegisterConfigured: isMarketingOptOutRegisterConfigured(environment),
     sms,
@@ -260,11 +279,14 @@ function statusRank(status: MarketingMessageStatus): number {
  * Delivery callbacks can arrive late or more than once. A callback only moves
  * a message forward; a delivered message can never become sent/failed again,
  * and a repeated terminal event does not increment campaign counters twice.
+ * A spam complaint is the exception: Resend only sends it for a delivered email.
  */
 function canTransition(current: MarketingMessageStatus, next: MarketingMessageStatus): boolean {
   if (current === next) return false;
   if (current === MarketingMessageStatus.CANCELLED) return false;
-  if (current === MarketingMessageStatus.DELIVERED) return false;
+  if (current === MarketingMessageStatus.DELIVERED) {
+    return next === MarketingMessageStatus.COMPLAINED;
+  }
   if (TERMINAL_FAILURES.has(current)) return false;
   if (next === MarketingMessageStatus.FAILED || next === MarketingMessageStatus.BOUNCED) {
     return current === MarketingMessageStatus.ACCEPTED || current === MarketingMessageStatus.SENT;

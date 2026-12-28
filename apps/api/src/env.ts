@@ -444,6 +444,10 @@ const EnvSchema = z
     MARKETING_SENDS_ENABLED: z.enum(['true', 'false']).default('false'),
     MARKETING_WHATSAPP_ENABLED: z.enum(['true', 'false']).default('false'),
     MARKETING_RECIPIENT_ALLOWLIST: z.string().optional(),
+    // Essai limité à un établissement ; posé, même vide, il ferme tous les autres (marketing-pilot.ts).
+    MARKETING_PILOT_RESTAURANT_ID: z.string().optional(),
+    // Ouverture des envois à tous les établissements. Sans elle ni essai, personne n'envoie.
+    MARKETING_SENDS_ALL_RESTAURANTS: z.enum(['true', 'false']).default('false'),
     // Expéditeur dédié aux e-mails marketing (jamais EMAIL_FROM) et budget quotidien global.
     MARKETING_EMAIL_FROM: optionalEmailAddressSchema,
     MARKETING_EMAIL_DAILY_BUDGET: marketingEmailDailyBudgetSchema,

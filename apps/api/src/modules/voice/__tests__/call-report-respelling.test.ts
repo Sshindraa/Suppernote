@@ -12,19 +12,19 @@ describe('findIdenticalRespellings', () => {
     const result = findIdenticalRespellings([
       row(
         't5',
-        'de assam a 2 s a m',
+        'de ollon o 2 l o n',
         "Pardon, je n'ai pas bien saisi. Pourriez-vous m'épeler le nom ?",
       ),
-      row('t6', 'a 2 s a m', 'Je note A, double A, S, A, M. C’est bien ça ?'),
+      row('t6', 'o 2 l o n', 'Je note A, double O, L, O, N. C’est bien ça ?'),
       row('t7', 'ce serait bien au nom de non non'),
-      row('t8', 'a'),
-      row('t9', 'a 2 s'),
-      row('t10', 'm', "Je n'arrive pas à bien suivre l'épellation."),
-      row('t12', 'a 2 s a m', 'Je note A, double A, S, A, M. C’est bien ça ?'),
+      row('t8', 'o'),
+      row('t9', 'o 2 l'),
+      row('t10', 'n', "Je n'arrive pas à bien suivre l'épellation."),
+      row('t12', 'o 2 l o n', 'Je note A, double O, L, O, N. C’est bien ça ?'),
     ]);
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
-      letters: ['a', '2', 's', 'a', 'm'],
+      letters: ['o', '2', 'l', 'o', 'n'],
       readbackTurnId: 't6',
       secondTurnIds: ['t12'],
     });
@@ -33,9 +33,9 @@ describe('findIdenticalRespellings', () => {
 
   it('ne signale pas une épellation reprise quand la suite de lettres change (8043662c)', () => {
     const result = findIdenticalRespellings([
-      row('t5', "c'est en nom de de assam a 2 s"),
-      row('t6', '2 m', "D'accord, Assamm, avec deux m. C'est bien ça ?"),
-      row('t7', 'non a 2 s a 2 m', "Donc Assamm, avec deux s et deux m. C'est bien ça ?"),
+      row('t5', "c'est en nom de de ollon o 2 l"),
+      row('t6', '2 m', "D'accord, Ollonn, avec deux n. C'est bien ça ?"),
+      row('t7', 'non o 2 l o 2 n', "Donc Ollonn, avec deux l et deux n. C'est bien ça ?"),
       row('t8', "oui c'est ça", 'On récapitule.'),
     ]);
     expect(result).toEqual([]);
@@ -43,16 +43,16 @@ describe('findIdenticalRespellings', () => {
 
   it("ne signale pas une épellation identique quand rien n'a été relu (l'agent a seulement demandé de répéter)", () => {
     const result = findIdenticalRespellings([
-      row('t1', 'a 2 s a m', "Pardon, je n'ai pas bien saisi. Pouvez-vous répéter ?"),
-      row('t2', 'a 2 s a m', 'Merci.'),
+      row('t1', 'o 2 l o n', "Pardon, je n'ai pas bien saisi. Pouvez-vous répéter ?"),
+      row('t2', 'o 2 l o n', 'Merci.'),
     ]);
     expect(result).toEqual([]);
   });
 
   it('ne signale pas deux épellations différentes', () => {
     const result = findIdenticalRespellings([
-      row('t1', 'h o u e t', 'Je répète : H, O, U, E, T. C’est bien ça ?'),
-      row('t2', 'h o u e s', 'Je répète : H, O, U, E, S. C’est bien ça ?'),
+      row('t1', 'b o u e l', 'Je répète : B, O, U, E, L. C’est bien ça ?'),
+      row('t2', 'b o u e s', 'Je répète : B, O, U, E, S. C’est bien ça ?'),
     ]);
     expect(result).toEqual([]);
   });
@@ -73,8 +73,8 @@ describe('findIdenticalRespellings', () => {
 
   it("garde l'épellation finale même si l'agent n'a pas eu le temps de répondre", () => {
     const result = findIdenticalRespellings([
-      row('t1', 'h o u e t', 'Je répète : H, O, U, E, T. C’est bien ça ?'),
-      row('t2', 'non h o u e t'),
+      row('t1', 'b o u e l', 'Je répète : B, O, U, E, L. C’est bien ça ?'),
+      row('t2', 'non b o u e l'),
     ]);
     expect(result).toHaveLength(1);
     expect(result[0].secondTurnIds).toEqual(['t2']);

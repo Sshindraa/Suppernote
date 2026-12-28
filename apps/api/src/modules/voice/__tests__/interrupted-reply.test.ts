@@ -7,7 +7,7 @@ import {
 } from '../stream/structured-turn/fact-guards';
 import type { StructuredTurnOutput } from '../stream/structured-turn/schema';
 
-const RECAP = "Donc, jeudi 1er octobre à 18 h 30, pour 5 personnes, au nom de HOUET. C'est bon ?";
+const RECAP = "Donc, jeudi 1er octobre à 18 h 30, pour 5 personnes, au nom de BOUEL. C'est bon ?";
 
 describe('splitHeardReply', () => {
   it('uses the per-character alignment when the voice provides it', () => {
@@ -62,7 +62,7 @@ describe('replyContentNotFullyHeard', () => {
   it('is false when only the closing question was missed, or nothing was cut', () => {
     const cutAtQuestion = {
       said: RECAP,
-      heard: 'Donc, jeudi 1er octobre à 18 h 30, pour 5 personnes, au nom de HOUET.',
+      heard: 'Donc, jeudi 1er octobre à 18 h 30, pour 5 personnes, au nom de BOUEL.',
       unheard: "C'est bon ?",
     };
     expect(replyContentNotFullyHeard(cutAtQuestion)).toBe(false);
@@ -79,7 +79,7 @@ describe('recap_not_heard', () => {
   const output = {
     turnComplete: true,
     interpretation: 'affirmation',
-    draft: { date: '2026-10-01', time: '18:30', partySize: 5, customerName: 'HOUET' },
+    draft: { date: '2026-10-01', time: '18:30', partySize: 5, customerName: 'BOUEL' },
     awaiting: 'none',
     action: 'create_reservation',
     message: '',

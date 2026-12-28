@@ -2,7 +2,7 @@
  * Relecture du nom lettre par lettre : le code calcule les lettres, le modèle formule autour, le code vérifie la
  * structure avant de parler.
  *
- * Appel 8043662c : le modèle a relu « Assamm, avec deux s et deux m », que la voix lit « deux secondes et deux
+ * Appel 8043662c : le modèle a relu « Ollonn, avec deux l et deux n », que la voix lit « deux secondes et deux
  * mètres ». La relecture est la seule protection contre une erreur de reconnaissance : elle doit être celle des
  * lettres du brouillon, chacune isolée et dans l'ordre. Une lettre isolée est lue comme une lettre par la voix
  * (vérifié en synthèse réelle, HTTP et WebSocket, sur des noms à lettres doublées) ; une lettre suivie d'un nombre
@@ -54,8 +54,8 @@ function isolatedLetterTokens(say: string): Array<string | null> {
 
 /**
  * Chaque lettre du nom apparaît isolée et dans l'ordre dans la phrase : une suite de jetons d'une seule lettre,
- * consécutifs, qui épelle exactement le nom. Faux pour « Assamm, avec deux s et deux m » (aucune lettre isolée),
- * pour « A, deux S, A, M » (une lettre doublée écrite une seule fois) et pour un nom lu comme un mot.
+ * consécutifs, qui épelle exactement le nom. Faux pour « Ollonn, avec deux l et deux n » (aucune lettre isolée),
+ * pour « A, deux L, O, N » (une lettre doublée écrite une seule fois) et pour un nom lu comme un mot.
  */
 export function sayReadsLetters(say: string, name: string): boolean {
   const expected = nameLetterSequence(name);
@@ -101,7 +101,7 @@ export function readbackFact(name: string): string {
 
 /**
  * Le nom tel que la voix doit le recevoir. Un nom écrit en majuscules (l'orthographe retenue d'une épellation) est
- * lu par Cartesia comme un sigle (« H… Huey », appel 935ff343). Dans le texte destiné à la voix, chaque mot du nom
+ * lu par Cartesia comme un sigle (« H… Buel », appel 935ff343). Dans le texte destiné à la voix, chaque mot du nom
  * écrit tout en majuscules passe en casse de nom propre, pour être prononcé comme un mot. Transformation de format
  * seulement : aucun mot connu, rien n'est ajouté à la phrase. Les lettres lues une à une (un caractère par jeton) et
  * les autres sigles de la phrase ne sont pas touchés.

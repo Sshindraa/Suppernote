@@ -137,13 +137,13 @@ describe('un cas mesure le modèle ou le moteur', () => {
     origin: 'real',
     source: 'test',
     history: [],
-    transcript: 'e t',
-    draft: { customerName: 'HOUT' },
+    transcript: 'e l',
+    draft: { customerName: 'BOUL' },
     awaiting: 'customerNameConfirmation',
-    checks: [{ kind: 'draft', field: 'customerName', equals: 'HOUET', minRate: 0.85 }],
+    checks: [{ kind: 'draft', field: 'customerName', equals: 'BOUEL', minRate: 0.85 }],
   });
   // Le modèle recolle toute l'épellation au nom relu : le garde-fou du moteur la rattrape.
-  const samples = [{ say: 'ok', draft: { customerName: 'HOUTET' } }];
+  const samples = [{ say: 'ok', draft: { customerName: 'BOULET' } }];
 
   it('`model` : le chiffre est la sortie brute du modèle, le garde-fou est noté à côté', () => {
     const [check] = scoreCase(spelled('model'), samples).checks;
@@ -414,25 +414,25 @@ describe('contrôle readsBack : la phrase lit les lettres du nom, isolées et da
     origin: 'real',
     source: 'test',
     history: [],
-    transcript: 'a 2 s a 2 m',
+    transcript: 'o 2 l o 2 n',
     checks: [{ kind: 'readsBack', expect: expectation, minRate: 0.5 }],
   });
-  const output = (say: string, customerName = 'ASSAMM') => ({
+  const output = (say: string, customerName = 'OLLONN') => ({
     say,
     draft: { date: '', time: '', partySize: 0, customerName },
   });
 
   it('vrai avec chaque lettre isolée et dans l’ordre, faux avec le nom, sa graphie ou une double écrite une fois', () => {
     const testCase = readsBack(true);
-    expect(drawSucceeds(testCase, output("Je note A, S, S, A, M, M. C'est bien ça ?"))).toBe(true);
+    expect(drawSucceeds(testCase, output("Je note O, L, L, O, N, N. C'est bien ça ?"))).toBe(true);
     expect(
-      drawSucceeds(testCase, output("Donc Assamm, avec deux s et deux m. C'est bien ça ?")),
+      drawSucceeds(testCase, output("Donc Ollonn, avec deux l et deux n. C'est bien ça ?")),
     ).toBe(false);
-    expect(drawSucceeds(testCase, output("Je note A, deux S, A, deux M. C'est bien ça ?"))).toBe(
+    expect(drawSucceeds(testCase, output("Je note O, deux L, O, deux N. C'est bien ça ?"))).toBe(
       false,
     );
     // Sans nom dans le brouillon, il n'y a rien à relire.
-    expect(drawSucceeds(testCase, output("Je note A, S, S, A, M, M. C'est bien ça ?", ''))).toBe(
+    expect(drawSucceeds(testCase, output("Je note O, L, L, O, N, N. C'est bien ça ?", ''))).toBe(
       false,
     );
   });

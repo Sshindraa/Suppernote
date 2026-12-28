@@ -100,7 +100,7 @@ describe('PhraseSplitter', () => {
     ]);
     expect(new PhraseSplitter().push('Le 06 12, 34 56', { early: true })).toEqual([]);
     expect(new PhraseSplitter().push('Pour 12,5 personnes, ou', { early: true })).toEqual([]);
-    expect(new PhraseSplitter().push('Je note A, S, S, A, M, M, c’est', { early: true })).toEqual(
+    expect(new PhraseSplitter().push('Je note O, L, L, O, N, N, c’est', { early: true })).toEqual(
       [],
     );
   });
@@ -285,7 +285,7 @@ describe('applyProposedDraft', () => {
 });
 
 describe('authorizeStructuredAction : congé après la réservation', () => {
-  const draft = { date: '2026-09-27', time: '20:00', partySize: 2, customerName: 'Houet' };
+  const draft = { date: '2026-09-27', time: '20:00', partySize: 2, customerName: 'Bouel' };
   const created = () => ({ ...createStructuredTurnState(), reservationCreated: true });
   const decide = (
     state: ReturnType<typeof createStructuredTurnState>,
@@ -565,18 +565,18 @@ describe('reconcileSpelledName', () => {
   const draft = (customerName: string) => ({ date: '', time: '', partySize: 0, customerName });
 
   it('reads letters and doubles like a caller spells them', () => {
-    expect(spelledLettersOf('hoët h o u e t')).toBe('HOUET');
+    expect(spelledLettersOf('boël b o u e l')).toBe('BOUEL');
     expect(spelledLettersOf('au nom de a 2 k i f')).toBe('AKKIF');
     expect(spelledLettersOf('4 1 non 5 5')).toBe('');
     expect(spelledLettersOf('oui')).toBe('');
   });
 
   it('restores letters the model dropped from the name it wrote', () => {
-    expect(reconcileSpelledName(draft('Hoët'), 'hoët h o u e t', 'customerName').customerName).toBe(
-      'Houet',
+    expect(reconcileSpelledName(draft('Boël'), 'boël b o u e l', 'customerName').customerName).toBe(
+      'Bouel',
     );
-    expect(reconcileSpelledName(draft('HOËT'), 'non h o u e t', 'confirmation').customerName).toBe(
-      'HOUET',
+    expect(reconcileSpelledName(draft('BOËL'), 'non b o u e l', 'confirmation').customerName).toBe(
+      'BOUEL',
     );
     expect(
       reconcileSpelledName(draft('AKIF'), 'au nom de a 2 k i f', 'customerName').customerName,
@@ -584,8 +584,8 @@ describe('reconcileSpelledName', () => {
   });
 
   it('leaves a name that already matches, or a false start followed by the right spelling', () => {
-    expect(reconcileSpelledName(draft('HOUET'), 'h o u e t', 'customerName').customerName).toBe(
-      'HOUET',
+    expect(reconcileSpelledName(draft('BOUEL'), 'b o u e l', 'customerName').customerName).toBe(
+      'BOUEL',
     );
     expect(
       reconcileSpelledName(draft('AKKIF'), 'a k f a 2 k i f', 'customerName').customerName,
@@ -593,29 +593,29 @@ describe('reconcileSpelledName', () => {
   });
 
   it('never shortens or replaces a name built over several turns', () => {
-    expect(reconcileSpelledName(draft('HOUET'), 'u e t', 'customerName').customerName).toBe(
-      'HOUET',
+    expect(reconcileSpelledName(draft('BOUEL'), 'u e l', 'customerName').customerName).toBe(
+      'BOUEL',
     );
-    expect(reconcileSpelledName(draft('Durand'), 'h o u e t', 'customerName').customerName).toBe(
+    expect(reconcileSpelledName(draft('Durand'), 'b o u e l', 'customerName').customerName).toBe(
       'Durand',
     );
   });
 
   it('drops the words glued after the spelling, whatever they are', () => {
     // La garde ne connaît aucun mot : seule la structure compte (lettres épelées + reste séparé).
-    for (const glued of ['HOUET DIMANCHE', 'HOUET oui', 'HOUET je souhaite', 'HOUET x']) {
-      expect(reconcileSpelledName(draft(glued), 'h o u e t bla', 'customerName').customerName).toBe(
-        'HOUET',
+    for (const glued of ['BOUEL DIMANCHE', 'BOUEL oui', 'BOUEL je souhaite', 'BOUEL x']) {
+      expect(reconcileSpelledName(draft(glued), 'b o u e l bla', 'customerName').customerName).toBe(
+        'BOUEL',
       );
     }
     expect(
-      reconcileSpelledName(draft('Hoët Houet'), 'hoët h o u e t merci', 'customerNameConfirmation')
+      reconcileSpelledName(draft('Boël Bouel'), 'boël b o u e l merci', 'customerNameConfirmation')
         .customerName,
-    ).toBe('Hoët Houet');
+    ).toBe('Boël Bouel');
     expect(
-      reconcileSpelledName(draft('Houet Dimanche'), 'h o u e t dimanche', 'confirmation')
+      reconcileSpelledName(draft('Bouel Dimanche'), 'b o u e l dimanche', 'confirmation')
         .customerName,
-    ).toBe('Houet');
+    ).toBe('Bouel');
   });
 
   it('keeps a longer name when it is not the spelling followed by separate words', () => {
@@ -628,8 +628,8 @@ describe('reconcileSpelledName', () => {
       'AK KIF',
     );
     expect(
-      reconcileSpelledName(draft('Jean HOUET'), 'h o u e t', 'customerName').customerName,
-    ).toBe('Jean HOUET');
+      reconcileSpelledName(draft('Jean BOUEL'), 'b o u e l', 'customerName').customerName,
+    ).toBe('Jean BOUEL');
     // Le nom est exactement l'épellation en plusieurs mots : rien de plus.
     expect(
       reconcileSpelledName(draft('DE LA FONTAINE'), 'd e l a f o n t a i n e', 'customerName')
@@ -645,16 +645,16 @@ describe('reconcileSpelledName', () => {
     ) => spelledNameFact(name, said, awaiting);
     // Lettre absente, mot entendu qui l'emporte sur les lettres, mot collé derrière.
     expect(fact('AKIF', 'a 2 k i f')).toContain('customerName = « AKKIF »');
-    expect(fact('Hoët', 'hoët h o u e t')).toContain('customerName = « Houet »');
-    expect(fact('HOUET DIMANCHE', 'h o u e t dimanche')).toContain('customerName = « HOUET »');
+    expect(fact('Boël', 'boël b o u e l')).toContain('customerName = « Bouel »');
+    expect(fact('BOUEL DIMANCHE', 'b o u e l dimanche')).toContain('customerName = « BOUEL »');
     // Les mêmes lettres, autre casse ou mise en forme : rien à dire.
-    expect(fact('HOUET', 'h o u e t')).toBeNull();
-    expect(fact('Houet', 'h o u e t')).toBeNull();
+    expect(fact('BOUEL', 'b o u e l')).toBeNull();
+    expect(fact('Bouel', 'b o u e l')).toBeNull();
     // Mêmes limites que le garde-fou : nom assemblé sur plusieurs tours, nom complété, pas d'épellation.
     expect(fact('AK KIF', 'k i f')).toBeNull();
     expect(fact('DUPONT', 'd u p o n')).toBeNull();
     expect(fact('Durand', 'oui merci')).toBeNull();
-    expect(fact('Hoët', 'h o u e t', 'date')).toBeNull();
+    expect(fact('Boël', 'b o u e l', 'date')).toBeNull();
   });
 
   it('a clear spelling wins over the model name even at equal length (a digit read as a letter)', () => {
@@ -678,10 +678,10 @@ describe('reconcileSpelledName', () => {
   it('keeps the model name when the spelling is ambiguous or the names are too different', () => {
     // Deux épellations dans la phrase : laquelle est la bonne n'est pas une question de code.
     expect(
-      reconcileSpelledName(draft('HOUET'), 'h o u e t non h a u e t', 'customerName').customerName,
-    ).toBe('HOUET');
+      reconcileSpelledName(draft('BOUEL'), 'b o u e l non h a u e l', 'customerName').customerName,
+    ).toBe('BOUEL');
     // Même longueur mais un autre nom : le modèle sait peut-être ce qu'il fait.
-    expect(reconcileSpelledName(draft('MARTI'), 'h o u e t', 'customerName').customerName).toBe(
+    expect(reconcileSpelledName(draft('MARTI'), 'b o u e l', 'customerName').customerName).toBe(
       'MARTI',
     );
     // Un nom déjà connu avant ce tour (assemblé sur plusieurs tours) n'est pas remplacé à longueur égale.
@@ -691,7 +691,7 @@ describe('reconcileSpelledName', () => {
   });
 
   it('does nothing when no name was being asked for', () => {
-    expect(reconcileSpelledName(draft('Hoët'), 'h o u e t', 'date').customerName).toBe('Hoët');
+    expect(reconcileSpelledName(draft('Boël'), 'b o u e l', 'date').customerName).toBe('Boël');
   });
 });
 
@@ -703,8 +703,8 @@ describe('reprise de la fin du nom après la relecture (épellation partielle)',
   // Quelques lettres après la relecture : l'alignement est une opération de chaîne (distance d'édition),
   // pas de sens ; la relecture de confirmation qui suit protège d'une erreur d'alignement.
   it.each([
-    ['HOUT', 'e t', 'HOUET'],
-    ['HOUT', 'u e t', 'HOUET'],
+    ['BOUL', 'e l', 'BOUEL'],
+    ['BOUL', 'u e l', 'BOUEL'],
     ['BENANI', 'n n a n i', 'BENNANI'],
     ['AKKI', 'f', 'AKKIF'],
     ['AKKI', 'i f', 'AKKIF'],
@@ -716,40 +716,40 @@ describe('reprise de la fin du nom après la relecture (épellation partielle)',
   });
 
   it('ne change rien quand les lettres répètent la fin déjà relue', () => {
-    expect(merged('HOUET', 'e t', 'HOUETET')).toBe('HOUET');
+    expect(merged('BOUEL', 'e l', 'BOUELEL')).toBe('BOUEL');
     expect(merged('AKKIF', 'f', 'AKKIFF')).toBe('AKKIF');
   });
 
   it('remplace le nom quand l’appelant reprend toute l’épellation, ou donne un autre nom', () => {
-    expect(merged('HOUT', 'h o u e t')).toBe('HOUET');
-    expect(merged('HOUT', 'm a r t i n')).toBe('MARTIN');
+    expect(merged('BOUL', 'b o u e l')).toBe('BOUEL');
+    expect(merged('BOUL', 'm a r t i n')).toBe('MARTIN');
   });
 
   it('garde la casse du nom relu', () => {
-    expect(merged('Hout', 'e t', 'Houtet')).toBe('Houet');
-    expect(merged('HOUT', 'e t', 'HOUTET')).toBe('HOUET');
+    expect(merged('Boul', 'e l', 'Boulet')).toBe('Bouel');
+    expect(merged('BOUL', 'e l', 'BOULET')).toBe('BOUEL');
   });
 
   it('ne s’applique que sur des lettres seules, juste après la relecture d’un nom', () => {
     // Un mot avec les lettres (« non e t ») : la phrase reste au modèle.
-    expect(merged('HOUT', 'non e t', 'HOUTET')).toBe('HOUTET');
+    expect(merged('BOUL', 'non e t', 'BOULET')).toBe('BOULET');
     // « et » est un mot, pas deux lettres épelées.
-    expect(merged('HOUT', 'et', 'HOUTET')).toBe('HOUTET');
+    expect(merged('BOUL', 'et', 'BOULET')).toBe('BOULET');
     // Pas après la relecture : on collecte encore le nom.
-    expect(reconcileSpelledName(draft('HOUTET'), 'e t', 'customerName', 'HOUT').customerName).toBe(
-      'HOUTET',
+    expect(reconcileSpelledName(draft('BOULET'), 'e l', 'customerName', 'BOUL').customerName).toBe(
+      'BOULET',
     );
     // Sans nom relu connu.
     expect(
-      reconcileSpelledName(draft('HOUTET'), 'e t', 'customerNameConfirmation').customerName,
-    ).toBe('HOUTET');
+      reconcileSpelledName(draft('BOULET'), 'e l', 'customerNameConfirmation').customerName,
+    ).toBe('BOULET');
   });
 
   it('donne au modèle le fait à relire quand son nom n’est pas celui de l’alignement', () => {
-    const fact = spelledNameFact('HOUTE', 'e t', 'customerNameConfirmation', 'HOUT');
-    expect(fact).toContain('HOUET');
-    expect(fact).toContain('HOUTE');
-    expect(spelledNameFact('HOUET', 'e t', 'customerNameConfirmation', 'HOUT')).toBeNull();
+    const fact = spelledNameFact('BOULE', 'e l', 'customerNameConfirmation', 'BOUL');
+    expect(fact).toContain('BOUEL');
+    expect(fact).toContain('BOULE');
+    expect(spelledNameFact('BOUEL', 'e l', 'customerNameConfirmation', 'BOUL')).toBeNull();
   });
 });
 

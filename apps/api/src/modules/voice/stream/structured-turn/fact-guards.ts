@@ -277,7 +277,7 @@ function isSubsequence(needle: string, haystack: string): boolean {
 }
 
 /**
- * Mot(s) collé(s) APRÈS l'épellation dans le nom du modèle (« HOUET » épelé, nom écrit « HOUET DIMANCHE » :
+ * Mot(s) collé(s) APRÈS l'épellation dans le nom du modèle (« BOUEL » épelé, nom écrit « BOUEL DIMANCHE » :
  * un mot dit en plus, parasite ou erreur de reconnaissance, pris pour une partie du nom). Test structurel, sans
  * aucun mot connu : les premiers mots du nom, mis bout à bout, ne font QUE les lettres épelées et il en reste
  * d'autres derrière. Le modèle a lui-même séparé ce reste par un espace ; sans cette séparation (« DUPON »
@@ -353,7 +353,7 @@ function onlySpelledLetters(transcript: string): string {
 
 /**
  * Après la relecture d'un nom, l'appelant ne donne que quelques lettres : celles qui manquaient, ou la fin du
- * nom qu'il reprend (« HOUT » relu, « e t » : le E avait été perdu). Où ces lettres tombent est un alignement de
+ * nom qu'il reprend (« BOUT » relu, « e l » : le E avait été perdu). Où ces lettres tombent est un alignement de
  * chaînes, pas une question de sens : on cherche à partir de quelle lettre du nom relu elles le remplacent, au
  * plus petit nombre de différences ; à égalité, on garde le plus possible du nom relu. Suivre une lettre
  * tout au bout de la relecture est le cas particulier « elles s'ajoutent ». Autant de lettres que le nom
@@ -456,8 +456,8 @@ function resolveSubstitution(
 
 /**
  * Le nom du brouillon doit dire les lettres que l'appelant vient d'épeler. Le modèle lit
- * parfois les bonnes lettres à voix haute mais écrit un nom auquel il en manque (« hoët h o
- * u e t » → HOËT, « a 2 k i f » → AKIF) : le récapitulatif et la réservation lisent ce champ.
+ * parfois les bonnes lettres à voix haute mais écrit un nom auquel il en manque (« boël h o
+ * u e l » → BOËL, « a 2 k i f » → AKIF) : le récapitulatif et la réservation lisent ce champ.
  * On ne corrige que ce cas précis, un nom auquel il manque une ou deux des lettres épelées.
  * Un nom plus long que l'épellation (morceaux répartis sur plusieurs tours) ou qui en est la
  * fin (faux départ suivi de la bonne épellation) reste celui du modèle. À nombre de lettres égal mais avec une

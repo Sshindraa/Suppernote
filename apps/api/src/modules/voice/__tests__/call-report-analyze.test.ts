@@ -307,22 +307,22 @@ describe('analyzeCall', () => {
   });
 
   it("n'attribue pas à un tour les mots qu'un autre tour a dits (le texte de la piste est découpé par tour)", () => {
-    // Le direct a coupé « a 2 s a m » en deux tours ; la piste le porte d'un seul tenant.
+    // Le direct a coupé « o 2 l o n » en deux tours ; la piste le porte d'un seul tenant.
     const split = input();
-    split.turns[0].callerText = 'a 2 s';
-    split.turns[1].callerText = 'm';
+    split.turns[0].callerText = 'o 2 l';
+    split.turns[1].callerText = 'n';
     split.transcripts.caller.nova.words = [
-      { text: 'a', start: 1, end: 1.2, confidence: 1 },
+      { text: 'o', start: 1, end: 1.2, confidence: 1 },
       { text: '2', start: 1.3, end: 1.5, confidence: 1 },
-      { text: 's', start: 1.6, end: 1.8, confidence: 1 },
-      { text: 'a', start: 6.4, end: 6.6, confidence: 1 },
-      { text: 'm', start: 6.7, end: 7.2, confidence: 1 },
+      { text: 'l', start: 1.6, end: 1.8, confidence: 1 },
+      { text: 'o', start: 6.4, end: 6.6, confidence: 1 },
+      { text: 'n', start: 6.7, end: 7.2, confidence: 1 },
     ];
     delete split.transcripts.caller.whisper;
     const result = analyzeCall(split);
     const lost = result.ears.find((item) => item.turnId === 't2');
-    expect(lost).toMatchObject({ kind: 'isolated_letters', live: expect.stringContaining('m') });
-    expect(lost?.engines.nova).toContain('a m');
+    expect(lost).toMatchObject({ kind: 'isolated_letters', live: expect.stringContaining('n') });
+    expect(lost?.engines.nova).toContain('o n');
     expect(result.ears.find((item) => item.turnId === 't1')).toBeUndefined();
   });
 
@@ -332,14 +332,14 @@ describe('analyzeCall', () => {
       {
         sequence: 1,
         turnId: 't1',
-        callerText: 'a 2 s a m',
-        agentText: 'Je note A, double A, S, A, M. C’est bien ça ?',
+        callerText: 'o 2 l o n',
+        agentText: 'Je note A, double O, L, O, N. C’est bien ça ?',
       },
       {
         sequence: 2,
         turnId: 't2',
-        callerText: 'non a 2 s a m',
-        agentText: 'Je note A, double A, S, A, M.',
+        callerText: 'non o 2 l o n',
+        agentText: 'Je note A, double O, L, O, N.',
       },
     ];
     const result = analyzeCall(same);
@@ -367,7 +367,7 @@ describe('analyzeCall', () => {
   it('signale une épellation répartie sur plusieurs tours', () => {
     const split = input();
     split.turns[0].callerText = 'a';
-    split.turns[1].callerText = 'a 2 s';
+    split.turns[1].callerText = 'o 2 l';
     const result = analyzeCall(split);
     expect(result.turnTaking.splitSpellings).toHaveLength(1);
     expect(result.summary.issues.some((issue) => issue.kind === 'spelling_split')).toBe(true);

@@ -38,12 +38,12 @@ describe('collectGuards', () => {
     const guards = collectGuards([
       turn({
         decisions: [{ pass: 1, actionDecision: 'spelled_name_mismatch', atMs: 1 }],
-        outputs: [{ say: 'Je répète : H, huey.', atMs: 0 }],
+        outputs: [{ say: 'Je répète : H, buel.', atMs: 0 }],
       }),
     ]);
     expect(guards[0]).toMatchObject({
       type: 'spelled_name_mismatch',
-      text: 'Je répète : H, huey.',
+      text: 'Je répète : H, buel.',
     });
   });
 

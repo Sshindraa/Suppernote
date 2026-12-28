@@ -1373,7 +1373,7 @@ describe('Deepgram final dispatch', () => {
 
     describe('pendant une épellation (appel 8043662c)', () => {
       // Les pauses entre deux groupes de lettres durent souvent plus d'une seconde : une fin de tour forcée à 350 ms
-      // de silence coupe l'épellation (« …assam un » jugé fini, le « a » suivant perdu).
+      // de silence coupe l'épellation (« …ollon un » jugé fini, le « a » suivant perdu).
       function spellingSession(partial: string, silentMs: number) {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-10-02T12:00:00Z'));
@@ -1389,7 +1389,7 @@ describe('Deepgram final dispatch', () => {
       afterEach(() => vi.useRealTimers());
 
       it('retient la fin de tour jugée par le modèle jusqu’à une vraie pause (1,2 s), pas 428 ms', () => {
-        const text = "c'est en nom de de assam un";
+        const text = "c'est en nom de de ollon un";
         const { session, ws } = spellingSession(text, 428);
         expect(finalizeOnSemanticEndOfTurn(session, text, true)).toBe(false);
         vi.advanceTimersByTime(300);
@@ -1404,7 +1404,7 @@ describe('Deepgram final dispatch', () => {
         vi.advanceTimersByTime(500);
         expect(ws.send).not.toHaveBeenCalled();
         // L'appelant continue : la partielle change, le report est abandonné.
-        handleNormalizedSttMessage(session, { type: 'partial', transcript: 'a 2 s a 2 m' });
+        handleNormalizedSttMessage(session, { type: 'partial', transcript: 'o 2 l o 2 n' });
         vi.advanceTimersByTime(1_000);
         expect(ws.send).not.toHaveBeenCalled();
       });
@@ -1620,10 +1620,10 @@ describe('Deepgram final dispatch', () => {
   });
 
   it('reconnaît une épellation lettre par lettre sans liste de mots', () => {
-    for (const spelled of ['h o u e t', 'a 2 k i f', 'A, K', 'non a k i f', 'h']) {
+    for (const spelled of ['b o u e l', 'a 2 k i f', 'A, K', 'non a k i f', 'h']) {
       expect(looksLikeSpelledLetters(spelled)).toBe(true);
     }
-    for (const spoken of ["c'est ça", 'oui exactement', 'au nom de Houet', 'non', '']) {
+    for (const spoken of ["c'est ça", 'oui exactement', 'au nom de Bouel', 'non', '']) {
       expect(looksLikeSpelledLetters(spoken)).toBe(false);
     }
   });
@@ -2117,30 +2117,30 @@ describe('collecte d’un nom : la pause d’épellation suit la voix de l’app
   it('retient le segment tant que l’appelant parle encore, puis le rend quand il se tait', async () => {
     const { session, onEvent } = collectingName();
     await caller(session, 400, 3_000);
-    commit(session, 'au nom de wet h');
+    commit(session, 'au nom de wet b');
 
     await caller(session, 1_200, 3_000);
     expect(ends(onEvent)).toHaveLength(0);
 
     await caller(session, 1_200, 0);
     expect(ends(onEvent)).toHaveLength(1);
-    expect(ends(onEvent)[0].transcript).toBe('au nom de wet h');
+    expect(ends(onEvent)[0].transcript).toBe('au nom de wet b');
   });
 
   it('recolle le segment suivant d’une épellation coupée en deux : un seul tour', async () => {
     const { session, onEvent } = collectingName();
     await caller(session, 400, 3_000);
-    commit(session, 'au nom de wet h');
+    commit(session, 'au nom de wet b');
 
     await caller(session, 800, 3_000);
-    handleSttMessage(session, dgPartial('o u e t'));
+    handleSttMessage(session, dgPartial('o u e l'));
     await caller(session, 400, 3_000);
     expect(ends(onEvent)).toHaveLength(0);
-    commit(session, 'o u e t');
+    commit(session, 'o u e l');
     await caller(session, 1_500, 0);
 
     expect(ends(onEvent)).toHaveLength(1);
-    expect(ends(onEvent)[0].transcript).toBe('au nom de wet h o u e t');
+    expect(ends(onEvent)[0].transcript).toBe('au nom de wet b o u e l');
   });
 
   it('ne fusionne pas deux lettres doublées de part et d’autre du découpage', async () => {
@@ -2309,10 +2309,10 @@ describe('assemblage des segments autour d’une épellation (appel 3ba7c66f)', 
     expect(session.sttSemanticHold?.transcript).toContain('au nom de');
 
     // L'épellation arrive dans un autre segment : le segment retenu fait partie du même tour.
-    segment(session, 'de assam a 2 s a m', true);
+    segment(session, 'de ollon o 2 l o n', true);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(ends(onEvent)).toEqual([
-      { transcript: 'ce serait bien au nom de assam a 2 s a m', trigger: 'spelling_hold' },
+      { transcript: 'ce serait bien au nom de ollon o 2 l o n', trigger: 'spelling_hold' },
     ]);
     expect(session.sttSemanticHold).toBeNull();
 
@@ -2321,7 +2321,7 @@ describe('assemblage des segments autour d’une épellation (appel 3ba7c66f)', 
     segment(session, 'non non', true);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(ends(onEvent).map((entry) => entry.transcript)).toEqual([
-      'ce serait bien au nom de assam a 2 s a m',
+      'ce serait bien au nom de ollon o 2 l o n',
       'non non',
     ]);
   });
@@ -2331,8 +2331,8 @@ describe('assemblage des segments autour d’une épellation (appel 3ba7c66f)', 
     const handleBargeIn = vi
       .spyOn(CallSessionManager.getInstance(), 'handleBargeIn')
       .mockImplementation(() => undefined);
-    segment(session, 'a 2 s', true, { fromFinalize: true });
-    expect(session.pendingSttEndOfTurn?.transcript).toBe('a 2 s');
+    segment(session, 'o 2 l', true, { fromFinalize: true });
+    expect(session.pendingSttEndOfTurn?.transcript).toBe('o 2 l');
 
     // Entre-temps le modèle a répondu sans attendre le nom (doute) : la collecte n'est plus active.
     session.conversation.nameCollection.state = 'idle';
@@ -2343,7 +2343,7 @@ describe('assemblage des segments autour d’une épellation (appel 3ba7c66f)', 
     // Ni la lettre seule ni l'épellation retenue ne partent dans le désordre.
     expect(ends(onEvent)).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(ends(onEvent)).toEqual([{ transcript: 'a 2 s a', trigger: 'spelling_hold' }]);
+    expect(ends(onEvent)).toEqual([{ transcript: 'o 2 l a', trigger: 'spelling_hold' }]);
   });
 
   it('une lettre isolée sans épellation retenue reste un tour à part', async () => {
@@ -2505,18 +2505,18 @@ describe('budget total de silence après épellation', () => {
       };
       const onEvent = vi.fn();
       session.onSttEvent = onEvent;
-      handleSttMessage(session, dgFinal('H O U'));
+      handleSttMessage(session, dgFinal('B O U'));
       vi.advanceTimersByTime(200);
       session.callerVoice.lastVoiceAt = Date.now();
       vi.advanceTimersByTime(100);
       expect(onEvent).not.toHaveBeenCalled();
       session.callerVoice.lastVoiceAt = Date.now();
-      handleSttMessage(session, dgFinal('E T'));
+      handleSttMessage(session, dgFinal('E L'));
       vi.advanceTimersByTime(799);
       expect(onEvent).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
       expect(onEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'UtteranceEnd', transcript: 'H O U E T' }),
+        expect.objectContaining({ type: 'UtteranceEnd', transcript: 'B O U E L' }),
       );
     } finally {
       vi.useRealTimers();

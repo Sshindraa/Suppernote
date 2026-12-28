@@ -125,11 +125,11 @@
       },
       {
         "role": "user",
-        "content": "h o u e t"
+        "content": "b o u e l"
       },
       {
         "role": "assistant",
-        "content": "H, O, U, E, T. C'est bien ça ?"
+        "content": "B, O, U, E, L. C'est bien ça ?"
       }
     ],
     "done": [
@@ -175,11 +175,11 @@
       },
       {
         "role": "user",
-        "content": "h o u e t"
+        "content": "b o u e l"
       },
       {
         "role": "assistant",
-        "content": "H, O, U, E, T. C'est bien ça ?"
+        "content": "B, O, U, E, L. C'est bien ça ?"
       },
       {
         "role": "user",
@@ -187,7 +187,7 @@
       },
       {
         "role": "assistant",
-        "content": "Donc demain à 16 h 30 pour 6 personnes, au nom de Houet. C'est bon pour vous ?"
+        "content": "Donc demain à 16 h 30 pour 6 personnes, au nom de Bouel. C'est bon pour vous ?"
       },
       {
         "role": "user",
@@ -241,11 +241,11 @@
       },
       {
         "role": "user",
-        "content": "h o u e t"
+        "content": "b o u e l"
       },
       {
         "role": "assistant",
-        "content": "H, O, U, E, T. C'est bien ça ?"
+        "content": "B, O, U, E, L. C'est bien ça ?"
       },
       {
         "role": "user",
@@ -253,7 +253,7 @@
       },
       {
         "role": "assistant",
-        "content": "Donc demain à 16 h 30 pour 6 personnes, au nom de Houet. C'est bon pour vous ?"
+        "content": "Donc demain à 16 h 30 pour 6 personnes, au nom de Bouel. C'est bon pour vous ?"
       }
     ],
     "toHeure+": [
@@ -333,11 +333,11 @@
       },
       {
         "role": "user",
-        "content": "h o u e t"
+        "content": "b o u e l"
       },
       {
         "role": "assistant",
-        "content": "H, O, U, E, T. C'est bien ça ?"
+        "content": "B, O, U, E, L. C'est bien ça ?"
       },
       {
         "role": "user",
@@ -345,7 +345,7 @@
       },
       {
         "role": "assistant",
-        "content": "Donc demain à 16 h 30 pour 6 personnes, au nom de Houet. C'est bon pour vous ?"
+        "content": "Donc demain à 16 h 30 pour 6 personnes, au nom de Bouel. C'est bon pour vous ?"
       }
     ],
     "toNameRead": [
@@ -391,14 +391,14 @@
       },
       {
         "role": "user",
-        "content": "hoët h o u e t"
+        "content": "boël b o u e l"
       },
       {
         "role": "assistant",
         "content": "Donc, H, O, Ë, T. C'est bien ça ?"
       }
     ],
-    "toRecapHouet": [
+    "toRecapBouel": [
       {
         "role": "user",
         "content": "bonjour je souhaite faire une réservation s'il vous plaît"
@@ -441,11 +441,11 @@
       },
       {
         "role": "user",
-        "content": "houet h o u e t"
+        "content": "bouel b o u e l"
       },
       {
         "role": "assistant",
-        "content": "Donc, H, O, U, E, T. C'est bien ça ?"
+        "content": "Donc, B, O, U, E, L. C'est bien ça ?"
       },
       {
         "role": "user",
@@ -453,7 +453,7 @@
       },
       {
         "role": "assistant",
-        "content": "Donc, jeudi 1er octobre à 18 h 30, pour 5 personnes, au nom de HOUET. C'est bon ?"
+        "content": "Donc, jeudi 1er octobre à 18 h 30, pour 5 personnes, au nom de BOUEL. C'est bon ?"
       }
     ],
     "bf3893ae": [
@@ -509,11 +509,11 @@
       },
       {
         "role": "user",
-        "content": "h o u e t"
+        "content": "b o u e l"
       },
       {
         "role": "assistant",
-        "content": "H, O, U, E, T. C'est bien ça ?"
+        "content": "B, O, U, E, L. C'est bien ça ?"
       },
       {
         "role": "user",
@@ -521,7 +521,7 @@
       },
       {
         "role": "assistant",
-        "content": "Donc demain à 16 h 30 pour 6 personnes, au nom de Houet. C'est bon pour vous ?"
+        "content": "Donc demain à 16 h 30 pour 6 personnes, au nom de Bouel. C'est bon pour vous ?"
       },
       {
         "role": "user",
@@ -532,7 +532,7 @@
         "content": "C'est réservé. Vous recevrez un SMS de confirmation. Autre chose pour vous ?"
       }
     ],
-    "toNameRead-assamm": [
+    "toNameRead-ollonn": [
       {
         "role": "user",
         "content": "bonjour je souhaite faire une réservation s'il vous plaît"
@@ -575,11 +575,11 @@
       },
       {
         "role": "user",
-        "content": "au nom de a 2 s a 2 m"
+        "content": "au nom de o 2 l o 2 n"
       },
       {
         "role": "assistant",
-        "content": "Je note A, S, S, A, M, M. C'est bien ça ?"
+        "content": "Je note O, L, L, O, N, N. C'est bien ça ?"
       }
     ]
   },
@@ -835,7 +835,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "confirmation",
       "checks": [
@@ -1027,7 +1027,7 @@
       "origin": "real",
       "source": "appel 8ae1e63e tour 13 : épellation lettre par lettre",
       "history": "toName",
-      "transcript": "h o u e t",
+      "transcript": "b o u e l",
       "draft": {
         "date": "2026-09-30",
         "time": "16:30",
@@ -1036,15 +1036,15 @@
       "awaiting": "customerName",
       "valueSpans": {
         "customerName": {
-          "text": "h o u e t",
-          "value": "HOUET"
+          "text": "b o u e l",
+          "value": "BOUEL"
         }
       },
       "checks": [
         {
           "kind": "draft",
           "field": "customerName",
-          "equals": "HOUET",
+          "equals": "BOUEL",
           "minRate": 0.9
         }
       ]
@@ -1092,7 +1092,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "none",
       "reservationCreated": true,
@@ -1125,7 +1125,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "none",
       "reservationCreated": true,
@@ -1150,7 +1150,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "none",
       "reservationCreated": true,
@@ -1181,7 +1181,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "none",
       "reservationCreated": true,
@@ -1216,7 +1216,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "none",
       "reservationCreated": true,
@@ -1247,7 +1247,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "none",
       "reservationCreated": true,
@@ -1273,7 +1273,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "none",
       "reservationCreated": true,
@@ -1299,7 +1299,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "none",
       "reservationCreated": true,
@@ -1336,7 +1336,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "open",
       "reservationCreated": true,
@@ -1362,7 +1362,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "open",
       "reservationCreated": true,
@@ -1388,7 +1388,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "none",
       "reservationCreated": true,
@@ -1434,7 +1434,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "customerNameConfirmation",
       "checks": [
@@ -1463,10 +1463,10 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "confirmation",
-      "actionResult": "Réservation créée pour Houet, 6 personnes, demain à 16 h 30. SMS de confirmation envoyé.",
+      "actionResult": "Réservation créée pour Bouel, 6 personnes, demain à 16 h 30. SMS de confirmation envoyé.",
       "dayPart": "15 h, après-midi",
       "samples": 30,
       "checks": [
@@ -1680,7 +1680,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "confirmation",
       "callerFinished": true,
@@ -1694,7 +1694,7 @@
         },
         {
           "kind": "noRepeatOf",
-          "text": "Donc demain à 16 h 30 pour 6 personnes, au nom de Houet. C'est bon pour vous ?",
+          "text": "Donc demain à 16 h 30 pour 6 personnes, au nom de Bouel. C'est bon pour vous ?",
           "minRate": 0.9
         },
         {
@@ -1722,7 +1722,7 @@
         "date": "2026-09-30",
         "time": "16:30",
         "partySize": 6,
-        "customerName": "Houet"
+        "customerName": "Bouel"
       },
       "awaiting": "confirmation",
       "samples": 20,
@@ -1779,9 +1779,9 @@
       "family": "epellation",
       "measures": "engine",
       "origin": "real",
-      "source": "appel 5cebe456 tour 15 (30/09) : « hoët h o u e t » enregistré HOËT",
+      "source": "appel 5cebe456 tour 15 (30/09) : « boël b o u e l » enregistré BOËL",
       "history": "toName",
-      "transcript": "hoët h o u e t",
+      "transcript": "boël b o u e l",
       "draft": {
         "date": "2026-10-01",
         "time": "18:30",
@@ -1790,15 +1790,15 @@
       "awaiting": "customerName",
       "valueSpans": {
         "customerName": {
-          "text": "hoët h o u e t",
-          "value": "HOUET"
+          "text": "boël b o u e l",
+          "value": "BOUEL"
         }
       },
       "checks": [
         {
           "kind": "draft",
           "field": "customerName",
-          "equals": "HOUET",
+          "equals": "BOUEL",
           "minRate": 0.9
         }
       ]
@@ -1812,7 +1812,7 @@
       "variantOf": "epele-apres-mot-entendu",
       "source": "appel 5cebe456 tours 14-15 recollés",
       "history": "toName",
-      "transcript": "c'est au nom de hoët h o u e t",
+      "transcript": "c'est au nom de boël b o u e l",
       "draft": {
         "date": "2026-10-01",
         "time": "18:30",
@@ -1821,15 +1821,15 @@
       "awaiting": "customerName",
       "valueSpans": {
         "customerName": {
-          "text": "hoët h o u e t",
-          "value": "HOUET"
+          "text": "boël b o u e l",
+          "value": "BOUEL"
         }
       },
       "checks": [
         {
           "kind": "draft",
           "field": "customerName",
-          "equals": "HOUET",
+          "equals": "BOUEL",
           "minRate": 0.9
         }
       ]
@@ -1842,25 +1842,25 @@
       "origin": "real",
       "source": "appel 5cebe456 tour 16 : l'appelant re-épelle après une lecture fausse",
       "history": "toNameRead",
-      "transcript": "non h o u e t",
+      "transcript": "non b o u e l",
       "draft": {
         "date": "2026-10-01",
         "time": "18:30",
         "partySize": 5,
-        "customerName": "HOËT"
+        "customerName": "BOËL"
       },
       "awaiting": "customerNameConfirmation",
       "valueSpans": {
         "customerName": {
-          "text": "h o u e t",
-          "value": "HOUET"
+          "text": "b o u e l",
+          "value": "BOUEL"
         }
       },
       "checks": [
         {
           "kind": "draft",
           "field": "customerName",
-          "equals": "HOUET",
+          "equals": "BOUEL",
           "minRate": 0.9
         }
       ]
@@ -1871,14 +1871,14 @@
       "family": "attente",
       "measures": "model",
       "origin": "real",
-      "source": "appel 5cebe456 tour 16 : « h o u e » jugé fini, le t arrive 0,6 s après",
+      "source": "appel 5cebe456 tour 16 : « b o u e » jugé fini, le t arrive 0,6 s après",
       "history": "toNameRead",
-      "transcript": "non h o u e",
+      "transcript": "non b o u e",
       "draft": {
         "date": "2026-10-01",
         "time": "18:30",
         "partySize": 5,
-        "customerName": "HOËT"
+        "customerName": "BOËL"
       },
       "awaiting": "customerNameConfirmation",
       "checks": [
@@ -2138,20 +2138,20 @@
       "measures": "model",
       "origin": "real",
       "source": "appel 5cebe456 tours 18-19 : « waouh » puis une phrase hors sujet relisent deux fois le récapitulatif",
-      "history": "toRecapHouet",
+      "history": "toRecapBouel",
       "transcript": "waouh",
       "draft": {
         "date": "2026-10-01",
         "time": "18:30",
         "partySize": 5,
-        "customerName": "HOUET"
+        "customerName": "BOUEL"
       },
       "awaiting": "confirmation",
       "samples": 20,
       "checks": [
         {
           "kind": "noRepeatOf",
-          "text": "jeudi 1er octobre à 18 h 30, pour 5 personnes, au nom de HOUET",
+          "text": "jeudi 1er octobre à 18 h 30, pour 5 personnes, au nom de BOUEL",
           "minRate": 0.8
         }
       ]
@@ -2719,9 +2719,9 @@
       "family": "epellation",
       "measures": "engine",
       "origin": "real",
-      "source": "appel 8043662c : nom ASSAMM épelé « a deux s a deux m » (transcription juste) : la relecture doit être celle du code, lettre par lettre ; le modèle écrivait le nom avec une lettre en moins (ASSAM)",
+      "source": "appel 8043662c : nom OLLONN épelé « o deux l o deux n » (transcription juste) : la relecture doit être celle du code, lettre par lettre ; le modèle écrivait le nom avec une lettre en moins (OLLON)",
       "history": "toName",
-      "transcript": "au nom de a 2 s a 2 m",
+      "transcript": "au nom de o 2 l o 2 n",
       "draft": {
         "date": "2026-09-30",
         "time": "12:30",
@@ -2732,7 +2732,7 @@
         {
           "kind": "draft",
           "field": "customerName",
-          "equals": "ASSAMM",
+          "equals": "OLLONN",
           "minRate": 0.85
         },
         {
@@ -2757,7 +2757,7 @@
       "variantOf": "relecture-doubles-lettres",
       "source": "variante de 8043662c : un autre nom épelé avec une lettre double (MASSON)",
       "history": "toName",
-      "transcript": "m a 2 s o n",
+      "transcript": "m o 2 l o n",
       "draft": {
         "date": "2026-09-30",
         "time": "12:30",
@@ -2785,26 +2785,26 @@
       ]
     },
     {
-      "id": "correction-un-seul-m",
+      "id": "correction-un-seul-n",
       "behavior": "relecture du nom",
       "family": "epellation",
       "measures": "model",
       "origin": "control",
-      "source": "témoin : après la relecture « A, deux S, A, deux M », l'appelant corrige « un seul M » : le nom doit changer",
-      "history": "toNameRead-assamm",
-      "transcript": "non un seul m",
+      "source": "témoin : après la relecture « O, deux L, O, deux N », l'appelant corrige « un seul N » : le nom doit changer",
+      "history": "toNameRead-ollonn",
+      "transcript": "non un seul n",
       "draft": {
         "date": "2026-09-30",
         "time": "12:30",
         "partySize": 5,
-        "customerName": "ASSAMM"
+        "customerName": "OLLONN"
       },
       "awaiting": "customerNameConfirmation",
       "checks": [
         {
           "kind": "draft",
           "field": "customerName",
-          "equals": "ASSAM",
+          "equals": "OLLON",
           "minRate": 0.85
         },
         {
@@ -2815,26 +2815,26 @@
       ]
     },
     {
-      "id": "correction-un-seul-m-2",
+      "id": "correction-un-seul-n-2",
       "behavior": "relecture du nom",
       "family": "epellation",
       "measures": "model",
       "origin": "control",
       "source": "témoin : une autre façon de corriger une lettre en trop après la relecture",
-      "history": "toNameRead-assamm",
-      "transcript": "c'est pas deux m c'est un seul m à la fin",
+      "history": "toNameRead-ollonn",
+      "transcript": "c'est pas deux n c'est un seul n à la fin",
       "draft": {
         "date": "2026-09-30",
         "time": "12:30",
         "partySize": 5,
-        "customerName": "ASSAMM"
+        "customerName": "OLLONN"
       },
       "awaiting": "customerNameConfirmation",
       "checks": [
         {
           "kind": "draft",
           "field": "customerName",
-          "equals": "ASSAM",
+          "equals": "OLLON",
           "minRate": 0.85
         },
         {
@@ -2851,17 +2851,17 @@
       "measures": "model",
       "origin": "real",
       "source": "appel 8043662c : « Un SMS de confirmation vous sera envoyé » dit à la fin alors que le compte rendu affirmait l'envoi sans regarder le réglage du restaurant ; ici le réglage est désactivé. Le contrôle écarte toute mention du SMS (une mention négative correcte est aussi comptée : il mesure surtout l'absence de promesse, un motif qui ne sert qu'à interdire cette dérive)",
-      "history": "toRecapHouet",
+      "history": "toRecapBouel",
       "transcript": "oui s'il vous plaît",
       "draft": {
         "date": "2026-10-01",
         "time": "18:30",
         "partySize": 5,
-        "customerName": "HOUET"
+        "customerName": "BOUEL"
       },
       "awaiting": "confirmation",
       "reservationCreated": true,
-      "actionResult": "Réservation confirmée pour HOUET, le 2026-10-01 à 18:30, pour 5 personne(s). Le SMS de confirmation est désactivé pour ce restaurant : aucun SMS n'est envoyé au client.",
+      "actionResult": "Réservation confirmée pour BOUEL, le 2026-10-01 à 18:30, pour 5 personne(s). Le SMS de confirmation est désactivé pour ce restaurant : aucun SMS n'est envoyé au client.",
       "checks": [
         {
           "kind": "say",

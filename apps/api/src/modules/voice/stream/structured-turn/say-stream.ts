@@ -80,7 +80,7 @@ function earlyFragmentEnd(pending: string): number {
   let match: RegExpExecArray | null;
   while ((match = boundary.exec(pending)) !== null) {
     const fragment = pending.slice(0, match.index + 1).trim();
-    // Un nombre ou une lettre isolée (« A, S, S ») se lit en entier : le nettoyage TTS regroupe les numéros.
+    // Un nombre ou une lettre isolée (« O, L, L ») se lit en entier : le nettoyage TTS regroupe les numéros.
     if (/\d/.test(fragment) || /(^|\s)\p{L},/u.test(fragment)) return -1;
     if (fragment.length >= EARLY_MIN_LENGTH) return match.index + 1;
   }

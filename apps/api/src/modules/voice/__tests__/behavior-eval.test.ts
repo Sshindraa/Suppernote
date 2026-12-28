@@ -34,12 +34,12 @@ const say = (text: string, extra: Record<string, unknown> = {}) => ({ say: text,
 describe('scoreCase : garde-fou de l’épellation après la relecture', () => {
   it('passe le nom relu au garde-fou, comme le moteur : brut faux, rattrapé après garde-fou', () => {
     const testCase: BehaviorCase = {
-      ...baseCase([{ kind: 'draft', field: 'customerName', equals: 'HOUET', minRate: 0.85 }]),
-      transcript: 'e t',
-      draft: { customerName: 'HOUT' },
+      ...baseCase([{ kind: 'draft', field: 'customerName', equals: 'BOUEL', minRate: 0.85 }]),
+      transcript: 'e l',
+      draft: { customerName: 'BOUL' },
       awaiting: 'customerNameConfirmation',
     };
-    const samples = [{ say: 'ok', draft: { customerName: 'HOUTET' } }];
+    const samples = [{ say: 'ok', draft: { customerName: 'BOULET' } }];
     const [check] = scoreCase(testCase, samples).checks;
     expect(check.rate).toBe(0);
     expect(check.guardedRate).toBe(1);
@@ -98,10 +98,10 @@ describe('scoreCase', () => {
   it('compare un champ du brouillon sans tenir compte de la casse, et les nombres exactement', () => {
     const result = scoreCase(
       baseCase([
-        { kind: 'draft', field: 'customerName', equals: 'HOUET', minRate: 1 },
+        { kind: 'draft', field: 'customerName', equals: 'BOUEL', minRate: 1 },
         { kind: 'draft', field: 'partySize', equals: 6, minRate: 1 },
       ]),
-      [say('', { draft: { customerName: 'Houet', partySize: 6 } })],
+      [say('', { draft: { customerName: 'Bouel', partySize: 6 } })],
     );
     expect(result.passed).toBe(true);
   });
@@ -356,11 +356,11 @@ describe('indicateurs agrégés', () => {
 
 describe('sortie brute et après garde-fous', () => {
   const spelled: BehaviorCase = {
-    ...baseCase([{ kind: 'draft', field: 'customerName', equals: 'HOUET', minRate: 1 }]),
-    transcript: 'h o u e t dimanche',
+    ...baseCase([{ kind: 'draft', field: 'customerName', equals: 'BOUEL', minRate: 1 }]),
+    transcript: 'b o u e l dimanche',
     awaiting: 'customerName',
   };
-  const glued = { say: '', draft: { customerName: 'HOUET DIMANCHE' } };
+  const glued = { say: '', draft: { customerName: 'BOUEL DIMANCHE' } };
 
   it("note le brouillon brut : le garde-fou de l'épellation ne rattrape pas le modèle", () => {
     const result = scoreCase(spelled, [glued, glued]);
@@ -371,7 +371,7 @@ describe('sortie brute et après garde-fous', () => {
   it('rapporte à côté le chiffre après garde-fous, seulement quand il change quelque chose', () => {
     const result = scoreCase(spelled, [glued, glued]);
     expect(result.checks[0].guardedRate).toBe(1);
-    const clean = scoreCase(spelled, [{ say: '', draft: { customerName: 'HOUET' } }]);
+    const clean = scoreCase(spelled, [{ say: '', draft: { customerName: 'BOUEL' } }]);
     expect(clean.checks[0].rate).toBe(1);
     expect(clean.checks[0].guardedRate).toBeUndefined();
     expect(formatReport([result])).toContain('après garde-fous : 100 %');

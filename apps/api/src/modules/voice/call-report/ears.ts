@@ -77,7 +77,7 @@ function isCountedLetter(tokens: readonly string[], index: number): boolean {
 
 /**
  * Le jeton fait-il partie d'une épellation ? Une suite de jetons d'un seul caractère qui compte
- * deux lettres voisines (« h o u e t », « a m ») ou au moins trois lettres. Une lettre seule
+ * deux lettres voisines (« b o u e l », « a m ») ou au moins trois lettres. Une lettre seule
  * (« il a », « à 8 h ») n'en est pas une.
  */
 export function isSpelledAt(tokens: readonly string[], index: number): boolean {

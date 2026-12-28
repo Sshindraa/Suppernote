@@ -1,6 +1,6 @@
 /**
  * Épellation répartie sur plusieurs tours : le direct coupe la parole de l'appelant au milieu de ses
- * lettres, et chaque fragment devient un tour (« a » puis « a 2 s » puis « m »). C'est le terrain où
+ * lettres, et chaque fragment devient un tour (« a » puis « o 2 l » puis « m »). C'est le terrain où
  * une lettre se perd ou se recolle.
  */
 import { tokenize } from './tokens';

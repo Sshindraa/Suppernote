@@ -325,17 +325,17 @@ describe('tour structuré (canary)', () => {
   it('conserve le contrôle des lettres sur une relecture après disponibilité', async () => {
     const { session, mgr, outputs } = fixture();
     session.structuredTurn = { ...createStructuredTurnState(), lastAwaiting: 'customerName' };
-    const draft = { date: TOMORROW, time: '20:00', partySize: 4, customerName: 'ASSAM' };
+    const draft = { date: TOMORROW, time: '20:00', partySize: 4, customerName: 'OLLON' };
     outputs.push(
       turn({ draft, action: 'check_availability' }),
-      turn({ draft, awaiting: 'customerNameConfirmation', say: 'Assam, est-ce bien cela ?' }),
+      turn({ draft, awaiting: 'customerNameConfirmation', say: 'Ollon, est-ce bien cela ?' }),
     );
-    await processTranscriptStreaming(session, 'A S S A M', mgr);
+    await processTranscriptStreaming(session, 'O L L O N', mgr);
     expect(vi.mocked(mgr.streamStructuredCompletion).mock.calls[1][2]).toMatchObject({
       json_schema: { name: 'voice_action_reply' },
     });
-    expect(spoken().join(' ')).not.toContain('Assam,');
-    expect(spoken().join(' ')).toContain('A, S, S, A, M');
+    expect(spoken().join(' ')).not.toContain('Ollon,');
+    expect(spoken().join(' ')).toContain('O, L, L, O, N');
     expect(mgr.createReservationFromConversation).not.toHaveBeenCalled();
   });
 
@@ -863,92 +863,92 @@ describe('tour structuré (canary)', () => {
       const { session, mgr, outputs } = askingName();
       outputs.push(
         turn({
-          draft: named('HOUET DIMANCHE'),
+          draft: named('BOUEL DIMANCHE'),
           awaiting: 'customerNameConfirmation',
-          say: 'Je répète : HOUET DIMANCHE, c’est bien ça ?',
+          say: 'Je répète : BOUEL DIMANCHE, c’est bien ça ?',
         }),
         turn({
-          draft: named('HOUET'),
+          draft: named('BOUEL'),
           awaiting: 'customerNameConfirmation',
-          say: 'Donc H, O, U, E, T. C’est bien ça ?',
+          say: 'Donc B, O, U, E, L. C’est bien ça ?',
         }),
       );
 
-      await processTranscriptStreaming(session, 'h o u e t dimanche', mgr);
+      await processTranscriptStreaming(session, 'b o u e l dimanche', mgr);
 
       expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(2);
-      expect(secondPassContext(mgr)).toContain('customerName = « HOUET »');
+      expect(secondPassContext(mgr)).toContain('customerName = « BOUEL »');
       expect(spoken().join(' ')).not.toContain('DIMANCHE');
-      expect(spoken().join(' ')).toContain('H, O, U, E, T');
-      expect(session.structuredTurn?.draft.customerName).toBe('HOUET');
+      expect(spoken().join(' ')).toContain('B, O, U, E, L');
+      expect(session.structuredTurn?.draft.customerName).toBe('BOUEL');
     });
 
     it('se tait aussi quand le modèle écrit un autre nom que les lettres épelées, sans mot collé', async () => {
       const { session, mgr, outputs } = askingName();
       outputs.push(
         turn({
-          draft: named('Hoët'),
+          draft: named('Boël'),
           awaiting: 'customerNameConfirmation',
-          say: 'Je répète : Hoët, c’est bien ça ?',
+          say: 'Je répète : Boël, c’est bien ça ?',
         }),
         turn({
-          draft: named('HOUET'),
+          draft: named('BOUEL'),
           awaiting: 'customerNameConfirmation',
-          say: 'Donc H, O, U, E, T. C’est bien ça ?',
+          say: 'Donc B, O, U, E, L. C’est bien ça ?',
         }),
       );
 
-      await processTranscriptStreaming(session, 'hoët h o u e t', mgr);
+      await processTranscriptStreaming(session, 'boël b o u e l', mgr);
 
       expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(2);
-      expect(secondPassContext(mgr)).toContain('customerName = « Houet »');
-      expect(spoken().join(' ')).not.toContain('Hoët');
-      expect(spoken().join(' ')).toContain('H, O, U, E, T');
-      expect(session.structuredTurn?.draft.customerName).toBe('HOUET');
+      expect(secondPassContext(mgr)).toContain('customerName = « Bouel »');
+      expect(spoken().join(' ')).not.toContain('Boël');
+      expect(spoken().join(' ')).toContain('B, O, U, E, L');
+      expect(session.structuredTurn?.draft.customerName).toBe('BOUEL');
     });
 
     it('ne dit jamais une relecture sans la lettre épelée quand la seconde passe garde le mot reconnu (appel 8f254faa)', async () => {
       const { session, mgr, outputs } = askingName();
       outputs.push(
         turn({
-          draft: named('HOËT'),
+          draft: named('BOËL'),
           awaiting: 'customerNameConfirmation',
-          say: 'Je relis : H, O, U, E, T. C’est bien ça ?',
+          say: 'Je relis : B, O, U, E, L. C’est bien ça ?',
         }),
         turn({
-          draft: named('HOËT'),
+          draft: named('BOËL'),
           awaiting: 'customerNameConfirmation',
-          say: 'Je relis : H, O, E, T. C’est bien ça ?',
+          say: 'Je relis : B, O, E, L. C’est bien ça ?',
         }),
       );
 
-      await processTranscriptStreaming(session, 'c’est au nom de hoët h o u e t', mgr);
+      await processTranscriptStreaming(session, 'c’est au nom de boël b o u e l', mgr);
 
-      expect(spoken().join(' ')).not.toContain('H, O, E, T');
-      expect(spoken().join(' ')).toContain('H, O, U, E, T');
-      expect(session.structuredTurn?.draft.customerName).toBe('HOUET');
+      expect(spoken().join(' ')).not.toContain('B, O, E, L');
+      expect(spoken().join(' ')).toContain('B, O, U, E, L');
+      expect(session.structuredTurn?.draft.customerName).toBe('BOUEL');
     });
 
     it('vérifie la relecture contre le nom retenu quand la seconde passe renvoie un brouillon sans nom (appel 8f254faa)', async () => {
       const { session, mgr, outputs } = askingName();
       outputs.push(
         turn({
-          draft: named('HOËT'),
+          draft: named('BOËL'),
           awaiting: 'customerNameConfirmation',
-          say: 'Je relis : H, O, U, E, T. C’est bien ça ?',
+          say: 'Je relis : B, O, U, E, L. C’est bien ça ?',
         }),
         turn({
           draft: named(''),
           awaiting: 'customerNameConfirmation',
-          say: 'Je relis : H, O, E, T. C’est bien ça ?',
+          say: 'Je relis : B, O, E, L. C’est bien ça ?',
         }),
       );
 
-      await processTranscriptStreaming(session, 'c’est au nom de hoët h o u e t', mgr);
+      await processTranscriptStreaming(session, 'c’est au nom de boël b o u e l', mgr);
 
-      expect(spoken().join(' ')).not.toContain('H, O, E, T');
-      expect(spoken().join(' ')).toContain('H, O, U, E, T');
-      expect(session.structuredTurn?.draft.customerName).toBe('HOUET');
+      expect(spoken().join(' ')).not.toContain('B, O, E, L');
+      expect(spoken().join(' ')).toContain('B, O, U, E, L');
+      expect(session.structuredTurn?.draft.customerName).toBe('BOUEL');
     });
 
     it.each(['open', 'customerName'] as const)(
@@ -957,21 +957,21 @@ describe('tour structuré (canary)', () => {
         const { session, mgr, outputs } = askingName();
         outputs.push(
           turn({
-            draft: named('HOËT'),
+            draft: named('BOËL'),
             awaiting: 'customerNameConfirmation',
-            say: 'Je relis : H, O, U, E, T. C’est bien ça ?',
+            say: 'Je relis : B, O, U, E, L. C’est bien ça ?',
           }),
           turn({
-            draft: named('HOUET'),
+            draft: named('BOUEL'),
             awaiting,
-            say: 'Je relis : H, O, E, T. C’est bien ça ?',
+            say: 'Je relis : B, O, E, L. C’est bien ça ?',
           }),
         );
 
-        await processTranscriptStreaming(session, 'c’est au nom de hoët h o u e t', mgr);
+        await processTranscriptStreaming(session, 'c’est au nom de boël b o u e l', mgr);
 
-        expect(spoken().join(' ')).not.toContain('H, O, E, T');
-        expect(spoken().join(' ')).toContain('H, O, U, E, T');
+        expect(spoken().join(' ')).not.toContain('B, O, E, L');
+        expect(spoken().join(' ')).toContain('B, O, U, E, L');
       },
     );
 
@@ -979,16 +979,16 @@ describe('tour structuré (canary)', () => {
       const { session, mgr, outputs } = askingName();
       outputs.push(
         turn({
-          draft: named('HOUET'),
+          draft: named('BOUEL'),
           awaiting: 'customerNameConfirmation',
-          say: 'Donc H, O, U, E, T. C’est bien ça ?',
+          say: 'Donc B, O, U, E, L. C’est bien ça ?',
         }),
       );
 
-      await processTranscriptStreaming(session, 'h o u e t', mgr);
+      await processTranscriptStreaming(session, 'b o u e l', mgr);
 
       expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(1);
-      expect(spoken().join(' ')).toContain('H, O, U, E, T');
+      expect(spoken().join(' ')).toContain('B, O, U, E, L');
     });
 
     it('ne se déclenche pas hors d’une épellation attendue', async () => {
@@ -1188,11 +1188,11 @@ describe('tour structuré (canary)', () => {
           content: string;
         }>,
       ).content;
-    /** L'agent vient de relire « H, O, U, T » (le E de « houet » avait été perdu). */
+    /** L'agent vient de relire « B, O, U, L » (le E de « bouel » avait été perdu). */
     const afterReadBack = () => {
       const fx = fixture();
       const state = createStructuredTurnState();
-      state.draft = named('HOUT');
+      state.draft = named('BOUL');
       state.lastAwaiting = 'customerNameConfirmation';
       fx.session.structuredTurn = state;
       return fx;
@@ -1202,77 +1202,77 @@ describe('tour structuré (canary)', () => {
       const { session, mgr, outputs } = afterReadBack();
       outputs.push(
         turn({
-          draft: named('HOUTET'),
+          draft: named('BOULET'),
           awaiting: 'customerNameConfirmation',
-          say: 'Donc H, O, U, T, E, T. C’est bien ça ?',
+          say: 'Donc B, O, U, L, E, T. C’est bien ça ?',
         }),
         turn({
-          draft: named('HOUET'),
+          draft: named('BOUEL'),
           awaiting: 'customerNameConfirmation',
-          say: 'Donc H, O, U, E, T. C’est bien ça ?',
+          say: 'Donc B, O, U, E, L. C’est bien ça ?',
         }),
       );
 
-      await processTranscriptStreaming(session, 'e t', mgr);
+      await processTranscriptStreaming(session, 'e l', mgr);
 
       expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(2);
-      expect(secondPassContext(mgr)).toContain('customerName = « HOUET »');
+      expect(secondPassContext(mgr)).toContain('customerName = « BOUEL »');
       expect(spoken().join(' ')).not.toContain('T, E, T');
-      expect(spoken().join(' ')).toContain('H, O, U, E, T');
-      expect(session.structuredTurn?.draft.customerName).toBe('HOUET');
+      expect(spoken().join(' ')).toContain('B, O, U, E, L');
+      expect(session.structuredTurn?.draft.customerName).toBe('BOUEL');
     });
 
     it('aligne aussi quand le modèle doute et ne change rien : le nom lu est le bon', async () => {
       const { session, mgr, outputs } = afterReadBack();
       outputs.push(
         turn({
-          draft: named('HOUT'),
+          draft: named('BOUL'),
           awaiting: 'customerNameConfirmation',
           interpretation: 'unclear',
           understanding: 'doubtful',
           say: 'Pardon, pouvez-vous épeler le nom ?',
         }),
         turn({
-          draft: named('HOUET'),
+          draft: named('BOUEL'),
           awaiting: 'customerNameConfirmation',
-          say: 'Donc H, O, U, E, T. C’est bien ça ?',
+          say: 'Donc B, O, U, E, L. C’est bien ça ?',
         }),
       );
 
-      await processTranscriptStreaming(session, 'e t', mgr);
+      await processTranscriptStreaming(session, 'e l', mgr);
 
       expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(2);
       expect(spoken().join(' ')).not.toContain('pouvez-vous épeler');
-      expect(session.structuredTurn?.draft.customerName).toBe('HOUET');
+      expect(session.structuredTurn?.draft.customerName).toBe('BOUEL');
     });
 
     it('ne se déclenche pas quand le modèle a déjà le bon nom', async () => {
       const { session, mgr, outputs } = afterReadBack();
       outputs.push(
         turn({
-          draft: named('HOUET'),
+          draft: named('BOUEL'),
           awaiting: 'customerNameConfirmation',
-          say: 'Donc H, O, U, E, T. C’est bien ça ?',
+          say: 'Donc B, O, U, E, L. C’est bien ça ?',
         }),
       );
 
-      await processTranscriptStreaming(session, 'e t', mgr);
+      await processTranscriptStreaming(session, 'e l', mgr);
 
       expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(1);
-      expect(session.structuredTurn?.draft.customerName).toBe('HOUET');
+      expect(session.structuredTurn?.draft.customerName).toBe('BOUEL');
     });
 
     it('laisse le modèle quand la phrase n’est pas faite que de lettres', async () => {
       const { session, mgr, outputs } = afterReadBack();
       outputs.push(
         turn({
-          draft: named('HOUTET'),
+          draft: named('BOULET'),
           awaiting: 'customerNameConfirmation',
-          say: 'Donc H, O, U, T, E, T. C’est bien ça ?',
+          say: 'Donc B, O, U, L, E, T. C’est bien ça ?',
         }),
       );
 
-      await processTranscriptStreaming(session, 'non e t', mgr);
+      await processTranscriptStreaming(session, 'non e l', mgr);
 
       expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(1);
     });
@@ -1453,7 +1453,7 @@ describe('tour structuré (canary)', () => {
 
   it('envoie le nom à la voix en casse de nom propre, et les lettres relues telles quelles (appel 935ff343)', async () => {
     const { session, mgr, outputs } = fixture();
-    const draft = { date: TOMORROW, time: '21:00', partySize: 3, customerName: 'HOUET' };
+    const draft = { date: TOMORROW, time: '21:00', partySize: 3, customerName: 'BOUEL' };
     session.structuredTurn = {
       ...createStructuredTurnState(),
       draft,
@@ -1465,15 +1465,15 @@ describe('tour structuré (canary)', () => {
         interpretation: 'affirmation',
         draft,
         awaiting: 'confirmation',
-        say: 'Je récapitule : une table pour 3 à 21 heures, au nom de HOUET. Je peux réserver ?',
+        say: 'Je récapitule : une table pour 3 à 21 heures, au nom de BOUEL. Je peux réserver ?',
       }),
     );
 
     await processTranscriptStreaming(session, 'c’est parfait', mgr);
 
     const voice = spoken().join(' ');
-    expect(voice).toContain('au nom de Houet');
-    expect(voice).not.toContain('HOUET');
+    expect(voice).toContain('au nom de Bouel');
+    expect(voice).not.toContain('BOUEL');
   });
 
   it('reprend le texte Ink anticipé après une partielle Deepgram différente, sans parler avant le final', async () => {
@@ -2429,20 +2429,20 @@ describe('tour structuré (canary)', () => {
         fx.session.structuredTurn = state;
         fx.outputs.push(
           turn({
-            draft: { date: TOMORROW, time: '12:30', partySize: 5, customerName: 'ASSAMM' },
+            draft: { date: TOMORROW, time: '12:30', partySize: 5, customerName: 'OLLONN' },
             awaiting: 'customerNameConfirmation',
-            say: "Donc Assamm, avec deux s et deux m. C'est bien ça ?",
+            say: "Donc Ollonn, avec deux l et deux n. C'est bien ça ?",
           }),
           turn({
-            draft: { date: TOMORROW, time: '12:30', partySize: 5, customerName: 'ASSAMM' },
+            draft: { date: TOMORROW, time: '12:30', partySize: 5, customerName: 'OLLONN' },
             awaiting: 'customerNameConfirmation',
-            say: "Donc A, S, S, A, M, M. C'est bien ça ?",
+            say: "Donc O, L, L, O, N, N. C'est bien ça ?",
           }),
         );
-        await processTranscriptStreaming(fx.session, 'a 2 s a 2 m', fx.mgr);
+        await processTranscriptStreaming(fx.session, 'o 2 l o 2 n', fx.mgr);
 
-        expect(pushed().join(' ')).not.toContain('Assamm');
-        expect(pushed()).not.toContain('Donc Assamm,');
+        expect(pushed().join(' ')).not.toContain('Ollonn');
+        expect(pushed()).not.toContain('Donc Ollonn,');
       });
 
       it('« question seule » actif : la phrase retirée n’est pas entamée', async () => {
@@ -2580,18 +2580,18 @@ describe('relecture du nom : les lettres isolées, vérifiées par le code (appe
     const { session, mgr, outputs } = askingName();
     outputs.push(
       turn({
-        draft: named('ASSAMM'),
+        draft: named('OLLONN'),
         awaiting: 'customerNameConfirmation',
-        say: "Je note A, S, S, A, M, M. C'est bien ça ?",
+        say: "Je note O, L, L, O, N, N. C'est bien ça ?",
       }),
     );
 
-    // « a deux s a deux m » : le nom ASSAMM, épelé avec deux lettres doublées.
-    await processTranscriptStreaming(session, 'a 2 s a 2 m', mgr);
+    // « o deux l o deux n » : le nom OLLONN, épelé avec deux lettres doublées.
+    await processTranscriptStreaming(session, 'o 2 l o 2 n', mgr);
 
     expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(1);
-    expect(spoken().join(' ')).toContain('A, S, S, A, M, M');
-    expect(session.history.at(-1)?.content).toContain('A, S, S, A, M, M');
+    expect(spoken().join(' ')).toContain('O, L, L, O, N, N');
+    expect(session.history.at(-1)?.content).toContain('O, L, L, O, N, N');
     expect(session.structuredTurn?.lastAwaiting).toBe('customerNameConfirmation');
   });
 
@@ -2599,44 +2599,44 @@ describe('relecture du nom : les lettres isolées, vérifiées par le code (appe
     const { session, mgr, outputs } = askingName();
     outputs.push(
       turn({
-        draft: named('ASSAMM'),
+        draft: named('OLLONN'),
         awaiting: 'customerNameConfirmation',
-        say: "Donc Assamm, avec deux s et deux m. C'est bien ça ?",
+        say: "Donc Ollonn, avec deux l et deux n. C'est bien ça ?",
       }),
       turn({
-        draft: named('ASSAMM'),
+        draft: named('OLLONN'),
         awaiting: 'customerNameConfirmation',
-        say: "Donc A, S, S, A, M, M. C'est bien ça ?",
+        say: "Donc O, L, L, O, N, N. C'est bien ça ?",
       }),
     );
 
-    await processTranscriptStreaming(session, 'a 2 s a 2 m', mgr);
+    await processTranscriptStreaming(session, 'o 2 l o 2 n', mgr);
 
     expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(2);
     const fact = contextOf(mgr, 1);
-    expect(fact).toContain('« ASSAMM »');
-    expect(fact).toContain('"letter":"S","count":2');
+    expect(fact).toContain('« OLLONN »');
+    expect(fact).toContain('"letter":"L","count":2');
     const said = spoken().join(' ');
     expect(said).not.toContain('avec deux s');
-    expect(said).toContain('A, S, S, A, M, M');
+    expect(said).toContain('O, L, L, O, N, N');
   });
 
-  it('refuse aussi « A, deux S, A, deux M » : une lettre doublée doit s’écrire deux fois', async () => {
+  it('refuse aussi « O, deux L, O, deux N » : une lettre doublée doit s’écrire deux fois', async () => {
     const { session, mgr, outputs } = askingName();
     outputs.push(
       turn({
-        draft: named('ASSAMM'),
+        draft: named('OLLONN'),
         awaiting: 'customerNameConfirmation',
-        say: "Donc A, deux S, A, deux M. C'est bien ça ?",
+        say: "Donc O, deux L, O, deux N. C'est bien ça ?",
       }),
       turn({
-        draft: named('ASSAMM'),
+        draft: named('OLLONN'),
         awaiting: 'customerNameConfirmation',
-        say: "Donc A, S, S, A, M, M. C'est bien ça ?",
+        say: "Donc O, L, L, O, N, N. C'est bien ça ?",
       }),
     );
 
-    await processTranscriptStreaming(session, 'a 2 s a 2 m', mgr);
+    await processTranscriptStreaming(session, 'o 2 l o 2 n', mgr);
 
     expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(2);
     expect(spoken().join(' ')).not.toContain('deux S');
@@ -2645,63 +2645,63 @@ describe('relecture du nom : les lettres isolées, vérifiées par le code (appe
   it('dit seulement les lettres quand le second passage ne les porte toujours pas', async () => {
     const { session, mgr, outputs } = askingName();
     const wrong = turn({
-      draft: named('ASSAMM'),
+      draft: named('OLLONN'),
       awaiting: 'customerNameConfirmation',
-      say: "Donc Assamm, avec deux s et deux m. C'est bien ça ?",
+      say: "Donc Ollonn, avec deux l et deux n. C'est bien ça ?",
     });
     outputs.push(wrong, wrong);
 
-    await processTranscriptStreaming(session, 'a 2 s a 2 m', mgr);
+    await processTranscriptStreaming(session, 'o 2 l o 2 n', mgr);
 
     expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(2);
-    expect(spoken()).toEqual(['A, S, S, A, M, M']);
+    expect(spoken()).toEqual(['O, L, L, O, N, N']);
     expect(session.structuredTurn?.lastAwaiting).toBe('customerNameConfirmation');
-    expect(session.structuredTurn?.draft.customerName).toBe('ASSAMM');
+    expect(session.structuredTurn?.draft.customerName).toBe('OLLONN');
   });
 
   it('met les lettres du nom déjà retenu dans l’ÉTAT VÉRIFIÉ du premier passage', async () => {
     const { session, mgr, outputs } = fixture();
     const state = createStructuredTurnState();
-    state.draft = named('ASSAMM');
+    state.draft = named('OLLONN');
     state.lastAwaiting = 'customerNameConfirmation';
     session.structuredTurn = state;
     outputs.push(
       turn({
-        draft: named('ASSAM'),
+        draft: named('OLLON'),
         awaiting: 'customerNameConfirmation',
-        say: "Je corrige : A, S, S, A, M. C'est bien ça ?",
+        say: "Je corrige : O, L, L, O, N. C'est bien ça ?",
       }),
     );
 
     await processTranscriptStreaming(session, 'non un seul m', mgr);
 
     expect(contextOf(mgr, 0)).toContain(
-      '"nameLetters":[{"letter":"A","count":1},{"letter":"S","count":2}',
+      '"nameLetters":[{"letter":"O","count":1},{"letter":"L","count":2}',
     );
     // Le nom change à ce tour : la relecture porte les lettres du NOUVEAU nom.
     expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(1);
-    expect(session.structuredTurn?.draft.customerName).toBe('ASSAM');
-    expect(spoken().join(' ')).toContain('A, S, S, A, M');
+    expect(session.structuredTurn?.draft.customerName).toBe('OLLON');
+    expect(spoken().join(' ')).toContain('O, L, L, O, N');
   });
 
   it('ne retient pas une phrase qui ne relit pas le nom (aucune confirmation d’orthographe)', async () => {
     const { session, mgr, outputs } = fixture();
     const state = createStructuredTurnState();
-    state.draft = named('HOUET');
+    state.draft = named('BOUEL');
     state.lastAwaiting = 'confirmation';
     session.structuredTurn = state;
     outputs.push(
       turn({
-        draft: named('HOUET'),
+        draft: named('BOUEL'),
         awaiting: 'confirmation',
-        say: 'Je réserve pour Houet, on est bon ?',
+        say: 'Je réserve pour Bouel, on est bon ?',
       }),
     );
 
     await processTranscriptStreaming(session, 'oui', mgr);
 
     expect(mgr.streamStructuredCompletion).toHaveBeenCalledTimes(1);
-    expect(spoken().join(' ')).toContain('Houet');
+    expect(spoken().join(' ')).toContain('Bouel');
   });
 });
 

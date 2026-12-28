@@ -64,7 +64,7 @@ Déclenchement : « Telnyx recording stored privately » (ou la reprise `recover
    ou un nombre sont un **signal fort** ; deux oreilles qui s'accordent contre le direct disent que le
    direct s'est probablement trompé.
 3. **La bouche** : texte envoyé à la synthèse contre la piste agent. C'est ce qui trouve « deux
-   secondes et deux mètres » et « H… Huey ». Une réplique coupée par une interruption est marquée.
+   secondes et deux mètres » et « H… Buel ». Une réplique coupée par une interruption est marquée.
 4. **Les silences** de plus de 1,5 s (ni l'appelant ni l'agent ne parle, mesuré à l'énergie), avec leur
    cause tirée des journaux : verdict « inachevé » du juge, pause d'épellation, garde-fou, second
    passage, ou le composant de délai le plus long (fin de tour, modèle, synthèse).
@@ -77,8 +77,8 @@ Déclenchement : « Telnyx recording stored privately » (ou la reprise `recover
    le moteur entend deux fois la même chose, contre ce que dit l'appelant (erreur d'oreille
    systématique probable). Comparaison de suites de lettres uniquement (jetons d'un seul caractère,
    au moins trois) ; le refus se lit dans la nouvelle épellation, pas dans « non ». Sur les 4 appels de
-   validation : détecté sur 3ba7c66f (« a 2 s a m » relu puis épelé trois fois), **pas sur 8043662c**,
-   où les deux épellations diffèrent d'une lettre (« a 2 s 2 m » puis « a 2 s a 2 m »). Une tolérance
+   validation : détecté sur 3ba7c66f (« o 2 l o n » relu puis épelé trois fois), **pas sur 8043662c**,
+   où les deux épellations diffèrent d'une lettre (« o 2 l 2 n » puis « o 2 l o 2 n »). Une tolérance
    d'une lettre le rattraperait mais ferait aussi remonter des épellations réellement corrigées : non
    retenue sans mesure sur de vrais rapports.
 6. **Les garde-fous** : `phrase_dropped`, relecture de nom refusée, action refusée, mots retirés par le
@@ -151,8 +151,8 @@ facture). Mesuré sur 4 appels de 47 à 96 s : **0,0097 à 0,0208 $ par appel, 0
   « h » isolé peut passer pour une lettre. Une divergence portée par Whisper seul est un indice, pas une
   preuve. Whisper indisponible : le rapport se fait à deux oreilles et le dit.
 - **Erreur commune aux moteurs.** Si le direct, Nova-3 et Whisper se trompent de la même façon, le
-  rapport ne le voit pas (voir 8043662c, « A, M » entendu « a deux m » par les trois).
-- **Noms propres.** « Assamm » est entendu « hassam » sur la piste agent : écart de faible gravité, pas
+  rapport ne le voit pas (voir 8043662c, « A, M » entendu « o deux n » par les trois).
+- **Noms propres.** « Ollonn » est entendu « hollon » sur la piste agent : écart de faible gravité, pas
   une faute de prononciation avérée.
 - **Décodeur MP3.** `mpg123-decoder` : l'enveloppe est MIT, mais le WASM embarque mpg123 (LGPL-2.1).
   Usage côté serveur, sans redistribution : aucune obligation de publication. À revoir si le code
@@ -164,8 +164,8 @@ Rapport généré sur les appels déjà enregistrés (tous Chez Suppernote), jou
 
 | Appel    | Défaut connu                                                    | Résultat                                                                                                                                                                                    |
 | -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 8043662c | « deux secondes et deux mètres » dans la relecture              | **Trouvé** (bouche, 2 relectures, gravité 100). « A, M » entendu « a deux m » par les trois oreilles : **raté**.                                                                            |
-| 935ff343 | « H… Huey » au récapitulatif ; relecture H, O, U, E, T correcte | **Trouvé** (« HOUET » entendu « h huey »). La relecture correcte n'est pas signalée.                                                                                                        |
+| 8043662c | « deux secondes et deux mètres » dans la relecture              | **Trouvé** (bouche, 2 relectures, gravité 100). « A, M » entendu « o deux n » par les trois oreilles : **raté**.                                                                            |
+| 935ff343 | « H… Buel » au récapitulatif ; relecture B, O, U, E, L correcte | **Trouvé** (« BOUEL » entendu « h buel »). La relecture correcte n'est pas signalée.                                                                                                        |
 | 03b19223 | 2,98 s après un verdict « inachevé » ; abandon à 7              | **Trouvés** : 2,98 s, cause `judge_incomplete`, l'appelant n'a pas repris ; abandon signalé avec « on fera 7 » → « plus de table pour 7 ».                                                  |
 | 3ba7c66f | « a » perdu pendant l'interruption, segment recollé             | **Trouvés** : « m » entendu « a m » par les deux oreilles (le « a » perdu), « a » seul que personne n'a entendu (le segment recollé), épellation en 4 tours, interruption réelle à 68,27 s. |
 

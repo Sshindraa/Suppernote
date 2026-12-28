@@ -8,16 +8,16 @@ describe('findSplitSpellings', () => {
     const result = findSplitSpellings([
       turn('t1', 'ce serait bien au nom de non non'),
       turn('t2', 'a'),
-      turn('t3', 'a 2 s'),
+      turn('t3', 'o 2 l'),
       turn('t4', 'm'),
       turn('t5', 'oui'),
     ]);
-    expect(result).toEqual([{ turnIds: ['t2', 't3', 't4'], texts: ['a', 'a 2 s', 'm'] }]);
+    expect(result).toEqual([{ turnIds: ['t2', 't3', 't4'], texts: ['a', 'o 2 l', 'm'] }]);
   });
 
   it('ne signale pas un seul tour fait de lettres', () => {
     expect(
-      findSplitSpellings([turn('t1', 'bonjour'), turn('t2', 'a 2 s a m'), turn('t3', 'oui')]),
+      findSplitSpellings([turn('t1', 'bonjour'), turn('t2', 'o 2 l o n'), turn('t3', 'oui')]),
     ).toEqual([]);
   });
 
@@ -26,7 +26,7 @@ describe('findSplitSpellings', () => {
   });
 
   it('ignore les tours vides entre deux fragments', () => {
-    const result = findSplitSpellings([turn('t1', 'a 2 s'), turn('t2', ''), turn('t3', 'm')]);
+    const result = findSplitSpellings([turn('t1', 'o 2 l'), turn('t2', ''), turn('t3', 'm')]);
     expect(result).toHaveLength(1);
     expect(result[0].turnIds).toEqual(['t1', 't3']);
   });

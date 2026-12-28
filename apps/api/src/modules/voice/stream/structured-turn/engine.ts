@@ -943,7 +943,7 @@ export async function runStructuredTurn(
         const readbackPass = actionResult !== undefined && actionResult === pendingNameFact;
         if (awaitingNow === 'customerNameConfirmation' || readbackPass) {
           // Brouillon sans nom (seconde passe qui ne le répète pas, appel 8f254faa) : la relecture se vérifie
-          // quand même, contre le nom déjà retenu. Sinon « H, O, E, T » passait pour « HOUET ».
+          // quand même, contre le nom déjà retenu. Sinon « B, O, E, L » passait pour « BOUEL ».
           const streamed = afterAction
             ? replyDraft.customerName
             : parseStreamedCustomerName(extractor.raw);
@@ -1473,7 +1473,7 @@ export async function runStructuredTurn(
         changedFields: reapplied.changed.join(',') || null,
         rejectedFields: reapplied.rejected.join(',') || null,
       });
-      // Seconde passe (appel 8f254faa : relecture « H, O, E, T » alors que le premier passage disait « H, O, U, E, T ») :
+      // Seconde passe (appel 8f254faa : relecture « B, O, E, L » alors que le premier passage disait « B, O, U, E, L ») :
       // ce que le code lui a demandé, ce que le modèle a produit, et ce qui a vraiment été dit.
       logVoiceDebugText(session, 'structured_output_pass2', {
         transcript,

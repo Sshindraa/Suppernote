@@ -147,9 +147,9 @@ describe('prosodie TTS', () => {
   });
 
   it('ne lit pas « Monsieur » pour un M épelé en fin de relecture', () => {
-    // Audit de lecture du 16/10/2026 : « A, S, S, A, M, M. C'est bien ça ? » devenait « M, Monsieur C'est… ».
-    expect(cleanTextForTts("Je note A, S, S, A, M, M. C'est bien ça ?")).toBe(
-      "Je note A, S, S, A, M, M. C'est bien ça ?",
+    // Audit de lecture du 16/10/2026 : « O, L, L, O, N, N. C'est bien ça ? » devenait « M, Monsieur C'est… ».
+    expect(cleanTextForTts("Je note O, L, L, O, N, N. C'est bien ça ?")).toBe(
+      "Je note O, L, L, O, N, N. C'est bien ça ?",
     );
     expect(cleanTextForTts('M. Dupont, à samedi.')).toBe('Monsieur Dupont, à samedi.');
     expect(cleanTextForTts('Bonjour M. Dupont.')).toBe('Bonjour Monsieur Dupont.');

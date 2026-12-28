@@ -651,10 +651,10 @@ const SPELLING_MAX_HOLD_MS = 3_000;
 const SPELLING_RECHECK_MS = 100;
 
 /**
- * Appel 8e7b1db1 : « Houët, H-O-U-E-T » arrivait en deux segments (« …wet h » puis « o u e t »). La
+ * Appel 8e7b1db1 : « Houët, B-O-U-E-L » arrivait en deux segments (« …wet h » puis « o u e l »). La
  * reconnaissance met environ 1 s à produire le texte des lettres : la pause fixe de 600 ms expirait
  * pendant que l'appelant épelait encore, le premier segment partait seul (jugé douteux, donc jeté,
- * avec son « h ») et le suivant ne portait plus que « o u e t ». Ici l'audio entrant tranche : tant
+ * avec son « h ») et le suivant ne portait plus que « o u e l ». Ici l'audio entrant tranche : tant
  * que de la voix est reçue, ou qu'un texte suivant est annoncé, le segment retenu attend.
  */
 function spellingContinuationExpected(
@@ -694,7 +694,7 @@ function isSpellingTurn(session: CallSession, transcript: string): boolean {
  * Un segment d'épellation est retenu et le nouveau texte est lui aussi fait de lettres : c'est la suite de la même
  * épellation, que le dialogue attende encore le nom ou non. Appel 3ba7c66f : le modèle avait répondu sans attendre
  * le nom (doute), `isSpellingTurn` était faux, et le « a » qui interrompait l'agent partait seul AVANT le segment
- * retenu (« a 2 s »), puis était écarté par lui. Structurel : aucune liste de mots.
+ * retenu (« o 2 l »), puis était écarté par lui. Structurel : aucune liste de mots.
  */
 function continuesHeldSpelling(session: CallSession, transcript: string): boolean {
   const held = session.pendingSttEndOfTurn;
@@ -1459,7 +1459,7 @@ export function deepgramShortStallFinalizeMs(env: NodeJS.ProcessEnv = process.en
 
 /**
  * Épellation lettre par lettre : la plupart des mots sont des lettres isolées
- * (« h o u e t », « a 2 k i f »). Structurel, sans liste de mots : « c'est ça » n'en est pas.
+ * (« b o u e l », « a 2 k i f »). Structurel, sans liste de mots : « c'est ça » n'en est pas.
  */
 export function looksLikeSpelledLetters(transcript: string): boolean {
   const tokens = transcript
@@ -1483,7 +1483,7 @@ export function deepgramSilenceGuardMs(env: NodeJS.ProcessEnv = process.env): nu
 
 /**
  * Silence réel exigé avant une fin de tour forcée PENDANT UNE ÉPELLATION. Les pauses entre deux groupes de
- * lettres durent souvent plus d'une seconde (appel 8043662c : « …assam un » jugé fini à 428 ms de silence, le « a »
+ * lettres durent souvent plus d'une seconde (appel 8043662c : « …ollon un » jugé fini à 428 ms de silence, le « a »
  * suivant perdu ; appel 3ba7c66f : « a 2 » finalisé par la partielle figée à 360 ms). 0 : la garde normale.
  */
 export function deepgramSpellingSilenceGuardMs(env: NodeJS.ProcessEnv = process.env): number {

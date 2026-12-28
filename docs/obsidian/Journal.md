@@ -4657,3 +4657,7 @@ Le worker de campagnes rappelle `checkRecipientEligibility` par lot de 25 (règl
 ## 2026-12-28 — Marketing : stabilisation avant l’essai (PR 939, brouillon)
 
 Réservations relues par destinataire avant chaque envoi (déplacées ou rétablies comprises), suspension après 3 échecs fournisseur d’affilée, envoi interrompu clos après 15 min, fin d’envoi datée de sa fin. Matrice des pannes, livraison et mesures : `docs/studio/10-STABILISATION-PILOTE.md`. Fusionner 939 = mise en production (envois fermés).
+
+## 2026-12-28 — Marketing : recette de staging de la PR 939
+
+Branche déployée sur staging seul (20bf9aab), parcours rejoué envois fermés, prérequis lus en états. Manque pour un premier e-mail : restaurant pilote, adresses de test dans les deux listes (liste générale figée par PM2), client d’essai, webhook Resend. Procédure : `docs/studio/11-PREMIER-ENVOI-STAGING.md`.

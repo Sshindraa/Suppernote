@@ -852,6 +852,7 @@ describe('marketing control plane routes', () => {
         restaurant: { name: 'Chez Suppernote', slug: 'chez-suppernote' },
       } as never);
       vi.mocked(db.campaignAudienceMember.findMany).mockResolvedValue([]);
+      vi.mocked(db.marketingCampaignVisual.findUnique).mockResolvedValue(null);
       vi.mocked(db.restaurant.findUnique).mockResolvedValue({
         plan: 'PRO',
         name: 'Chez Suppernote',
@@ -872,6 +873,30 @@ describe('marketing control plane routes', () => {
         }),
       );
       expect(db.campaignMessage.createMany).not.toHaveBeenCalled();
+    });
+
+    it('porte la photo et le logo de l’envoi, et salue sans nom quand il manque', async () => {
+      vi.mocked(db.marketingCampaignVisual.findUnique).mockResolvedValue({
+        photoDataUrl: 'data:image/jpeg;base64,AAAA',
+        house: {
+          shape: 'feuille',
+          accent: '#111111',
+          paper: '#ffffff',
+          name: 'Chez Suppernote',
+          signature: '',
+          headline: '',
+          day: '',
+          logo: 'data:image/png;base64,BBBB',
+        },
+      } as never);
+      expect((await (await getApp()).inject(request)).statusCode).toBe(200);
+      const [mail] = vi.mocked(sendEmail).mock.calls[0] as never as [
+        { html: string; attachments: { contentId: string }[] },
+      ];
+      expect(mail.attachments.map(({ contentId }) => contentId)).toEqual(['photo', 'logo']);
+      expect(mail.html).toContain('cid:photo');
+      expect(mail.html).toContain('cid:logo');
+      expect(mail.html).not.toMatch(/client de démonstration|bonjour client/i);
     });
 
     it('ne part pas quand les envois sont coupés', async () => {
@@ -1386,6 +1411,25 @@ describe('remplissage de service (routes)', () => {
       expect(response.statusCode).toBe(403);
     }
     expect(previewServiceFill).not.toHaveBeenCalled();
+  });
+
+  it('sert le revenu unique de l’établissement connecté, sans montant inventé', async () => {
+    const app = await getApp();
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({ plan: 'PRO' } as never);
+    vi.mocked(db.reservation.findMany).mockResolvedValue([]);
+    const response = await app.inject({ method: 'GET', url: '/marketing/revenue', headers: AUTH });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data).toEqual({
+      visits: 0,
+      pricedVisits: 0,
+      amount: null,
+      collectedAmount: null,
+      status: 'NO_VISIT',
+    });
+    expect(vi.mocked(db.reservation.findMany).mock.calls[0]?.[0]?.where?.restaurantId).toEqual(
+      expect.any(String),
+    );
   });
 
   describe('suggestions de services creux', () => {

@@ -48,8 +48,8 @@ describe('marketing automation worker', () => {
 
   it('réenfile les campagnes READY grâce à leur dispatch durable', async () => {
     const campaignFindMany = vi.fn().mockResolvedValue([
-      { id: 'campaign-1', restaurantId: 'restaurant-1' },
-      { id: 'campaign-2', restaurantId: 'restaurant-1' },
+      { id: 'campaign-1', restaurantId: 'restaurant-1', restaurant: {} },
+      { id: 'campaign-2', restaurantId: 'restaurant-1', restaurant: {} },
     ]);
     const enqueueCampaign = vi.fn().mockResolvedValue({});
     const deps: MarketingAutomationWorkerDependencies = {
@@ -78,16 +78,35 @@ describe('marketing automation worker', () => {
     );
   });
 
-  it('la nuit, laisse la campagne prête selon l’heure de son fuseau', async () => {
+  it.each([
+    ['hors essai', undefined, ['martinique']],
+    ['essai du restaurant', 'r', ['martinique']],
+    ['essai d’un autre', 'autre', []],
+  ])('la nuit ou hors essai, laisse la campagne prête (%s)', async (_, pilot, queued) => {
+    if (pilot) {
+      vi.stubEnv('MARKETING_SENDS_ALL_RESTAURANTS', 'false');
+      vi.stubEnv('MARKETING_PILOT_RESTAURANT_ID', pilot);
+    }
+    vi.stubEnv('MARKETING_RECIPIENT_ALLOWLIST', 'testeur@example.com');
     const enqueueCampaign = vi.fn().mockResolvedValue({});
+    const campaign = (id: string, timezone: string, chezLui: string) => ({
+      id,
+      restaurantId: 'r',
+      channel: 'EMAIL',
+      timezone,
+      restaurant: { timezone: chezLui },
+    });
     const deps: MarketingAutomationWorkerDependencies = {
       db: {
         marketingAutomation: {},
         marketingCampaign: {
-          findMany: vi.fn().mockResolvedValue([
-            { id: 'paris', restaurantId: 'r', timezone: 'Europe/Paris' },
-            { id: 'martinique', restaurantId: 'r', timezone: 'America/Martinique' },
-          ]),
+          findMany: vi
+            .fn()
+            .mockResolvedValue([
+              campaign('paris', 'Europe/Paris', 'Europe/Paris'),
+              campaign('martinique', 'America/Martinique', 'America/Martinique'),
+              campaign('nuit-chez-le-restaurant', 'America/Martinique', 'Europe/Paris'),
+            ]),
         },
       } as never,
       enqueueCampaign,
@@ -97,12 +116,9 @@ describe('marketing automation worker', () => {
     };
 
     await expect(processMarketingAutomationJob(makeJob(), deps)).resolves.toMatchObject({
-      queued: 1,
+      queued: queued.length,
     });
-    expect(enqueueCampaign).toHaveBeenCalledWith(
-      'send-campaign',
-      { campaignId: 'martinique', restaurantId: 'r' },
-      expect.anything(),
-    );
+    expect(enqueueCampaign.mock.calls.map(([, data]) => data.campaignId)).toEqual(queued);
+    vi.unstubAllEnvs();
   });
 });

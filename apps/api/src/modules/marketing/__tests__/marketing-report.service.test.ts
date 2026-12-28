@@ -97,6 +97,84 @@ describe('marketing campaign report', () => {
     });
   });
 
+  it('distingue revenu non renseigné, zéro réel, partiel et complet', async () => {
+    const ticket = (id: string, total: number, refundedAmount = 0) => ({
+      posCheck: {
+        id,
+        total: new Prisma.Decimal(total),
+        refundedAmount: new Prisma.Decimal(refundedAmount),
+      },
+    });
+    const visite = (
+      reservationId: string,
+      reservationCheckMatches: object[] = [],
+      confirmedRevenue: number | null = null,
+      extra: object = {},
+    ) => ({
+      customerId: 'customer-1',
+      reservationId,
+      conversionType: 'RESERVATION_HONORED',
+      active: true,
+      reservation: {
+        estimatedRevenue: new Prisma.Decimal(70),
+        confirmedRevenue: confirmedRevenue === null ? null : new Prisma.Decimal(confirmedRevenue),
+        reservationCheckMatches,
+      },
+      ...extra,
+    });
+    const couverture = async (...conversions: object[]) => {
+      vi.mocked(db.marketingConversion.findMany).mockResolvedValue(conversions as never);
+      const report = await getMarketingCampaignReport({
+        restaurantId: 'restaurant-1',
+        campaignId: 'campaign-1',
+      });
+      return report.attribution.revenueCoverage;
+    };
+
+    // Ni l'estimation, ni une visite retirée, ni une simple réservation ne font un revenu.
+    expect(
+      await couverture(
+        visite('r1', [], 50, { active: false }),
+        visite('r2', [], 50, { conversionType: 'RESERVATION_CREATED' }),
+      ),
+    ).toEqual({
+      visits: 0,
+      pricedVisits: 0,
+      amount: null,
+      collectedAmount: null,
+      status: 'NO_VISIT',
+    });
+    expect(await couverture(visite('r1'))).toEqual({
+      visits: 1,
+      pricedVisits: 0,
+      amount: null,
+      collectedAmount: null,
+      status: 'NOT_REPORTED',
+    });
+    expect(await couverture(visite('r1', [ticket('t1', 40, 40)]), visite('r2'))).toEqual({
+      visits: 2,
+      pricedVisits: 1,
+      amount: 0,
+      collectedAmount: 0,
+      status: 'PARTIAL',
+    });
+    // Conversion répétée et ticket partagé : une fois chacun. Le ticket prime sur le montant saisi.
+    expect(
+      await couverture(
+        visite('r1', [ticket('t1', 60.5, 10)], 999),
+        visite('r1', [ticket('t1', 60.5, 10)], 999),
+        visite('r2', [ticket('t1', 60.5, 10)]),
+        visite('r3', [], 20.1),
+      ),
+    ).toEqual({
+      visits: 3,
+      pricedVisits: 3,
+      amount: 70.6,
+      collectedAmount: 50.5,
+      status: 'COMPLETE',
+    });
+  });
+
   it('produit un CSV agrégé et protège les noms contre les formules tableur', async () => {
     const report = await getMarketingCampaignReport({
       restaurantId: 'restaurant-1',

@@ -268,10 +268,13 @@ describe('POST /dashboard/reactivation/:id/send', () => {
     vi.clearAllMocks();
     mockProPlan();
     process.env.MARKETING_SENDS_ENABLED = 'true';
+    // Midi à Paris : la route refuse la nuit.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-10T11:00:00.000Z') });
     app = await getApp();
   });
 
   afterAll(async () => {
+    vi.useRealTimers();
     delete process.env.MARKETING_SENDS_ENABLED;
     await closeApp();
   });
@@ -370,6 +373,31 @@ describe('POST /dashboard/reactivation/:id/send', () => {
       { campaignId: 'legacy-marketing-camp-1', restaurantId: RESTAURANT_ID },
       { jobId: 'marketing-campaign-legacy-marketing-camp-1' },
     );
+  });
+
+  it.each([
+    ['la nuit', '2030-01-10T21:00:00.000Z', undefined, 409, 'CAMPAIGN_OUTSIDE_HOURS'],
+    ['pendant l’essai d’un autre', undefined, 'autre', 503, 'MARKETING_SENDS_DISABLED'],
+  ])('ne valide rien %s', async (_, at, pilot, status, error) => {
+    if (at) vi.setSystemTime(new Date(at));
+    if (pilot) {
+      vi.stubEnv('MARKETING_SENDS_ALL_RESTAURANTS', 'false');
+      vi.stubEnv('MARKETING_PILOT_RESTAURANT_ID', pilot);
+    }
+    vi.mocked(db.reactivationCampaign.findFirst).mockResolvedValue({
+      status: 'PENDING',
+      marketingCampaignId: null,
+    } as never);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/dashboard/reactivation/camp-1/send',
+      headers: AUTH,
+    });
+    vi.unstubAllEnvs();
+    expect(res.statusCode).toBe(status);
+    expect(res.json().error).toBe(error);
+    expect(db.marketingCampaign.create).not.toHaveBeenCalled();
+    expect(queues.marketingCampaign.add).not.toHaveBeenCalled();
   });
 
   it('bloque toute migration lorsque les envois marketing sont gelés', async () => {

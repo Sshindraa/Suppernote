@@ -7,6 +7,7 @@ import { sendEmail } from '../../shared/email';
 import { sendSms } from '../../shared/telnyx/client';
 import { sendWhatsApp } from '../../shared/telnyx/client';
 import {
+  classifyNotificationError,
   normalizeNotificationSendResult,
   type NotificationSendResult,
 } from '../../shared/queue/notification-idempotency';
@@ -22,15 +23,18 @@ import {
   MAX_SENDS_PER_FREQUENCY_WINDOW,
   messageWasNotSent,
   remainingDailyEmailBudget,
+  CAMPAIGN_OUTSIDE_HOURS,
   TARGET_SERVICE_SEND_INTERRUPTED,
   type StoppedServiceCode,
   renderMarketingTemplate,
   usesReservationLink,
-  marketingEmailFooter,
   marketingFromHeader,
   marketingRecipientAllowlist,
+  templateCustomer,
+  withinSendHours,
 } from './marketing-campaign.service';
-import { houseMailHtml, toMarketingHtml, type HouseMail } from '@suppernote/shared';
+import { composeMarketingEmail } from './marketing-email';
+import { outsideMarketingPilot } from './marketing-pilot';
 import { selectVipReactivation } from './vip-reactivation';
 import { targetServiceTableStop } from './fill-service.service';
 import { targetServiceCheck } from './service-send-window';
@@ -424,9 +428,8 @@ async function sendOne(
     channel: campaign.channel,
     issuedAt: now,
   });
-  const displayName = message.customer.name?.trim() || 'client';
   const context = {
-    customer: { firstName: displayName.split(/\s+/)[0] || displayName, name: displayName },
+    customer: templateCustomer(message.customer.name),
     restaurant: { name: campaign.restaurant.name, slug: campaign.restaurant.slug },
     reservationLink: buildMarketingReservationLink(
       campaign.restaurant.slug,
@@ -457,42 +460,18 @@ async function sendOne(
     if (!message.customer.emailNormalized) throw new Error('NO_CONTACT');
     // Garde-fou : sans expéditeur dédié, sendEmail retomberait sur EMAIL_FROM.
     if (!deps.marketingEmailFrom) throw new Error('MARKETING_EMAIL_FROM_MISSING');
-    // Photo et identité de la maison, facultatives, écrites et validées par la route de création.
-    const house = campaign.visual?.house as (HouseMail & { logo?: string }) | null | undefined;
-    const images = [
-      { contentId: 'photo', dataUrl: campaign.visual?.photoDataUrl },
-      { contentId: 'logo', dataUrl: house?.logo },
-    ].flatMap(({ contentId, dataUrl }) => {
-      const [, contentType, content] =
-        /^data:(image\/(?:jpeg|png));base64,(.+)$/.exec(dataUrl ?? '') ?? [];
-      return content
-        ? [{ content, contentType, contentId, filename: `${contentId}.${contentType.slice(6)}` }]
-        : [];
-    });
-    const photoSrc = campaign.visual?.photoDataUrl ? 'cid:photo' : undefined;
-    const text = `${rendered}\n\n${marketingEmailFooter(campaign.restaurant)}`;
-    const html = house
-      ? houseMailHtml(house, {
-          text,
-          reservationUrl: context.reservationLink,
-          unsubscribeUrl: context.unsubscribeUrl,
-          photoSrc,
-          logoSrc: house.logo ? 'cid:logo' : undefined,
-        })
-      : (photoSrc
-          ? `<img src="${photoSrc}" alt="Photo du plat" style="max-width:100%;height:auto"><br><br>`
-          : '') +
-        toMarketingHtml(text, {
-          [context.reservationLink]: 'Réserver une table',
-          [context.unsubscribeUrl]: 'Se désinscrire',
-        });
     return {
       result: normalizeNotificationSendResult(
         await deps.sendEmail({
           to: message.customer.emailNormalized,
           subject: campaign.subject ?? campaign.restaurant.name,
-          html,
-          ...(images.length ? { attachments: images } : {}),
+          ...composeMarketingEmail({
+            body: rendered,
+            visual: campaign.visual,
+            restaurant: campaign.restaurant,
+            reservationUrl: context.reservationLink,
+            unsubscribeUrl: context.unsubscribeUrl,
+          }),
           from: marketingFromHeader(campaign.restaurant.name, deps.marketingEmailFrom),
           replyTo: normalizeCustomerEmail(campaign.restaurant.managerEmail),
           // Désinscription en un clic (RFC 8058) : Gmail et Outlook affichent un bouton natif.
@@ -555,7 +534,10 @@ export async function processMarketingCampaignJob(
           timezone: true,
           openingHours: true,
           closures: true,
-          exposureSettings: { select: { minLeadTimeMinutes: true } },
+          siteStatus: true,
+          publishedAt: true,
+          agenticOptIn: true,
+          exposureSettings: { select: { minLeadTimeMinutes: true, connectPublished: true } },
         },
       },
     },
@@ -597,8 +579,7 @@ export async function processMarketingCampaignJob(
       : null;
   const hasLink = usesReservationLink(campaign.bodyTemplate);
   let service = target ? targetServiceCheck(target, campaign.restaurant, hasLink) : null;
-  const stopReason = () => service?.stop(validNow(dependencies.now())) ?? null;
-  const stopped = stopReason();
+  const stopped = service?.stop(now) ?? null;
   if (stopped) {
     const failed = await failStaleMessageClaims(dependencies, campaign, now);
     await stopForService(dependencies, campaign, stopped);
@@ -615,6 +596,38 @@ export async function processMarketingCampaignJob(
     if (!token) throw new Error('CAMPAIGN_NOT_DUE');
     await job.moveToDelayed(campaign.scheduledAt.getTime(), token);
     throw new DelayedError();
+  }
+
+  // Essai d'un autre établissement, ou heure d'envoi passée : rien n'est appelé, annulé ni consommé.
+  const stopReason = (): StoppedServiceCode | null => {
+    const at = validNow(dependencies.now());
+    if (outsideMarketingPilot(campaign.restaurantId, campaign.channel)) {
+      return TARGET_SERVICE_SEND_INTERRUPTED;
+    }
+    const ended = service?.stop(at);
+    if (ended) return ended;
+    return withinSendHours(campaign.timezone, campaign.restaurant.timezone, at)
+      ? null
+      : CAMPAIGN_OUTSIDE_HOURS;
+  };
+  const hold = async (reason: StoppedServiceCode): Promise<void> => {
+    if (vipList) {
+      // Une relance VIP se relance depuis sa page, avec son accord explicite : elle redevient prête.
+      await dependencies.db.marketingCampaign.updateMany({
+        where: {
+          id: campaign.id,
+          restaurantId: campaign.restaurantId,
+          status: { in: [MarketingCampaignStatus.READY, MarketingCampaignStatus.SENDING] },
+        },
+        data: { status: MarketingCampaignStatus.READY, lastErrorCode: reason },
+      });
+    } else await stopForService(dependencies, campaign, reason);
+    log.warn({ campaignId: campaign.id, reason }, 'marketing campaign stopped');
+  };
+  const held = stopReason();
+  if (held) {
+    await hold(held);
+    return { processed: 0, accepted: 0, failed: 0 };
   }
 
   // Programmation refusée par une tentative précédente : redevenue « prête », elle attend le gérant.
@@ -703,8 +716,7 @@ export async function processMarketingCampaignJob(
     const reason = stopReason();
     if (!reason) return false;
     halted = true;
-    await stopForService(dependencies, campaign, reason);
-    log.warn({ campaignId: campaign.id, reason }, 'marketing campaign stopped');
+    await hold(reason);
     return true;
   };
   while (!halted) {
@@ -736,10 +748,14 @@ export async function processMarketingCampaignJob(
       const restaurant = await dependencies.db.restaurant.findUnique({
         where: { id: campaign.restaurantId },
         select: {
+          slug: true,
           timezone: true,
           openingHours: true,
           closures: true,
-          exposureSettings: { select: { minLeadTimeMinutes: true } },
+          siteStatus: true,
+          publishedAt: true,
+          agenticOptIn: true,
+          exposureSettings: { select: { minLeadTimeMinutes: true, connectPublished: true } },
         },
       });
       if (restaurant) service = targetServiceCheck(target, restaurant, hasLink);
@@ -919,7 +935,12 @@ export async function processMarketingCampaignJob(
           accepted++;
         }
       } catch (error) {
-        const errorCode = safeErrorCode(error);
+        // Réponse perdue ou panne du fournisseur : l'e-mail est peut-être parti, donc jamais « non envoyé ».
+        const cause = error instanceof Error ? error.cause : undefined;
+        const errorCode =
+          cause && classifyNotificationError(cause) === 'unknown'
+            ? 'PROVIDER_RESULT_UNKNOWN'
+            : safeErrorCode(error);
         const transitioned = await markMessage(
           dependencies,
           message.id,

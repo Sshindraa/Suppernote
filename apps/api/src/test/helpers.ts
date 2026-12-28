@@ -471,6 +471,7 @@ vi.mock('../shared/db/client', () => {
       upsert: vi.fn(),
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    marketingCampaignVisual: { findUnique: vi.fn() },
     marketingAttributionLink: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -977,6 +978,7 @@ vi.mock('../shared/db/client', () => {
       upsert: vi.fn(),
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    marketingCampaignVisual: { findUnique: vi.fn() },
     marketingAttributionLink: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),

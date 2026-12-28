@@ -8,9 +8,8 @@
  * Covers:
  * - Phase 3: getPlanning derives `seatedAt` from the audit log
  *   (reservation_seated event), not from a column.
- * - Phase 4: createWalkIn is atomic under concurrency — a P2002 on
- *   the partial unique index (idempotency_scope+key) returns the
- *   existing reservation id instead of throwing / double-inserting.
+ * - Phase 4: createWalkIn réserve sa clé avant de contrôler la table ; un rejeu ne recrée rien.
+ *   (Concurrence réelle : walk-in-idempotency.integration.test.ts.)
  * - P3: multi-floor-plan list and create.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -28,9 +27,14 @@ function makePrismaMock() {
     findFirst: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
-    deleteMany: vi.fn(),
+    updateMany: vi.fn(),
   };
-  const reservationAuditLog = { findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn() };
+  const idempotencyRecord = {
+    createMany: vi.fn().mockResolvedValue({ count: 1 }),
+    findUnique: vi.fn(),
+    update: vi.fn(),
+  };
+  const reservationAuditLog = { findMany: vi.fn(), create: vi.fn() };
   const reservationPayment = { findMany: vi.fn().mockResolvedValue([]) };
   const posCheck = { findMany: vi.fn().mockResolvedValue([]) };
   const restaurant = { findUnique: vi.fn() };
@@ -55,7 +59,7 @@ function makePrismaMock() {
     restaurant,
     floorPlan,
     $transaction: vi.fn(async (fn: any) =>
-      fn({ table, reservation, reservationAuditLog, restaurant, floorPlan }),
+      fn({ table, reservation, idempotencyRecord, reservationAuditLog, restaurant, floorPlan }),
     ),
   };
   return {
@@ -64,6 +68,7 @@ function makePrismaMock() {
     wall,
     floorPlanZone,
     reservation,
+    idempotencyRecord,
     reservationAuditLog,
     reservationPayment,
     restaurant,
@@ -386,22 +391,27 @@ describe('FloorPlanService', () => {
   });
 
   describe('cancelWalkIn', () => {
-    it('supprime seulement un « sans réservation » encore récent', async () => {
+    it('retire du service, sans le supprimer, un « sans réservation » encore récent', async () => {
       vi.spyOn(CapacityAwareAvailabilityService, 'invalidateAvailability').mockResolvedValue(
         undefined,
       );
-      mocks.reservation.deleteMany.mockResolvedValue({ count: 1 });
+      mocks.reservation.updateMany.mockResolvedValue({ count: 1 });
       await svc.cancelWalkIn('rest-1', 'walk-1');
-      expect(mocks.reservation.deleteMany.mock.calls[0][0].where).toMatchObject({
+      expect(mocks.reservation.updateMany.mock.calls[0][0].where).toMatchObject({
         id: 'walk-1',
         restaurantId: 'rest-1',
         source: 'WALK_IN',
         state: 'SEATED',
         startsAt: { gte: expect.any(Date) },
       });
+      expect(mocks.reservation.updateMany.mock.calls[0][0].data).toEqual({
+        state: 'CANCELLED',
+        status: 'CANCELLED',
+        isTest: true,
+      });
       expect(mocks.reservationAuditLog.create).toHaveBeenCalledTimes(1);
 
-      mocks.reservation.deleteMany.mockResolvedValue({ count: 0 });
+      mocks.reservation.updateMany.mockResolvedValue({ count: 0 });
       await expect(svc.cancelWalkIn('rest-1', 'walk-1')).rejects.toThrow(TableAllocationError);
     });
   });
@@ -524,9 +534,19 @@ describe('FloorPlanService', () => {
       });
 
       it('n’invalide rien quand la requête est un rejeu idempotent', async () => {
-        mocks.reservation.create.mockRejectedValueOnce(P2002());
-        mocks.reservation.findFirst.mockResolvedValue({ id: 'existing-walk' });
         await place();
+        const { payloadHash } = mocks.idempotencyRecord.createMany.mock.calls[0][0].data;
+        invalidate.mockClear();
+        mocks.reservation.create.mockClear();
+        mocks.idempotencyRecord.createMany.mockResolvedValue({ count: 0 });
+        mocks.idempotencyRecord.findUnique.mockResolvedValue({
+          payloadHash,
+          reservationId: 'walk-new',
+        });
+        mocks.reservation.findFirst.mockResolvedValue({ id: 'walk-new', tableId: 't1' });
+
+        expect(await place()).toEqual({ id: 'walk-new' });
+        expect(mocks.reservation.create).not.toHaveBeenCalled();
         expect(invalidate).not.toHaveBeenCalled();
       });
     });
@@ -547,22 +567,19 @@ describe('FloorPlanService', () => {
       expect(mocks.reservation.create).not.toHaveBeenCalled();
     });
 
-    it('survit un P2002 concurrent (idempotency) en retournant la résa existante', async () => {
-      mocks.table.findFirst.mockResolvedValue({ id: 't1' });
-      // 1er create lève P2002 (un autre thread a déjà inséré) ; refetch retourne existing
+    it('P2002 (clé purgée, réservation encore là) → conflit explicite, sans relire', async () => {
       mocks.reservation.create.mockRejectedValueOnce(P2002());
-      mocks.reservation.findFirst.mockResolvedValue({ id: 'existing-walk' });
 
-      const out = await svc.createWalkIn({
-        restaurantId: 'rest-1',
-        tableId: 't1',
-        partySize: 2,
-        idempotencyKey: 'k-race',
-      });
-
-      expect(out.id).toBe('existing-walk');
-      // Pas de 2e create (le refetch a résolu le conflit)
-      expect(mocks.reservation.create).toHaveBeenCalledTimes(1);
+      await expect(
+        svc.createWalkIn({
+          restaurantId: 'rest-1',
+          tableId: 't1',
+          partySize: 2,
+          idempotencyKey: 'k-race',
+        }),
+      ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+      // La transaction PostgreSQL est annulée : toute lecture y échouerait.
+      expect(mocks.reservation.findFirst).not.toHaveBeenCalled();
     });
 
     it('chevauchement sur la table (23P01) → TABLE_NOT_AVAILABLE, pas une erreur générique', async () => {

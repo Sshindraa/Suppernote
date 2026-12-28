@@ -169,6 +169,14 @@ const UpdateReservationStateSchema = z.object({
   state: z.enum(['SEATED', 'HONORED']),
 });
 
+const WALK_IN_CONFLICT_CODES = new Set([
+  'TABLE_NOT_AVAILABLE',
+  'TABLE_OCCUPIED',
+  'IDEMPOTENCY_CONFLICT',
+  'WALK_IN_NOT_ACTIVE',
+  'WALK_IN_MOVED',
+]);
+
 const CreateWalkInSchema = z.object({
   tableId: z.string().min(1),
   partySize: z.number().int().min(1).max(20),
@@ -1111,8 +1119,8 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
           if (err.code === 'TABLE_NOT_FOUND') {
             return reply.status(404).send({ error: err.message });
           }
-          if (err.code === 'TABLE_NOT_AVAILABLE' || err.code === 'TABLE_OCCUPIED') {
-            return reply.status(409).send({ error: err.message });
+          if (WALK_IN_CONFLICT_CODES.has(err.code)) {
+            return reply.status(409).send({ error: err.message, code: err.code });
           }
           return reply.status(400).send({ error: err.message });
         }

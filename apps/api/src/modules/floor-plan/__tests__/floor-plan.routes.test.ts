@@ -187,6 +187,7 @@ describe('floorPlanRoutes', () => {
       });
 
       expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: 'Table non disponible', code: 'TABLE_NOT_AVAILABLE' });
     });
   });
 

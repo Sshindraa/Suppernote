@@ -1,11 +1,17 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { ArrowRight, Check, Clock, DoorOpen, Globe, PhoneCall, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { trackProgress, type OnboardingTrack, type TrackProgress } from './tracks';
-import type { OnboardingStep, OnboardingTaskKey, ReservationReadiness } from './types';
+import {
+  isDashboardOpen,
+  type OnboardingStep,
+  type OnboardingTaskKey,
+  type ReservationReadiness,
+} from './types';
 
 type ChannelTrack = Exclude<OnboardingTrack, 'socle'>;
 
@@ -215,13 +221,20 @@ export function OnboardingChannels({
 
       <p role="status" className="text-xs text-muted-foreground">
         {awaitingNumber
-          ? 'Votre numéro Suppernote est en cours d’attribution : votre espace s’ouvrira une fois ce numéro attribué et vos deux canaux prêts.'
+          ? isDashboardOpen(steps, false)
+            ? 'Votre numéro Suppernote est en cours d’attribution. Votre espace est déjà ouvert, avec vos réservations en ligne.'
+            : 'Votre numéro Suppernote est en cours d’attribution. Vous n’avez pas à l’attendre pour ouvrir votre espace : terminez le reste.'
           : remaining === 0
             ? 'Vos canaux sont prêts.'
             : remaining === 1
               ? 'Encore un canal à activer pour ouvrir votre espace.'
               : 'Activez vos deux canaux, dans l’ordre de votre choix, pour ouvrir votre espace.'}
       </p>
+      {awaitingNumber && isDashboardOpen(steps, false) && (
+        <Button asChild className="self-start rounded-full transition-all duration-200">
+          <Link href="/dashboard/reservations">Ouvrir mon espace</Link>
+        </Button>
+      )}
     </div>
   );
 }

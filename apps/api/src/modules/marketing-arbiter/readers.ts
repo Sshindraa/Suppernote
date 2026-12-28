@@ -188,7 +188,13 @@ export async function loadMarketingContacts(
   restaurantId: string,
   since?: Date,
   /** `sentOnly` : ignore les envois seulement prévus. `campaignId` : la campagne en cours d'envoi. */
-  options: { sentOnly?: boolean; campaignId?: string } = {},
+  options: {
+    sentOnly?: boolean;
+    campaignId?: string;
+    customerIds?: string[];
+    /** La transaction qui tient le verrou d'envoi. */
+    database?: Pick<Prisma.TransactionClient, 'marketingCampaign'>;
+  } = {},
 ): Promise<Contact[]> {
   const recent: Prisma.MarketingCampaignWhereInput = since
     ? {
@@ -204,7 +210,7 @@ export async function loadMarketingContacts(
         ],
       }
     : {};
-  const campaigns = await db.marketingCampaign.findMany({
+  const campaigns = await (options.database ?? db).marketingCampaign.findMany({
     where: { restaurantId, ...recent },
     select: {
       id: true,
@@ -213,6 +219,7 @@ export async function loadMarketingContacts(
       automationDispatches: { select: { id: true }, take: 1 },
       legacyReactivation: { select: { id: true } },
       audienceMembers: {
+        ...(options.customerIds && { where: { customerId: { in: options.customerIds } } }),
         select: {
           customerId: true,
           inclusionReason: true,
@@ -249,7 +256,6 @@ export async function loadMarketingContacts(
       const sentAt = member.message?.sentAt ?? null;
       const customerId = member.customerId;
       if (sentAt) contacts.push({ customerId, at: sentAt, kind: 'ENVOYE' });
-      else if (options.campaignId && options.campaignId === campaign.id) continue;
       else if (options.sentOnly) {
         if (member.message?.status === 'SENDING' || maybeReceived(member.message)) {
           contacts.push({ customerId, at: null, kind: 'PROGRAMME' });

@@ -3,6 +3,7 @@
  * prépare, et fait pour être rappelé juste avant l'envoi, quel que soit le parcours qui a créé la
  * campagne. Ne juge ni le consentement ni les oppositions : `buildAudience` et le worker le font.
  */
+import type { Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { ACTIVE_RESERVATION_STATES } from '../../shared/reservations/capacity';
 import {
@@ -26,6 +27,95 @@ import type { CampaignChannelCode } from './marketing-campaign.service';
 
 /** Un client attendu dans les 7 jours autour du service visé est laissé tranquille. */
 const NEARBY_DAYS = 7;
+/** Au-delà, mieux vaut tout lire d'une fois que passer des milliers de paramètres à Postgres. */
+const SCOPED_UP_TO = 500;
+
+export type AvoidRule = 'NEARBY' | 'UPCOMING';
+
+/** La règle propre à l'objectif d'une campagne, la même à la préparation et au départ. */
+export function avoidRuleFor(campaign: {
+  /** Objectif de la sélection des destinataires : `service`, `return`, `occasion` ou `group`. */
+  goal?: unknown;
+  objective?: string;
+  vipReactivation?: boolean;
+  segmentKey?: string | null;
+  /** Audience calculée par le remplissage de service. */
+  fill?: boolean;
+}): AvoidRule | undefined {
+  const { goal, objective, vipReactivation, segmentKey, fill } = campaign;
+  if (
+    goal === 'return' ||
+    vipReactivation ||
+    objective === 'LEGACY_REACTIVATION' ||
+    objective === 'AUTOMATION_DORMANT' ||
+    segmentKey === 'dormant_90d' ||
+    segmentKey === 'cancelled_without_return'
+  ) {
+    return 'UPCOMING';
+  }
+  return goal === 'service' || fill ? 'NEARBY' : undefined;
+}
+
+/**
+ * Fiches, réservations et invitations utiles. Pour un petit lot (le départ), seulement les fiches des
+ * destinataires et de leurs doubles d'adresse, leur historique, et toutes les réservations à partir
+ * de `bookedFrom` : un téléphone saisi autrement y est encore reconnu.
+ */
+async function loadRecipientData(
+  restaurantId: string,
+  customerIds: string[],
+  since: Date,
+  bookedFrom: Date,
+  contactOptions: { sentOnly: boolean; campaignId?: string },
+) {
+  const active = { restaurantId, archivedAt: null, mergedIntoId: null };
+  const select = { id: true, phone: true, emailNormalized: true } as const;
+  const reservationSelect = {
+    customerId: true,
+    customerPhone: true,
+    customerEmail: true,
+    state: true,
+    status: true,
+    startsAt: true,
+    reservedAt: true,
+  } as const;
+  const reservations = { restaurantId, isTest: false, NOT: { state: 'CANCELLED' as const } };
+  if (customerIds.length > SCOPED_UP_TO) {
+    return Promise.all([
+      db.customer.findMany({ where: active, select }),
+      db.reservation.findMany({ where: reservations, select: reservationSelect }),
+      loadMarketingContacts(restaurantId, since, contactOptions),
+    ]);
+  }
+  const asked = await db.customer.findMany({
+    where: { ...active, id: { in: customerIds } },
+    select,
+  });
+  const emails = asked.flatMap((row) => row.emailNormalized ?? []);
+  const twins = emails.length
+    ? await db.customer.findMany({
+        where: { ...active, emailNormalized: { in: emails }, id: { notIn: customerIds } },
+        select,
+      })
+    : [];
+  const customers = [...asked, ...twins];
+  const ids = customers.map((row) => row.id);
+  const [found, contacts] = await Promise.all([
+    db.reservation.findMany({
+      where: {
+        ...reservations,
+        OR: [
+          { customerId: { in: ids } },
+          { reservedAt: { gte: bookedFrom } },
+          { startsAt: { gte: bookedFrom } },
+        ],
+      },
+      select: reservationSelect,
+    }),
+    loadMarketingContacts(restaurantId, since, { ...contactOptions, customerIds: ids }),
+  ]);
+  return [customers, found, contacts] as const;
+}
 
 export type RefusalReason =
   | 'UNKNOWN'
@@ -48,12 +138,15 @@ export type EligibilityArgs = {
    * bloqueraient l'une l'autre et personne ne recevrait rien.
    */
   moment: 'DRAFT' | 'SEND';
-  /** En `SEND`, la campagne en cours : ses destinataires en attente ne la bloquent pas. */
+  /**
+   * En `SEND`, la campagne en cours : ses destinataires en attente ne la bloquent pas. Un message
+   * déjà réservé ou parti compte, même le sien : à appeler avant de réserver.
+   */
   campaignId?: string;
   /** La valeur enregistrée sur la campagne ; la journée visée est lue à l'heure du restaurant. */
   targetServiceStart?: Date | null;
   /** Écarte aussi les clients attendus à quelques jours près, ou déjà attendus un autre jour. */
-  avoid?: 'NEARBY' | 'UPCOMING';
+  avoid?: AvoidRule;
   now?: Date;
 };
 
@@ -62,6 +155,8 @@ export type Eligibility = {
   refused: Map<string, RefusalReason>;
   visits: Map<string, { visitDates: Date[]; noShows365d: number }>;
   timeZone: string;
+  /** Les fiches qui partagent l'adresse de chaque destinataire : une seule invitation pour elles. */
+  sameAddress: Map<string, string[]>;
   /** Clients sans invitation à moins de 7 jours, avant les autres règles. */
   unsolicited: number;
   freeAgainAt: Date | null;
@@ -70,28 +165,18 @@ export type Eligibility = {
 export async function checkRecipientEligibility(args: EligibilityArgs): Promise<Eligibility> {
   const { restaurantId, channel, sendAt, moment, campaignId, targetServiceStart, avoid } = args;
   const now = args.now ?? new Date();
-  const [restaurant, customers, reservations, contacts, settings] = await Promise.all([
+  const [restaurant, [customers, reservations, contacts], settings] = await Promise.all([
     db.restaurant.findUnique({ where: { id: restaurantId }, select: { timezone: true } }),
-    db.customer.findMany({
-      where: { restaurantId, archivedAt: null, mergedIntoId: null },
-      select: { id: true, phone: true, emailNormalized: true },
-    }),
-    db.reservation.findMany({
-      where: { restaurantId, isTest: false, NOT: { state: 'CANCELLED' } },
-      select: {
-        customerId: true,
-        customerPhone: true,
-        customerEmail: true,
-        state: true,
-        status: true,
-        startsAt: true,
-        reservedAt: true,
-      },
-    }),
-    loadMarketingContacts(restaurantId, new Date(sendAt.getTime() - PILOT_GAP_HOURS * 3_600_000), {
-      sentOnly: moment === 'SEND',
-      campaignId,
-    }),
+    loadRecipientData(
+      restaurantId,
+      args.customerIds,
+      new Date(sendAt.getTime() - PILOT_GAP_HOURS * 3_600_000),
+      new Date(
+        Math.min(now.getTime(), targetServiceStart?.getTime() ?? now.getTime()) -
+          (NEARBY_DAYS + 2) * 86_400_000,
+      ),
+      { sentOnly: moment === 'SEND', campaignId },
+    ),
     db.restaurantExposureSettings.findUnique({
       where: { restaurantId },
       select: { noShowPolicy: true },
@@ -198,12 +283,40 @@ export async function checkRecipientEligibility(args: EligibilityArgs): Promise<
       refused.set(id, 'BOOKING_BLOCKED');
     } else eligible.push(id);
   }
+  const idsByOwner = new Map<string, string[]>();
+  for (const [id, owner] of ownerOf) idsByOwner.set(owner, [...(idsByOwner.get(owner) ?? []), id]);
+  const sameAddress = new Map(
+    args.customerIds.map((id) => [id, idsByOwner.get(ownerOf.get(id) ?? id) ?? [id]]),
+  );
   return {
     eligible,
     refused,
     visits,
     timeZone,
+    sameAddress,
     unsolicited: free.size,
     freeAgainAt: pressure.freeAgainAt,
   };
+}
+
+/**
+ * La règle des sept jours pour une seule adresse, au moment de réserver son message : à appeler dans
+ * la transaction qui tient le verrou d'envoi du restaurant.
+ */
+export async function solicitedSinceCheck(
+  tx: Pick<Prisma.TransactionClient, 'marketingCampaign'>,
+  args: { restaurantId: string; customerIds: string[]; campaignId: string; sendAt: Date },
+): Promise<boolean> {
+  const { restaurantId, customerIds, campaignId, sendAt } = args;
+  const contacts = await loadMarketingContacts(
+    restaurantId,
+    new Date(sendAt.getTime() - PILOT_GAP_HOURS * 3_600_000),
+    { sentOnly: true, campaignId, customerIds, database: tx },
+  );
+  const pressure = contactPressure({
+    eligibleIds: ['adresse'],
+    contacts: contacts.map((contact) => ({ ...contact, customerId: 'adresse' })),
+    sendAt,
+  });
+  return pressure.free.length === 0;
 }

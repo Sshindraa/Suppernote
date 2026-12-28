@@ -29,7 +29,11 @@ import {
   readRemainingDailyEmailBudget,
   type CampaignChannelCode,
 } from './marketing-campaign.service';
-import { checkRecipientEligibility, type RefusalReason } from './recipient-eligibility';
+import {
+  avoidRuleFor,
+  checkRecipientEligibility,
+  type RefusalReason,
+} from './recipient-eligibility';
 import {
   INTEREST,
   SELECTION_THRESHOLDS,
@@ -254,6 +258,15 @@ async function loadProfiles(input: SelectionInput, now: Date, sendAt: Date) {
   });
   const ids = audience.members.map((member) => member.customerId);
   const occasion = goal === 'occasion';
+  const segmentKey =
+    goal === 'group'
+      ? (
+          await db.customerSegment.findFirst({
+            where: { id: segmentId, restaurantId },
+            select: { systemKey: true },
+          })
+        )?.systemKey
+      : null;
   const [eligibility, customers, permissions, events, orders, conversions] = await Promise.all([
     checkRecipientEligibility({
       restaurantId,
@@ -265,7 +278,7 @@ async function loadProfiles(input: SelectionInput, now: Date, sendAt: Date) {
       // La convention d'enregistrement des campagnes : la journée choisie, découpée à l'heure de Paris.
       targetServiceStart:
         goal !== 'return' && target ? serviceWindow(target.date, target.service).start : null,
-      avoid: goal === 'service' ? 'NEARBY' : goal === 'return' ? 'UPCOMING' : undefined,
+      avoid: avoidRuleFor({ goal, segmentKey }),
     }),
     db.customer.findMany({
       where: { restaurantId, id: { in: ids } },
@@ -584,6 +597,7 @@ export async function createRecipientSelectionDraft(
         snapshot: {
           ...member.snapshot,
           modelVersion: SELECTION_VERSION,
+          selectionGoal: input.goal,
           group: pick.group,
           fact: pick.fact,
           recommended: pick.recommended,

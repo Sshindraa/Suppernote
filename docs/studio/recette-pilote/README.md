@@ -17,7 +17,7 @@ Les deux essais sont indépendants. Un gérant peut préparer et programmer son 
 bash docs/studio/recette-pilote/rejouer.sh
 ```
 
-Ajoutez `chaine`, `departs`, `essai`, `reprise`, `rapport` ou `rythme` pour une seule partie. Il faut Postgres 16, Redis, Node et les paquets du dépôt. Le script crée une base et un Redis neufs sur des ports libres, puis les efface. Il ne lit aucun `.env`. Les comptes attendus et observés sont réécrits dans [`comptes/`](comptes/).
+Ajoutez `chaine`, `concurrence`, `departs`, `essai`, `reprise`, `rapport` ou `rythme` pour une seule partie. Il faut Postgres 16, Redis, Node et les paquets du dépôt. Le script crée une base et un Redis neufs sur des ports libres, puis les efface. Il ne lit aucun `.env`. Les comptes attendus et observés sont réécrits dans [`comptes/`](comptes/).
 
 ## Ce que la recette prouve, et ce qu'elle simule
 

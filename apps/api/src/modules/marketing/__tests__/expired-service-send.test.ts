@@ -26,6 +26,12 @@ vi.mock('../marketing-campaign.service', async (original) => {
   };
 });
 
+vi.mock('../recipient-eligibility', async (original) => ({
+  ...(await original<typeof import('../recipient-eligibility')>()),
+  // La relecture au départ est couverte sur PostgreSQL (marketing-send-eligibility).
+  checkRecipientEligibility: vi.fn(async () => ({ refused: new Map(), sameAddress: new Map() })),
+  solicitedSinceCheck: vi.fn(async () => false),
+}));
 vi.mock('bullmq', () => {
   class Queue {
     add = vi.fn().mockResolvedValue({});
@@ -233,6 +239,7 @@ function world(options: World = {}) {
         ),
     },
     reservation: {
+      findFirst: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue(
         (options.booked ?? []).map((iso, i) => ({
           id: `r${i}`,
@@ -631,8 +638,8 @@ describe('fermeture ajoutée après la programmation', () => {
       };
     });
     await w.run();
-    expect(w.sendEmail).toHaveBeenCalledTimes(100);
-    expect(w.count('PENDING')).toBe(50);
+    expect(w.sendEmail).toHaveBeenCalledTimes(25);
+    expect(w.count('PENDING')).toBe(125);
     expect(w.campaign.lastErrorCode).toBe('TARGET_SERVICE_CLOSED');
   });
 });
@@ -802,12 +809,13 @@ describe('panne de lecture jusqu’à la dernière tentative', () => {
     expect(w.campaign.status).toBe('CANCELLED');
   });
 
-  it('une campagne générale garde son fonctionnement', async () => {
+  it('une campagne générale est suspendue elle aussi, et peut être reprise', async () => {
     const w = broken();
     w.campaign.targetServiceStart = null;
     w.campaign.status = 'SENDING';
     await failed(w, Date.now());
-    expect(w.campaign.status).toBe('SENDING');
+    expect(w.campaign.status).toBe('PAUSED');
+    expect(w.campaign.lastErrorCode).toBe('TARGET_SERVICE_SEND_INTERRUPTED');
   });
 });
 

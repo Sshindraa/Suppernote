@@ -10,6 +10,12 @@ import {
   type MarketingCampaignWorkerDependencies,
 } from '../marketing-campaign.worker';
 
+vi.mock('../recipient-eligibility', async (original) => ({
+  ...(await original<typeof import('../recipient-eligibility')>()),
+  // La relecture au départ est couverte sur PostgreSQL (marketing-send-eligibility).
+  checkRecipientEligibility: vi.fn(async () => ({ refused: new Map(), sameAddress: new Map() })),
+  solicitedSinceCheck: vi.fn(async () => false),
+}));
 vi.mock('../fill-service.service', () => ({
   targetServiceTableStop: vi.fn().mockResolvedValue(null),
 }));
@@ -76,7 +82,7 @@ function makeDependencies() {
     },
     customerConsent: { findFirst: vi.fn().mockResolvedValue(null) },
     customer: { findMany: vi.fn(), findFirst: vi.fn().mockResolvedValue({ id: 'customer-1' }) },
-    reservation: { findMany: vi.fn() },
+    reservation: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(0),
     $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(db)),
   } as unknown as PrismaClient;
@@ -320,14 +326,14 @@ describe('marketing campaign worker', () => {
     const { db, deps, sendSms } = makeDependencies();
     vi.mocked(db.marketingPermission.findUnique).mockResolvedValue({ status: 'OPTED_IN' } as never);
 
-    await processMarketingCampaignJob(makeJob(), deps);
+    await expect(processMarketingCampaignJob(makeJob(), deps)).rejects.toThrow(
+      'OPT_OUT_REGISTER_UNAVAILABLE',
+    );
     expect(sendSms).not.toHaveBeenCalled();
-    expect(db.campaignMessage.updateMany).toHaveBeenCalledWith(
+    // Suspendu, pas écarté : le message reste à envoyer.
+    expect(db.campaignMessage.updateMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        data: {
-          status: MarketingMessageStatus.CANCELLED,
-          errorCode: 'OPT_OUT_REGISTER_UNAVAILABLE',
-        },
+        data: { status: MarketingMessageStatus.PENDING, errorCode: null },
       }),
     );
   });

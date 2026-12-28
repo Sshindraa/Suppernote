@@ -510,7 +510,7 @@ describe.skipIf(!run)('Sélection des destinataires sur PostgreSQL', () => {
     const two = await client();
     await invited(one.id, { status: 'SCHEDULED', scheduledAt: new Date(now.getTime() + DAY) });
     await invited(two.id, { status: 'SENT' }, { status: 'ACCEPTED', sentAt: now });
-    const own = await invited(one.id, { status: 'SENDING' }, { status: 'SENDING' });
+    const own = await invited(one.id, { status: 'SENDING' }, { status: 'PENDING' });
     const check = (moment: 'DRAFT' | 'SEND', campaignId?: string) =>
       checkRecipientEligibility({
         restaurantId,

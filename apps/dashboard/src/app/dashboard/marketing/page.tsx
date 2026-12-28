@@ -74,6 +74,7 @@ type Campaign = {
 };
 
 type CampaignReport = {
+  audience?: { excludedReasons?: Array<{ label: string; count: number }> };
   delivery: {
     pending: number;
     accepted: number;
@@ -826,6 +827,15 @@ export default function MarketingPage() {
                             ) : null}
                           </span>
                         </div>
+                      )}
+                      {!!report?.audience?.excludedReasons?.length && (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Écartés au départ :{' '}
+                          {report.audience.excludedReasons
+                            .map(({ label, count }) => `${label.toLowerCase()} (${count})`)
+                            .join(', ')}
+                          .
+                        </p>
                       )}
                       {report?.serviceFill && <ServiceFillReport fill={report.serviceFill} />}
                     </div>

@@ -20,24 +20,16 @@ Réponse : conseil d'envoi (`send`, `blocking`, motif en français), fuseau du r
 - **Date indicative** : facultative, notée sur le brouillon et utilisée pour juger la sélection (`sendAt`, `scheduledAt`). Elle ne programme rien ; sans elle, la sélection se juge au prochain créneau entre 8 h et 20 h.
 - **Programmation effective** : action à part, sur le brouillon enregistré. Cette sélection ne l'appelle jamais.
 
-## Contrat pour l'envoi
+## Au départ
 
-`recipient-eligibility.ts` porte en un seul endroit : doublons d'adresse, réservation le jour visé, écart de 7 jours, clients attendus à quelques jours près, réservation en ligne bloquée. La sélection l'appelle avec `moment: 'DRAFT'`. Juste avant de partir, quel que soit le parcours, il reste à l'appeler ainsi :
+Le worker rappelle le contrat (`moment: 'SEND'`) pour chaque lot de 25, quel que soit le parcours : campagne manuelle, automatique, relance, remplissage, « Annoncer un plat », reprise en brouillon.
 
-```ts
-const { refused } = await checkRecipientEligibility({
-  restaurantId,
-  channel,
-  customerIds, // tous les destinataires encore en attente, témoins exclus
-  sendAt: new Date(),
-  moment: 'SEND',
-  campaignId,
-  targetServiceStart: campaign.targetServiceStart,
-});
-// Ne pas écrire aux identifiants de `refused` ; le motif est la valeur.
-```
-
-`SEND` ne compte que les messages partis, en cours de départ ou peut-être reçus, et ignore les envois en attente de la campagne elle-même. Le consentement et les oppositions restent vérifiés par le worker comme aujourd'hui. Le worker n'est pas encore modifié.
+- **Règle par objectif** (`avoidRuleFor`, la même à la préparation) : relance → déjà attendu un autre jour ; remplissage → attendu à 7 jours du service.
+- **Pendant l'envoi** : si une réservation est prise depuis la relecture, le reste du lot est relu.
+- **Deux campagnes en même temps** : chaque message est réservé sous un verrou du restaurant, après un dernier contrôle des 7 jours.
+- **Doute** (lecture en échec, registre des désinscriptions illisible) : rien ne part, le message reste à envoyer ; après les essais de la file, la campagne est suspendue et reprenable.
+- **Motif** : `error_code` de chaque message écarté, repris en clair dans le rapport et son CSV.
+- Le consentement et les oppositions restent vérifiés par le worker. Les confirmations de réservation ne passent pas par lui.
 
 ## Exclusions impératives
 
@@ -90,13 +82,13 @@ Changements visibles : « Présenter la nouvelle carte » devient « Annoncer un
 
 ## Vérifications
 
-- Règles : 8 tests. Routes : 4 tests. Composeur : 31 tests. PostgreSQL local jetable : 15 tests (`AGENTIC_INT_TESTS=1`, non lancés par la CI ordinaire).
+- Règles : 8 tests. Routes : 4 tests. Composeur : 31 tests. PostgreSQL jetable : 15 tests à la sélection, 4 au départ (`AGENTIC_INT_TESTS=1`, lancés par le travail d'intégration de la CI). File réelle, Redis et fournisseur simulé : `docs/studio/recette-pilote/rejouer.sh` (32 cas, dont deux campagnes simultanées).
 - Écrans : ordinateur et téléphone, données fictives, sans débordement ni erreur de console. Brouillons créés depuis l'écran, 0 message créé.
 - Temps d'un aperçu : environ 0,1 s pour 1 000 contacts, 1,3 s au plus pour 10 000 contacts et 80 000 réservations. Chaque page de clients refait ce calcul.
 
 ## Limites
 
-- **L'envoi ne revérifie pas encore** la réservation ni l'écart de 7 jours : tant que le worker n'appelle pas le contrat ci-dessus, un client qui réserve ou est invité entre le brouillon et le départ reçoit quand même le message.
+- **Fraîcheur pendant l'envoi** : une nouvelle réservation est vue avant le message suivant ; une réservation _déplacée_ ou une fiche fusionnée, au lot suivant (25 envois au plus).
 - « Annoncer un plat » n'applique pas encore l'écart de 7 jours à son aperçu ; l'appel au départ le couvrira.
 - Changer le canal ou le groupe d'un brouillon ancien par l'API recalcule son audience sans cet écart.
 - Les exclusions sont comptées par motif, pas nominatives.

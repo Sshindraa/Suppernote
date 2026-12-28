@@ -32,6 +32,8 @@ export type MarketingCampaignReport = {
     captured: number;
     eligible: number;
     excludedBeforeSend: number;
+    /** Pourquoi elles ont été écartées au départ, en clair ; le plus fréquent d'abord. */
+    excludedReasons: Array<{ label: string; count: number }>;
   };
   delivery: {
     pending: number;
@@ -86,6 +88,10 @@ export function marketingCampaignReportToCsv(report: MarketingCampaignReport): s
     ['audience_captured', report.audience.captured],
     ['audience_eligible', report.audience.eligible],
     ['audience_excluded_before_send', report.audience.excludedBeforeSend],
+    ...report.audience.excludedReasons.map(({ label, count }): [string, number] => [
+      `excluded: ${label}`,
+      count,
+    ]),
     ['delivery_pending', report.delivery.pending],
     ['delivery_accepted', report.delivery.accepted],
     ['delivery_sent', report.delivery.sent],
@@ -115,6 +121,37 @@ function amount(value: Prisma.Decimal | number | null | undefined): number {
   if (value === null || value === undefined) return 0;
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+const EXCLUSION_LABELS: Record<string, string> = {
+  SOLICITED: 'Déjà contactés récemment',
+  FREQUENCY_CAP: 'Déjà contactés récemment',
+  ALREADY_BOOKED: 'Déjà attendus',
+  BOOKED_NEARBY: 'Attendus à quelques jours près',
+  DUPLICATE: 'Même adresse qu’un autre destinataire',
+  BOOKING_BLOCKED: 'Réservation en ligne bloquée',
+  CUSTOMER_INACTIVE: 'Fiche supprimée ou modifiée',
+  OPTED_OUT: 'Désinscrits ou opposés',
+  OPTED_OUT_REGISTER: 'Désinscrits ou opposés',
+  UNKNOWN: 'Accord non recueilli',
+  NO_LEGACY_CONSENT: 'Accord non recueilli',
+  NO_CONTACT: 'Sans coordonnées',
+  REACTIVATION_NO_LONGER_ELIGIBLE: 'Ne sont plus à relancer',
+  NOT_IN_TEST_ALLOWLIST: 'Hors liste d’essai',
+};
+
+function excludedReasons(messages: Array<{ status: string; errorCode?: string | null }>) {
+  const counts: Record<string, number> = {};
+  for (const { status, errorCode } of messages) {
+    if (status !== MarketingMessageStatus.CANCELLED) continue;
+    const label = errorCode?.startsWith('SUPPRESSED_')
+      ? 'Désinscrits ou opposés'
+      : (EXCLUSION_LABELS[errorCode ?? ''] ?? 'Autre motif');
+    increment(counts, label);
+  }
+  return Object.entries(counts)
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 
 /** Mêmes tickets que le suivi des réservations web (`web-booking-metrics.ts`). */
@@ -265,7 +302,7 @@ export async function getMarketingCampaignReport(args: {
     }),
     db.campaignMessage.findMany({
       where: { campaignId: campaign.id },
-      select: { id: true, status: true },
+      select: { id: true, status: true, errorCode: true },
     }),
     db.marketingAttributionLink.findMany({
       where: { campaignId: campaign.id },
@@ -405,6 +442,7 @@ export async function getMarketingCampaignReport(args: {
       captured: audience?.length ?? 0,
       eligible: campaign.audienceCount,
       excludedBeforeSend,
+      excludedReasons: excludedReasons(messages ?? []),
     },
     delivery: {
       pending,

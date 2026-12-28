@@ -202,6 +202,11 @@ it('désabonnement entre la programmation et l’envoi', async () => {
   await annoncePartie(restaurant);
   const premier = m.fauxResend.appels[0];
   const lien = m.liens(premier.html).desinscrire!;
+  // La première invitation date de plus de sept jours : sinon la seconde n'appellerait personne.
+  await m.db.campaignMessage.updateMany({
+    where: { campaign: { restaurantId: restaurant.id } },
+    data: { sentAt: m.paris('2030-03-04', '10:00') },
+  });
 
   const { id } = await m.brouillon(restaurant);
   await m.programmer(restaurant, id, MERCREDI_10H);

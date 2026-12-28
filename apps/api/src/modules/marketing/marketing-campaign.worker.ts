@@ -38,6 +38,11 @@ import { outsideMarketingPilot } from './marketing-pilot';
 import { selectVipReactivation } from './vip-reactivation';
 import { targetServiceTableStop } from './fill-service.service';
 import { targetServiceCheck } from './service-send-window';
+import {
+  avoidRuleFor,
+  checkRecipientEligibility,
+  solicitedSinceCheck,
+} from './recipient-eligibility';
 import { loadOptedOutCustomerIds } from './marketing-opt-out.service';
 import {
   resolveMarketingPermission,
@@ -70,6 +75,9 @@ type CampaignWorkerDb = Pick<
 > & {
   campaignAudienceMember: PrismaClient['campaignAudienceMember'];
 };
+
+/** Petit lot : la relecture reste légère et reste fraîche pendant l'envoi. */
+const SEND_BATCH_SIZE = 25;
 
 export type MarketingCampaignWorkerDependencies = {
   db: CampaignWorkerDb;
@@ -500,15 +508,32 @@ async function sendOne(
   };
 }
 
-async function claimMessage(
+/**
+ * Réserve un message. Le verrou du restaurant rend la règle des sept jours sûre entre deux campagnes
+ * qui partent en même temps : la seconde voit le message réservé par la première.
+ */
+async function claimUnlessSolicited(
   deps: MarketingCampaignWorkerDependencies,
-  messageId: string,
-): Promise<boolean> {
-  const claimed = await deps.db.campaignMessage.updateMany({
-    where: { id: messageId, status: MarketingMessageStatus.PENDING },
-    data: { status: MarketingMessageStatus.SENDING },
+  args: {
+    restaurantId: string;
+    campaignId: string;
+    messageId: string;
+    customerIds: string[];
+  },
+): Promise<'CLAIMED' | 'SOLICITED' | 'LOST'> {
+  return deps.db.$transaction(async (tx) => {
+    const key = `marketing-send:${args.restaurantId}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    const solicited = await solicitedSinceCheck(tx, { ...args, sendAt: validNow(deps.now()) });
+    const claimed = await tx.campaignMessage.updateMany({
+      where: { id: args.messageId, status: MarketingMessageStatus.PENDING },
+      data: solicited
+        ? { status: MarketingMessageStatus.CANCELLED, errorCode: 'SOLICITED' }
+        : { status: MarketingMessageStatus.SENDING },
+    });
+    if (claimed.count !== 1) return 'LOST';
+    return solicited ? 'SOLICITED' : 'CLAIMED';
   });
-  return claimed.count === 1;
 }
 
 /** Processes a campaign in bounded batches and is safe to replay. */
@@ -524,6 +549,8 @@ export async function processMarketingCampaignJob(
     where: { id: job.data.campaignId, restaurantId: job.data.restaurantId },
     include: {
       legacyReactivation: { select: { createdAt: true } },
+      segment: { select: { systemKey: true } },
+      audienceMembers: { take: 1, select: { snapshot: true } },
       visual: { select: { photoDataUrl: true, house: true } },
       restaurant: {
         select: {
@@ -707,6 +734,33 @@ export async function processMarketingCampaignJob(
   }
 
   await ensureCampaignMessages(campaign.id, campaign.channel, dependencies.db);
+  const goal = (campaign.audienceMembers?.[0]?.snapshot as { selectionGoal?: unknown } | undefined)
+    ?.selectionGoal;
+  // La même règle qu'à la préparation, propre à l'objectif de la campagne.
+  const avoid = avoidRuleFor({
+    goal,
+    objective: campaign.objective,
+    vipReactivation: Boolean(vipList),
+    segmentKey: campaign.segment?.systemKey,
+    fill: !goal && Boolean(target) && !campaign.segmentId,
+  });
+  // Réservations, doublons et invitations récentes relus au départ. Une lecture en échec lève :
+  // rien ne part.
+  const recheck = async (customerIds: string[]) => {
+    const at = validNow(dependencies.now());
+    const verdict = await checkRecipientEligibility({
+      restaurantId: campaign.restaurantId,
+      channel: campaign.channel,
+      customerIds,
+      sendAt: at,
+      moment: 'SEND',
+      campaignId: campaign.id,
+      targetServiceStart: campaign.targetServiceStart,
+      avoid,
+      now: at,
+    });
+    return { ...verdict, at };
+  };
   let processed = 0;
   let accepted = 0;
   let failed = await failStaleMessageClaims(dependencies, campaign, now);
@@ -736,7 +790,7 @@ export async function processMarketingCampaignJob(
     const messages = await dependencies.db.campaignMessage.findMany({
       where: { campaignId: campaign.id, status: MarketingMessageStatus.PENDING },
       orderBy: { id: 'asc' },
-      take: 100,
+      take: SEND_BATCH_SIZE,
       include: {
         customer: { select: { id: true, name: true, phone: true, emailNormalized: true } },
       },
@@ -783,7 +837,8 @@ export async function processMarketingCampaignJob(
       log.warn({ campaignId: campaign.id, reason: nothingToBook }, 'marketing campaign stopped');
       break;
     }
-    for (const message of messages) {
+    let verdict = await recheck(messages.map((message) => message.customer.id));
+    for (const [index, message] of messages.entries()) {
       const current = await dependencies.db.marketingCampaign.findFirst({
         where: { id: campaign.id, restaurantId: campaign.restaurantId },
         select: { status: true },
@@ -796,71 +851,24 @@ export async function processMarketingCampaignJob(
         break;
       }
       if (await haltIfDue()) break;
-      if (!(await claimMessage(dependencies, message.id))) continue;
-      processed++;
+      // Une réservation prise depuis la relecture du lot : le reste du lot est relu.
+      const newBooking = await dependencies.db.reservation.findFirst({
+        where: { restaurantId: campaign.restaurantId, createdAt: { gte: verdict.at } },
+        select: { id: true },
+      });
+      if (newBooking) {
+        verdict = await recheck(messages.slice(index).map((next) => next.customer.id));
+      }
       const currentCustomer = message.customer;
-      if (vipList) {
-        const { customers } = await selectVipReactivation(
-          {
-            restaurantId: campaign.restaurantId,
-            ids: [currentCustomer.id],
-            currentCampaignId: campaign.id,
-            selectedAt: vipList.createdAt,
-            now: dependencies.now(),
-          },
-          dependencies.db,
-        );
-        if (!customers.length) {
-          await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
-            errorCode: 'REACTIVATION_NO_LONGER_ELIGIBLE',
-          });
-          continue;
-        }
-      }
-      const allowed = await eligibility(dependencies, {
-        requireExplicitOptIn: Boolean(vipList),
+      const claim = await claimUnlessSolicited(dependencies, {
         restaurantId: campaign.restaurantId,
-        customer: currentCustomer,
-        channel: campaign.channel,
-        now,
+        campaignId: campaign.id,
+        messageId: message.id,
+        customerIds: verdict.sameAddress.get(currentCustomer.id) ?? [currentCustomer.id],
       });
-      if (!allowed.allowed) {
-        await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
-          errorCode: allowed.reason,
-        });
-        continue;
-      }
-      const reserved = await reserveMarketingFrequencySlot(
-        {
-          restaurantId: campaign.restaurantId,
-          customerId: currentCustomer.id,
-          channel: campaign.channel,
-          now,
-        },
-        dependencies.db,
-      );
-      if (!reserved) {
-        await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
-          errorCode: 'FREQUENCY_CAP',
-        });
-        continue;
-      }
-      // Consent can change between the first eligibility query and the
-      // frequency slot reservation. Check it once more immediately before
-      // making the external provider call.
-      const stillAllowed = await eligibility(dependencies, {
-        requireExplicitOptIn: Boolean(vipList),
-        restaurantId: campaign.restaurantId,
-        customer: currentCustomer,
-        channel: campaign.channel,
-        now,
-      });
-      if (!stillAllowed.allowed) {
-        await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
-          errorCode: stillAllowed.reason,
-        });
-        continue;
-      }
+      if (claim === 'LOST') continue;
+      processed++;
+      if (claim === 'SOLICITED') continue;
       // Le créneau de pression commerciale n'est consommé que par un message qui part.
       const releaseSlot = () =>
         releaseMarketingFrequencySlot(
@@ -877,36 +885,120 @@ export async function processMarketingCampaignJob(
             'marketing frequency slot not released',
           );
         });
-      const beforeProvider = await dependencies.db.marketingCampaign.findFirst({
-        where: { id: campaign.id, restaurantId: campaign.restaurantId },
-        select: { status: true },
-      });
-      if (!beforeProvider || beforeProvider.status === MarketingCampaignStatus.CANCELLED) {
-        await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
-          errorCode: 'CAMPAIGN_CANCELLED',
+      let reserved = false;
+      try {
+        if (vipList) {
+          const { customers } = await selectVipReactivation(
+            {
+              restaurantId: campaign.restaurantId,
+              ids: [currentCustomer.id],
+              currentCampaignId: campaign.id,
+              selectedAt: vipList.createdAt,
+              now: dependencies.now(),
+            },
+            dependencies.db,
+          );
+          if (!customers.length) {
+            await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
+              errorCode: 'REACTIVATION_NO_LONGER_ELIGIBLE',
+            });
+            continue;
+          }
+        }
+        const allowed = await eligibility(dependencies, {
+          requireExplicitOptIn: Boolean(vipList),
+          restaurantId: campaign.restaurantId,
+          customer: currentCustomer,
+          channel: campaign.channel,
+          now,
         });
-        await releaseSlot();
-        continue;
-      }
-      if (
-        beforeProvider.status === MarketingCampaignStatus.PAUSED ||
-        beforeProvider.status === MarketingCampaignStatus.FAILED ||
-        beforeProvider.status === MarketingCampaignStatus.SENT
-      ) {
+        if (!allowed.allowed) {
+          // Registre illisible : on ne sait pas, donc on suspend au lieu d'écarter la personne.
+          if (allowed.reason === 'OPT_OUT_REGISTER_UNAVAILABLE') throw new Error(allowed.reason);
+          await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
+            errorCode: allowed.reason,
+          });
+          continue;
+        }
+        const refusal = verdict.refused.get(currentCustomer.id);
+        if (refusal) {
+          await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
+            errorCode: refusal,
+          });
+          continue;
+        }
+        reserved = await reserveMarketingFrequencySlot(
+          {
+            restaurantId: campaign.restaurantId,
+            customerId: currentCustomer.id,
+            channel: campaign.channel,
+            now,
+          },
+          dependencies.db,
+        );
+        if (!reserved) {
+          await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
+            errorCode: 'FREQUENCY_CAP',
+          });
+          continue;
+        }
+        // Consent can change between the first eligibility query and the
+        // frequency slot reservation. Check it once more immediately before
+        // making the external provider call.
+        const stillAllowed = await eligibility(dependencies, {
+          requireExplicitOptIn: Boolean(vipList),
+          restaurantId: campaign.restaurantId,
+          customer: currentCustomer,
+          channel: campaign.channel,
+          now,
+        });
+        if (!stillAllowed.allowed) {
+          if (stillAllowed.reason === 'OPT_OUT_REGISTER_UNAVAILABLE') {
+            throw new Error(stillAllowed.reason);
+          }
+          await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
+            errorCode: stillAllowed.reason,
+          });
+          continue;
+        }
+        const beforeProvider = await dependencies.db.marketingCampaign.findFirst({
+          where: { id: campaign.id, restaurantId: campaign.restaurantId },
+          select: { status: true },
+        });
+        if (!beforeProvider || beforeProvider.status === MarketingCampaignStatus.CANCELLED) {
+          await markMessage(dependencies, message.id, MarketingMessageStatus.CANCELLED, {
+            errorCode: 'CAMPAIGN_CANCELLED',
+          });
+          await releaseSlot();
+          continue;
+        }
+        if (
+          beforeProvider.status === MarketingCampaignStatus.PAUSED ||
+          beforeProvider.status === MarketingCampaignStatus.FAILED ||
+          beforeProvider.status === MarketingCampaignStatus.SENT
+        ) {
+          await markMessage(dependencies, message.id, MarketingMessageStatus.PENDING, {
+            errorCode: null,
+          });
+          await releaseSlot();
+          continue;
+        }
+        // Dernier contrôle, au plus près de l'appel fournisseur. Un appel déjà parti n'est pas rappelé.
+        if (await haltIfDue()) {
+          await markMessage(dependencies, message.id, MarketingMessageStatus.PENDING, {
+            errorCode: null,
+          });
+          processed--;
+          await releaseSlot();
+          break;
+        }
+      } catch (error) {
+        // Rien n'est parti : le message reste à envoyer, la campagne s'arrête là.
         await markMessage(dependencies, message.id, MarketingMessageStatus.PENDING, {
           errorCode: null,
         });
-        await releaseSlot();
-        continue;
-      }
-      // Dernier contrôle, au plus près de l'appel fournisseur. Un appel déjà parti n'est pas rappelé.
-      if (await haltIfDue()) {
-        await markMessage(dependencies, message.id, MarketingMessageStatus.PENDING, {
-          errorCode: null,
-        });
-        processed--;
-        await releaseSlot();
-        break;
+        if (reserved) await releaseSlot();
+        throw error;
       }
       try {
         const sent = await sendOne(dependencies, campaign, message, now);
@@ -989,23 +1081,31 @@ export async function processMarketingCampaignJob(
 }
 
 /**
- * Plus aucune tentative ne viendra (lecture en panne, tâche bloquée) : une invitation visant un
- * service ne reste pas « Envoi en cours ». Une annulation est gardée et rien n'est renvoyé.
+ * Plus aucune tentative ne viendra (lecture en panne, tâche bloquée) : la campagne est suspendue au
+ * lieu de rester « Envoi en cours ». Une annulation est gardée et rien n'est renvoyé.
  */
 export async function closeAbandonedCampaign(
   job: Pick<Job<MarketingCampaignJobData>, 'data' | 'finishedOn'> | undefined,
   database: Pick<CampaignWorkerDb, 'marketingCampaign'> = db,
 ): Promise<void> {
   if (!job?.finishedOn) return;
+  const unfinished = {
+    id: job.data.campaignId,
+    restaurantId: job.data.restaurantId,
+    status: { in: [MarketingCampaignStatus.SCHEDULED, MarketingCampaignStatus.SENDING] },
+  };
+  const campaign = await database.marketingCampaign.findFirst({
+    where: unfinished,
+    select: { legacyReactivation: { select: { id: true } } },
+  });
+  if (!campaign) return;
   await database.marketingCampaign.updateMany({
-    where: {
-      id: job.data.campaignId,
-      restaurantId: job.data.restaurantId,
-      targetServiceStart: { not: null },
-      status: { in: [MarketingCampaignStatus.SCHEDULED, MarketingCampaignStatus.SENDING] },
-    },
+    where: unfinished,
     data: {
-      status: MarketingCampaignStatus.PAUSED,
+      // Une relance VIP se relance depuis sa page, avec son accord explicite : elle redevient prête.
+      status: campaign.legacyReactivation
+        ? MarketingCampaignStatus.READY
+        : MarketingCampaignStatus.PAUSED,
       lastErrorCode: TARGET_SERVICE_SEND_INTERRUPTED,
     },
   });

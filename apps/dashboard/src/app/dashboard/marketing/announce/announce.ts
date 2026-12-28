@@ -1,6 +1,7 @@
 import {
   houseMailHtml,
   marketingEmailFooter,
+  readOffer,
   type ConnectDesign,
   type HouseMail,
 } from '@suppernote/shared';
@@ -19,18 +20,23 @@ function formatPrice(priceCents: number): string {
 }
 
 export type Dish = {
+  /** Place sur la carte telle que lue à l'ouverture : ne vaut que pour cette page. */
   key: string;
   category: string;
   name: string;
   description: string;
   price: string | null;
+  /** Montant publié mais non repris : la carte ne dit pas ce qu'il couvre. */
+  unclear?: string;
   image: string;
 };
 
-/** La carte ne dit pas ce que couvre le prix (formule, « pour deux »…) : aucun montant n'est repris. */
-const AMBIGUOUS_PRICE = /formule|menu|pour (deux|2)|à partager|par personne|compris/i;
+/** Une offre composée : le montant seul ne dit pas ce que le client aura. */
+const COMPOSED = /\bformules?\b|\bmenus?\b/i;
 /** Dans un plat, ces mots annoncent une offre composée ; en nom de rubrique, ils classent seulement. */
-const COMBINED_OFFER = /entrée|dessert|boisson/i;
+const COMPOSED_DISH = /entrée|dessert|boisson/i;
+/** Condition portée par la seule rubrique, que l'invitation ne montre pas. */
+const CATEGORY_CONDITION = /pour (deux|\d)|à partager|par personne|compris/i;
 
 /** Les plats réellement visibles sur le site publié. */
 export function publishedDishes(design: ConnectDesign | null | undefined): Dish[] {
@@ -40,16 +46,20 @@ export function publishedDishes(design: ConnectDesign | null | undefined): Dish[
       const name = dish.name.trim();
       if (!name) return [];
       const cents = Math.round(Number(dish.price.replace(',', '.')) * 100);
+      const amount = cents > 0 ? formatPrice(cents) : null;
       const text = `${name} ${dish.description}`;
-      const ambiguous =
-        AMBIGUOUS_PRICE.test(`${category.name} ${text}`) || COMBINED_OFFER.test(text);
+      const unclear =
+        COMPOSED.test(`${category.name} ${text}`) ||
+        COMPOSED_DISH.test(text) ||
+        CATEGORY_CONDITION.test(category.name);
       return [
         {
           key: `${c}:${d}`,
           category: category.name,
           name,
           description: dish.description.trim(),
-          price: !ambiguous && cents > 0 ? formatPrice(cents) : null,
+          price: unclear ? null : amount,
+          ...(unclear && amount ? { unclear: amount } : {}),
           image: dish.image,
         },
       ];
@@ -57,12 +67,53 @@ export function publishedDishes(design: ConnectDesign | null | undefined): Dish[
   );
 }
 
+// Ces signes désignent les champs de personnalisation : ils ne doivent pas venir de la carte.
+const plain = (text: string) =>
+  text
+    .replace(/[«»{}[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Le plat, son prix et toutes ses précisions publiées : le montant ne va jamais sans elles. */
+export const offerLines = (dish: Dish) =>
+  [plain(dish.name), dish.price ?? '', plain(dish.description)].filter(Boolean);
+
+/** Les mêmes lignes, avec le montant que l'invitation ne reprend pas. */
+export const cardLines = (dish: Dish) => [
+  ...offerLines(dish),
+  ...(dish.unclear ? [`${dish.unclear}, non repris`] : []),
+];
+
+/** Une virgule ou une majuscule corrigée ne change pas l'offre. */
+const words = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}€]+/gu, ' ')
+    .trim();
+const sense = (dish: Dish) => words([...offerLines(dish), dish.unclear ?? ''].join(' | '));
+
+export const sameOffer = (a: Dish, b: Dish) => sense(a) === sense(b);
+
+/**
+ * Le même plat sur la carte relue. Connect ne donne pas d'identifiant : la place ne prouve rien, le
+ * nom et le contenu oui. `null` quand il a disparu ou que des homonymes empêchent de trancher.
+ */
+export function findAgain(dish: Dish, before: Dish[], after: Dish[]): Dish | null {
+  const same = after.find((item) => sameOffer(item, dish));
+  if (same) return same;
+  const changed = (list: Dish[], other: Dish[]) =>
+    list.filter(
+      (item) =>
+        words(item.name) === words(dish.name) && !other.some((known) => sameOffer(known, item)),
+    );
+  const now = changed(after, before);
+  return changed(before, after).length === 1 && now.length === 1 ? now[0] : null;
+}
+
 export function dayLabel(date: string): string {
-  const label = new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  });
+  const label = new Date(`${date}T12:00:00`)
+    .toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+    .replace(/ 1 /, ' 1er ');
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
@@ -84,23 +135,34 @@ export function nextSendSlot(now = new Date()) {
   };
 }
 
-// Ces signes désignent les champs de personnalisation : ils ne doivent pas venir de la carte.
-const plain = (text: string) => text.replace(/[«»{}[\]]/g, '').trim();
+/** « Jeudi midi, 7 janvier » */
+export function whenLine(date: string, meal: Meal): string {
+  const [weekday, ...rest] = dayLabel(date).split(' ');
+  return `${weekday} ${meal}, ${rest.join(' ')}`;
+}
 
-export function invitation(dish: Dish, date: string, meal: Meal) {
-  const day = dayLabel(date);
-  const description = plain(dish.description);
-  const offer = plain(dish.name) + (dish.price ? `, ${dish.price}` : '');
-  return {
-    subject: `${day.split(' ')[0]} ${meal} : ${plain(dish.name)}`,
-    body: [
-      'Bonjour «Prénom»,',
-      `${day}, au ${meal === 'midi' ? 'déjeuner' : 'dîner'}, nous servons\u00a0: ${offer}.` +
-        (description ? `\n${description}` : ''),
-      '«Lien de réservation»',
-      'À bientôt,\n«Restaurant»',
-    ].join('\n\n'),
-  };
+/** Le texte proposé : rien que la carte et le service, aucune phrase inventée pour la maison. */
+export function invitation(dish: Dish, date: string, meal: Meal): string {
+  return [
+    'Bonjour «Prénom»,',
+    [whenLine(date, meal), ...offerLines(dish)].join('\n'),
+    '«Lien de réservation»',
+    'À bientôt,\n«Restaurant»',
+  ].join('\n\n');
+}
+
+/** L'objet dit la même chose que le message, corrections comprises. */
+export function subjectFrom(body: string, fallback = ''): string {
+  const offer = readOffer(body);
+  return offer ? `${offer.when.split(',')[0]} : ${offer.dish}` : fallback;
+}
+
+/** Réécrit le plat, le prix et les précisions ; les autres mots du gérant ne bougent pas. */
+export function withOffer(body: string, dish: Dish): string | null {
+  const offer = readOffer(body);
+  if (!offer) return null;
+  const block = [offer.when, ...offerLines(dish)].join('\n');
+  return [...offer.before, block, ...offer.after].join('\n\n');
 }
 
 async function load(src: string) {

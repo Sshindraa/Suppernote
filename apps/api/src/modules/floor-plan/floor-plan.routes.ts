@@ -38,6 +38,16 @@ import { AuditLogService } from '../agentic-reservations/core/audit-log.service'
 import { IdempotencyService } from '../agentic-reservations/core/idempotency.service';
 import { PrismaIdempotencyStore } from '../agentic-reservations/core/prisma-store';
 import { WaitingListAdminQuerySchema } from './waiting-list.types';
+import { StaleConfirmationError } from '../reservations/reservation-lifecycle.service';
+import {
+  InvalidStateInvariantError,
+  InvalidStateTransitionError,
+} from '../../shared/reservations/reservation-state-machine';
+import {
+  CLOSE_ANSWERS,
+  ServiceCloseConflictError,
+  ServiceCloseService,
+} from './service-close.service';
 
 const CreateSectionSchema = z.object({
   name: z.string().min(1).max(100),
@@ -183,6 +193,15 @@ const CreateWalkInSchema = z.object({
   customerName: z.string().max(120).optional(),
   idempotencyKey: z.string().min(1).max(128),
 });
+
+const CloseAnswerSchema = z
+  .object({
+    reservationId: z.string().min(1),
+    answer: z.enum(CLOSE_ANSWERS),
+    startsAt: z.string().datetime({ offset: true }),
+    previous: z.enum(['came', 'counted_walk_in', 'unknown', 'ongoing']).nullable(),
+  })
+  .strict();
 
 const AssignTableSchema = z.object({
   tableId: z.string().min(1),
@@ -1090,6 +1109,45 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
         throw err;
       }
 
+      return reply.status(204).send();
+    },
+  );
+
+  app.get('/restaurants/:id/floor-plan/close', { preHandler: requireOrg() }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (id !== req.restaurantId) {
+      return reply.status(403).send({ error: 'Accès refusé' });
+    }
+    return reply.send(await new ServiceCloseService().get(id));
+  });
+
+  app.post(
+    '/restaurants/:id/floor-plan/close/answers',
+    { preHandler: requireOrg() },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      if (id !== req.restaurantId) {
+        return reply.status(403).send({ error: 'Accès refusé' });
+      }
+      const body = CloseAnswerSchema.parse(req.body);
+      try {
+        await new ServiceCloseService().answer({
+          ...body,
+          startsAt: new Date(body.startsAt),
+          restaurantId: id,
+          actor: req.userId ? `staff:${req.userId}` : id,
+        });
+      } catch (err) {
+        if (
+          err instanceof ServiceCloseConflictError ||
+          err instanceof StaleConfirmationError ||
+          err instanceof InvalidStateTransitionError ||
+          err instanceof InvalidStateInvariantError
+        ) {
+          return reply.status(409).send({ error: err.message });
+        }
+        throw err;
+      }
       return reply.status(204).send();
     },
   );

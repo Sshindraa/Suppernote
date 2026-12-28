@@ -120,6 +120,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ServiceClose } from '@/features/service-close/service-close';
 import { DataFetchError } from '@/components/DataFetchError';
 import {
   Dialog,
@@ -11017,6 +11018,13 @@ export function FloorPlanCanvas({
                     </Button>
                   ) : null}
                   <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+                    {serviceTab === 'plan' && serviceIsToday ? (
+                      <ServiceClose
+                        variant="salle"
+                        refreshKey={reservations.map((r) => `${r.id}:${r.state}`).join()}
+                        onChanged={() => void loadReservations({ force: true })}
+                      />
+                    ) : null}
                     {copilotAllowed && serviceTab === 'plan' ? (
                       <ServiceCopilotSimulator orgId={orgId} selectedFloorPlanId={floorPlanId} />
                     ) : null}

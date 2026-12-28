@@ -288,10 +288,19 @@ export class TableAllocationService {
         );
       }
 
-      const updated = await tx.reservation.update({
-        where: { id: reservationId },
-        data: { tableId: newTableId },
-      });
+      // Annulée ou libérée depuis la lecture ci-dessus : on ne la déplace pas.
+      const updated = await tx.reservation
+        .update({
+          where: { id: reservationId, state: reservation.state },
+          data: { tableId: newTableId },
+        })
+        .catch((err: unknown) => {
+          if ((err as { code?: string }).code !== 'P2025') throw err;
+          throw new TableAllocationError(
+            'TABLE_NOT_AVAILABLE',
+            'Cette réservation vient de changer : rafraîchissez le plan.',
+          );
+        });
       await tx.reservationAuditLog.create({
         data: {
           event: 'reservation_table_reallocated',

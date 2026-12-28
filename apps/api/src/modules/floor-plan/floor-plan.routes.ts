@@ -169,6 +169,14 @@ const UpdateReservationStateSchema = z.object({
   state: z.enum(['SEATED', 'HONORED']),
 });
 
+const WALK_IN_CONFLICT_CODES = new Set([
+  'TABLE_NOT_AVAILABLE',
+  'TABLE_OCCUPIED',
+  'IDEMPOTENCY_CONFLICT',
+  'WALK_IN_NOT_ACTIVE',
+  'WALK_IN_MOVED',
+]);
+
 const CreateWalkInSchema = z.object({
   tableId: z.string().min(1),
   partySize: z.number().int().min(1).max(20),
@@ -1104,6 +1112,7 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
           partySize: body.partySize,
           customerName: body.customerName,
           idempotencyKey: body.idempotencyKey,
+          actorUserId: req.userId,
         });
         return reply.status(201).send({ id: result.id });
       } catch (err) {
@@ -1111,8 +1120,8 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
           if (err.code === 'TABLE_NOT_FOUND') {
             return reply.status(404).send({ error: err.message });
           }
-          if (err.code === 'TABLE_NOT_AVAILABLE' || err.code === 'TABLE_OCCUPIED') {
-            return reply.status(409).send({ error: err.message });
+          if (WALK_IN_CONFLICT_CODES.has(err.code)) {
+            return reply.status(409).send({ error: err.message, code: err.code });
           }
           return reply.status(400).send({ error: err.message });
         }
@@ -1121,6 +1130,19 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
         }
         throw err;
       }
+    },
+  );
+
+  // « Vérifier » : lecture seule. Toujours 200 ; un 404 désigne un serveur qui n'a pas cette route.
+  app.get(
+    '/restaurants/:id/floor-plan/walk-ins/by-key/:key',
+    { preHandler: requireOrg() },
+    async (req, reply) => {
+      const { id, key } = req.params as { id: string; key: string };
+      if (id !== req.restaurantId) {
+        return reply.status(403).send({ error: 'Accès refusé' });
+      }
+      return reply.send(await service.findWalkIn(id, key));
     },
   );
 
@@ -1134,11 +1156,12 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
       }
 
       try {
-        await service.cancelWalkIn(id, reservationId);
+        await service.cancelWalkIn(id, reservationId, { userId: req.userId, role: req.siteRole });
         return reply.status(204).send();
       } catch (err) {
         if (err instanceof TableAllocationError) {
-          return reply.status(409).send({ error: err.message });
+          const status = err.code === 'WALK_IN_NOT_YOURS' ? 403 : 409;
+          return reply.status(status).send({ error: err.message, code: err.code });
         }
         throw err;
       }

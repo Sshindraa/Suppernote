@@ -407,7 +407,7 @@ describe('FloorPlanService', () => {
       expect(mocks.reservation.updateMany.mock.calls[0][0].data).toEqual({
         state: 'CANCELLED',
         status: 'CANCELLED',
-        isTest: true,
+        source: 'WALK_IN_UNDONE',
       });
       expect(mocks.reservationAuditLog.create).toHaveBeenCalledTimes(1);
 

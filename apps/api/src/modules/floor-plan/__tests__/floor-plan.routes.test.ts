@@ -420,6 +420,30 @@ describe('floorPlanRoutes', () => {
     });
   });
 
+  describe('GET /restaurants/:id/floor-plan/walk-ins/by-key/:key', () => {
+    it('répond 200 pour son restaurant, 403 pour un autre, sans rien créer', async () => {
+      const app = await getApp();
+      const find = vi
+        .spyOn(FloorPlanService.prototype, 'findWalkIn')
+        .mockResolvedValue({ status: 'not_found' });
+      const create = vi.spyOn(FloorPlanService.prototype, 'createWalkIn');
+      const call = (restaurant: string) =>
+        app.inject({
+          method: 'GET',
+          url: `/restaurants/${restaurant}/floor-plan/walk-ins/by-key/k1`,
+          headers: { authorization: 'Bearer test' },
+        });
+
+      expect((await call('other-rest')).statusCode).toBe(403);
+      expect(find).not.toHaveBeenCalled();
+      const res = await call('test-rest-1');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ status: 'not_found' });
+      expect(find).toHaveBeenCalledWith('test-rest-1', 'k1');
+      expect(create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('POST /restaurants/:id/floor-plan/walk-ins', () => {
     it('retourne 201 et appelle createWalkIn avec le bon scope', async () => {
       const app = await getApp();

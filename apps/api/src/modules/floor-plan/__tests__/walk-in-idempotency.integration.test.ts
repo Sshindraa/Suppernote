@@ -217,7 +217,7 @@ describeIntegration('client sans réservation : envois répétés et simultanés
     expect(await seat(key)).toEqual(placed);
   });
 
-  it('installation annulée : une ancienne demande ne la recrée pas, même après la purge', async () => {
+  it('installation annulée : une ancienne demande ne la recrée pas', async () => {
     const key = randomUUID();
     const placed = await seat(key);
     await floorPlans.cancelWalkIn(room.restaurantId, placed.id);
@@ -227,21 +227,93 @@ describeIntegration('client sans réservation : envois répétés et simultanés
       expect(replay).toMatchObject({ reason: { code: 'WALK_IN_NOT_ACTIVE' } });
     }
     expect(await totals()).toMatchObject({ rows: 1, counted: 0, mutations: 1 });
-    // La table est libre tout de suite, et la trace de l'annulation existe.
+    // La table est libre tout de suite.
     await expect(seat(randomUUID())).resolves.toEqual({ id: expect.any(String) });
-    expect(
-      await raw.reservationAuditLog.count({
-        where: { event: 'walk_in_undone', actor: room.restaurantId },
-      }),
-    ).toBe(1);
+  });
 
+  it('annulation : une saisie annulée, ni un test ni une annulation client', async () => {
+    const placed = await seat(randomUUID());
+    await floorPlans.cancelWalkIn(room.restaurantId, placed.id);
+
+    const row = await raw.reservation.findUniqueOrThrow({ where: { id: placed.id } });
+    expect(row).toMatchObject({ state: 'CANCELLED', source: 'WALK_IN_UNDONE', isTest: false });
+    // Le journal reste complet : installation puis annulation.
+    const events = await raw.reservationAuditLog.findMany({
+      where: { reservationId: null, actor: room.restaurantId },
+    });
+    expect(events.map((e) => e.event)).toEqual(['walk_in_undone']);
+    expect(await totals()).toMatchObject({ seatedAudits: 1, counted: 0 });
+
+    // Aucune statistique ne la voit : annulations, absences, visites, total du carnet.
+    const where = { restaurantId: room.restaurantId };
+    for (const extra of [{}, { isTest: false }, { state: 'CANCELLED' as const }]) {
+      expect(await prisma.reservation.count({ where: { ...where, ...extra } })).toBe(0);
+    }
+    expect(await prisma.reservation.groupBy({ by: ['state'], where, _count: true })).toEqual([]);
+    // La purge des tests n'y touche pas, et la rétention RGPD la voit toujours.
     await raw.reservation.update({
       where: { id: placed.id },
       data: { createdAt: new Date(Date.now() - 25 * 3_600_000) },
     });
     await purgeTestReservations(prisma);
-    expect(await raw.reservation.findUnique({ where: { id: placed.id } })).toBeNull();
-    await expect(seat(key)).rejects.toMatchObject({ code: 'WALK_IN_NOT_ACTIVE' });
+    expect(await prisma.reservation.count({ where: { ...where, source: undefined } })).toBe(1);
+  });
+
+  it('une réservation sans origine reste comptée', async () => {
+    await raw.reservation.create({
+      data: {
+        restaurantId: room.restaurantId,
+        partySize: 2,
+        customerName: 'Sans origine',
+        reservedAt: new Date(),
+      },
+    });
+    expect((await totals()).counted).toBe(1);
+  });
+
+  it('« Vérifier » ne fait que lire, quelle que soit la réponse', async () => {
+    const key = randomUUID();
+    const snapshot = async () =>
+      JSON.stringify([
+        await raw.reservation.findMany({ where: { restaurantId: room.restaurantId } }),
+        await raw.reservationAuditLog.count({ where: { actor: room.restaurantId } }),
+        await raw.idempotencyRecord.count({ where: { key } }),
+      ]);
+    const verify = async () => {
+      const before = await snapshot();
+      const calls = [invalidate.mock.calls.length, observe.mock.calls.length];
+      const found = await floorPlans.findWalkIn(room.restaurantId, key);
+      expect(await snapshot()).toBe(before);
+      expect([invalidate.mock.calls.length, observe.mock.calls.length]).toEqual(calls);
+      return found;
+    };
+
+    // La première demande n'est jamais arrivée : la table est libre et le reste.
+    expect(await verify()).toEqual({ status: 'not_found' });
+    expect((await totals()).rows).toBe(0);
+
+    const placed = await seat(key);
+    expect(await verify()).toEqual({
+      status: 'seated',
+      id: placed.id,
+      tableId: room.t1,
+      tableName: 'T1',
+    });
+    // La clé d'un établissement ne répond pas dans un autre.
+    const elsewhere = await createRoom();
+    expect(await floorPlans.findWalkIn(elsewhere.restaurantId, key)).toEqual({
+      status: 'not_found',
+    });
+
+    await tables.reallocate(room.restaurantId, placed.id, room.t2);
+    expect(await verify()).toMatchObject({ status: 'seated', tableId: room.t2, tableName: 'T2' });
+    await release(placed.id);
+    expect(await verify()).toEqual({ status: 'ended' });
+
+    const cancelled = randomUUID();
+    const undone = await seat(cancelled);
+    await floorPlans.cancelWalkIn(room.restaurantId, undone.id);
+    expect(await floorPlans.findWalkIn(room.restaurantId, cancelled)).toEqual({ status: 'ended' });
   });
 
   it('annulation et nouvel envoi simultanés : rien ne reste installé', async () => {

@@ -1132,6 +1132,19 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
+  // « Vérifier » : lecture seule. Toujours 200 ; un 404 désigne un serveur qui n'a pas cette route.
+  app.get(
+    '/restaurants/:id/floor-plan/walk-ins/by-key/:key',
+    { preHandler: requireOrg() },
+    async (req, reply) => {
+      const { id, key } = req.params as { id: string; key: string };
+      if (id !== req.restaurantId) {
+        return reply.status(403).send({ error: 'Accès refusé' });
+      }
+      return reply.send(await service.findWalkIn(id, key));
+    },
+  );
+
   app.delete(
     '/restaurants/:id/floor-plan/walk-ins/:reservationId',
     { preHandler: requireOrg() },

@@ -19,6 +19,7 @@ import {
 } from './availability-capacity-aware.service.js';
 import { resolveServiceDurationMinutes } from './floor-plan.types.js';
 import { TableAllocationError, TableAllocationService } from './table-allocation.service.js';
+import { VOIDED_WALK_IN_SOURCE } from '../../shared/db/test-reservation-scope';
 import { observeReservationMutation } from '../../shared/observability/reservation-contract';
 import { creationProjection } from '../../shared/reservations/reservation-state';
 import { isReservationOverlapViolation } from '../../shared/reservations/overlap-violation';
@@ -51,6 +52,13 @@ export class FloorPlanNotFoundError extends Error {
     this.name = 'FloorPlanNotFoundError';
   }
 }
+
+const walkInScope = (restaurantId: string) =>
+  computeIdempotencyScope({ restaurantId, channel: 'API', clientId: 'walk-in' });
+
+export type WalkInLookup =
+  | { status: 'not_found' | 'ended' }
+  | { status: 'seated'; id: string; tableId: string | null; tableName: string | null };
 
 const walkInKeyConflict = () =>
   new TableAllocationError(
@@ -746,11 +754,7 @@ export class FloorPlanService {
       restaurant?.exposureSettings?.capacitySpecials,
     );
     const endsAt = new Date(now.getTime() + serviceDurationMinutes * 60 * 1000);
-    const idempotencyScope = computeIdempotencyScope({
-      restaurantId: args.restaurantId,
-      channel: 'API',
-      clientId: 'walk-in',
-    });
+    const idempotencyScope = walkInScope(args.restaurantId);
     const payloadHash = hashPayload({
       restaurantId: args.restaurantId,
       tableId: args.tableId,
@@ -906,10 +910,32 @@ export class FloorPlanService {
   }
 
   /**
+   * « Vérifier » après une réponse perdue : qu'est devenu l'envoi portant cette clé ? Lecture seule.
+   * `not_found` veut dire que rien n'est enregistré à cet instant, pas que rien n'arrivera.
+   */
+  async findWalkIn(restaurantId: string, idempotencyKey: string): Promise<WalkInLookup> {
+    const record = await this.prisma.idempotencyRecord.findUnique({
+      where: { scope_key: { scope: walkInScope(restaurantId), key: idempotencyKey } },
+    });
+    if (!record?.reservationId) return { status: 'not_found' };
+
+    const row = await this.prisma.reservation.findFirst({
+      where: { id: record.reservationId, restaurantId },
+      select: { id: true, state: true, tableId: true, table: { select: { name: true } } },
+    });
+    if (row?.state !== 'SEATED') return { status: 'ended' };
+    return {
+      status: 'seated',
+      id: row.id,
+      tableId: row.tableId,
+      tableName: row.table?.name ?? null,
+    };
+  }
+
+  /**
    * Annule un « sans réservation » qui vient d'être saisi : c'est une erreur de saisie, pas une
-   * annulation. Le journal d'audit est en ajout seul, la ligne ne peut donc pas être supprimée :
-   * elle rejoint les réservations de test, absentes du restaurant et des statistiques, et la purge
-   * quotidienne l'efface après 24 h.
+   * annulation. Le journal d'audit est en ajout seul, la ligne reste donc, marquée
+   * `WALK_IN_UNDONE` : ni le service ni les statistiques ne la lisent.
    */
   async cancelWalkIn(restaurantId: string, reservationId: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
@@ -921,7 +947,7 @@ export class FloorPlanService {
           state: 'SEATED',
           startsAt: { gte: new Date(Date.now() - WALK_IN_CANCEL_WINDOW_MS) },
         },
-        data: { state: 'CANCELLED', status: 'CANCELLED', isTest: true },
+        data: { state: 'CANCELLED', status: 'CANCELLED', source: VOIDED_WALK_IN_SOURCE },
       });
       if (count === 0) {
         throw new TableAllocationError(

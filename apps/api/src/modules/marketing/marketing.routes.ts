@@ -267,7 +267,8 @@ function isOppositionRegistered(error: unknown): boolean {
 function statusForError(error: unknown): number {
   if (!(error instanceof Error)) return 500;
   if (error.message === 'CUSTOMER_NOT_FOUND' || error.message === 'SEGMENT_NOT_FOUND') return 404;
-  if (error.message === 'CAMPAIGN_NOT_FOUND') return 404;
+  if (error.message === 'CAMPAIGN_NOT_FOUND' || error.message === 'RESERVATION_NOT_FOUND')
+    return 404;
   if (
     error.message === 'CAMPAIGN_NOT_DRAFT' ||
     error.message === 'CAMPAIGN_NOT_CANCELLABLE' ||
@@ -1258,11 +1259,8 @@ export async function marketingRoutes(app: FastifyInstance) {
       } catch (error) {
         const status = statusForError(error);
         if (status === 404) {
-          const errorCode =
-            error instanceof Error && error.message === 'CUSTOMER_NOT_FOUND'
-              ? 'CUSTOMER_NOT_FOUND'
-              : 'CAMPAIGN_NOT_FOUND';
-          return reply.status(status).send({ error: errorCode });
+          // Ici, une erreur 404 porte son code pour message.
+          return reply.status(status).send({ error: (error as Error).message });
         }
         throw error;
       }

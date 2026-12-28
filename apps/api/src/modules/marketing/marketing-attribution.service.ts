@@ -200,6 +200,13 @@ export async function recordMarketingConversion(
     select: { id: true },
   });
   if (!customer) throw new Error('CUSTOMER_NOT_FOUND');
+  if (input.reservationId) {
+    const reservation = await db.reservation.findFirst({
+      where: { id: input.reservationId, restaurantId: input.restaurantId },
+      select: { id: true },
+    });
+    if (!reservation) throw new Error('RESERVATION_NOT_FOUND');
+  }
 
   const conversionKey = [
     input.campaignId,

@@ -479,4 +479,80 @@ describe('Salle : « Sans résa », réponse perdue et second appareil', () => {
       screen.getByRole('region', { name: 'Placer 2 personnes sans réservation' }),
     ).toBeTruthy();
   });
+
+  describe('un groupe, une clé, quelle que soit la table', () => {
+    const t4 = plan.tables![0];
+    const t7 = { ...t4, id: 't7', name: 'T7', positionX: 320 };
+    beforeEach(() => void plan.tables!.push(t7));
+    afterEach(() => void plan.tables!.pop());
+
+    // Le premier envoi se perd, puis un collègue paraît prendre T4 : on choisit T7.
+    const loseThenPickT7 = async () => {
+      await install();
+      reservations = [twin];
+      await wait(10_000);
+      await press('T7');
+    };
+
+    it('changer de table renvoie la même clé, même après un refus certain', async () => {
+      answers = [
+        lost,
+        () => json(409, { error: 'Cette table est encore occupée.', code: 'TABLE_OCCUPIED' }),
+        () => json(201, { id: 'le-notre' }),
+      ];
+      await loseThenPickT7();
+      await press('Installer 4 personnes à T7');
+      await wait(100);
+      // T7 refusée : T4 se libère, on y revient.
+      reservations = [];
+      await wait(10_000);
+      await press('T4');
+      await press('Installer 4 personnes à T4');
+      await wait(100);
+      expect(new Set(keys()).size).toBe(1);
+      expect(keys()).toHaveLength(3);
+    });
+
+    it('le premier envoi était arrivé entre-temps : le dit, ferme, rien de plus', async () => {
+      const message = 'Ce groupe est déjà installé, à la table T4.';
+      answers = [lost, () => json(409, { error: message, code: 'WALK_IN_MOVED' })];
+      await loseThenPickT7();
+      await press('Installer 4 personnes à T7');
+      await wait(100);
+      expect(keys()[1]).toBe(keys()[0]);
+      expect(toast.mock.calls).toEqual([[message]]);
+      expect(screen.queryByRole('region', { name: /^Placer 4/ })).toBeNull();
+    });
+
+    it('un autre groupe de même taille et nom a sa propre clé', async () => {
+      answers = [
+        () => {
+          reservations = [{ ...twin, id: 'un' }];
+          return json(201, { id: 'un' });
+        },
+        () => json(201, { id: 'deux' }),
+      ];
+      await install();
+      await press('Sans réservation, 4 personnes');
+      await press('Installer 4 personnes à T7');
+      await wait(100);
+      expect(keys()[1]).not.toBe(keys()[0]);
+    });
+
+    it('« Annuler » disparaît dès qu’un collègue déplace le groupe', async () => {
+      const ours = { ...twin, id: 'le-notre' };
+      answers = [
+        () => {
+          reservations = [ours];
+          return json(201, { id: 'le-notre' });
+        },
+      ];
+      await install();
+      await wait(10_000);
+      expect(toast.dismiss).not.toHaveBeenCalledWith('le-notre');
+      reservations = [{ ...ours, tableId: 't7', tableName: 'T7' }];
+      await wait(35_000);
+      expect(toast.dismiss).toHaveBeenCalledWith('le-notre');
+    });
+  });
 });

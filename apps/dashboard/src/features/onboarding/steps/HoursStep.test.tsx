@@ -43,6 +43,9 @@ it('affiche les jours et applique automatiquement les services aux autres jours 
   expect(screen.queryByText('Horaires Google Maps')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Appliquer/ })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Continuer/ })).toBeDisabled();
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Choisissez la dernière arrivée du midi et du soir.',
+  );
   configureDay('Mardi');
   expect(screen.getByRole('button', { name: /Continuer/ })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'Modifier mercredi' }));

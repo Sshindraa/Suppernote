@@ -52,7 +52,11 @@ export type HoursEditorProps = {
   header?: ReactNode;
   onSubmit: (hours: WeekHours) => Promise<void>;
   /** Le bouton d'envoi dépend de l'écran : pied de l'onboarding, ou bouton du formulaire. */
-  renderSubmit: (state: { saving: boolean; disabled: boolean }) => ReactNode;
+  renderSubmit: (state: {
+    saving: boolean;
+    disabled: boolean;
+    disabledReason?: string;
+  }) => ReactNode;
 };
 
 /**
@@ -110,6 +114,22 @@ export function HoursEditor({
     Object.values(errors).some(Boolean) ||
     !openDays.length ||
     openDays.some((day) => !configured(day));
+  const pendingServices = [
+    ...new Set(
+      openDays.flatMap((day) => {
+        const daySlots = slotsOf(hours[day] ?? null);
+        return daySlots.flatMap((slot, index) =>
+          isConfirmed(day, index, slot) ? [] : [serviceName(daySlots, index).toLowerCase()],
+        );
+      }),
+    ),
+  ];
+  // Un bouton gris doit dire ce qu'il attend ; les jours fermés ont déjà leur message.
+  const disabledReason = Object.values(errors).some(Boolean)
+    ? 'Corrigez les jours marqués « À corriger ».'
+    : pendingServices.length
+      ? `Choisissez la dernière arrivée du ${pendingServices.join(' et du ')}.`
+      : undefined;
   const label = DAY_LABELS.find(([day]) => day === selected)![1];
   const slots = slotsOf(hours[selected] ?? null);
 
@@ -450,7 +470,7 @@ export function HoursEditor({
           {saveError}
         </p>
       )}
-      {renderSubmit({ saving, disabled: hasErrors })}
+      {renderSubmit({ saving, disabled: hasErrors, disabledReason })}
     </form>
   );
 }

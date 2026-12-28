@@ -50,7 +50,9 @@ it('offers only real service slots and preserves explicit review before committi
   expect(screen.getByText('Date', { selector: 'dt' })).toBeInTheDocument();
   expect(screen.getByText('Horaire', { selector: 'dt' })).toBeInTheDocument();
   expect(screen.getByText('Personnes', { selector: 'dt' })).toBeInTheDocument();
-  expect(screen.getByText('Ambiance')).toBeInTheDocument();
+  // Restaurant sans photo ni étiquette : aucune image d'un autre établissement, pas de bloc vide.
+  expect(screen.queryByText('Ambiance')).not.toBeInTheDocument();
+  expect(document.body.innerHTML).not.toContain('unsplash');
   expect(screen.queryByText('Nouveau choix', { exact: true })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Confirmer la modification' }));
   await waitFor(() => expect(confirm).toHaveBeenCalledExactlyOnceWith('lunch-offer'));

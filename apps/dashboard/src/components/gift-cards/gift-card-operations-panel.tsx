@@ -1,4 +1,5 @@
 'use client';
+import { DateField } from '@/components/ui/date-field';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -201,20 +202,20 @@ export function GiftCardOperationsPanel({
                 <div className="flex flex-wrap items-end gap-3">
                   <div>
                     <Label htmlFor="gift-export-from">Du</Label>
-                    <Input
+                    <DateField
+                      clearable
                       id="gift-export-from"
-                      type="date"
                       value={exportFrom}
-                      onChange={(e) => setExportFrom(e.target.value)}
+                      onChange={(next) => setExportFrom(next)}
                     />
                   </div>
                   <div>
                     <Label htmlFor="gift-export-until">Au</Label>
-                    <Input
+                    <DateField
+                      clearable
                       id="gift-export-until"
-                      type="date"
                       value={exportUntil}
-                      onChange={(e) => setExportUntil(e.target.value)}
+                      onChange={(next) => setExportUntil(next)}
                     />
                   </div>
                   <Button

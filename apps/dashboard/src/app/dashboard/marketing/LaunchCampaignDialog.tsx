@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -137,12 +138,13 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
           {mode === 'later' && (
             <label className="block space-y-1 font-medium">
               Date et heure
-              <Input
-                type="datetime-local"
+              <DateField
+                clearable
+                withTime
                 value={scheduledAt}
                 min={toZonedInput(new Date(), timezone)}
-                onChange={(event) => {
-                  setScheduledAt(event.target.value);
+                onChange={(next) => {
+                  setScheduledAt(next);
                   setError('');
                 }}
               />

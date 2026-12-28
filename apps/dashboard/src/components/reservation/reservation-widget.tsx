@@ -8,7 +8,7 @@ import { ReservationDatePicker } from './reservation-date-picker';
 import { Skeleton } from '@/components/ui/skeleton';
 import { widgetStyles } from '@/lib/widget-colors';
 import { getGiftCardOrigin } from '@/lib/gift-card-origin';
-import { cn } from '@/lib/utils';
+import { cn, formatPhone } from '@/lib/utils';
 import { getErrorMessage } from '@/types/api';
 import { getParentOrigin } from '@/app/widget/[restaurantId]/post-message-security';
 import {
@@ -90,10 +90,13 @@ const FRENCH_MONTHS_SHORT = [
   'nov.',
   'déc.',
 ];
-const FALLBACK_RESTAURANT_IMAGE =
-  'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80';
-const FALLBACK_DISH_IMAGE =
-  'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=600&q=80';
+// Sans photo, un aplat : jamais l'image d'un autre établissement.
+function heroBackground(image?: string): CSSProperties {
+  return {
+    backgroundColor: 'hsl(var(--reservation-ink))',
+    backgroundImage: `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.45), rgba(0,0,0,0.75))${image ? `, url("${image}")` : ''}`,
+  };
+}
 
 function formatLongFrenchDate(date: Date) {
   return `${FRENCH_DAYS[date.getDay()]} ${date.getDate()} ${FRENCH_MONTHS[
@@ -150,6 +153,8 @@ interface RestaurantPublic {
   address?: string;
   formattedAddress?: string;
   phoneNumber?: string;
+  maxPartySize?: number;
+  contactPhone?: string | null;
   tags?: string[];
 }
 
@@ -1136,9 +1141,7 @@ export default function ReservationWidget({
       <div className={backgroundClass} style={backgroundStyle}>
         <div
           className="absolute inset-x-0 top-0 z-[1] h-[50dvh] bg-cover bg-center lg:h-[42dvh]"
-          style={{
-            backgroundImage: `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.45), rgba(0,0,0,0.75)), url("${FALLBACK_RESTAURANT_IMAGE}")`,
-          }}
+          style={heroBackground()}
         />
         <div className="absolute inset-x-0 top-0 z-[2] flex h-[46dvh] flex-col items-center justify-center px-6 text-center lg:h-[24dvh]">
           <Skeleton className="h-4 w-20 bg-white/30" />
@@ -1202,18 +1205,20 @@ export default function ReservationWidget({
   }
 
   const restaurantImage =
-    restaurant?.heroImageUrl ||
-    restaurant?.coverImageUrl ||
-    restaurant?.imageUrl ||
-    FALLBACK_RESTAURANT_IMAGE;
-  const cardImage =
-    restaurant?.imageUrl || restaurant?.coverImageUrl || restaurantImage || FALLBACK_DISH_IMAGE;
+    restaurant?.heroImageUrl || restaurant?.coverImageUrl || restaurant?.imageUrl;
+  const cardImage = restaurant?.imageUrl || restaurant?.coverImageUrl || restaurantImage;
+  const ambianceImages = (
+    restaurant?.galleryImages?.length
+      ? restaurant.galleryImages.slice(0, 3)
+      : [cardImage, restaurantImage]
+  ).filter(Boolean);
+  const hasAmbiance = Boolean(ambianceImages.length || restaurant?.tags?.length);
   // La photo du haut de page ne doit pas se répéter dans la carte récapitulative.
   const summaryImage = [
     ...(restaurant?.galleryImages ?? []),
     restaurant?.imageUrl,
     restaurant?.coverImageUrl,
-  ].find((img) => img && img !== restaurantImage && img !== FALLBACK_RESTAURANT_IMAGE);
+  ].find((img) => img && img !== restaurantImage);
   const restaurantSubtitle =
     restaurant?.cuisine && restaurant?.city
       ? `${restaurant.cuisine} · ${restaurant.city}`
@@ -1223,6 +1228,11 @@ export default function ReservationWidget({
   const selectedDateLong = selectedDate ? formatLongFrenchDate(selectedDate) : 'Date à choisir';
   const selectedDateShort = selectedDate ? formatShortFrenchDate(selectedDate) : 'Date';
   const hasService = timeSlots.length > 0;
+  // Au-delà de la limite en ligne, l'API ne renvoie aucun créneau : ce n'est pas « complet ».
+  const groupLimit = restaurant?.maxPartySize;
+  const overGroupLimit = Boolean(groupLimit && partySize > groupLimit);
+  const groupLimitLabel = `${groupLimit} ${groupLimit === 1 ? 'personne' : 'personnes'}`;
+  const contactPhone = restaurant?.contactPhone;
   const selectedOpeningSlots = selectedDate ? getSlotsForDate(selectedDate) : [];
   // Service annoncé fermé ou complet : le dire, sans changer de jour à la place du client.
   let invitationNotice = '';
@@ -1232,6 +1242,7 @@ export default function ReservationWidget({
   } else if (
     invitedService &&
     invitedDate &&
+    !overGroupLimit &&
     selectedDate &&
     invitedDate === selectedDateKey &&
     availabilityDate === invitedDate &&
@@ -1245,7 +1256,11 @@ export default function ReservationWidget({
   }
   const isOpen = Boolean(modification) || selectedOpeningSlots.length > 0;
   const isFullyBooked =
-    !availabilityRefreshing && !availabilityError && isOpen && timeSlots.length === 0;
+    !overGroupLimit &&
+    !availabilityRefreshing &&
+    !availabilityError &&
+    isOpen &&
+    timeSlots.length === 0;
   const serviceLabel =
     dinnerSlots.length > 0 && lunchSlots.length > 0
       ? 'Table'
@@ -1263,28 +1278,32 @@ export default function ReservationWidget({
   );
   const reservationStatus = isOriginalSelection
     ? 'Confirmée'
+    : overGroupLimit
+      ? 'Grand groupe'
+      : selectedTime
+        ? modification
+          ? 'Nouveau choix'
+          : 'À confirmer'
+        : availabilityError
+          ? 'Disponibilités indisponibles'
+          : availabilityRefreshing
+            ? 'Vérification en cours'
+            : isFullyBooked
+              ? 'Complet'
+              : hasService
+                ? 'Créneaux disponibles'
+                : isOpen
+                  ? 'Ouvert'
+                  : 'Fermé';
+  const reservationTitle = overGroupLimit
+    ? `Plus de ${groupLimitLabel}`
     : selectedTime
-      ? modification
-        ? 'Nouveau choix'
-        : 'À confirmer'
-      : availabilityError
-        ? 'Disponibilités indisponibles'
-        : availabilityRefreshing
-          ? 'Vérification en cours'
-          : isFullyBooked
-            ? 'Complet'
-            : hasService
-              ? 'Créneaux disponibles'
-              : isOpen
-                ? 'Ouvert'
-                : 'Fermé';
-  const reservationTitle = selectedTime
-    ? `Table à ${selectedTime.replace(':', 'h')}`
-    : isFullyBooked
-      ? 'Toutes les tables sont réservées'
-      : isOpen
-        ? `${serviceLabel} au ${restaurant?.name || 'restaurant'}`
-        : 'Choisissez une autre date';
+      ? `Table à ${selectedTime.replace(':', 'h')}`
+      : isFullyBooked
+        ? 'Toutes les tables sont réservées'
+        : isOpen
+          ? `${serviceLabel} au ${restaurant?.name || 'restaurant'}`
+          : 'Choisissez une autre date';
   const nextOpeningDayLabel = nextOpeningDay ? formatLongFrenchDate(nextOpeningDay) : '';
 
   const canProceed =
@@ -1298,25 +1317,29 @@ export default function ReservationWidget({
         );
   const primaryCtaLabel =
     step === 1
-      ? availabilityRefreshing
-        ? 'Chargement des créneaux...'
-        : availabilityError
-          ? 'Réessayer'
-          : isOriginalSelection
-            ? 'Continuer'
-            : selectedTime
-              ? modification
-                ? `Continuer · ${selectedTime.replace(':', 'h')}`
-                : `Continuer · ${selectedTime.replace(':', 'h')}`
-              : isFullyBooked
-                ? nextOpeningDay
-                  ? 'Voir le prochain jour ouvert'
-                  : 'Choisir une autre date'
-                : hasService
-                  ? 'Sélectionnez un horaire'
-                  : nextOpeningDay
+      ? overGroupLimit
+        ? contactPhone
+          ? 'Appeler le restaurant'
+          : `Choisissez ${groupLimitLabel} au plus`
+        : availabilityRefreshing
+          ? 'Chargement des créneaux...'
+          : availabilityError
+            ? 'Réessayer'
+            : isOriginalSelection
+              ? 'Continuer'
+              : selectedTime
+                ? modification
+                  ? `Continuer · ${selectedTime.replace(':', 'h')}`
+                  : `Continuer · ${selectedTime.replace(':', 'h')}`
+                : isFullyBooked
+                  ? nextOpeningDay
                     ? 'Voir le prochain jour ouvert'
                     : 'Choisir une autre date'
+                  : hasService
+                    ? 'Sélectionnez un horaire'
+                    : nextOpeningDay
+                      ? 'Voir le prochain jour ouvert'
+                      : 'Choisir une autre date'
       : submitting
         ? 'Validation...'
         : modification
@@ -1334,9 +1357,11 @@ export default function ReservationWidget({
   const previewComplete = dashboardPreview && Boolean(selectedTime);
   const primaryCtaDisabled =
     step === 1
-      ? availabilityRefreshing ||
-        unchanged ||
-        Boolean(modification && !selectedTime && !availabilityError)
+      ? overGroupLimit
+        ? !contactPhone
+        : availabilityRefreshing ||
+          unchanged ||
+          Boolean(modification && !selectedTime && !availabilityError)
       : !canProceed;
 
   function goToNextOpeningDay() {
@@ -1354,6 +1379,10 @@ export default function ReservationWidget({
 
   function handlePrimaryAction() {
     if (previewComplete) return;
+    if (step === 1 && overGroupLimit) {
+      window.location.assign(`tel:${contactPhone}`);
+      return;
+    }
     if (step === 1 && availabilityError) {
       setAvailabilityRetryNonce((nonce) => nonce + 1);
       return;
@@ -1498,9 +1527,7 @@ export default function ReservationWidget({
           <>
             <div
               className={cn('absolute inset-x-0 top-0 z-[1] h-[50dvh] bg-cover bg-center')}
-              style={{
-                backgroundImage: `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.45), rgba(0,0,0,0.75)), url("${restaurantImage}")`,
-              }}
+              style={heroBackground(restaurantImage)}
             />
 
             <div
@@ -1739,10 +1766,12 @@ export default function ReservationWidget({
                             : 'Votre réservation'}
                         </p>
                         <div className="relative flex items-center gap-3">
-                          <div
-                            className="h-24 w-24 shrink-0 rounded-[1.45rem] bg-cover bg-center shadow-sm sm:h-28 sm:w-28 sm:rounded-[1.6rem] lg:h-[4.9rem] lg:w-[4.9rem] lg:rounded-[1.1rem]"
-                            style={{ backgroundImage: `url("${cardImage}")` }}
-                          />
+                          {cardImage && (
+                            <div
+                              className="h-24 w-24 shrink-0 rounded-[1.45rem] bg-cover bg-center shadow-sm sm:h-28 sm:w-28 sm:rounded-[1.6rem] lg:h-[4.9rem] lg:w-[4.9rem] lg:rounded-[1.1rem]"
+                              style={{ backgroundImage: `url("${cardImage}")` }}
+                            />
+                          )}
                           <div className="min-w-0 flex-1">
                             {!(modification && step === 2) && (
                               <span
@@ -1786,51 +1815,54 @@ export default function ReservationWidget({
                         </div>
                       </div>
 
-                      <div
-                        className={cn(
-                          'hidden grid-cols-[minmax(0,1.2fr)_auto_minmax(0,1fr)] items-start gap-3 rounded-[1.4rem] border border-white/60 bg-white/40 p-3 shadow-sm backdrop-blur-2xl sm:grid lg:rounded-[1.1rem] lg:p-3',
-                          modification && step === 2 && 'grid-cols-1',
-                        )}
-                      >
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[hsl(var(--reservation-soft))]">
-                            Ambiance
-                          </p>
-                          <div className="mt-2 flex items-center">
-                            {(restaurant?.galleryImages?.length
-                              ? restaurant.galleryImages.slice(0, 3)
-                              : [cardImage, restaurantImage, FALLBACK_DISH_IMAGE]
-                            ).map((img, idx) => (
-                              <div
-                                key={idx}
-                                className="-mr-2 h-8 w-8 rounded-full border-2 border-white/80 bg-cover bg-center shadow-sm lg:h-7 lg:w-7"
-                                style={{ backgroundImage: `url("${img}")` }}
-                              />
-                            ))}
-                            {restaurant?.tags?.length ? (
-                              <span className="ml-3 text-[11px] font-extrabold text-[hsl(var(--reservation-soft))]">
-                                {restaurant.tags.slice(0, 2).join(' · ')}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                        {!(modification && step === 2) && (
-                          <>
-                            <div className="min-h-12 w-px self-stretch bg-[hsl(var(--reservation-line))]" />
+                      {(hasAmbiance || !(modification && step === 2)) && (
+                        <div
+                          className={cn(
+                            'hidden grid-cols-[minmax(0,1.2fr)_auto_minmax(0,1fr)] items-start gap-3 rounded-[1.4rem] border border-white/60 bg-white/40 p-3 shadow-sm backdrop-blur-2xl sm:grid lg:rounded-[1.1rem] lg:p-3',
+                            ((modification && step === 2) || !hasAmbiance) && 'grid-cols-1',
+                          )}
+                        >
+                          {hasAmbiance && (
                             <div>
                               <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[hsl(var(--reservation-soft))]">
-                                Votre date
+                                Ambiance
                               </p>
-                              <p className="mt-2 text-sm font-black leading-tight text-[hsl(var(--reservation-ink))]">
-                                {selectedDateShort}
-                              </p>
-                              <p className="text-xs font-semibold text-[hsl(var(--reservation-soft))]">
-                                {partySize} pers.
-                              </p>
+                              <div className="mt-2 flex items-center">
+                                {ambianceImages.map((img, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="-mr-2 h-8 w-8 rounded-full border-2 border-white/80 bg-cover bg-center shadow-sm lg:h-7 lg:w-7"
+                                    style={{ backgroundImage: `url("${img}")` }}
+                                  />
+                                ))}
+                                {restaurant?.tags?.length ? (
+                                  <span className="ml-3 text-[11px] font-extrabold text-[hsl(var(--reservation-soft))]">
+                                    {restaurant.tags.slice(0, 2).join(' · ')}
+                                  </span>
+                                ) : null}
+                              </div>
                             </div>
-                          </>
-                        )}
-                      </div>
+                          )}
+                          {!(modification && step === 2) && (
+                            <>
+                              {hasAmbiance && (
+                                <div className="min-h-12 w-px self-stretch bg-[hsl(var(--reservation-line))]" />
+                              )}
+                              <div>
+                                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[hsl(var(--reservation-soft))]">
+                                  Votre date
+                                </p>
+                                <p className="mt-2 text-sm font-black leading-tight text-[hsl(var(--reservation-ink))]">
+                                  {selectedDateShort}
+                                </p>
+                                <p className="text-xs font-semibold text-[hsl(var(--reservation-soft))]">
+                                  {partySize} pers.
+                                </p>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </>
                   )}
                 </div>
@@ -2229,18 +2261,26 @@ export default function ReservationWidget({
                               </div>
                               <div className="min-w-0">
                                 <p className="text-sm font-black tracking-tight text-[hsl(var(--reservation-ink))]">
-                                  {isFullyBooked
-                                    ? 'Complet ce jour-là'
-                                    : 'Aucun service ce jour-là'}
+                                  {overGroupLimit
+                                    ? `Plus de ${groupLimitLabel}`
+                                    : isFullyBooked
+                                      ? 'Complet ce jour-là'
+                                      : 'Aucun service ce jour-là'}
                                 </p>
                                 <p className="mt-1 text-xs font-semibold leading-snug text-[hsl(var(--reservation-soft))]">
-                                  {isFullyBooked
-                                    ? modification
-                                      ? 'Aucun créneau disponible pour ce jour et ce nombre de personnes.'
-                                      : 'Toutes les tables sont réservées. Essayez une autre date.'
-                                    : nextOpeningDayLabel
-                                      ? `Prochain jour ouvert : ${nextOpeningDayLabel}. Les créneaux seront vérifiés après sélection.`
-                                      : 'Essayez une autre date ou une autre taille de table.'}
+                                  {overGroupLimit
+                                    ? `La réservation en ligne va jusqu’à ${groupLimitLabel}. ${
+                                        contactPhone
+                                          ? `Pour un groupe plus grand, appelez le ${formatPhone(contactPhone).replaceAll(' ', '\u00a0')}.`
+                                          : 'Pour un groupe plus grand, contactez le restaurant.'
+                                      }`
+                                    : isFullyBooked
+                                      ? modification
+                                        ? 'Aucun créneau disponible pour ce jour et ce nombre de personnes.'
+                                        : 'Toutes les tables sont réservées. Essayez une autre date.'
+                                      : nextOpeningDayLabel
+                                        ? `Prochain jour ouvert : ${nextOpeningDayLabel}. Les créneaux seront vérifiés après sélection.`
+                                        : 'Essayez une autre date ou une autre taille de table.'}
                                 </p>
                               </div>
                             </div>
@@ -2569,7 +2609,7 @@ export default function ReservationWidget({
                         {step === 1 ? (
                           previewComplete ? (
                             'Aucune réservation ne sera envoyée.'
-                          ) : isOriginalSelection ? (
+                          ) : overGroupLimit ? null : isOriginalSelection ? (
                             'Choisissez un autre jour, un autre horaire ou un autre nombre de personnes.'
                           ) : availabilityError ? (
                             'La disponibilité n’a pas pu être vérifiée. Réessayez.'

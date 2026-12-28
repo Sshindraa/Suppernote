@@ -29,6 +29,7 @@ import { AccountMenu } from '@/components/AccountMenu';
 import { BillingNotice, BillingStatusProvider, TrialChip } from '@/features/billing/trial';
 import { OnboardingWizard } from '@/features/onboarding/onboarding-wizard';
 import { OnboardingAccessBoundary } from '@/features/onboarding/onboarding-access-boundary';
+import { NumberPendingNotice } from '@/features/onboarding/number-pending-notice';
 import { OnboardingProvider } from '@/features/onboarding/onboarding-provider';
 import { DashboardThemeProvider, useDashboardTheme } from '@/features/theme/dashboard-theme';
 import { useApi } from '@/lib/api';
@@ -903,6 +904,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
           ) : (
             <>
               <BillingNotice canManageBilling={canManageBilling} />
+              <NumberPendingNotice />
               <SectionTabs />
               {children}
             </>

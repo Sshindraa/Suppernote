@@ -1,4 +1,5 @@
 'use client';
+import { DateField } from '@/components/ui/date-field';
 import { useSearchParams } from 'next/navigation';
 
 import Link from 'next/link';
@@ -1116,13 +1117,13 @@ function ExperienceCatalog({
           <form onSubmit={createSession} className="space-y-5">
             <div className="space-y-2">
               <Label htmlFor="session-start">Début</Label>
-              <Input
+              <DateField
                 id="session-start"
                 className="min-w-0 [color-scheme:light] dark:[color-scheme:dark]"
-                type="datetime-local"
+                withTime
                 value={sessionForm.startsAt}
-                onChange={(event) => {
-                  const startsAt = event.target.value;
+                onChange={(next) => {
+                  const startsAt = next;
                   setSessionForm((current) => ({
                     ...current,
                     startsAt,
@@ -1141,14 +1142,12 @@ function ExperienceCatalog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="session-end">Fin</Label>
-              <Input
+              <DateField
                 id="session-end"
                 className="min-w-0 [color-scheme:light] dark:[color-scheme:dark]"
-                type="datetime-local"
+                withTime
                 value={sessionForm.endsAt}
-                onChange={(event) =>
-                  setSessionForm((current) => ({ ...current, endsAt: event.target.value }))
-                }
+                onChange={(next) => setSessionForm((current) => ({ ...current, endsAt: next }))}
                 required
               />
             </div>

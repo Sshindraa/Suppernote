@@ -73,6 +73,32 @@ describe('GET /public/widget/:slug', () => {
     expect(response.json().slug).toBe('chez-suppernote-demo');
   });
 
+  it('annonce la limite de groupe en ligne et un numéro à appeler, jamais le numéro provisoire', async () => {
+    const app = await getApp();
+    const base = { id: 'rest-1', slug: 'maison', name: 'Maison' };
+    const read = async (restaurant: object) => {
+      vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce(restaurant as never);
+      return (await app.inject({ method: 'GET', url: '/public/widget/maison' })).json();
+    };
+
+    const limited = await read({
+      ...base,
+      exposureSettings: { maxPartySize: 4 },
+      phoneE164: '+33199004217',
+      phoneNumber: '+000maison',
+    });
+    expect(limited).toMatchObject({ maxPartySize: 4, contactPhone: '+33199004217' });
+    expect(limited).not.toHaveProperty('phoneE164');
+
+    const unset = await read({
+      ...base,
+      exposureSettings: null,
+      phoneE164: null,
+      phoneNumber: '+000maison',
+    });
+    expect(unset).toMatchObject({ maxPartySize: 7, contactPhone: null });
+  });
+
   it('résout encore le slug legacy après la migration de la fiche stockée', async () => {
     const findUnique = vi.mocked(db.restaurant.findUnique);
     findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({

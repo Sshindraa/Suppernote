@@ -18,6 +18,7 @@ import {
   isClosedByClosure,
   parseClosures,
 } from '@suppernote/shared';
+import { buildFixedGreeting } from '../voice/agent-identity';
 import { requireOrg, requirePlatformOperator } from '../../plugins/clerk';
 import { publicReadMax } from '../../plugins/rate-limit';
 import { ForwardingDeclarationError, ProvisioningService } from '../admin/provisioning.service';
@@ -94,7 +95,7 @@ import {
   getCartesiaVoiceId,
 } from '../voice/stream/cartesia-config';
 import { normalizeVoiceLocale } from '../voice/stream/voice-language';
-import { CARTESIA_MODEL } from '@suppernote/config';
+import { CARTESIA_MODEL, DEFAULT_MAX_PARTY_SIZE } from '@suppernote/config';
 import { redisCache } from '../../shared/redis/client';
 import { isVoicePipelineEnabled } from '../../shared/configcat';
 import {
@@ -328,6 +329,20 @@ function onboardingPayload(
       images: restaurant.images || [],
       exposureSettings: restaurant.exposureSettings || null,
     },
+  };
+}
+
+/** Page de réservation : la taille de groupe prise en ligne et le numéro à appeler au-delà. */
+function publicBookingLimits(restaurant: {
+  exposureSettings: { maxPartySize?: number } | null;
+  phoneE164: string | null;
+  phoneNumber: string;
+}) {
+  return {
+    maxPartySize: restaurant.exposureSettings?.maxPartySize ?? DEFAULT_MAX_PARTY_SIZE,
+    contactPhone:
+      restaurant.phoneE164 ??
+      (hasUsablePhone(restaurant.phoneNumber) ? restaurant.phoneNumber : null),
   };
 }
 
@@ -1131,23 +1146,26 @@ export async function restaurantRoutes(app: FastifyInstance) {
             id: true,
             publishedAt: true,
             agenticOptIn: true,
-            exposureSettings: { select: { connectPublished: true } },
+            exposureSettings: { select: { connectPublished: true, maxPartySize: true } },
             slug: true,
             giftCardEnabled: true,
             name: true,
             openingHours: true,
             closures: true,
             phoneNumber: true,
+            phoneE164: true,
           },
         });
         const {
           publishedAt: _publishedAt,
           agenticOptIn: _agenticOptIn,
           exposureSettings: _exposureSettings,
+          phoneE164: _phoneE164,
           ...publicRestaurant
         } = restaurant;
         return reply.send({
           ...publicRestaurant,
+          ...publicBookingLimits(restaurant),
           closures: publicClosures(restaurant.closures),
           bookingEnabled: isPublicConnectPage(restaurant),
           whatsappReminderOptInEnabled: process.env.WHATSAPP_CONSENT_ENABLED === 'true',
@@ -1177,11 +1195,12 @@ export async function restaurantRoutes(app: FastifyInstance) {
           id: true,
           publishedAt: true,
           agenticOptIn: true,
-          exposureSettings: { select: { connectPublished: true } },
+          exposureSettings: { select: { connectPublished: true, maxPartySize: true } },
           name: true,
           openingHours: true,
           closures: true,
           phoneNumber: true,
+          phoneE164: true,
           // Champs Suppernote Connect utiles pour le rendu
           slug: true,
           city: true,
@@ -1210,10 +1229,12 @@ export async function restaurantRoutes(app: FastifyInstance) {
           publishedAt: _publishedAt,
           agenticOptIn: _agenticOptIn,
           exposureSettings: _exposureSettings,
+          phoneE164: _phoneE164,
           ...publicRestaurant
         } = restaurant;
         return reply.send({
           ...publicRestaurant,
+          ...publicBookingLimits(restaurant),
           closures: publicClosures(restaurant.closures),
           slug: canonicalDemoSlug(restaurant.slug ?? slug),
           bookingEnabled: isPublicConnectPage(restaurant),
@@ -1456,10 +1477,10 @@ export async function restaurantRoutes(app: FastifyInstance) {
 
   const DEMO_SCRIPTS: Record<string, (name: string) => string> = {
     reservation: (name) =>
-      `Bonjour, ici ${name}. Je regarde les disponibilités pour deux personnes ce soir. Vous souhaiteriez venir vers quelle heure ?`,
-    cancellation: (name) => `Bonjour, ici ${name}. Bien sûr. À quel nom est la réservation ?`,
+      `${buildFixedGreeting(name)} Je regarde les disponibilités pour deux personnes ce soir. Vous souhaiteriez venir vers quelle heure ?`,
+    cancellation: (name) => `${buildFixedGreeting(name)} Bien sûr. À quel nom est la réservation ?`,
     menu: (name) =>
-      `Bonjour, ici ${name}. Je peux regarder ça avec vous. Vous cherchez plutôt un plat ou une entrée végétarienne ?`,
+      `${buildFixedGreeting(name)} Je peux regarder ça avec vous. Vous cherchez plutôt un plat ou une entrée végétarienne ?`,
   };
 
   const postDemoCall = async (req: FastifyRequest, reply: FastifyReply) => {

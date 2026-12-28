@@ -6,6 +6,12 @@ import AnnounceDishPage from './page';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), orgId: 'org_1' }));
 vi.mock('@/lib/api', () => ({ useApi: () => api }));
+// Le navigateur de test ne sait pas décoder une image : seule la lecture de la photo est simulée.
+const readShot = vi.hoisted(() => vi.fn());
+vi.mock('./announce', async (original) => ({
+  ...(await original<typeof import('./announce')>()),
+  readShot,
+}));
 vi.mock('@/features/sites/site-context', () => ({
   useSiteSelection: () => ({ activeSite: { name: 'La Cantine' } }),
 }));
@@ -246,5 +252,33 @@ describe('annoncer un plat', () => {
     expect(screen.queryByText('Envoi lancé')).not.toBeInTheDocument();
     expect(calls('marketing/campaigns')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Envoyer l’annonce' })).toBeDisabled();
+  });
+
+  it('part d’une photo et envoie exactement la version affichée', async () => {
+    mockApi();
+    vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
+    readShot.mockResolvedValue({
+      original: 'data:image/jpeg;base64,AVANT',
+      corrected: 'data:image/jpeg;base64,APRES',
+      advice: '',
+    });
+    render(<AnnounceDishPage />);
+    fireEvent.change(await screen.findByLabelText('Choisir une photo'), {
+      target: { files: [new File(['x'], 'plat.jpg', { type: 'image/jpeg' })] },
+    });
+    const shown = await screen.findByRole('img', { name: 'Photo de l’annonce' });
+    expect(shown).toHaveAttribute('src', 'data:image/jpeg;base64,APRES');
+    fireEvent.click(screen.getByRole('button', { name: 'Voir l’originale' }));
+    expect(shown).toHaveAttribute('src', 'data:image/jpeg;base64,AVANT');
+
+    // La photo prise avant de choisir le plat reste celle de l'annonce.
+    fireEvent.click(screen.getByRole('button', { name: /Joue de porc/ }));
+    const save = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+
+    expect(await screen.findByText('Brouillon enregistré')).toBeInTheDocument();
+    expect(calls('marketing/campaigns')[0][1].photo).toBe('data:image/jpeg;base64,AVANT');
+    vi.unstubAllGlobals();
   });
 });

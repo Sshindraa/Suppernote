@@ -36,7 +36,7 @@ it('signale le numéro Suppernote en attente sans bloquer la configuration du t�
   render(<OnboardingChannels steps={steps(SOCLE)} phoneAssigned={false} onOpen={onOpen} />);
   expect(screen.getByText('Numéro Suppernote en cours d’attribution')).toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent(
-    'votre espace s’ouvrira une fois ce numéro attribué et vos deux canaux prêts',
+    'Vous n’avez pas à l’attendre pour ouvrir votre espace',
   );
   const configure = screen.getByRole('button', { name: 'Configurer : Téléphone' });
   expect(configure).toBeEnabled();
@@ -54,6 +54,20 @@ it('garde l’attente affichée quand les consignes sont faites mais pas l’app
   );
   expect(screen.getByText('Numéro Suppernote en cours d’attribution')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Reprendre : Téléphone' })).toBeEnabled();
+});
+
+it('propose d’ouvrir l’espace quand seul le numéro manque', () => {
+  render(
+    <OnboardingChannels
+      steps={steps([...SOCLE, 'knowledge', 'connect-identity', 'connect-activation'])}
+      phoneAssigned={false}
+      onOpen={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole('link', { name: 'Ouvrir mon espace' })).toHaveAttribute(
+    'href',
+    '/dashboard/reservations',
+  );
 });
 
 it('n’affiche aucune attente quand le numéro est attribué', () => {

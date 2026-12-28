@@ -111,12 +111,13 @@ export function getFreeUntil(
 /** La table peut recevoir ce groupe sans réservation pour un repas entier. */
 export function fitsWalkIn(
   status: { status: TableStatus; freeUntil: Date | null; now: Date; mealMinutes: number },
-  capacity: number,
+  { capacity, minCapacity = 1 }: { capacity: number; minCapacity?: number },
   partySize: number,
 ): boolean {
   return (
     (status.status === 'free' || status.status === 'reserved') &&
     capacity >= partySize &&
+    minCapacity <= partySize &&
     (!status.freeUntil || differenceInMinutes(status.freeUntil, status.now) >= status.mealMinutes)
   );
 }

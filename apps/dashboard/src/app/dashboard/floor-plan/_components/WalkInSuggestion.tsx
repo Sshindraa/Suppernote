@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PartySizeStepper } from './PartySizeStepper';
 
 export type WalkInChoice = {
   id: string;
@@ -12,31 +13,66 @@ export type WalkInChoice = {
   nextAt: string | null;
 };
 
+export const NO_ANSWER_MESSAGE =
+  'Pas de réponse du serveur. Vérifiez votre connexion, puis réessayez : le groupe ne sera pas installé deux fois à cette table.';
+
+/** Limite de l'API pour un groupe sans réservation. */
+const MAX_PARTY_SIZE = 20;
+
 /**
  * « Sans résa » : la table suggérée pour ce groupe et un seul geste pour l'installer.
- * `choices` arrive classé, la meilleure en premier.
+ * `choices` arrive classé, la meilleure en premier. Quand la table visée n'est plus libre
+ * (`lostName`), aucune autre ne prend sa place sous le doigt : le serveur choisit.
  */
 export function WalkInSuggestion({
   partySize,
+  guest,
+  meal,
   choices,
   chosenId,
+  lostName,
+  unverified = false,
+  onPartySize,
   onChoose,
   onPlace,
   onClose,
 }: {
   partySize: number;
+  /** Nom déjà saisi pour ce groupe. */
+  guest?: string;
+  /** Durée d'un repas, déjà formatée. */
+  meal: string;
   choices: WalkInChoice[];
   chosenId: string | null;
-  onChoose: (tableId: string) => void;
+  lostName: string | null;
+  /** Une réponse s'est perdue pour cette table : le groupe y est peut-être déjà. */
+  unverified?: boolean;
+  onPartySize: (partySize: number) => void;
+  onChoose: (table: WalkInChoice) => void;
   /** Doit rejeter avec un `Error` dont le message est affiché tel quel. */
   onPlace: (tableId: string) => Promise<void>;
   onClose: () => void;
 }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const chosen = choices.find((choice) => choice.id === chosenId) ?? choices[0];
+  const panelRef = useRef<HTMLElement>(null);
+  // Au clavier, le focus entre dans le panneau, puis revient d'où il venait à la fermeture.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const opener = document.activeElement;
+    panel?.focus({ preventScroll: true });
+    return () => {
+      const active = document.activeElement;
+      // `body` : le bouton « Installer », désactivé pendant l'envoi, a perdu le focus.
+      if ((active === document.body || panel?.contains(active)) && opener instanceof HTMLElement) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+  const chosen = choices.find((choice) => choice.id === chosenId);
   const others = choices.filter((choice) => choice.id !== chosen?.id).slice(0, 4);
-  const people = `${partySize} personnes`;
+  const people = `${partySize} personne${partySize > 1 ? 's' : ''}`;
+  const group = guest ? `${guest} (${people})` : people;
 
   const place = async (tableId: string) => {
     setSubmitting(true);
@@ -50,65 +86,73 @@ export function WalkInSuggestion({
     }
   };
 
+  const title = chosen
+    ? `${chosen.name} · ${chosen.capacity} places`
+    : lostName
+      ? unverified
+        ? `${lostName} : installation à vérifier.`
+        : `${lostName} n’est plus disponible.`
+      : `Aucune table libre pour ${people}.`;
+  const detail = chosen
+    ? `Un repas de ${meal} tient · ${chosen.nextAt ? `réservée à ${chosen.nextAt}` : 'rien d’autre prévu aujourd’hui'}`
+    : lostName && unverified
+      ? 'Le serveur n’a pas répondu et la table n’est plus libre. Regardez en salle si c’est votre groupe avant d’en choisir une autre.'
+      : choices.length
+        ? `Choisissez une autre table pour ${group}.`
+        : lostName
+          ? `Aucune autre table libre pour ${group}.`
+          : 'Libérez une table ou proposez la liste d’attente.';
+
   return (
     <section
+      ref={panelRef}
+      tabIndex={-1}
       aria-label={`Placer ${people} sans réservation`}
-      className="relative z-30 m-2 shrink-0 space-y-2 rounded-xl border border-border bg-background p-3 shadow-lg sm:ml-auto sm:w-80"
+      className="relative z-30 m-2 flex sm:ml-36 shrink-0 flex-wrap items-center gap-2 rounded-xl border border-border bg-background p-3 shadow-lg outline-none"
     >
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium text-foreground" aria-live="polite">
-          {chosen
-            ? `${chosen.name} · ${chosen.capacity} places`
-            : `Aucune table libre pour ${people}.`}
-          <span className="block text-xs font-normal text-muted-foreground">
-            {chosen
-              ? chosen.nextAt
-                ? `Ensuite réservée à ${chosen.nextAt}`
-                : 'Rien d’autre prévu aujourd’hui'
-              : 'Libérez une table ou proposez la liste d’attente.'}
-          </span>
-        </p>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="size-10 shrink-0 p-0 transition-all duration-200"
-          aria-label="Fermer la suggestion"
-          onClick={onClose}
-        >
-          <X size={16} aria-hidden="true" />
-        </Button>
-      </div>
-      {error ? (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
+      <p
+        className="min-w-0 flex-1 basis-28 text-sm max-sm:basis-[calc(100%-3.5rem)] font-medium text-foreground"
+        role={lostName ? 'alert' : 'status'}
+      >
+        {title}
+        <span className="block text-xs font-normal text-muted-foreground">{detail}</span>
+      </p>
+      {chosen && (error || unverified) ? (
+        <p role="alert" className="order-first w-full text-sm text-destructive">
+          {error ?? NO_ANSWER_MESSAGE}
         </p>
       ) : null}
-      {chosen ? (
-        <Button
-          type="button"
-          className="h-11 w-full transition-all duration-200"
-          disabled={submitting}
-          onClick={() => void place(chosen.id)}
-        >
-          {submitting ? (
-            <Loader2 size={15} aria-hidden="true" className="mr-1.5 animate-spin" />
-          ) : null}
-          Installer {people} à {chosen.name}
-        </Button>
-      ) : null}
+      <PartySizeStepper
+        className="max-sm:order-3"
+        value={partySize}
+        max={MAX_PARTY_SIZE}
+        disabled={submitting}
+        onChange={(size) => {
+          setError(null);
+          onPartySize(size);
+        }}
+      >
+        <span className="min-w-5 text-center text-base font-semibold tabular-nums">
+          {partySize}
+          <span className="sr-only"> personnes</span>
+        </span>
+      </PartySizeStepper>
       {others.length ? (
-        <div role="group" aria-label="Autres tables possibles" className="flex gap-1.5">
+        <div
+          role="group"
+          aria-label="Autres tables possibles"
+          className="flex min-w-0 gap-1.5 max-sm:order-2 max-sm:w-full"
+        >
           {others.map((choice) => (
             <Button
               key={choice.id}
               type="button"
               variant="outline"
-              className="h-11 min-w-0 flex-1 px-1 transition-all duration-200"
+              className="h-11 min-w-11 flex-1 px-2 transition-all duration-200"
               disabled={submitting}
               onClick={() => {
                 setError(null);
-                onChoose(choice.id);
+                onChoose(choice);
               }}
             >
               {choice.name}
@@ -116,6 +160,31 @@ export function WalkInSuggestion({
           ))}
         </div>
       ) : null}
+      {chosen ? (
+        <Button
+          type="button"
+          className="h-11 transition-all duration-200 max-sm:order-4 max-sm:flex-1"
+          disabled={submitting}
+          aria-label={`Installer ${people} à ${chosen.name}`}
+          onClick={() => void place(chosen.id)}
+        >
+          {submitting ? (
+            <Loader2 size={15} aria-hidden="true" className="mr-1.5 animate-spin" />
+          ) : null}
+          <span>
+            Installer <span className="max-sm:hidden">{people} </span>à {chosen.name}
+          </span>
+        </Button>
+      ) : null}
+      <Button
+        type="button"
+        variant="ghost"
+        className="size-11 shrink-0 p-0 transition-all duration-200 max-sm:order-1"
+        aria-label="Fermer la suggestion"
+        onClick={onClose}
+      >
+        <X size={16} aria-hidden="true" />
+      </Button>
     </section>
   );
 }

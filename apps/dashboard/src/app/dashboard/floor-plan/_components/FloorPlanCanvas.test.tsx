@@ -2085,7 +2085,7 @@ describe('FloorPlanCanvas — actions Live service', () => {
       render(<FloorPlanCanvas orgId="org_test" mode="service" />);
       fireEvent.click((await screen.findByText('T4')).closest('[role="button"]')!);
       expect(await screen.findAllByRole('button', { name: 'Sans résa' })).not.toHaveLength(0);
-      expect(screen.getByRole('button', { name: 'Installer' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Installer Martin Dupont' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Installer à table' })).toBeInTheDocument();
       vi.useRealTimers();
     });
@@ -2138,9 +2138,28 @@ describe('FloorPlanCanvas — actions Live service', () => {
       );
     });
 
-    it('explique qu’une table déjà occupée ne peut pas être prise', async () => {
+    it('table prise entre-temps : le groupe garde sa taille et son nom, et choisit une autre table', async () => {
       apiMocks.post.mockRejectedValue(
         Object.assign(new Error('Table non disponible sur ce créneau'), { status: 409 }),
+      );
+      render(<FloorPlanCanvas orgId="org_test" mode="service" />);
+
+      const form = await openForm();
+      fireEvent.change(within(form).getByLabelText('Nom (facultatif)'), {
+        target: { value: 'Famille Durand' },
+      });
+      fireEvent.click(within(form).getByRole('button', { name: 'Placer le client' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /T4 n’est plus disponible\..*Famille Durand \(2 personnes\)/,
+      );
+      // La table refusée n'est pas reproposée, même si le plan la croit encore libre.
+      expect(screen.queryByRole('button', { name: /^Installer .* à T4$/ })).toBeNull();
+    });
+
+    it('refus valable pour toute la salle : le dit, et garde le formulaire', async () => {
+      apiMocks.post.mockRejectedValue(
+        Object.assign(new Error('Le créneau est bloqué globalement'), { status: 409 }),
       );
       render(<FloorPlanCanvas orgId="org_test" mode="service" />);
 
@@ -2148,9 +2167,8 @@ describe('FloorPlanCanvas — actions Live service', () => {
       fireEvent.click(within(form).getByRole('button', { name: 'Placer le client' }));
 
       expect(await within(form).findByRole('alert')).toHaveTextContent(
-        'Cette table n’est pas disponible : elle est déjà occupée ou réservée.',
+        'une réservation sans table a besoin de cette place',
       );
-      expect(within(form).getByRole('button', { name: 'Placer le client' })).toBeEnabled();
     });
   });
 

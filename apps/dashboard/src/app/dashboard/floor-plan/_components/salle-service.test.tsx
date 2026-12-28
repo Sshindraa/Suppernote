@@ -280,3 +280,115 @@ describe('Salle : « Sans résa »', () => {
     expect(floor).not.toMatch(/Dans \d+ min/);
   });
 });
+
+describe('Salle : « Sans résa », réponse perdue et second appareil', () => {
+  // Ce que l'autre appareil enregistre : rien ne le distingue de notre propre envoi.
+  const twin = booking({
+    id: 'autre-appareil',
+    partySize: 4,
+    customerName: 'Sans réservation',
+    startsAt: '2027-01-15T19:45:00.000Z',
+    endsAt: '2027-01-15T21:45:00.000Z',
+    seatedAt: '2027-01-15T19:45:00.000Z',
+  });
+  const lost = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  let answers: Array<() => Response>;
+  let deleted: string[];
+  const keys = () => writes.map((w) => /"idempotencyKey":"([^"]+)"/.exec(w)?.[1]);
+
+  beforeEach(() => {
+    reservations = [];
+    answers = [];
+    deleted = [];
+    const base = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        deleted.push(url);
+        return json(200, {});
+      }
+      if (init?.method !== 'POST' || !url.includes('/walk-ins')) return base(url, init);
+      writes.push(String(init.body));
+      return answers.shift()!();
+    });
+  });
+
+  const install = async () => {
+    render(<FloorPlanCanvas orgId="site_a" mode="service" />);
+    await screen.findByRole('button', { name: /^T4/ });
+    await press('Sans réservation, 4 personnes');
+    await press('Installer 4 personnes à T4');
+    await wait(100);
+  };
+  const expectUnverified = () => {
+    expect(screen.getByRole('alert').textContent).toContain('T4 : installation à vérifier.');
+    expect(screen.queryByRole('button', { name: /^Installer .* à T4$/ })).toBeNull();
+    // Ni « T4 : 4 installés », ni « Annuler » : rien ne prouve que ce groupe est le nôtre.
+    expect(toast).not.toHaveBeenCalled();
+    expect(deleted).toEqual([]);
+  };
+
+  it('l’autre appareil réussit pendant la coupure : jamais pris pour le nôtre', async () => {
+    answers = [
+      () => {
+        reservations = [twin];
+        return lost();
+      },
+    ];
+    await install();
+    expectUnverified();
+  });
+
+  it('l’autre appareil réussit avant le nouvel essai, qui est refusé', async () => {
+    answers = [
+      lost,
+      () => {
+        reservations = [twin];
+        return json(409, { error: 'Cette table est encore occupée. Libérez-la d’abord.' });
+      },
+    ];
+    await install();
+    expect(screen.getByRole('alert').textContent).toContain('Pas de réponse du serveur');
+    await press('Installer 4 personnes à T4');
+    await wait(100);
+    expectUnverified();
+  });
+
+  it('l’installation apparaît plus tard, au rafraîchissement suivant', async () => {
+    answers = [lost];
+    await install();
+    reservations = [twin];
+    await wait(10_000);
+    expectUnverified();
+  });
+
+  it('nouvel essai accepté : même clé, et « Annuler » vise l’identifiant du serveur', async () => {
+    answers = [lost, () => json(201, { id: 'le-notre' })];
+    await install();
+    await press('Installer 4 personnes à T4');
+    await wait(100);
+    expect(keys()[0]).toBeTruthy();
+    expect(keys()[1]).toBe(keys()[0]);
+    await undo();
+    expect(deleted).toHaveLength(1);
+    expect(deleted[0]).toContain('/walk-ins/le-notre');
+  });
+
+  it('depuis la fiche de la table : même prudence, le groupe garde sa taille', async () => {
+    answers = [
+      () => {
+        reservations = [{ ...twin, partySize: 2 }];
+        return lost();
+      },
+    ];
+    await openTable(/^T4/);
+    await press('Sans résa');
+    await press('Placer le client');
+    await wait(100);
+    expectUnverified();
+    expect(
+      screen.getByRole('region', { name: 'Placer 2 personnes sans réservation' }),
+    ).toBeTruthy();
+  });
+});

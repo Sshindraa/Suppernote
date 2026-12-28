@@ -7,20 +7,29 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/types/api';
+import { PartySizeStepper } from './PartySizeStepper';
 
 /** Nom affiché d'un client placé sans réservation et sans nom. */
 export const WALK_IN_DEFAULT_NAME = 'Sans réservation';
 
-export type WalkInTable = { id: string; name: string; capacity: number };
+export type WalkInTable = { id: string; name: string; capacity: number; minCapacity?: number };
 
-/** Deux personnes, ou moins si la table est plus petite. */
-export function defaultWalkInPartySize(capacity: number): number {
-  return Math.max(1, Math.min(2, capacity));
+/** Deux personnes, ou ce que la table accepte de plus proche. */
+export function defaultWalkInPartySize(capacity: number, minCapacity = 1): number {
+  return Math.max(minCapacity, 1, Math.min(2, capacity));
+}
+
+/** Refus qui vaut pour toute la salle. L'API ne le distingue que par ce texte, sans code. */
+export function isRoomWideRefusal(err: unknown): boolean {
+  return err instanceof Error && err.message.includes('bloqué globalement');
 }
 
 /** Un message clair pour le restaurateur, jamais le texte brut de l'API. */
 export function walkInErrorMessage(err: unknown): string {
   if ((err as { status?: number } | null)?.status === 409) {
+    if (isRoomWideRefusal(err)) {
+      return 'Installation refusée : une réservation sans table a besoin de cette place. Attribuez-lui d’abord une table.';
+    }
     return 'Cette table n’est pas disponible : elle est déjà occupée ou réservée. Choisissez une autre table.';
   }
   return getErrorMessage(err, 'Impossible de placer ce client. Réessayez dans un instant.');
@@ -45,9 +54,10 @@ export function WalkInPlacement({
   className?: string;
 }) {
   const fieldId = useId();
+  const minPartySize = table.minCapacity ?? 1;
   const [open, setOpen] = useState(false);
   const [partySize, setPartySize] = useState(
-    String(defaultPartySize ?? defaultWalkInPartySize(table.capacity)),
+    String(defaultPartySize ?? defaultWalkInPartySize(table.capacity, table.minCapacity)),
   );
   const [customerName, setCustomerName] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -57,7 +67,7 @@ export function WalkInPlacement({
   const partySizeValid =
     partySize.trim() !== '' &&
     Number.isInteger(parsedPartySize) &&
-    parsedPartySize >= 1 &&
+    parsedPartySize >= minPartySize &&
     parsedPartySize <= table.capacity;
 
   if (!open) {
@@ -66,7 +76,7 @@ export function WalkInPlacement({
         type="button"
         size="sm"
         className={cn(
-          'h-auto min-h-10 min-w-0 flex-1 whitespace-normal py-2 text-center font-medium leading-tight transition-all duration-200',
+          'h-auto min-h-11 min-w-0 flex-1 whitespace-normal py-2 text-center font-medium leading-tight transition-all duration-200',
           className,
         )}
         onClick={() => setOpen(true)}
@@ -112,24 +122,32 @@ export function WalkInPlacement({
         <Label htmlFor={`${fieldId}-party-size`} className="text-xs">
           Nombre de personnes
         </Label>
-        <Input
-          id={`${fieldId}-party-size`}
-          type="number"
-          inputMode="numeric"
-          min={1}
+        <PartySizeStepper
+          value={parsedPartySize || 0}
+          min={minPartySize}
           max={table.capacity}
-          value={partySize}
-          onChange={(event) => setPartySize(event.target.value)}
           disabled={submitting}
-          aria-invalid={!partySizeValid}
-          aria-describedby={`${fieldId}-party-size-hint`}
-          className="h-9"
-        />
+          onChange={(size) => setPartySize(String(size))}
+        >
+          <Input
+            id={`${fieldId}-party-size`}
+            type="number"
+            inputMode="numeric"
+            min={minPartySize}
+            max={table.capacity}
+            value={partySize}
+            onChange={(event) => setPartySize(event.target.value)}
+            disabled={submitting}
+            aria-invalid={!partySizeValid}
+            aria-describedby={`${fieldId}-party-size-hint`}
+            className="h-11 min-w-0 flex-1 text-center"
+          />
+        </PartySizeStepper>
         <p
           id={`${fieldId}-party-size-hint`}
           className={cn('text-xs', partySizeValid ? 'text-muted-foreground' : 'text-destructive')}
         >
-          Entre 1 et {table.capacity} personnes pour cette table.
+          Entre {minPartySize} et {table.capacity} personnes pour cette table.
         </p>
       </div>
       <div className="space-y-1.5">
@@ -144,7 +162,7 @@ export function WalkInPlacement({
           onChange={(event) => setCustomerName(event.target.value)}
           disabled={submitting}
           placeholder={WALK_IN_DEFAULT_NAME}
-          className="h-9"
+          className="h-11"
         />
       </div>
       {error ? (
@@ -156,7 +174,7 @@ export function WalkInPlacement({
         <Button
           type="submit"
           size="sm"
-          className="h-9 flex-1 transition-all duration-200"
+          className="h-11 flex-1 transition-all duration-200"
           disabled={!partySizeValid || submitting}
         >
           {submitting ? (
@@ -172,7 +190,7 @@ export function WalkInPlacement({
           type="button"
           size="sm"
           variant="outline"
-          className="h-9 transition-all duration-200"
+          className="h-11 transition-all duration-200"
           disabled={submitting}
           onClick={() => {
             setOpen(false);

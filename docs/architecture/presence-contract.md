@@ -24,7 +24,8 @@ confirmées, réservations de test.
 
 `loadCustomerKnowledge(restaurantId, customerIds, timeZone, now)` dans
 `apps/api/src/modules/customers/customer-knowledge.ts`, à utiliser par le CRM, le Companion, le
-Pilotage et Studio. `GET crm/customers/:id` le renvoie dans `knowledge` (CRM Pro).
+Pilotage et Studio. `GET crm/customers/:id` le renvoie dans `knowledge` : les faits sur la fiche standard, les conclusions
+en CRM Pro.
 
 Faits : visites prouvées (un minimum, un passage sans réservation n'a pas de client), présences
 inconnues, absences, première et dernière réservation, première et dernière visite prouvée,

@@ -37,4 +37,10 @@ describe('knowledgeSentence', () => {
       'Présence prouvée : 4 visites, la dernière le 12 déc. 2026. Visites surtout le samedi (3 sur 4). Rythme indéterminé : trop de présences inconnues. Réserve en général pour 2 personnes.',
     );
   });
+
+  it('fiche simple : les faits seuls, sans interprétation', () => {
+    expect(knowledgeSentence({ provenVisits: 2, unknownBookings: 1 }, '12 déc. 2026')).toBe(
+      'Présence prouvée : 2 visites, la dernière le 12 déc. 2026. Présence inconnue pour 1 réservation passée.',
+    );
+  });
 });

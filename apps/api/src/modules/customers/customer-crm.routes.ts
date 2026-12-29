@@ -659,11 +659,22 @@ export async function customerCrmRoutes(app: FastifyInstance) {
         timelineEvents: _timelineEvents,
         ...basicProfile
       } = canViewNotes ? profile : redactSensitiveCustomerFields(profile);
+      // Fiche simple : les faits de fréquentation, sans leur interprétation.
+      const {
+        usualPartySize: _partySize,
+        usualWeekday: _weekday,
+        usualService: _service,
+        daysBetweenVisits: _rhythm,
+        lastSixMonths: _halves,
+        season: _season,
+        ...facts
+      } = knowledge;
       return reply.send({
         data: {
           ...basicProfile,
           crmAccess: 'basic',
           visitSummary,
+          knowledge: facts,
           preferences: customer.preferences,
           timeline,
           ...(realSpend ? { realSpend } : {}),

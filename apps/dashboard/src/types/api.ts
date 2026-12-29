@@ -280,14 +280,15 @@ export interface CustomerKnowledge {
   provenVisits: number;
   lastProvenVisitAt?: string | null;
   unknownBookings: number;
+  // Interprétation : CRM Pro seulement.
   /** Couverts réservés : des places, pas des clients identifiés. */
-  usualPartySize: Known<{ size: number; of: number }>;
+  usualPartySize?: Known<{ size: number; of: number }>;
   /** 0 = dimanche. */
-  usualWeekday: Known<{ day: number; visits: number; of: number }>;
-  usualService: Known<{ service: 'midi' | 'soir'; visits: number; of: number }>;
-  daysBetweenVisits: Known<{ days: number; gaps: number }>;
-  lastSixMonths: Known<{ recent: number; previous: number }>;
-  season: Known<{ season: 'hiver' | 'printemps' | 'ete' | 'automne'; visits: number; of: number }>;
+  usualWeekday?: Known<{ day: number; visits: number; of: number }>;
+  usualService?: Known<{ service: 'midi' | 'soir'; visits: number; of: number }>;
+  daysBetweenVisits?: Known<{ days: number; gaps: number }>;
+  lastSixMonths?: Known<{ recent: number; previous: number }>;
+  season?: Known<{ season: 'hiver' | 'printemps' | 'ete' | 'automne'; visits: number; of: number }>;
 }
 
 /** `null` : indéterminé, avec la raison. */

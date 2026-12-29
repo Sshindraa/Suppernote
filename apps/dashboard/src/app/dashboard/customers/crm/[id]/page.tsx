@@ -847,7 +847,7 @@ export default function CrmCustomerPage() {
         )}
       >
         <Stat
-          label="Visites · 365 j"
+          label="Visites estimées · 365 j"
           value={customer.visitSummary?.visits365d ?? metrics?.honored365d ?? 0}
         />
         {isPro ? (
@@ -873,11 +873,11 @@ export default function CrmCustomerPage() {
           />
         ) : null}
         <Stat
-          label="Première visite"
+          label="Première réservation"
           value={formatDay(customer.visitSummary?.firstVisitAt, customer.timezone)}
         />
         <Stat
-          label="Dernière visite"
+          label="Dernière réservation"
           value={formatDay(
             customer.visitSummary ? customer.visitSummary.lastVisitAt : metrics?.lastHonoredAt,
             customer.timezone,

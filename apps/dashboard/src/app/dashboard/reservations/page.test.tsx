@@ -149,6 +149,7 @@ describe('ReservationsPage', () => {
                 phone: '+33612345678',
                 email: 'alice@example.com',
                 visitCount: 5,
+                pastBookings: 5,
                 lastVisitAt: '2026-10-12T12:00:00Z',
                 badges: [
                   { kind: 'allergy', label: 'Allergie', detail: 'Arachides' },
@@ -175,7 +176,9 @@ describe('ReservationsPage', () => {
     it('valide les champs, retrouve un client et enregistre', async () => {
       mocks.post.mockResolvedValue({ reservationId: 'new-id' });
       await openForm();
-      expect(await screen.findByText('6e visite · dernière le 12/10')).toBeInTheDocument();
+      expect(
+        await screen.findByText('5 réservations passées · dernière le 12/10'),
+      ).toBeInTheDocument();
       expect(screen.getAllByText('Allergie').some((node) => node.closest('li'))).toBe(true);
       expect(screen.getByText('1 absence')).toBeInTheDocument();
       fireEvent.click(await screen.findByRole('button', { name: /Alice Martin/ }));

@@ -5,6 +5,7 @@ export const LIFECYCLE_LABELS: Record<CustomerLifecycleStatus, string> = {
   new: 'Nouveau',
   active: 'Actif',
   regular: 'Habitué',
+  books_often: 'Réserve régulièrement',
   at_risk: 'À risque',
   dormant: 'Endormi',
 };
@@ -13,6 +14,7 @@ const LIFECYCLE_STYLES: Record<CustomerLifecycleStatus, string> = {
   new: 'border-border bg-muted text-muted-foreground',
   active: 'border-success/40 bg-success/10 text-foreground',
   regular: 'border-brand/30 bg-brand/10 text-foreground',
+  books_often: 'border-border bg-muted text-foreground',
   at_risk: 'border-warning/50 bg-warning/15 text-foreground',
   dormant: 'border-border bg-secondary text-muted-foreground',
 };

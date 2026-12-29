@@ -14,16 +14,19 @@ const daysAgo = (days: number) => new Date(now.getTime() - days * DAY);
 const rhythm = (count: number, every: number, lastDaysAgo: number) =>
   Array.from({ length: count }, (_, index) => daysAgo(lastDaysAgo + index * every));
 
+/** Toutes les dates sont des venues prouvées. */
+const proven = (dates: Date[]) => computeCustomerLifecycle(dates, now, dates);
+
 describe('computeCustomerLifecycle', () => {
   it('nouveau sans aucune visite', () => {
-    expect(computeCustomerLifecycle([], now)).toEqual({
+    expect(proven([])).toEqual({
       status: 'new',
       reason: 'Aucune visite pour l’instant',
     });
   });
 
   it('nouveau après une seule visite récente', () => {
-    expect(computeCustomerLifecycle([daysAgo(10)], now)).toEqual({
+    expect(proven([daysAgo(10)])).toEqual({
       status: 'new',
       reason: 'Première visite il y a 10 jours',
     });
@@ -31,57 +34,51 @@ describe('computeCustomerLifecycle', () => {
 
   it('habitué à partir de 3 visites en 90 jours, pas à 2', () => {
     const t = LIFECYCLE_THRESHOLDS;
-    expect(computeCustomerLifecycle(rhythm(t.regularMinVisits, 20, 5), now)).toEqual({
+    expect(proven(rhythm(t.regularMinVisits, 20, 5))).toEqual({
       status: 'regular',
       reason: '3 visites en 90 jours',
     });
-    expect(computeCustomerLifecycle(rhythm(t.regularMinVisits - 1, 20, 5), now).status).toBe(
-      'active',
-    );
+    expect(proven(rhythm(t.regularMinVisits - 1, 20, 5)).status).toBe('active');
   });
 
   it('une visite juste hors de la fenêtre de 90 jours ne compte plus', () => {
-    expect(computeCustomerLifecycle([daysAgo(5), daysAgo(30), daysAgo(91)], now).status).toBe(
-      'active',
-    );
-    expect(computeCustomerLifecycle([daysAgo(5), daysAgo(30), daysAgo(89)], now).status).toBe(
-      'regular',
-    );
+    expect(proven([daysAgo(5), daysAgo(30), daysAgo(91)]).status).toBe('active');
+    expect(proven([daysAgo(5), daysAgo(30), daysAgo(89)]).status).toBe('regular');
   });
 
   it('à risque quand un client mensuel ne revient plus (écart > 2 rythmes et > 45 j)', () => {
-    expect(computeCustomerLifecycle(rhythm(6, 30, 70), now)).toEqual({
+    expect(proven(rhythm(6, 30, 70))).toEqual({
       status: 'at_risk',
       reason: 'Dernière visite il y a 2 mois, venait tous les mois',
     });
   });
 
   it('pas à risque sous le minimum de 45 jours, même pour un client hebdomadaire', () => {
-    expect(computeCustomerLifecycle(rhythm(6, 7, 45), now).status).not.toBe('at_risk');
-    expect(computeCustomerLifecycle(rhythm(6, 7, 46), now)).toEqual({
+    expect(proven(rhythm(6, 7, 45)).status).not.toBe('at_risk');
+    expect(proven(rhythm(6, 7, 46))).toEqual({
       status: 'at_risk',
       reason: 'Dernière visite il y a 6 semaines, venait chaque semaine',
     });
   });
 
   it('pas de rythme avec moins de 3 visites : jamais à risque', () => {
-    expect(computeCustomerLifecycle([daysAgo(100), daysAgo(110)], now).status).toBe('active');
+    expect(proven([daysAgo(100), daysAgo(110)]).status).toBe('active');
   });
 
   it('endormi au-delà de 180 jours, avec le rythme passé', () => {
-    expect(computeCustomerLifecycle(rhythm(5, 30, 180), now).status).toBe('at_risk');
-    expect(computeCustomerLifecycle(rhythm(5, 30, 181), now)).toEqual({
+    expect(proven(rhythm(5, 30, 180)).status).toBe('at_risk');
+    expect(proven(rhythm(5, 30, 181))).toEqual({
       status: 'dormant',
       reason: 'Dernière visite il y a 6 mois, venait tous les mois',
     });
-    expect(computeCustomerLifecycle([daysAgo(200)], now)).toEqual({
+    expect(proven([daysAgo(200)])).toEqual({
       status: 'dormant',
       reason: 'Dernière visite il y a 6 mois',
     });
   });
 
   it('ignore les dates futures', () => {
-    expect(computeCustomerLifecycle([new Date(now.getTime() + DAY)], now).status).toBe('new');
+    expect(proven([new Date(now.getTime() + DAY)]).status).toBe('new');
   });
 });
 

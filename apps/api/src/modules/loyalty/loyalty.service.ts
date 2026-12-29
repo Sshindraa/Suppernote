@@ -579,7 +579,7 @@ async function countHonoredVisits(
   now: Date,
 ): Promise<number> {
   const stats = await loadCustomerVisitStats(restaurantId, [customerId], now);
-  return stats.get(customerId)?.visitDates.length ?? 0;
+  return stats.get(customerId)?.countedDates.length ?? 0;
 }
 
 async function assertCustomerEligible(input: {

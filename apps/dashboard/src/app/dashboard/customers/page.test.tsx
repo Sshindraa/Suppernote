@@ -445,28 +445,27 @@ describe('CustomersPage', () => {
     it('trie par visites 365 j au clic sur l’en-tête, puis revient au tri récent', async () => {
       mockCrm(() => Promise.resolve({ data: [] }));
       render(<CustomersPage />);
-      fireEvent.click(await screen.findByRole('button', { name: 'Visites 365 j' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Visites estimées 365 j' }));
       await waitFor(() =>
         expect(mocks.get).toHaveBeenLastCalledWith('customers?limit=50&offset=0&sort=visits365d'),
       );
       await waitFor(() =>
-        expect(screen.getByRole('columnheader', { name: /Visites 365 j/ })).toHaveAttribute(
-          'aria-sort',
-          'descending',
-        ),
+        expect(
+          screen.getByRole('columnheader', { name: /Visites estimées 365 j/ }),
+        ).toHaveAttribute('aria-sort', 'descending'),
       );
-      expect(screen.getByRole('columnheader', { name: /Dernière visite/ })).not.toHaveAttribute(
-        'aria-sort',
-      );
+      expect(
+        screen.getByRole('columnheader', { name: /Dernière réservation/ }),
+      ).not.toHaveAttribute('aria-sort');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Visites 365 j' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Visites estimées 365 j' }));
       await waitFor(() =>
         expect(mocks.get).toHaveBeenLastCalledWith('customers?limit=50&offset=0'),
       );
       await waitFor(() =>
-        expect(screen.getByRole('columnheader', { name: /Visites 365 j/ })).not.toHaveAttribute(
-          'aria-sort',
-        ),
+        expect(
+          screen.getByRole('columnheader', { name: /Visites estimées 365 j/ }),
+        ).not.toHaveAttribute('aria-sort'),
       );
     });
 

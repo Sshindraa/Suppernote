@@ -5,6 +5,7 @@ import { normalizeTimeZone, resolveCallsPeriod, type CallsPeriodInput } from './
 import { isWithinOpeningHours } from './call-stats';
 import { canViewSensitiveNotes } from '../customers/customer-privacy';
 import { summarizeLifecycleReservations, summarizeVisits } from '../customers/customer-lifecycle';
+import { attendanceSelect } from '../customers/presence';
 import {
   customerPhoneLookupValues,
   normalizeCustomerPhone,
@@ -1096,7 +1097,13 @@ export async function getCallDetail(
       }),
       db.reservation.findMany({
         where: { restaurantId, customerId: match.client.id },
-        select: { state: true, status: true, startsAt: true, reservedAt: true },
+        select: {
+          state: true,
+          status: true,
+          startsAt: true,
+          reservedAt: true,
+          auditLog: attendanceSelect,
+        },
       }),
     ]);
     const canViewNotes = canViewSensitiveNotes(options.siteRole, restaurant?.crmSensitiveNoteRoles);

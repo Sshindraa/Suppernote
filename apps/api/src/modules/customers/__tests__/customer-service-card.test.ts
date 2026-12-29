@@ -33,6 +33,7 @@ describe('buildServiceCard', () => {
     const result = card({
       customer: { ...customer, birthMonth: 10, birthDay: 23 },
       visitDates: [daysAgo(5), daysAgo(20), daysAgo(40)],
+      provenDates: [daysAgo(5), daysAgo(20), daysAgo(40)],
       noShows365d: 2,
       preferences: [
         {

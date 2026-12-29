@@ -43,6 +43,7 @@ describe('CustomerService', () => {
   };
   const emptyProfile = {
     pastVisits: 0,
+    confirmedVisits: 0,
     lastVisitAt: null,
     upcomingReservation: null,
     typicalPartySize: null,
@@ -63,6 +64,7 @@ describe('CustomerService', () => {
           voiceProfile: {
             ...emptyProfile,
             pastVisits: 3,
+            confirmedVisits: 3,
             lastVisitAt: '2026-09-12T18:30:00.000Z',
             typicalPartySize: 4,
           },
@@ -131,7 +133,12 @@ describe('CustomerService', () => {
       const customer = {
         ...baseCustomer,
         name: null,
-        voiceProfile: { ...emptyProfile, pastVisits: 9, lastReservationName: 'Hamza Akkif' },
+        voiceProfile: {
+          ...emptyProfile,
+          pastVisits: 9,
+          confirmedVisits: 9,
+          lastReservationName: 'Hamza Akkif',
+        },
       };
       expect(CustomerService.buildVipPromptExtra(customer)).toContain('- Nom : Hamza Akkif.');
       expect(CustomerService.buildVipPromptExtra(customer)).toContain('Déjà venu 9 fois');
@@ -141,7 +148,12 @@ describe('CustomerService', () => {
     it('préfère le nom de la fiche à celui de la réservation', () => {
       const customer = {
         ...baseCustomer,
-        voiceProfile: { ...emptyProfile, pastVisits: 2, lastReservationName: 'Autre Nom' },
+        voiceProfile: {
+          ...emptyProfile,
+          pastVisits: 2,
+          confirmedVisits: 2,
+          lastReservationName: 'Autre Nom',
+        },
       };
       expect(CustomerService.returningCustomerFirstName(customer)).toBe('Jean');
     });

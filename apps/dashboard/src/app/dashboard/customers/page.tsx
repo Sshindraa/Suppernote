@@ -174,7 +174,7 @@ function CustomerMobileCard({
 
         <div className="mt-4 grid grid-cols-3 divide-x divide-border border-y border-border/60 py-3">
           <div className="px-2 text-center">
-            <p className="text-xs text-muted-foreground">Visites 365 j</p>
+            <p className="text-xs text-muted-foreground">Visites estimées 365 j</p>
             <p className="mt-1 text-base font-semibold text-foreground">
               {customer.visitSummary?.visits365d ?? '—'}
             </p>
@@ -186,7 +186,7 @@ function CustomerMobileCard({
             </div>
           </div>
           <div className="min-w-0 px-2 text-center">
-            <p className="text-xs text-muted-foreground">Dernière</p>
+            <p className="text-xs text-muted-foreground">Dernière résa.</p>
             <p className="mt-1 truncate text-sm font-medium text-foreground">
               {formatVisitDate(customer.visitSummary?.lastVisitAt ?? null)}
             </p>
@@ -683,7 +683,7 @@ export default function CustomersPage() {
                         : undefined
                     }
                   >
-                    {sortHeader('Visites 365 j', 'visits365d')}
+                    {sortHeader('Visites estimées 365 j', 'visits365d')}
                   </TableHead>
                   <TableHead>Statut</TableHead>
                   <TableHead
@@ -691,7 +691,7 @@ export default function CustomersPage() {
                       crmState === 'open' && applied.sort === 'lastVisit' ? 'descending' : undefined
                     }
                   >
-                    {sortHeader('Dernière visite', 'lastVisit')}
+                    {sortHeader('Dernière réservation', 'lastVisit')}
                   </TableHead>
                   <TableHead>VIP</TableHead>
                 </TableRow>

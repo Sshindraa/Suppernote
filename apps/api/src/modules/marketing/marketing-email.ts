@@ -13,20 +13,23 @@ export const photoDataUrl = z
   .max(400_000)
   .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/);
 /** Identité de la maison, telle que relue à l'écran. */
-export const houseSchema = z.object({
-  shape: z.enum(['feuille', 'enseigne']),
-  accent: hexColor,
-  paper: hexColor,
-  name: z.string().max(120),
-  signature: z.string().max(120),
-  headline: z.string().max(120),
-  day: z.string().max(10),
-  logo: z
-    .string()
-    .max(200_000)
-    .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/)
-    .optional(),
-});
+export const houseSchema = z
+  .object({
+    shape: z.enum(['feuille', 'enseigne']),
+    accent: hexColor,
+    paper: hexColor,
+    name: z.string().max(120),
+    signature: z.string().max(120),
+    headline: z.string().max(120),
+    day: z.string().max(10),
+    logo: z
+      .string()
+      .max(200_000)
+      .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/)
+      .optional(),
+  })
+  // Un champ inconnu est refusé, jamais effacé en silence.
+  .strict();
 
 export function composeMarketingEmail(args: {
   /** Message déjà personnalisé, avec ses adresses. */

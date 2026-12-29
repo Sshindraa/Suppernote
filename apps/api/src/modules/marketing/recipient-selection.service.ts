@@ -699,12 +699,20 @@ export async function updateRecipientSelectionDraft(
       status: true,
       audienceMembers: { select: { snapshot: true }, take: 1 },
       _count: { select: { messages: true } },
+      visual: { select: { house: true } },
     },
   });
   if (!existing) throw new DraftConflictError('CAMPAIGN_NOT_FOUND');
   const first = existing.audienceMembers[0]?.snapshot as Prisma.JsonObject | undefined;
   // La liste d'une reprise écarte les personnes peut-être déjà jointes : elle ne se refait pas.
-  if (existing.status !== 'DRAFT' || existing._count.messages > 0 || first?.[RESUMED_FROM]) {
+  // Un habillage versionné porte des champs que cet écran ne sait pas reconstruire.
+  const versioned = (existing.visual?.house as Prisma.JsonObject | null | undefined)?.v;
+  if (
+    existing.status !== 'DRAFT' ||
+    existing._count.messages > 0 ||
+    first?.[RESUMED_FROM] ||
+    versioned !== undefined
+  ) {
     throw new DraftConflictError('CAMPAIGN_NOT_EDITABLE');
   }
   const content = validateMarketingTemplate(input);

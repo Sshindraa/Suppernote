@@ -267,6 +267,27 @@ describe('nouvelle page Marketing', () => {
     expect(screen.getByText('Annonce prevue')).toBeInTheDocument();
   });
 
+  it('action refusée pour trop de demandes : un seul état, sans relecture ni connexion perdue', async () => {
+    answers['marketing/campaigns?scope=open'] = { data: [campaign('prevue', 'SCHEDULED')] };
+    render(<Atelier />);
+    api.post.mockImplementation((path: string) =>
+      path.endsWith('/unschedule')
+        ? Promise.reject(toApiError(429, { message: 'Rate limit exceeded, retry in 30 seconds' }))
+        : Promise.resolve({ data: { render: { html: '' }, audience: {} } }),
+    );
+    const button = await screen.findByRole('button', { name: 'Déprogrammer' });
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('marketing/studio/creations'));
+    const reads = api.get.mock.calls.length;
+    fireEvent.click(button);
+
+    expect(await screen.findByRole('status')).toHaveTextContent('vos choix sont gardés');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.get.mock.calls.length).toBe(reads);
+    expect(
+      api.post.mock.calls.filter(([path]) => String(path).endsWith('/unschedule')),
+    ).toHaveLength(1);
+  });
+
   it('ne suggère un service à remplir que sur une prévision étayée', async () => {
     const slot = { date: '2030-03-14', service: 'soir', emptyPlaces: 14, canPrepare: true };
     answers['marketing/fill-suggestions'] = { data: [{ ...slot, forecastSource: 'simple' }] };

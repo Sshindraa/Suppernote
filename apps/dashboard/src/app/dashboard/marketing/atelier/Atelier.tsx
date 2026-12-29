@@ -89,6 +89,11 @@ function useWide() {
 
 const entry = (id: string) => document.querySelector<HTMLElement>(`[data-entry="${id}"]`);
 
+/** Refus temporaire du serveur : rien n'a été fait, et la connexion n'est pas en cause. */
+const limited = (err: unknown) => err instanceof ApiError && err.status === 429;
+const LIMITED =
+  'Trop de demandes en peu de temps. Rien n’a été modifié et vos choix sont gardés : recommencez dans quelques instants.';
+
 export function Atelier() {
   const { get, post, del, orgId } = useApi();
   const router = useRouter();
@@ -125,7 +130,9 @@ export function Atelier() {
    * La liste d'abord, la vérification des destinataires ensuite : c'est elle, la lecture longue. Une
    * relecture remplace les deux ensemble, pour ne pas reposer une question déjà réglée.
    */
+  const readAt = useRef(0);
   const load = useCallback(async () => {
+    readAt.current = Date.now();
     setRereading(true);
     const checking = Promise.all([
       get<{ data: StudioReading }>('marketing/studio'),
@@ -167,11 +174,20 @@ export function Atelier() {
   // Un autre appareil a pu agir : au retour sur la page, on relit.
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === 'visible') load().catch(setError);
+      // Passer d'un onglet à l'autre ne doit pas relire la page à chaque fois.
+      if (document.visibilityState === 'visible' && Date.now() - readAt.current > 10_000)
+        load().catch(setError);
     };
     document.addEventListener('visibilitychange', refresh);
     return () => document.removeEventListener('visibilitychange', refresh);
   }, [load]);
+
+  // Une lecture se rejoue sans risque ; une action, jamais.
+  useEffect(() => {
+    if (!limited(error)) return;
+    const timer = setTimeout(() => load().catch(setError), 20_000);
+    return () => clearTimeout(timer);
+  }, [error, load]);
 
   const reading = studio?.reading;
   const all = [
@@ -362,8 +378,9 @@ export function Atelier() {
     try {
       follow = await work();
     } catch (err: unknown) {
-      setNotice({ id, text: failure(err) });
-      await load().catch(setError);
+      setNotice({ id, text: limited(err) ? LIMITED : failure(err) });
+      // Relire tout de suite serait refusé de la même façon.
+      if (!limited(err)) await load().catch(setError);
       setBusy(false);
       return;
     }
@@ -409,8 +426,11 @@ export function Atelier() {
       if (result.forecast) setForecast({ id: campaign.id, expected: result.forecast.expected });
       setStep('report');
     } catch (err: unknown) {
-      setNotice({ id: campaign.id, text: getErrorMessage(err, 'Ce report n’est pas possible.') });
-      await load().catch(setError);
+      setNotice({
+        id: campaign.id,
+        text: limited(err) ? LIMITED : getErrorMessage(err, 'Ce report n’est pas possible.'),
+      });
+      if (!limited(err)) await load().catch(setError);
     } finally {
       setBusy(false);
     }
@@ -941,13 +961,19 @@ export function Atelier() {
       )}
       {Boolean(error) && (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
-          <p>Connexion perdue : cette page n’est peut-être plus à jour.</p>
+          <p>
+            {limited(error)
+              ? 'Suppernote reçoit trop de demandes. La page se relit toute seule dans quelques instants.'
+              : error instanceof TypeError
+                ? 'Connexion perdue : cette page n’est peut-être plus à jour.'
+                : 'La page n’a pas pu être relue : elle n’est peut-être plus à jour.'}
+          </p>
           <Button variant="outline" className="min-h-11" onClick={retry}>
             Réessayer
           </Button>
         </div>
       )}
-      {studioFailed && (
+      {studioFailed && !error && (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
           <p>Les points à régler n’ont pas pu être vérifiés.</p>
           <Button variant="outline" className="min-h-11" onClick={retry}>

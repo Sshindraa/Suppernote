@@ -23,6 +23,18 @@ les prochaines » ou « Garder cette présentation pour ma maison » sont les se
 
 Le message proposé est la description de la carte, sans phrase d'annonce ajoutée.
 
+## Message libre (fermeture, information)
+
+Une fois l'identité approuvée, `POST /marketing/recipients/draft` habille en `annonce` un e-mail adressé à un groupe (`goal: 'group'`) sans service, photo ni habillage fourni. L'objet fait le titre, le message reste tel quel, aucune date n'est lue dans le texte et le bouton de réservation n'apparaît que si le message porte `{{reservationLink}}`. Réécrire l'objet met le titre à jour ; un objet de plus de 120 caractères ou à personnaliser revient à l'e-mail simple. Un brouillon existant n'est jamais rhabillé.
+
+Ce que ce contrat ne sait pas, faute de donnée envoyée par le composeur :
+
+- distinguer « Écrire un message libre » d'une relance ou d'une occasion sans date adressée à un groupe choisi à la main : elles sont habillées aussi. Pour restreindre, envoyer le type (`kind: 'libre'`) ;
+- reprendre le logo : le navigateur le prépare (`houseDraft.logo`), le serveur n'en garde aucun. Envoyer le même PNG avec le message libre ;
+- montrer la maison avant le premier enregistrement : l'aperçu du composeur reste l'e-mail simple tant que le brouillon n'est pas créé.
+
+Recette : `bash docs/studio/recette-pilote/rejouer.sh fermeture` (écrit les deux `.eml`).
+
 ## Sources et confiance
 
 Saisi ou publié par le restaurateur (**confirmé**), puis annonces envoyées (**approuvé**, seules les

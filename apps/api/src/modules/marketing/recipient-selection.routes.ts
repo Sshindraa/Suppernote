@@ -9,7 +9,12 @@ import {
   validateMarketingTemplate,
 } from './marketing-campaign.service';
 import { HOUSE_CHANGED, preferencesSchema } from './house/house.routes';
-import { HouseChangedError, HouseDraftError, composeHouseDraft } from './house/house.service';
+import {
+  HouseChangedError,
+  HouseDraftError,
+  composeFreeAnnouncement,
+  composeHouseDraft,
+} from './house/house.service';
 import { houseSchema, logoDataUrl, photoDataUrl } from './marketing-email';
 import { INTEREST, type GroupKey } from './recipient-selection';
 import {
@@ -108,6 +113,17 @@ async function dressed<T extends z.infer<typeof DraftSchema>>(restaurantId: stri
   };
 }
 
+/**
+ * Un message écrit par le gérant à un groupe qu'il a choisi, sans service, plat ni photo : il part
+ * aux couleurs de la maison. Seulement à la création : un brouillon existant n'est jamais rhabillé.
+ */
+async function dressedFree<T extends z.infer<typeof DraftSchema>>(restaurantId: string, body: T) {
+  const free =
+    body.channel === 'EMAIL' && body.goal === 'group' && !body.target && !body.photo && !body.house;
+  const house = free ? await composeFreeAnnouncement(restaurantId, body) : undefined;
+  return house ? { ...body, house } : body;
+}
+
 function houseProblem(error: unknown) {
   if (error instanceof HouseChangedError) return { status: 409, body: HOUSE_CHANGED } as const;
   if (error instanceof HouseDraftError) {
@@ -150,7 +166,7 @@ export async function recipientSelectionRoutes(app: FastifyInstance) {
     if (problem) return reply.status(400).send({ error: 'INVALID_CAMPAIGN', message: problem });
     try {
       const { campaign, dropped } = await createRecipientSelectionDraft({
-        ...(await dressed(request.restaurantId!, body)),
+        ...(await dressedFree(request.restaurantId!, await dressed(request.restaurantId!, body))),
         restaurantId: request.restaurantId!,
         createdBy: request.userId ?? undefined,
       });

@@ -5,6 +5,7 @@
 import {
   hasMailVersion,
   parseHouseSnapshot,
+  reviseSnapshot,
   sendProblems,
   type HouseSnapshot,
 } from '@suppernote/shared';
@@ -15,6 +16,28 @@ export const HOUSE_MAIL_OUTDATED = 'HOUSE_MAIL_OUTDATED';
 
 export const versionedHouse = (house: unknown): HouseSnapshot | null =>
   hasMailVersion(house) ? parseHouseSnapshot(house) : null;
+
+/** L'objet devient le titre tel qu'il est écrit : trop long ou à personnaliser, pas d'habillage. */
+export const freeHeadline = (subject?: string | null): string | undefined =>
+  subject && subject.length <= 120 && !subject.includes('{{') ? subject : undefined;
+
+/** Le bouton de réservation n'existe que si l'auteur a posé son lien. */
+export const asksBooking = (body: string) => body.includes('{{reservationLink}}');
+
+/**
+ * Une annonce libre suit ce que son auteur récrit, avec l'identité déjà enregistrée. `null` : elle
+ * redevient un e-mail simple. Les autres habillages ne changent pas ici.
+ */
+export function followFreeAnnouncement(
+  house: unknown,
+  next: { channel: string; subject?: string | null; bodyTemplate: string },
+): HouseSnapshot | null | undefined {
+  const snapshot = versionedHouse(house);
+  if (snapshot?.occasion !== 'annonce') return undefined;
+  const subject = next.channel === 'EMAIL' ? freeHeadline(next.subject) : undefined;
+  if (!subject) return null;
+  return { ...reviseSnapshot(snapshot, { subject }), booking: asksBooking(next.bodyTemplate) };
+}
 
 /** Vrai quand l'e-mail ne peut plus partir tel quel : illisible, non relu, modifié ou passé. */
 export function houseMailOutdated(house: unknown, message: string, sendAt: Date): boolean {

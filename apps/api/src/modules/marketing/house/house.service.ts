@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   composeAnnouncement,
+  composeDraft,
   forget,
   parsePreferences,
   preferencesFor,
@@ -14,6 +15,7 @@ import {
 } from '@suppernote/shared';
 import { Prisma } from '@prisma/client';
 import { db } from '../../../shared/db/client';
+import { asksBooking, freeHeadline } from './house-mail-state';
 import { buildHouse, houseKey, type HouseMemory, type Knowledge } from './house-profile';
 import { isOwnSite, observeSite } from './house-website';
 
@@ -178,6 +180,24 @@ export async function composeHouseDraft(
   const draft = composeAnnouncement(house.profile, announcement);
   if (!draft.ok) throw new HouseDraftError(draft.problems);
   return draft.snapshot;
+}
+
+/**
+ * Une annonce libre, sans type ni date établis, aux couleurs d'une identité déjà approuvée. L'objet
+ * fait le titre, le message reste celui de l'auteur ; sans approbation, rien n'est habillé.
+ */
+export async function composeFreeAnnouncement(
+  restaurantId: string,
+  { subject, bodyTemplate }: { subject?: string | null; bodyTemplate: string },
+): Promise<HouseSnapshot | undefined> {
+  const headline = freeHeadline(subject);
+  if (!headline) return undefined;
+  // Lu avant tout : sans approbation, aucune source n'est consultée ni relevée.
+  const row = await db.houseProfile.findUnique({ where: { restaurantId }, select: { data: true } });
+  if (!memoryOf(row?.data).approved) return undefined;
+  const { profile } = await readHouse(restaurantId);
+  const draft = composeDraft(profile, { occasion: 'annonce', facts: { subject: headline } });
+  return draft.ok ? { ...draft.snapshot, booking: asksBooking(bodyTemplate) } : undefined;
 }
 
 export class HouseDraftError extends Error {

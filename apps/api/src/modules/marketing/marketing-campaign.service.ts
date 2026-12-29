@@ -4,7 +4,11 @@ import {
   reviseSnapshot,
   staleInvitation,
 } from '@suppernote/shared';
-import { HOUSE_MAIL_OUTDATED, versionedHouse } from './house/house-mail-state';
+import {
+  HOUSE_MAIL_OUTDATED,
+  followFreeAnnouncement,
+  versionedHouse,
+} from './house/house-mail-state';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   MarketingCampaignStatus,
@@ -1113,7 +1117,28 @@ export async function updateMarketingCampaign(args: {
   }
 
   const now = new Date();
+  const rewritten =
+    nextChannel !== campaign.channel ||
+    content.subject !== campaign.subject ||
+    content.bodyTemplate !== campaign.bodyTemplate;
   return db.$transaction(async (tx) => {
+    if (rewritten) {
+      const visual = await tx.marketingCampaignVisual.findUnique({
+        where: { campaignId: campaign.id },
+        select: { house: true },
+      });
+      const followed = followFreeAnnouncement(visual?.house, {
+        channel: nextChannel,
+        subject: content.subject,
+        bodyTemplate: content.bodyTemplate,
+      });
+      if (followed !== undefined) {
+        await tx.marketingCampaignVisual.update({
+          where: { campaignId: campaign.id },
+          data: { house: followed ?? Prisma.DbNull },
+        });
+      }
+    }
     if (targetService) {
       // Le grand jour de l'en-tête suit le service : le gérant ne peut pas le corriger lui-même.
       const visual = await tx.marketingCampaignVisual.findUnique({

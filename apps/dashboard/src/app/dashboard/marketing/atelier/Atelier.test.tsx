@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toApiError } from '@/lib/api-error';
 import { Atelier } from './Atelier';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 const site = vi.hoisted(() => ({ role: 'OWNER' }));
 
 vi.mock('@/lib/api', () => ({ useApi: () => ({ ...api, orgId: 'resto-1' }) }));
@@ -292,5 +292,113 @@ describe('nouvelle page Marketing', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Messages automatiques' }));
 
     expect(await screen.findByText('Client dormant')).toBeInTheDocument();
+  });
+});
+
+describe('« Garder », enregistré par le serveur', () => {
+  const decision = { kind: 'PRIX', subject: 'parmentier', circumstances: 'a'.repeat(64) };
+  const price = { dish: 'Parmentier', current: '19', written: ['18'] };
+  const label = '18 € gardé, la carte indique 19 €.';
+
+  const draft = (more: object) => ({
+    data: {
+      ...reading,
+      drafts: [{ id: 'brouillon', actions: [], findings: [], ...more }],
+    },
+  });
+  const asked = draft({ findings: [{ code: 'PRIX_DIFFERENT', price, decision }] });
+  const kept = draft({ kept: [{ ...decision, label, decidedAt: '2026-12-29T09:00:00.000Z' }] });
+
+  /** Ce que le serveur fait d'un « Garder », avant de répondre ou de se taire. */
+  function onKeep(then: () => Promise<unknown>) {
+    api.post.mockImplementation((path: string) =>
+      path === 'marketing/studio/decisions'
+        ? then()
+        : Promise.resolve({ data: { render: { html: '<p>aperçu</p>' }, audience: {} } }),
+    );
+  }
+  const keep = async () =>
+    fireEvent.click(await screen.findByRole('button', { name: 'Garder 18 €' }));
+
+  beforeEach(() => {
+    answers['marketing/studio'] = asked;
+    answers['marketing/campaigns?scope=open'] = {
+      data: [campaign('brouillon', 'DRAFT', { bodyTemplate: 'Le parmentier à 18 €.' })],
+    };
+  });
+
+  it('enregistre aussitôt, retire la question et laisse le choix consultable', async () => {
+    onKeep(async () => {
+      answers['marketing/studio'] = kept;
+      return { data: { kept: true } };
+    });
+    render(<Atelier />);
+    await keep();
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.getByText('Rien à régler')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Garder 18 €' })).toBeNull();
+    expect(api.post).toHaveBeenCalledWith('marketing/studio/decisions', {
+      campaignId: 'brouillon',
+      ...decision,
+    });
+  });
+
+  it('enregistrement refusé : la question reste, rien n’est dit acquis', async () => {
+    onKeep(() => Promise.reject(toApiError(409, { error: 'CIRCONSTANCES_CHANGEES' })));
+    render(<Atelier />);
+    await keep();
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Rien n’a été modifié. La situation a changé',
+    );
+    expect(screen.getByRole('button', { name: 'Garder 18 €' })).toBeEnabled();
+    expect(screen.queryByText(label)).toBeNull();
+  });
+
+  it('réponse perdue : la page montre ce que le serveur a réellement gardé', async () => {
+    onKeep(() => {
+      answers['marketing/studio'] = kept;
+      return Promise.reject(new TypeError('Connexion impossible.'));
+    });
+    render(<Atelier />);
+    await keep();
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('La réponse du serveur n’est pas arrivée');
+  });
+
+  it('un double clic n’enregistre qu’une fois', async () => {
+    onKeep(() => new Promise(() => {}));
+    render(<Atelier />);
+    await keep();
+    await keep();
+
+    expect(
+      api.post.mock.calls.filter(([path]) => path === 'marketing/studio/decisions'),
+    ).toHaveLength(1);
+  });
+
+  it('annule le geste depuis l’annonce, et la question revient', async () => {
+    answers['marketing/studio'] = kept;
+    api.del.mockImplementation(async () => {
+      answers['marketing/studio'] = asked;
+    });
+    render(<Atelier />);
+    fireEvent.click(await screen.findByRole('button', { name: `Annuler ce choix : ${label}` }));
+
+    expect(await screen.findByRole('button', { name: 'Garder 18 €' })).toBeInTheDocument();
+    expect(api.del).toHaveBeenCalledWith(
+      'marketing/studio/decisions?campaignId=brouillon&kind=PRIX&subject=parmentier',
+    );
+  });
+
+  it('en lecture seule, le choix se consulte sans se modifier', async () => {
+    site.role = 'READ_ONLY';
+    answers['marketing/studio'] = kept;
+    render(<Atelier />);
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Annuler ce choix/ })).toBeNull();
   });
 });

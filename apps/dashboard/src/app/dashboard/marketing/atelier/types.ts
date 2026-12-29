@@ -15,6 +15,8 @@ export type Finding = {
   obsoleteWhen: string;
   /** `PRIX_DIFFERENT` : les montants écrits et celui de la carte en ligne. */
   price?: { dish: string; current: string; written: string[] };
+  /** Présent quand « Garder » est possible. */
+  decision?: DecisionRef;
 };
 
 export type EngagementState =
@@ -45,6 +47,12 @@ export type Source = {
   lastErrorCode: string | null;
 };
 
+/** Le point précis qu'un « Garder » réglerait, calculé par le serveur. */
+export type DecisionRef = { kind: 'PRIX' | 'DATES'; subject: string; circumstances: string };
+
+/** Un choix « Garder » encore valable. */
+export type Kept = { kind: 'PRIX' | 'DATES'; subject: string; label: string; decidedAt: string };
+
 export type Engagement = {
   id: string;
   title: string;
@@ -65,6 +73,7 @@ export type Engagement = {
   delivery?: { accepted: number; toVerify: number; notSent: number };
   findings: Finding[];
   actions: Action[];
+  kept?: Kept[];
 };
 
 export type ArbitrationOption = {
@@ -87,6 +96,7 @@ export type Conflict = {
   /** Ce qui se passe si personne ne choisit : la règle d'envoi existante. */
   withoutChoice: string;
   options: ArbitrationOption[];
+  decision?: DecisionRef;
 };
 
 export type Proposal = {

@@ -50,7 +50,7 @@ import {
   type Question,
 } from './model';
 import { Sheet, type Move, type View } from './Sheet';
-import type { StudioReading } from './types';
+import type { DecisionRef, Kept, StudioReading } from './types';
 
 /** Une page d'historique. Les annonces en cours, elles, sont toutes lues. */
 const HISTORY = 20;
@@ -68,6 +68,7 @@ const REFUSALS: Record<string, string> = {
   DEPART_TROP_PROCHE: 'Un envoi part dans moins de dix minutes.',
   ANNONCE_NON_MODIFIABLE: 'Une des annonces n’est plus modifiable.',
   ANNONCE_AUTRE_PLAT: 'Une des annonces ne porte pas sur ce plat.',
+  CIRCONSTANCES_CHANGEES: 'La situation a changé : relisez avant de choisir.',
 };
 
 const composer = (id: string, step = '') =>
@@ -88,7 +89,7 @@ function useWide() {
 const entry = (id: string) => document.querySelector<HTMLElement>(`[data-entry="${id}"]`);
 
 export function Atelier() {
-  const { get, post, orgId } = useApi();
+  const { get, post, del, orgId } = useApi();
   const router = useRouter();
   const wide = useWide();
   const readOnly = useSiteSelection().activeSite?.role === 'READ_ONLY';
@@ -107,7 +108,6 @@ export function Atelier() {
   const [reportLock, setReportLock] = useState<ReturnType<typeof featureLockFromError>>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ id: string; text: string }>();
-  const [dismissed, setDismissed] = useState<string[]>([]);
   /** Ce que le serveur prévoit pour le report affiché. */
   const [forecast, setForecast] = useState<{ id: string; expected: number }>();
   const photosAsked = useRef(false);
@@ -254,8 +254,7 @@ export function Atelier() {
     reading
       ? all.flatMap((c) => {
           const question = questionFor(c, reading);
-          const hidden = question && dismissed.includes(`${question.kind}:${c.id}`);
-          return question && !hidden ? [[c.id, question] as const] : [];
+          return question ? [[c.id, question] as const] : [];
         })
       : [],
   );
@@ -383,6 +382,17 @@ export function Atelier() {
     }
   }
 
+  /** « Garder » : le choix n'est montré que tel que le serveur le relit. */
+  const keep = (id: string, decision: DecisionRef) =>
+    void act(id, 'Choix enregistré.', async () => {
+      await post('marketing/studio/decisions', { campaignId: id, ...decision });
+    });
+  const undo = (id: string, { kind, subject }: Kept) =>
+    void act(id, 'Choix annulé.', async () => {
+      const key = new URLSearchParams({ campaignId: id, kind, subject });
+      await del(`marketing/studio/decisions?${key}`);
+    });
+
   const reschedule = (campaign: Campaign, to: string, dryRun?: boolean) =>
     post<{ data: { forecast: { expected: number } | null } }>(
       `marketing/campaigns/${campaign.id}/reschedule`,
@@ -456,6 +466,10 @@ export function Atelier() {
       text: unread && !question ? `Non vérifié. ${unread.fact}` : view.text,
       quiet: view.quiet ?? results,
       menu,
+      kept: (reading && engagementOf(reading, campaign.id)?.kept)?.map((choice) => ({
+        label: choice.label,
+        undo: readOnly ? undefined : () => undo(campaign.id, choice),
+      })),
     };
     // La lecture seule voit tout et ne change rien.
     if (!readOnly) return full;
@@ -546,7 +560,7 @@ export function Atelier() {
     }
 
     if (question?.kind === 'prix') {
-      const { dish, current: to, written } = question;
+      const { dish, current: to, written, decision } = question;
       const from = written[0]!;
       const changes = written.length === 1 ? priceChanges(campaign, from, to) : null;
       if (!changes) {
@@ -609,16 +623,7 @@ export function Atelier() {
         heading: 'Quel prix annoncer ?',
         text: `Votre carte indique ${to} €. L’invitation affiche encore ${from} €.`,
         primary: { label: `Voir à ${to} €`, run: () => setStep('prix') },
-        secondary: {
-          label: `Garder ${from} €`,
-          run: () => {
-            setDismissed((list) => [...list, `prix:${id}`]);
-            setNotice({
-              id,
-              text: `${from} € gardé pour cette visite. Ce choix n’est pas encore enregistré.`,
-            });
-          },
-        },
+        secondary: decision && { label: `Garder ${from} €`, run: () => keep(id, decision) },
         menu: [edit('Modifier le message'), abandon],
       };
     }
@@ -651,15 +656,9 @@ export function Atelier() {
         primary: later?.at
           ? { label: 'Voir le report', run: () => void review(campaign, later.at!) }
           : edit('Changer la date'),
-        secondary: {
+        secondary: conflict.decision && {
           label: 'Garder les dates',
-          run: () => {
-            setDismissed((list) => [...list, `public:${id}`]);
-            setNotice({
-              id,
-              text: `Dates gardées pour cette visite : ${clients(reach).toLowerCase()} sur ${total}. Ce choix n’est pas encore enregistré.`,
-            });
-          },
+          run: () => keep(id, conflict.decision!),
         },
         menu: [abandon],
       };

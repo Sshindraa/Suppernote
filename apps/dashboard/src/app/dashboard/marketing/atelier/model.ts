@@ -1,6 +1,6 @@
 /** Ce que la page dit de chaque annonce : la seule question à poser, et les mots de la liste. */
 import type { staleInvitation } from '@suppernote/shared';
-import type { Conflict, Engagement, Proposal, StudioReading } from './types';
+import type { Conflict, DecisionRef, Engagement, Proposal, StudioReading } from './types';
 
 export type Campaign = {
   id: string;
@@ -28,7 +28,13 @@ export type Question =
       resumable: boolean;
     }
   | { kind: 'blocage'; code: string; label: string; fact: string }
-  | { kind: 'prix'; dish: string; written: string[]; current: string }
+  | {
+      kind: 'prix';
+      dish: string;
+      written: string[];
+      current: string;
+      decision?: DecisionRef;
+    }
   | { kind: 'public'; conflict: Conflict }
   | { kind: 'oubli'; days: number };
 
@@ -101,8 +107,8 @@ export function questionFor(
         : 'Le service annoncé est passé.',
     };
   }
-  const price = engagement.findings.find((f) => f.price)?.price;
-  if (price) return { kind: 'prix', ...price };
+  const priced = engagement.findings.find((f) => f.price);
+  if (priced?.price) return { kind: 'prix', ...priced.price, decision: priced.decision };
   const conflict = proposalsOf(reading)
     .map((p) => p.details.conflict)
     .find((c) => c?.b.id === campaign.id);

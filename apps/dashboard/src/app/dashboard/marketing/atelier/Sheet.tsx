@@ -28,6 +28,8 @@ export type View = {
   secondary?: Move;
   quiet?: Move;
   menu: Move[];
+  /** Les choix « Garder » retenus sur cette annonce. */
+  kept?: Array<{ label: string; undo?: () => void }>;
 };
 
 export function Sheet({
@@ -129,6 +131,22 @@ export function Sheet({
           {notice}
         </p>
       )}
+      {view.kept?.map((choice) => (
+        <p key={choice.label} className="text-sm text-muted-foreground">
+          {choice.label}
+          {choice.undo && (
+            <Button
+              variant="link"
+              disabled={busy}
+              onClick={choice.undo}
+              aria-label={`Annuler ce choix : ${choice.label}`}
+              className="ml-1 min-h-11 px-1"
+            >
+              Annuler ce choix
+            </Button>
+          )}
+        </p>
+      ))}
       <div className="flex min-h-11 flex-wrap items-center gap-x-1">
         {view.menu.length > 0 && (
           <DropdownMenu modal={false}>

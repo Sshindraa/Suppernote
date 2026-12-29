@@ -663,7 +663,7 @@ function Composer({
   );
 
   return (
-    <div className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="grid items-start gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr]">
       <fieldset
         disabled={sending || !!created?.prepared}
         className="order-1 min-w-0 space-y-3 lg:col-start-1"

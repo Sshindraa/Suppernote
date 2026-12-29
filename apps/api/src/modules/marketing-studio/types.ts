@@ -68,8 +68,12 @@ export type Engagement = {
     captured: number;
     reachable: number;
     expected?: number;
+    /** Annonces programmées qui partent avant et prennent une partie de ce public. */
+    takenBy?: string[];
     excluded: Record<string, number>;
   } | null;
+  /** Le recoupement qui réduit la prévision, même une fois la décision prise. */
+  limit?: Conflict;
   /** Envoi arrêté : ce que sont devenus ses messages. */
   delivery?: { accepted: number; toVerify: number; notSent: number };
   findings: Finding[];

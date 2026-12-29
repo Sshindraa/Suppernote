@@ -121,8 +121,8 @@ export function EmailPreview({
   const scale = Math.min(1, size.width / MAIL_WIDTH, size.height / MAIL_HEAD);
   return (
     <>
-      {/* Sur téléphone le bouton passe sous l'aperçu : il ne recouvre plus le message. */}
-      <div className="relative flex flex-col gap-2">
+      {/* Le bouton est sous l'aperçu : il ne recouvre jamais le message. */}
+      <div className="flex flex-col gap-2">
         <div
           ref={box}
           className="relative h-48 overflow-hidden rounded-lg border border-border sm:h-64 lg:h-[clamp(15rem,calc(100vh-36rem),24rem)]"
@@ -152,7 +152,7 @@ export function EmailPreview({
         <Button
           variant="outline"
           onClick={() => setOpen(true)}
-          className="min-h-11 gap-2 self-end bg-card text-card-foreground sm:absolute sm:right-2 sm:top-2"
+          className="min-h-11 gap-2 self-end bg-card text-card-foreground"
         >
           <Maximize2 aria-hidden className="h-4 w-4" />
           E-mail entier

@@ -2,7 +2,7 @@
 import {
   houseMailHtml,
   marketingEmailFooter,
-  toMarketingHtml,
+  plainMailHtml,
   type HouseMail,
 } from '@suppernote/shared';
 import { z } from 'zod';
@@ -59,13 +59,12 @@ export function composeMarketingEmail(args: {
         photoSrc,
         logoSrc: house.logo ? 'cid:logo' : undefined,
       })
-    : (photoSrc
-        ? `<img src="${photoSrc}" alt="Photo du plat" style="max-width:100%;height:auto"><br><br>`
-        : '') +
-      // Une adresse longue ne doit pas élargir le message au-delà de l'écran du téléphone.
-      `<div style="overflow-wrap:anywhere">${toMarketingHtml(text, {
-        [reservationUrl]: 'Réserver une table',
-        [unsubscribeUrl]: 'Se désinscrire',
-      })}</div>`;
+    : plainMailHtml({
+        name: args.restaurant.name,
+        text,
+        reservationUrl,
+        unsubscribeUrl,
+        photoSrc,
+      });
   return { html, ...(attachments.length ? { attachments } : {}) };
 }

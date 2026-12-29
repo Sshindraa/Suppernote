@@ -445,10 +445,10 @@ describe('marketing campaign worker', () => {
       expect.objectContaining({
         to: 'alice@example.com',
         subject: 'Une table vous attend',
-        html:
-          `<div style="overflow-wrap:anywhere">Bonjour Alice<br>Se désinscrire : <a href="${unsubscribeUrl}">Se désinscrire</a>` +
-          '<br><br>Chez Suppernote, 1 rue de Test, 75001 Paris<br>' +
-          'Vous recevez ce message car vous avez accepté de recevoir les actualités de ce restaurant par e-mail.</div>',
+        // La composition partagée avec l'aperçu : fond et texte écrits, pied compris.
+        html: expect.stringMatching(
+          /bgcolor="#ffffff"[\s\S]*Bonjour Alice<br>Se désinscrire : <a href="[^"]+" style="color:#1f1f1f">Se désinscrire<\/a><br><br>Chez Suppernote, 1 rue de Test/,
+        ),
         headers: {
           'List-Unsubscribe': `<${unsubscribeUrl}>`,
           'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
@@ -559,7 +559,7 @@ describe('marketing campaign worker', () => {
     await processMarketingCampaignJob(makeJob(), deps);
     expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
-        html: expect.stringMatching(/^<img src="cid:photo"/),
+        html: expect.stringContaining('<img src="cid:photo"'),
         attachments: [expect.objectContaining({ content: 'QUJD', contentId: 'photo' })],
       }),
     );

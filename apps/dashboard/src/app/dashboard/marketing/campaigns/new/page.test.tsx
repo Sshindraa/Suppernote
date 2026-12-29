@@ -152,8 +152,9 @@ describe('NewMarketingCampaignPage', () => {
 
   it('propose un objectif et un aperçu avant de demander des données', () => {
     render(<NewMarketingCampaignPage />);
-    expect(screen.getByText('Réserver une table')).toBeVisible();
-    expect(screen.getByText(/Bonjour Camille/)).toBeVisible();
+    const mail = screen.getByTitle('Aperçu de l’e-mail').getAttribute('srcdoc');
+    expect(mail).toContain('Réserver une table');
+    expect(mail).toContain('Bonjour Camille');
     expect(apiMocks.get).not.toHaveBeenCalled();
     expect(apiMocks.post).not.toHaveBeenCalled();
   });
@@ -905,7 +906,7 @@ describe('NewMarketingCampaignPage', () => {
     // L'e-mail composé par le serveur remplace la simulation.
     expect(await screen.findByTitle('Aperçu de l’e-mail')).toHaveAttribute(
       'srcdoc',
-      '<p>Le vrai e-mail</p>',
+      expect.stringContaining('<p>Le vrai e-mail</p>'),
     );
   });
 

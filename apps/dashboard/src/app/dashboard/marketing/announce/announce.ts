@@ -1,6 +1,7 @@
 import {
   houseMailHtml,
   marketingEmailFooter,
+  plainMailHtml,
   type ConnectDesign,
   type HouseMail,
 } from '@suppernote/shared';
@@ -174,7 +175,8 @@ export async function readShot(src: string): Promise<Shot> {
 
 /** L'aperçu passe par la même composition que l'envoi, avec un client d'exemple. */
 export function previewHtml(
-  mail: HouseMail,
+  /** Absent : l'e-mail sans habillage, le même que celui que le serveur compose. */
+  mail: HouseMail | null,
   body: string,
   restaurant: { name: string; formattedAddress?: string | null },
   images: { photoSrc?: string; logoSrc?: string },
@@ -187,13 +189,16 @@ export function previewHtml(
     .replaceAll('«Restaurant»', () => restaurant.name)
     .replaceAll('«Lien de réservation»', reservationUrl)
     .trim();
-  const html = houseMailHtml(mail, {
+  const content = {
     // Même ordre qu'à l'envoi : message, désinscription, puis le pied de l'e-mail.
     text: `${text}\n\n${unsubscribeUrl}\n\n${marketingEmailFooter(restaurant)}`,
     reservationUrl,
     unsubscribeUrl,
     ...images,
-  });
+  };
+  const html = mail
+    ? houseMailHtml(mail, content)
+    : plainMailHtml({ ...content, name: restaurant.name });
   // `sandbox` sans fenêtres surgissantes : les liens de l'aperçu ne mènent nulle part.
   return `<base target="_blank"><body style="margin:0">${html}</body>`;
 }

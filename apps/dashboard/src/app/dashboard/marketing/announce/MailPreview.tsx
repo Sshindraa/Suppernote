@@ -7,11 +7,14 @@ export function MailPreview({
   subject,
   html,
   composed = false,
+  house = true,
 }: {
   subject: string;
   html: string;
   /** L'e-mail composé par le serveur pour l'envoi, et non une simulation. */
   composed?: boolean;
+  /** Faux pour un message sans habillage : ses couleurs ne viennent pas de Connect. */
+  house?: boolean;
 }) {
   const [height, setHeight] = useState(640);
   return (
@@ -29,7 +32,7 @@ export function MailPreview({
       <iframe
         title="Aperçu de l’e-mail"
         sandbox="allow-same-origin"
-        srcDoc={html}
+        srcDoc={`<style>body{margin:0}</style>${html}`}
         style={{ height }}
         className="w-full rounded-xl"
         onLoad={(event) => {
@@ -37,13 +40,15 @@ export function MailPreview({
           if (content) setHeight(content);
         }}
       />
-      <p className="text-sm text-muted-foreground">
-        Couleurs, police et logo viennent de{' '}
-        <Link href="/dashboard/connect" className="underline">
-          votre site Connect
-        </Link>
-        .
-      </p>
+      {house && (
+        <p className="text-sm text-muted-foreground">
+          Couleurs, police et logo viennent de{' '}
+          <Link href="/dashboard/connect" className="underline">
+            votre site Connect
+          </Link>
+          .
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         {composed
           ? 'Exemple pour un de vos clients ; chacun reçoit son prénom et ses liens.'

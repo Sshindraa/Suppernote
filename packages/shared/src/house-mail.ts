@@ -51,7 +51,48 @@ export function toMarketingHtml(text: string, linkLabels: Record<string, string>
     const url = trailing ? match.slice(0, -trailing.length) : match;
     return `<a href="${url}">${labels.get(url) ?? url}</a>${trailing}`;
   });
-  return linked.replaceAll(/\r?\n/g, '<br>');
+  // « 8 € » ne se coupe pas entre deux lignes sur un téléphone.
+  return linked.replaceAll(/(\d) €/g, '$1&nbsp;€').replaceAll(/\r?\n/g, '<br>');
+}
+
+/**
+ * E-mail sans habillage de maison. Fond, texte et liens sont écrits : une messagerie ou un écran
+ * sombre ne doit pas décider des couleurs.
+ */
+export function plainMailHtml(content: {
+  name: string;
+  /** Message déjà personnalisé, avec ses adresses. */
+  text: string;
+  reservationUrl: string;
+  unsubscribeUrl: string;
+  photoSrc?: string;
+}): string {
+  const reservation = escapeHtml(content.reservationUrl);
+  const unsubscribe = escapeHtml(content.unsubscribeUrl);
+  const body = toMarketingHtml(content.text, {
+    [content.reservationUrl]: 'Réserver une table',
+    [content.unsubscribeUrl]: 'Se désinscrire',
+  })
+    .replaceAll(
+      `<a href="${reservation}">`,
+      () =>
+        `<a href="${reservation}" style="display:inline-block;background:#1f1f1f;color:#ffffff;padding:14px 24px;font-weight:bold;text-decoration:none">`,
+    )
+    .replaceAll(
+      `<a href="${unsubscribe}">`,
+      () => `<a href="${unsubscribe}" style="color:#1f1f1f">`,
+    );
+  const photo = content.photoSrc
+    ? `<tr><td><img src="${escapeHtml(content.photoSrc)}" alt="Photo du plat" width="600" style="display:block;width:100%;height:auto"></td></tr>`
+    : '';
+  return (
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="background:#ffffff"><tr><td align="center">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;text-align:left;color:#1f1f1f;font-family:Arial,Helvetica,sans-serif">' +
+    `<tr><td style="padding:28px 32px 16px;font-size:22px;font-weight:bold;border-bottom:2px solid #1f1f1f;overflow-wrap:anywhere">${escapeHtml(content.name)}</td></tr>` +
+    photo +
+    `<tr><td style="padding:24px 32px 32px;font-size:17px;line-height:1.55;overflow-wrap:anywhere">${body}</td></tr>` +
+    '</table></td></tr></table>'
+  );
 }
 
 /** Pied de tout e-mail marketing : qui écrit, et pourquoi. L'aperçu montre le même que l'envoi. */

@@ -140,9 +140,13 @@ const mealName = (service: TonightService) => (service === 'midi' ? 'déjeuner' 
 export function groupLabel(key: GroupKey, target?: Occasion['target']): string {
   switch (key) {
     case 'CRENEAU':
-      return target ? `Habitués du ${slotName(target)}` : 'Habitués de ce service';
+      return target
+        ? `Ont réservé plusieurs fois le ${slotName(target)}`
+        : 'Ont réservé ce service';
     case 'MEME_REPAS':
-      return target ? `Habitués du ${mealName(target.service)}` : 'Habitués de ce repas';
+      return target
+        ? `Ont réservé plusieurs fois au ${mealName(target.service)}`
+        : 'Ont réservé ce repas';
     case 'EVENEMENT':
       return 'Déjà inscrits à l’un de vos événements';
     case 'INVITATION':
@@ -150,21 +154,21 @@ export function groupLabel(key: GroupKey, target?: Occasion['target']): string {
     case 'ACTUELS':
       return 'Vos clients actuels';
     case 'RYTHME_ROMPU':
-      return 'Avaient leurs habitudes chez vous';
+      return 'Réservaient régulièrement chez vous';
     case 'PEU_VENUS':
-      return 'Venus une ou deux fois, il y a plus de 6 mois';
+      return 'Une ou deux réservations, il y a plus de 6 mois';
     case 'NOUVEAUX':
       return 'Nouveaux contacts';
     case 'AUTRE_MOMENT':
-      return 'Viennent plutôt à d’autres moments';
+      return 'Réservent plutôt à d’autres moments';
     case 'ELOIGNES':
-      return 'Ne viennent plus comme avant';
+      return 'Ne réservent plus comme avant';
     case 'A_LEUR_RYTHME':
-      return 'Viennent à leur rythme';
+      return 'Réservent à leur rythme';
     case 'TRES_ANCIENS':
-      return 'Pas venus depuis plus de 3 ans';
+      return 'Aucune réservation depuis plus de 3 ans';
     case 'SANS_HISTORIQUE':
-      return 'Aucune visite connue';
+      return 'Aucune réservation connue';
     case 'AU_DELA':
       return 'Plus nombreux que les places à proposer';
     case 'GROUPE_CHOISI':
@@ -175,7 +179,8 @@ export function groupLabel(key: GroupKey, target?: Occasion['target']): string {
 const daysBetween = (from: Date, to: Date) => (to.getTime() - from.getTime()) / DAY_MS;
 const ago = (at: Date, now: Date) =>
   `il y a ${elapsedLabel(Math.max(0, Math.floor(daysBetween(at, now))))}`;
-const visitsLabel = (n: number) => (n === 1 ? '1 visite' : `${n} visites`);
+// La sélection lit des réservations : sans preuve de venue, elle n'écrit pas « visite ».
+const bookingsLabel = (n: number) => (n === 1 ? '1 réservation' : `${n} réservations`);
 
 function rhythm(visits: Date[]): number | null {
   return visits.length >= LIFECYCLE_THRESHOLDS.rhythmMinVisits ? medianIntervalDays(visits) : null;
@@ -203,8 +208,8 @@ function visitFact(visits: Date[], now: Date): string {
       ? `, ${elapsedLabel(Math.round(usual))} entre deux en général`
       : '';
   return visits.length === 1
-    ? `1 visite, ${ago(last, now)}`
-    : `${visitsLabel(visits.length)}${habit}, la dernière ${ago(last, now)}`;
+    ? `1 réservation, ${ago(last, now)}`
+    : `${bookingsLabel(visits.length)}${habit}, la dernière ${ago(last, now)}`;
 }
 
 // Un formateur par fuseau : en recréer un par visite coûtait trois secondes pour 80 000 visites.
@@ -249,10 +254,32 @@ function targetVisits(
   return { meal, slot, year };
 }
 
+/**
+ * Annonce datée : ce client réserve-t-il ce repas ? Au moins deux fois et la moitié de ses
+ * réservations des six derniers mois. Des réservations, jamais présentées comme des venues.
+ */
+function mealHabit(
+  visits: Date[],
+  at: ReturnType<typeof targetVisits>,
+  target: NonNullable<Occasion['target']>,
+  now: Date,
+): string | undefined {
+  const recent = (dates: Date[]) =>
+    dates.filter((date) => daysBetween(date, now) <= SELECTION_THRESHOLDS.mealHabitDays).length;
+  const meal = recent(at.meal);
+  if (meal < SELECTION_THRESHOLDS.mealHabitVisits || meal * 2 < recent(visits)) return undefined;
+  const slot = recent(at.slot);
+  const [count, when] =
+    slot >= SELECTION_THRESHOLDS.mealHabitVisits
+      ? [slot, `le ${slotName(target)}`]
+      : [meal, `au ${mealName(target.service)}`];
+  return `A réservé ${count} fois ${when} en 6 mois`;
+}
+
 function classify(
   profile: Profile,
   occasion: Occasion,
-): Omit<Pick, 'recommended'> & { rank: number } {
+): Omit<Pick, 'recommended'> & { rank: number; habit?: string } {
   const { now, goal, target } = occasion;
   const visits = profile.visitDates;
   const last = visits[visits.length - 1];
@@ -270,7 +297,9 @@ function classify(
     },
     now,
   );
+  const habit = goal === 'occasion' && at ? mealHabit(visits, at, target!, now) : undefined;
   const as = (group: GroupKey, fact: string, rank = last?.getTime() ?? 0) => ({
+    habit,
     id: profile.id,
     name: profile.name,
     group,
@@ -282,7 +311,7 @@ function classify(
   if (goal === 'group') {
     return as(
       'GROUPE_CHOISI',
-      last ? visitFact(visits, now) : 'Accepte vos messages, aucune visite connue',
+      last ? visitFact(visits, now) : 'Accepte vos messages, aucune réservation connue',
     );
   }
   if (goal === 'occasion') {
@@ -302,12 +331,12 @@ function classify(
     return consent && daysBetween(consent, now) <= SELECTION_THRESHOLDS.recentConsentDays
       ? as(
           'NOUVEAUX',
-          `Accord enregistré ${ago(consent, now)}, aucune visite connue`,
+          `Accord enregistré ${ago(consent, now)}, aucune réservation connue`,
           consent.getTime(),
         )
       : as(
           'SANS_HISTORIQUE',
-          'Accepte vos messages, aucune visite connue',
+          'Accepte vos messages, aucune réservation connue',
           consent?.getTime() ?? 0,
         );
   }
@@ -323,7 +352,7 @@ function classify(
   if (tier === 'CRENEAU') {
     return as(
       'CRENEAU',
-      `${visitsLabel(at!.slot.length)} le ${slotName(target!)} en un an, la dernière ${ago(lastSlot!, now)}`,
+      `${bookingsLabel(at!.slot.length)} le ${slotName(target!)} en un an, la dernière ${ago(lastSlot!, now)}`,
       at!.slot.length * 1e13 + lastSlot!.getTime(),
     );
   }
@@ -333,7 +362,7 @@ function classify(
   if (recentMeals.length >= SELECTION_THRESHOLDS.mealHabitVisits) {
     return as(
       'MEME_REPAS',
-      `${visitsLabel(recentMeals.length)} au ${mealName(target!.service)} en 6 mois, la dernière ${ago(recentMeals[recentMeals.length - 1]!, now)}`,
+      `${bookingsLabel(recentMeals.length)} au ${mealName(target!.service)} en 6 mois, la dernière ${ago(recentMeals[recentMeals.length - 1]!, now)}`,
       recentMeals.length * 1e13 + last.getTime(),
     );
   }
@@ -358,18 +387,25 @@ export function selectRecipients(
   if (knowledge !== 'SUFFISANTE') {
     for (const key of RECOMMENDED_WITHOUT_HISTORY[occasion.goal]) wanted.add(key);
   }
-  const sorted = profiles
-    .map((profile) => classify(profile, occasion))
-    .sort(
-      (a, b) =>
-        order.indexOf(a.group) - order.indexOf(b.group) ||
-        b.rank - a.rank ||
-        a.id.localeCompare(b.id),
-    );
+  const classified = profiles.map((profile) => classify(profile, occasion));
+  // L'habitude du repas ne départage que les annonces datées dont le plafond laisse du monde
+  // dehors : elle change l'ordre dans un groupe, jamais qui est éligible.
+  const overCap = classified.filter((pick) => wanted.has(pick.group)).length > maxInvites;
+  const ahead = (pick: { habit?: string }) => Number(overCap && !!pick.habit);
+  const sorted = classified.sort(
+    (a, b) =>
+      order.indexOf(a.group) - order.indexOf(b.group) ||
+      ahead(b) - ahead(a) ||
+      b.rank - a.rank ||
+      a.id.localeCompare(b.id),
+  );
   let kept = 0;
   return {
     knowledge,
-    picks: sorted.map(({ rank: _rank, ...pick }) => {
+    picks: sorted.map(({ rank: _rank, habit, ...rest }) => {
+      // Le groupe d'un inscrit ou d'un invité dit déjà pourquoi il est là : son fait reste.
+      const explains = rest.group === 'ACTUELS' || rest.group === 'ELOIGNES';
+      const pick = overCap && habit && explains ? { ...rest, fact: habit } : rest;
       if (!wanted.has(pick.group)) return { ...pick, recommended: false };
       if (kept >= maxInvites) return { ...pick, group: 'AU_DELA', recommended: false };
       kept++;

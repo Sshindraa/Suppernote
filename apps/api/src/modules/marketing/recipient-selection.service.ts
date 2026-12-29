@@ -146,9 +146,9 @@ const ADVICE: Record<Exclude<AdviceCode, 'OK'>, string> = {
   NO_CONTACT: 'Aucun client n’a encore accepté de recevoir vos messages.',
   ALL_SOLICITED: 'Tous vos clients joignables ont été invités récemment. Mieux vaut patienter.',
   NOT_ENOUGH_HISTORY:
-    'Vos visites enregistrées sont trop récentes ou trop peu nombreuses pour dire qui ne revient plus.',
+    'Vos réservations sont trop récentes ou trop peu nombreuses pour dire qui ne réserve plus.',
   NOBODY_LATE:
-    'Vos clients joignables viennent à leur rythme habituel : personne à relancer aujourd’hui.',
+    'Vos clients joignables réservent à leur rythme habituel : personne à relancer aujourd’hui.',
   NOBODY_LEFT: 'Il ne reste aucun client à inviter une fois ces exclusions faites.',
 };
 /** Rien ne sert d'insister : le client ne pourrait pas réserver, ou une protection manque. */
@@ -510,11 +510,11 @@ export async function previewRecipientSelection(
   const limits: string[] = [];
   if (knowledge === 'AUCUNE' && chosen > 0) {
     limits.push(
-      'Suppernote ne connaît encore aucune visite de ces clients : la sélection ne dit rien de leurs habitudes.',
+      'Suppernote ne connaît encore aucune réservation de ces clients : la sélection ne dit rien de leurs habitudes.',
     );
   } else if (knowledge === 'PARTIELLE' && chosen > 0) {
     limits.push(
-      'Peu de visites sont enregistrées pour l’instant : la sélection s’affinera avec vos prochains services.',
+      'Peu de réservations sont enregistrées pour l’instant : la sélection s’affinera avec vos prochains services.',
     );
   }
   if (input.goal === 'occasion' && !picks.some((pick) => INTEREST[pick.group] === 'OBSERVE')) {

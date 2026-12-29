@@ -186,8 +186,12 @@ export async function reactivationRoutes(app: FastifyInstance) {
           id: c.id,
           name: c.name || 'Client inconnu',
           phone: c.phone,
-          visitCount: visitStats.get(c.id)?.visitDates.length ?? 0,
+          visitCount: visitStats.get(c.id)?.countedDates.length ?? 0,
           lastSeenAt: visitStats.get(c.id)?.visitDates.at(-1) ?? null,
+          // Faux : la date est celle d'une réservation, la venue n'est pas confirmée.
+          lastSeenConfirmed:
+            visitStats.get(c.id)?.provenDates.at(-1)?.getTime() ===
+            visitStats.get(c.id)?.visitDates.at(-1)?.getTime(),
         })),
       };
     });

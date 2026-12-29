@@ -198,6 +198,7 @@ type CustomerSuggestion = {
   phone: string;
   email: string | null;
   visitCount: number | null;
+  pastBookings?: number | null;
   lastVisitAt: string | null;
   badges: ServiceCardBadge[];
 };
@@ -1843,9 +1844,11 @@ function CreateReservation({
           <span className="block font-medium">
             {customer.name || 'Sans nom'} · {formatPhone(customer.phone)}
           </span>
-          {customer.visitCount !== null && (
+          {customer.pastBookings != null && (
             <span className="block text-xs text-muted-foreground">
-              {customer.visitCount === 0 ? '1re' : `${customer.visitCount + 1}e`} visite
+              {customer.pastBookings === 0
+                ? 'Première réservation'
+                : `${customer.pastBookings} réservation${customer.pastBookings > 1 ? 's' : ''} passée${customer.pastBookings > 1 ? 's' : ''}`}
               {customer.lastVisitAt
                 ? ` · dernière le ${format(parseISO(customer.lastVisitAt), 'dd/MM')}`
                 : ''}

@@ -20,6 +20,8 @@ import {
   type ResolvedService,
 } from '../service-context/service-resolution';
 import { isWalkInReservation } from '../service-context/service-indicators';
+import { rebuildCustomerMetricSnapshot } from '../customers/customer-crm.service';
+import { logger } from '../../shared/logger/pino';
 
 export const CLOSE_ANSWERS = [
   'came',
@@ -233,6 +235,24 @@ export class ServiceCloseService {
     });
   }
 
+  /** Au mieux : une fiche non recalculée le sera au prochain évènement du client. */
+  private async refreshMetrics(restaurantId: string, reservationId: string): Promise<void> {
+    try {
+      const row = await this.prisma.reservation.findFirst({
+        where: { id: reservationId, restaurantId },
+        select: { customerId: true },
+      });
+      if (row?.customerId) {
+        await rebuildCustomerMetricSnapshot({ restaurantId, customerId: row.customerId });
+      }
+    } catch (error) {
+      logger.warn(
+        { err: error instanceof Error ? error.message : String(error), reservationId },
+        '[service-close] customer metrics unavailable',
+      );
+    }
+  }
+
   private async attestations(
     client: Pick<Prisma.TransactionClient, 'reservationAuditLog'>,
     reservationIds: string[],
@@ -322,8 +342,16 @@ export class ServiceCloseService {
           metadata: { answer: input.answer, startsAt: found.startsAt.toISOString() },
         },
       });
+      // Le compte de visites en cache ne suit que les réservations : la réponse le périme aussi.
+      await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "customer_visit_cache_revisions" ("customer_id")
+        SELECT "customer_id" FROM "reservations"
+        WHERE id = ${input.reservationId} AND "customer_id" IS NOT NULL
+        ON CONFLICT ("customer_id") DO UPDATE SET "version" = EXCLUDED."version"
+      `);
       return found;
     });
+    if (!done && !written) await this.refreshMetrics(input.restaurantId, input.reservationId);
     if (done || !written) return;
     // Le contrôle rejoue sous le verrou de l'écriture : aucune réponse ne se glisse entre les deux.
     await ReservationService.update(

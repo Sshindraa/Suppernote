@@ -45,6 +45,7 @@ describe('summarizeVisitHistory', () => {
     );
     expect(summary).toEqual({
       pastVisits: 0,
+      confirmedVisits: 0,
       lastVisitAt: null,
       upcomingReservation: null,
       typicalPartySize: null,

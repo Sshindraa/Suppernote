@@ -7,7 +7,8 @@ import {
   type CustomerMetricSnapshot,
 } from '@prisma/client';
 import { db } from '../../shared/db/client';
-import { isCountedVisit } from './customer-visit-rule';
+import { isCountedVisit, isHistoricalVisit } from './customer-visit-rule';
+import { attendanceSelect, isCertainPresence, presenceOf } from './presence';
 import { logger } from '../../shared/logger/pino';
 
 type CrmWriter = Pick<
@@ -581,6 +582,8 @@ function dateInWindow(date: Date, start: Date, end: Date): boolean {
 
 type MetricSnapshotCalculation = {
   visitDates: Date[];
+  provenDates: Date[];
+  countedVisits: number;
   values: CustomerMetricSnapshotRepairValues;
   reservationCount: number;
 };
@@ -606,10 +609,13 @@ export async function calculateCustomerMetricSnapshot(
       partySize: true,
       estimatedRevenue: true,
       confirmedRevenue: true,
+      auditLog: attendanceSelect,
     },
   });
 
   const visitDates: Date[] = [];
+  const provenDates: Date[] = [];
+  let countedVisits = 0;
   let honored30d = 0;
   let honored90d = 0;
   let honored365d = 0;
@@ -639,9 +645,15 @@ export async function calculateCustomerMetricSnapshot(
     }
 
     // Same visit rule as the visit counts shown everywhere (customer-visit-rule.ts).
-    if (isCountedVisit({ state, status }) && reservationDate < now) {
+    const row = { ...reservation, state, status };
+    // Récence : comme avant la règle de présence (réactivation et segments inchangés).
+    if (reservationDate < now && isHistoricalVisit(row, now)) {
       visitDates.push(reservationDate);
       if (!lastHonoredAt || reservationDate > lastHonoredAt) lastHonoredAt = reservationDate;
+      if (isCertainPresence(presenceOf(row, now))) provenDates.push(reservationDate);
+    }
+    if (reservationDate < now && isCountedVisit(row, now)) {
+      countedVisits += 1;
       if (dateInWindow(reservationDate, day30, now)) honored30d += 1;
       if (dateInWindow(reservationDate, day90, now)) honored90d += 1;
       if (dateInWindow(reservationDate, day365, now)) {
@@ -691,6 +703,8 @@ export async function calculateCustomerMetricSnapshot(
       actualLifetimeSpend: actualLifetimeCount > 0 ? actualLifetimeSpend : null,
     },
     visitDates,
+    provenDates,
+    countedVisits,
     reservationCount: reservations.length,
   };
 }

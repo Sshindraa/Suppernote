@@ -313,7 +313,7 @@ export function withPhoto(snapshot: HouseSnapshot, photo: boolean): HouseSnapsho
     ...rest,
     recipe: adaptComposition(
       direction,
-      { photo, lines: !!(lines?.length || commitments?.length) },
+      { photo, lines: !!(lines?.length || commitments?.length), logo: !!snapshot.logo },
       taste,
     ),
     source: { ...source, ...(photo && { photoId: 'campaign' }) },
@@ -403,8 +403,13 @@ export function composeHouseMail(
   const body = (snapshot.booking ? args.body : args.body.replaceAll(args.reservationUrl, ''))
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+  // La désinscription seule sur sa dernière ligne descend avec les mentions, sous la composition.
+  const optOut = `\n${body}`.endsWith(`\n${args.unsubscribeUrl}`);
   const content = {
-    text: `${body}\n\n${marketingEmailFooter(args.restaurant)}`,
+    text: optOut ? body.slice(0, -args.unsubscribeUrl.length).trimEnd() : body,
+    footer: [optOut && args.unsubscribeUrl, marketingEmailFooter(args.restaurant)]
+      .filter(Boolean)
+      .join('\n'),
     reservationUrl: snapshot.booking ? args.reservationUrl : undefined,
     unsubscribeUrl: args.unsubscribeUrl,
   };

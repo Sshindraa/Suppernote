@@ -38,7 +38,14 @@ export type HouseMemory = {
 export type Confidence = 'confirmé' | 'approuvé' | 'à confirmer' | 'par défaut';
 export type Knowledge = { label: string; value: string; from: string; confidence: Confidence };
 
+/**
+ * La place réservée à une future intelligence visuelle ou éditoriale : des suggestions, jamais des
+ * faits. Elles passent après le restaurateur, et aucune n'est produite aujourd'hui.
+ */
+export type HouseAdvice = { direction?: DirectionId; warm?: boolean };
+
 export type HouseSources = {
+  advice?: HouseAdvice;
   restaurantId: string;
   name: string;
   timezone: string;
@@ -167,8 +174,18 @@ export function buildHouse(sources: HouseSources): {
     habits,
   });
   const { approved } = memory;
+  const { advice } = sources;
+  if (advice && !approved)
+    note('Suggestion', 'Présentation ajustée', 'Lecture automatique', 'à confirmer');
   const profile: HouseProfile = {
     ...built,
+    ...(advice?.direction && {
+      directions: [
+        advice.direction,
+        ...built.directions.filter((direction) => direction !== advice.direction),
+      ],
+    }),
+    ...(advice?.warm !== undefined && { voice: { ...built.voice, warm: advice.warm } }),
     decisions: memory.decisions,
     ...(approved && {
       // Le nom et la signature restent ceux d'aujourd'hui ; l'apparence, celle qui a été approuvée.

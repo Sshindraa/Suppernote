@@ -83,8 +83,10 @@ export type MailText = {
   lines?: MailLine[];
 };
 export type MailContent = {
-  /** Message du restaurateur, déjà personnalisé, avec ses adresses et le pied d'e-mail. */
+  /** Message du restaurateur, déjà personnalisé, avec ses adresses. */
   text: string;
+  /** Désinscription et mentions : toujours en bas, après la composition. */
+  footer?: string;
   reservationUrl?: string;
   unsubscribeUrl: string;
 };
@@ -117,10 +119,10 @@ export function renderMailHtml(
     (look.upper ? ';text-transform:uppercase' : '') +
     (look.tracking ? `;letter-spacing:${look.tracking}em` : '');
 
-  const message = (color: string, [fill, on]: [string, string]) => {
+  const message = (color: string, [fill, on]: [string, string], text = content.text) => {
     const labels: Record<string, string> = { [content.unsubscribeUrl]: 'Se désinscrire' };
     if (content.reservationUrl) labels[content.reservationUrl] = 'Réserver une table';
-    let html = toMarketingHtml(content.text, labels);
+    let html = toMarketingHtml(text, labels);
     if (content.reservationUrl) {
       const url = escapeHtml(content.reservationUrl);
       // La marge est faite de bordures : Outlook ignore le `padding` d'un lien.
@@ -144,11 +146,14 @@ export function renderMailHtml(
         const color = b.color ? c[b.color] : ink;
         if (b.v !== 'headline') return tr(escapeHtml(value), `${pad};${type(b, 17, color)}`);
         // Le style en ligne convient à un téléphone ; les écrans larges agrandissent.
-        const wide = b.size ?? 36;
+        // Un intitulé long à la taille d'un titre court remplirait tout l'écran.
+        const shrink = value.length > 60 ? 0.65 : value.length > 35 ? 0.85 : 1;
+        const wide = Math.max(24, Math.round((b.size ?? 36) * shrink));
         desktop = `<style>@media (min-width:600px){.sn-titre{font-size:${wide}px!important}}</style>`;
         return tr(
           escapeHtml(value),
-          `${pad};${type({ ...b, size: fitHeadline(value, wide, b.upper) }, 17, color)}`,
+          // Pas de mot seul à la ligne, là où la messagerie sait équilibrer un titre.
+          `${pad};${type({ ...b, size: fitHeadline(value, wide, b.upper) }, 17, color)};text-wrap:balance`,
           ' class="sn-titre"',
         );
       }
@@ -239,7 +244,16 @@ export function renderMailHtml(
     }
   };
 
-  const body = blocks.map((b) => draw(b, c.ink, false)).join('');
+  const footer = content.footer
+    ? tr(
+        message(c.ink, [c.accent, c.paper], content.footer).replaceAll(
+          'par e-mail',
+          '<span style="white-space:nowrap">par e-mail</span>',
+        ),
+        `padding:20px 32px 28px;${type({ size: 12, align: 'center' }, 12, c.ink)};line-height:1.6`,
+      )
+    : '';
+  const body = blocks.map((b) => draw(b, c.ink, false)).join('') + footer;
   // Aperçu de boîte de réception : le titre et la date plutôt que le début du gabarit.
   const preheader = escapeHtml([facts.headline, facts.when].filter(Boolean).join(' · '));
   return (
@@ -271,5 +285,9 @@ export function renderMailPlain(facts: MailText, content: MailContent): string {
     content.unsubscribeUrl,
     () => `Se désinscrire : ${content.unsubscribeUrl}`,
   );
-  return [head, lines.join('\n'), body].filter(Boolean).join('\n\n');
+  const footer = content.footer?.replaceAll(
+    content.unsubscribeUrl,
+    () => `Se désinscrire : ${content.unsubscribeUrl}`,
+  );
+  return [head, lines.join('\n'), body, footer].filter(Boolean).join('\n\n');
 }

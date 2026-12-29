@@ -135,27 +135,27 @@ export const DIRECTIONS: Record<DirectionId, { photo: MailBlock[]; bare: MailBlo
       { t: 'rule', color: 'accent', w: 536, h: 8, pad: '0 32px 24px' },
     ],
   },
-  // Un mot de la maison : le message d'abord, le plat ensuite.
+  // Un mot de la maison : marges de lettre, le plat nommé puis raconté, la photo jointe en fin.
   lettre: {
     photo: [
       { t: 'logo', w: 130, align: 'left', pad: '30px 40px 0' },
-      { t: 'message', size: 17, pad: '22px 40px 4px' },
-      { t: 'rule', color: 'accent', w: 520, h: 1, pad: '8px 40px 20px' },
-      { t: 'text', v: 'headline', font: 'title', size: 30, pad: '0 40px' },
+      { t: 'text', v: 'headline', font: 'title', size: 30, pad: '26px 40px 0' },
       { t: 'text', v: 'when', size: 15, italic: true, pad: '6px 40px 0' },
       { t: 'text', v: 'price', size: 17, color: 'accent', pad: '4px 40px 0' },
-      { t: 'photo', w: 520, pad: '18px 40px 0' },
-      { t: 'text', v: 'signature', size: 14, italic: true, pad: '18px 40px 30px' },
+      { t: 'rule', color: 'accent', w: 520, h: 1, pad: '18px 40px 0' },
+      { t: 'message', size: 17, pad: '20px 40px 4px' },
+      { t: 'text', v: 'signature', size: 14, italic: true, pad: '8px 40px 0' },
+      { t: 'photo', w: 520, pad: '22px 40px 0' },
     ],
     bare: [
       { t: 'logo', w: 130, align: 'left', pad: '30px 40px 0' },
-      { t: 'message', size: 17, pad: '22px 40px 4px' },
-      { t: 'rule', color: 'accent', w: 520, h: 1, pad: '8px 40px 20px' },
-      { t: 'text', v: 'kicker', size: 13, upper: true, color: 'accent', pad: '0 40px' },
+      { t: 'text', v: 'kicker', size: 13, upper: true, color: 'accent', pad: '26px 40px 0' },
       { t: 'text', v: 'headline', font: 'title', size: 34, pad: '6px 40px 0' },
       { t: 'text', v: 'when', size: 15, italic: true, pad: '8px 40px 0' },
       { t: 'text', v: 'price', size: 17, color: 'accent', pad: '4px 40px 0' },
-      { t: 'text', v: 'signature', size: 14, italic: true, pad: '24px 40px 30px' },
+      { t: 'rule', color: 'accent', w: 520, h: 1, pad: '18px 40px 0' },
+      { t: 'message', size: 17, pad: '20px 40px 4px' },
+      { t: 'text', v: 'signature', size: 14, italic: true, pad: '8px 40px 6px' },
     ],
   },
   // Une ardoise : le plat annoncé dans un bloc de couleur avant tout le reste.
@@ -269,7 +269,8 @@ export type Signals = {
 
 const BY_WRITING: Record<Signals['writing'], DirectionId[]> = {
   serif: ['carte', 'vitrine', 'lettre'],
-  sans: ['enseigne', 'ardoise', 'affiche'],
+  // Pas d'ardoise à la craie pour une écriture droite et moderne.
+  sans: ['enseigne', 'affiche', 'vitrine'],
   condensed: ['affiche', 'vitrine', 'ardoise'],
   hand: ['lettre', 'ardoise', 'carte'],
   round: ['ardoise', 'enseigne', 'lettre'],

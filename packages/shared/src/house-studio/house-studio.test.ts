@@ -399,6 +399,6 @@ describe('contrat', () => {
       .update(html + text)
       .digest('hex')
       .slice(0, 16);
-    expect(print).toMatchInlineSnapshot(`"ba4e10497c69a8f0"`);
+    expect(print).toMatchInlineSnapshot(`"26aff2c5dbd91861"`);
   });
 });

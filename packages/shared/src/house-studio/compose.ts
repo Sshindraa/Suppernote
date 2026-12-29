@@ -228,10 +228,12 @@ const walk = (blocks: MailBlock[], f: (b: MailBlock) => MailBlock[]): MailBlock[
 /** La composition choisie, pliée à ce qu'on a : mêmes règles pour toutes les maisons. */
 export function adaptComposition(
   direction: DirectionId,
-  has: { photo: boolean; lines: boolean },
+  has: { photo: boolean; lines: boolean; logo?: boolean },
   preferences: Preferences = {},
 ): MailBlock[] {
   let blocks: MailBlock[] = DIRECTIONS[direction][has.photo ? 'photo' : 'bare'];
+  // La vitrine signe par son logo en bas ; sans image, le nom répéterait la formule juste au-dessus.
+  if (direction === 'vitrine' && !has.logo) blocks = blocks.filter((b) => b.t !== 'logo');
 
   if (has.lines && !flat(blocks).some((b) => b.t === 'list')) {
     const list: MailBlock = { t: 'list', pad: '12px 32px 4px' };
@@ -350,7 +352,11 @@ export function composeDraft(
     identity,
     recipe: adaptComposition(
       direction,
-      { photo: !!photo, lines: !!(facts.lines?.length || facts.commitments?.length) },
+      {
+        photo: !!photo,
+        lines: !!(facts.lines?.length || facts.commitments?.length),
+        logo: !!logo,
+      },
       preferences,
     ),
     facts,

@@ -1,0 +1,332 @@
+'use client';
+
+/**
+ * La prochaine annonce, quand aucune n'attend : un plat de la carte publiée, ou une phrase à écrire.
+ * Rien n'est enregistré ici : la saisie continue dans le composeur existant.
+ */
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { houseMail, readConnectDesign, type ConnectDesign } from '@suppernote/shared';
+import { DataFetchError } from '@/components/DataFetchError';
+import { Button } from '@/components/ui/button';
+import { DateField } from '@/components/ui/date-field';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Skeleton } from '@/components/ui/skeleton';
+import { storeCampaignDraft } from '@/features/companion/campaign-draft';
+import { useApi } from '@/lib/api';
+import { parisToday } from '@/lib/paris-date';
+import { cn } from '@/lib/utils';
+import {
+  dayLabel,
+  invitation,
+  previewHtml,
+  publishedDishes,
+  readWork,
+  toEmailImage,
+  type Dish,
+} from '../announce/announce';
+import { useSender } from '../announce/useSender';
+import type { Meal } from '../campaigns/new/campaign';
+import { useServiceCheck } from '../campaigns/new/useServiceCheck';
+import { EmailPreview } from './Creation';
+
+const SAMPLE = 'Camille';
+const PREVIEW = 'h-56 sm:h-80 lg:h-[clamp(22rem,calc(100vh-24rem),38rem)]';
+const SHEET =
+  'grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,600px)_minmax(18rem,26rem)] lg:gap-x-10';
+
+/** Une image de la carte, réduite comme à l'envoi ; vide tant qu'elle n'est pas lue. */
+function useEmailImage(src: string | undefined, type: 'jpeg' | 'png') {
+  const [read, setRead] = useState<{ src: string; data: string }>();
+  useEffect(() => {
+    if (!src) return;
+    let current = true;
+    toEmailImage(src, type)
+      .then((data) => current && setRead({ src, data }))
+      // La photo est un confort : sans elle, l'aperçu reste en texte.
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [src, type]);
+  return read && read.src === src ? read.data : '';
+}
+
+export function Proposal({
+  announced,
+  restriction,
+  onLeave,
+}: {
+  /** Les plats déjà annoncés : on en propose d'abord un autre. */
+  announced: string[];
+  restriction?: string;
+  onLeave: () => void;
+}) {
+  const { get, orgId } = useApi();
+  const [design, setDesign] = useState<ConnectDesign | null>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!orgId) return;
+    let current = true;
+    get<{ published: ConnectDesign | null }>(`restaurants/${orgId}/connect/site`)
+      .then((site) => current && setDesign(readConnectDesign(site.published)))
+      .catch(() => current && setFailed(true));
+    return () => {
+      current = false;
+    };
+  }, [get, orgId, attempt]);
+
+  if (failed) {
+    return (
+      <DataFetchError
+        message="Impossible de lire votre carte."
+        onRetry={() => {
+          setFailed(false);
+          setAttempt((n) => n + 1);
+        }}
+      />
+    );
+  }
+  if (design === undefined) return <Skeleton className="h-96 rounded-2xl" />;
+  const dishes = publishedDishes(design);
+  return design && dishes.length ? (
+    <DishPiece
+      design={design}
+      dishes={dishes}
+      announced={announced}
+      restriction={restriction}
+      onLeave={onLeave}
+    />
+  ) : (
+    <Sentence restriction={restriction} onLeave={onLeave} />
+  );
+}
+
+function DishPiece({
+  design,
+  dishes,
+  announced,
+  restriction,
+  onLeave,
+}: {
+  design: ConnectDesign;
+  dishes: Dish[];
+  announced: string[];
+  restriction?: string;
+  onLeave: () => void;
+}) {
+  const { orgId } = useApi();
+  const router = useRouter();
+  const restaurant = useSender(design.title);
+  // Une saisie en cours sur cet appareil passe devant : la proposer à nouveau l'écraserait.
+  const [work] = useState(() => (orgId ? readWork(orgId) : undefined));
+  const [picked, setPicked] = useState('');
+  const [date, setDate] = useState('');
+  const [meal, setMeal] = useState<Meal | ''>('');
+
+  const proposed =
+    dishes.find((item) => item.key === picked) ??
+    dishes.find((item) => !announced.includes(item.name.slice(0, 120))) ??
+    dishes[0]!;
+  const dish = work?.dish
+    ? (dishes.find((item) => item.name.slice(0, 120) === work.dish) ?? {
+        ...proposed,
+        name: work.dish,
+        description: '',
+        price: null,
+        image: '',
+      })
+    : proposed;
+  const when = work ? (work.date ?? '') : date;
+  const service: Meal = work?.meal ?? (meal || 'soir');
+  const chosen = work ? !!work.date : !!date && !!meal;
+  const closed = useServiceCheck(when, service, chosen);
+
+  const image = useEmailImage(dish.image || undefined, 'jpeg');
+  const logo = useEmailImage(design.logo || undefined, 'png');
+  const photo = work?.photo ?? image;
+  const body =
+    work?.body ?? invitation(dish, chosen ? when : '', service, restaurant.bookable === true).body;
+  const html = previewHtml(
+    houseMail(
+      design,
+      dish.name.slice(0, 120),
+      chosen ? dayLabel(when).split(' ')[0]!.toLowerCase() : '',
+    ),
+    body,
+    restaurant,
+    { photoSrc: photo || undefined, logoSrc: logo || undefined },
+  );
+
+  const compose = () => {
+    onLeave();
+    const query = work
+      ? work.draft
+        ? `?id=${encodeURIComponent(work.draft.id)}`
+        : ''
+      : `?${new URLSearchParams({ plat: dish.name.slice(0, 120), date, service: meal })}`;
+    router.push(`/dashboard/marketing/announce${query}`);
+  };
+
+  return (
+    <section aria-label="Nouvelle annonce" className={SHEET}>
+      <header className="space-y-1 lg:col-start-2 lg:row-start-1">
+        <p className="text-sm text-muted-foreground">
+          {work ? 'Saisie en cours sur cet appareil' : 'Un plat de votre carte, rien d’enregistré'}
+        </p>
+        <h2 className="text-balance text-xl font-semibold tracking-tight">{dish.name}</h2>
+      </header>
+      <div className="min-w-0 space-y-2 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <EmailPreview
+          html={html}
+          paper={undefined}
+          name={dish.name}
+          recipient={SAMPLE}
+          className={PREVIEW}
+        />
+        <p className="text-xs text-muted-foreground">Exemple avec le prénom « {SAMPLE} ».</p>
+      </div>
+      <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-2">
+        {!work && (
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-base font-semibold">Quand servez-vous ce plat ?</legend>
+            <label className="block text-sm font-medium">
+              Date
+              <DateField
+                min={parisToday()}
+                value={date}
+                onChange={setDate}
+                className="mt-1 h-11 min-w-0 dark:[color-scheme:dark]"
+              />
+            </label>
+            <div className="flex h-12 rounded-lg border border-border bg-muted/60 p-0.5">
+              {(['midi', 'soir'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={meal === value}
+                  onClick={() => setMeal(value)}
+                  className={cn(
+                    'flex-1 rounded-md text-sm font-medium transition-all duration-200',
+                    meal === value
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {value === 'midi' ? 'Midi' : 'Soir'}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {closed && <p className="text-sm text-destructive">{closed}</p>}
+        {restaurant.bookable === false && (
+          <p className="text-sm text-muted-foreground">
+            Votre page de réservation n’est pas en ligne : l’e-mail ne propose pas de réserver.
+          </p>
+        )}
+        <p className="text-sm text-muted-foreground">
+          Les destinataires qui ont donné leur accord sont vérifiés à la relecture.
+        </p>
+        {restriction && <p className="text-sm text-muted-foreground">{restriction}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={!work && (!chosen || !!closed)}
+            onClick={compose}
+            className="min-h-12 flex-auto"
+          >
+            {work ? 'Reprendre ma saisie' : 'Relire l’annonce'}
+          </Button>
+          {!work && dishes.length > 1 && (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="min-h-12 gap-2">
+                  Changer de plat
+                  <ChevronDown aria-hidden className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
+                {dishes.map((item) => (
+                  <DropdownMenuItem
+                    key={item.key}
+                    onSelect={() => setPicked(item.key)}
+                    className="min-h-11"
+                  >
+                    {item.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+        {!work && !chosen && (
+          <p className="text-xs text-muted-foreground">Choisissez la date et le service.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Sans carte publiée : la première phrase, qui suit dans le composeur. */
+function Sentence({ restriction, onLeave }: { restriction?: string; onLeave: () => void }) {
+  const router = useRouter();
+  const [phrase, setPhrase] = useState('');
+  return (
+    <section aria-label="Nouvelle annonce" className="max-w-2xl space-y-4">
+      <form
+        className="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const text = phrase.trim();
+          if (!text) return;
+          storeCampaignDraft({
+            channel: 'EMAIL',
+            name: text.slice(0, 80),
+            objective: 'Annoncer une nouvelle',
+            body: `Bonjour «Prénom»,\n\n${text}\n\nÀ bientôt,\n«Restaurant»`,
+          });
+          onLeave();
+          router.push('/dashboard/marketing/campaigns/new');
+        }}
+      >
+        <label htmlFor="annonce-phrase" className="block text-xl font-semibold tracking-tight">
+          Que souhaitez-vous annoncer ?
+        </label>
+        <textarea
+          id="annonce-phrase"
+          rows={3}
+          maxLength={2000}
+          value={phrase}
+          onChange={(event) => setPhrase(event.target.value)}
+          placeholder="Par exemple : nous fermons du 3 au 10 février."
+          className="w-full rounded-xl border border-input bg-background p-4 text-base leading-relaxed transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        {restriction && <p className="text-sm text-muted-foreground">{restriction}</p>}
+        <Button type="submit" disabled={!phrase.trim()} className="min-h-12 w-full sm:w-auto">
+          Rédiger le message
+        </Button>
+      </form>
+      <nav aria-label="Autres départs" className="flex flex-wrap gap-2">
+        {[
+          ['Remplir un service', '/dashboard/marketing/fill-service?retour=marketing'],
+          ['Publier ma carte', '/dashboard/connect'],
+          ['Nouvelle campagne', '/dashboard/marketing/campaigns/new'],
+        ].map(([label, href]) => (
+          <Button key={label} asChild variant="outline" className="min-h-11">
+            <Link href={href!} onClick={onLeave}>
+              {label}
+            </Link>
+          </Button>
+        ))}
+      </nav>
+    </section>
+  );
+}

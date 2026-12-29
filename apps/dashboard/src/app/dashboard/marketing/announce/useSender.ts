@@ -4,7 +4,11 @@ import { useEffect, useState } from 'react';
 import { useSiteSelection } from '@/features/sites/site-context';
 import { useApi } from '@/lib/api';
 
-type Sender = { name?: string; formattedAddress?: string | null };
+type Sender = {
+  name?: string;
+  formattedAddress?: string | null;
+  onlineReservationsActive?: boolean;
+};
 
 /** Le nom et l'adresse du pied de l'e-mail, tels que l'API les écrira. */
 export function useSender(fallback?: string) {
@@ -22,5 +26,7 @@ export function useSender(fallback?: string) {
   return {
     name: record?.name || activeSite?.name || fallback || 'Votre restaurant',
     formattedAddress: record?.formattedAddress,
+    /** `undefined` tant que ce n'est pas lu. */
+    bookable: record?.onlineReservationsActive,
   };
 }

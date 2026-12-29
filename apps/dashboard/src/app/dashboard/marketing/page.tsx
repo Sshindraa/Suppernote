@@ -677,5 +677,11 @@ export default function MarketingPage() {
   const { orgId } = useApi();
   const studio = useStudioAccess();
   if (studio === undefined) return <Skeleton className="h-64 rounded-2xl" />;
-  return studio ? <Atelier key={orgId} /> : <ClassicMarketing />;
+  if (!studio) return <ClassicMarketing />;
+  // Comparaison avec la disposition précédente, en développement seulement : `?v1`.
+  const previous =
+    process.env.NODE_ENV !== 'production' &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).has('v1');
+  return <Atelier key={orgId} version={previous ? 'v1' : 'v2'} />;
 }

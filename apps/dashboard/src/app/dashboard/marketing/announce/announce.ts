@@ -9,6 +9,7 @@ import { fromZonedInput, toZonedInput } from '@/lib/zoned-time';
 import type { Meal } from '../campaigns/new/campaign';
 import { withinHours } from '../LaunchCampaignDialog';
 import { advice, fixLight, photoStats } from './photo';
+import type { Work } from './rebase';
 
 /** Prix tel que le lit le client : « 16 € », « 14,50 € ». */
 function formatPrice(priceCents: number): string {
@@ -88,18 +89,33 @@ export function nextSendSlot(now = new Date()) {
 // Ces signes désignent les champs de personnalisation : ils ne doivent pas venir de la carte.
 const plain = (text: string) => text.replace(/[«»{}[\]]/g, '').trim();
 
-export function invitation(dish: Dish, date: string, meal: Meal) {
-  const day = dayLabel(date);
+/** La saisie en cours sur cet appareil : la nouvelle annonce ne la recouvre jamais. */
+export const workKey = (orgId: string) => `suppernote.annonce.${orgId}`;
+
+export function readWork(orgId: string): Work | undefined {
+  try {
+    return JSON.parse(window.localStorage.getItem(workKey(orgId)) ?? 'null') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `date` vide : le service n'est pas encore choisi, le texte n'en affirme aucun. `bookable` faux :
+ * la page de réservation n'est pas en ligne, l'e-mail ne porte aucun lien.
+ */
+export function invitation(dish: Dish, date: string, meal: Meal, bookable = true) {
+  const day = date ? dayLabel(date) : '';
   const description = plain(dish.description);
+  const served = day ? `${day}, au ${meal === 'midi' ? 'déjeuner' : 'dîner'}, nous` : 'Nous';
   return {
-    subject: `${day.split(' ')[0]} ${meal} : ${plain(dish.name)}`,
+    subject: day ? `${day.split(' ')[0]} ${meal} : ${plain(dish.name)}` : plain(dish.name),
     body: [
       'Bonjour «Prénom»,',
       // Le nom du plat est déjà le titre de l'e-mail et son objet : le texte ne le répète pas.
-      `${day}, au ${meal === 'midi' ? 'déjeuner' : 'dîner'}, nous servons ce plat` +
-        `${dish.price ? ` à ${dish.price}` : ''}.` +
+      `${served} servons ce plat${dish.price ? ` à ${dish.price}` : ''}.` +
         (description ? `\n${description}` : ''),
-      '«Lien de réservation»',
+      ...(bookable ? ['«Lien de réservation»'] : []),
       'À bientôt,\n«Restaurant»',
     ].join('\n\n'),
   };

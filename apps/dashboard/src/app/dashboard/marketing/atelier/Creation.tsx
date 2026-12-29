@@ -193,7 +193,7 @@ export function EmailPreview({
           <DialogHeader>
             <DialogTitle>{name}</DialogTitle>
             <DialogDescription>
-              {recipient ? `Tel que le recevra ${recipient}.` : 'Tel qu’il partira.'}
+              {recipient ? `Exemple avec le prénom « ${recipient} ».` : 'Tel qu’il partira.'}
             </DialogDescription>
           </DialogHeader>
           <iframe

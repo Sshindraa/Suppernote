@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * La nouvelle page Marketing : la liste à gauche, la création et sa question à droite ; sur
- * téléphone, la création se déplie dans la liste. Ouverte aux établissements de
- * `MARKETING_STUDIO_RESTAURANT_IDS` ; les autres gardent l'ancienne page.
+ * La nouvelle page Marketing, ouverte aux établissements de `MARKETING_STUDIO_RESTAURANT_IDS` ; les
+ * autres gardent l'ancienne page. Une annonce en grand avec sa question, et le programme. La
+ * disposition précédente (`version="v1"`) reste là pour comparer : liste à gauche, création à droite.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -25,6 +25,7 @@ import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/types/api';
+import { readWork } from '../announce/announce';
 import { campaignErrorLabel } from '../campaign-labels';
 import { CampaignResults, revenueLabel, type CampaignReport } from '../CampaignResults';
 import { serviceEnded, type CampaignPreview } from '../campaigns/new/campaign';
@@ -50,6 +51,8 @@ import {
   type Campaign,
   type Question,
 } from './model';
+import { Programme } from './Programme';
+import { Proposal } from './Proposal';
 import { Sheet, type Move, type View } from './Sheet';
 import type { DecisionRef, Kept, StudioReading } from './types';
 
@@ -57,6 +60,10 @@ import type { DecisionRef, Kept, StudioReading } from './types';
 const HISTORY = 20;
 /** Où l'on était avant de partir annoncer, remplir ou composer : on y revient. */
 const RETURN_KEY = 'suppernote:marketing:retour';
+/** La nouvelle annonce proposée, choisie comme une autre : une relecture ne la remplace pas. */
+const NEW = 'nouvelle';
+/** Un envoi plus récent que cela reste devant tant que rien d'autre n'attend. */
+const FRESH_MS = 3 * 86_400_000;
 
 type List = { campaigns: Campaign[]; cursor: string | null };
 type Older = { rows: Campaign[]; cursor?: string | null; loading?: boolean; failed?: boolean };
@@ -97,7 +104,8 @@ const limited = (err: unknown) => err instanceof ApiError && err.status === 429;
 const LIMITED =
   'Trop de demandes en peu de temps. Rien n’a été modifié et vos choix sont gardés : recommencez dans quelques instants.';
 
-export function Atelier() {
+export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
+  const scene = version === 'v2';
   const { get, post, del, orgId } = useApi();
   const router = useRouter();
   const wide = useWide();
@@ -217,7 +225,10 @@ export function Atelier() {
   }, [list, get]);
 
   // Un lien peut viser une annonce plus ancienne que la première page d'historique.
-  const missing = list && selected && !all.some((c) => c.id === selected) ? selected : undefined;
+  const missing =
+    list && selected && selected !== NEW && !all.some((c) => c.id === selected)
+      ? selected
+      : undefined;
   useEffect(() => {
     if (!missing) return;
     get<{ data: Campaign }>(`marketing/campaigns/${missing}`)
@@ -314,11 +325,27 @@ export function Atelier() {
         : incomplete
           ? 'Vérification incomplète'
           : 'Rien à régler';
-  const current =
-    all.find((c) => c.id === selected) ??
-    (wide && !checking
-      ? (all.find((c) => c.id === first) ?? sections[0]![1][0] ?? sections[1]![1][0])
-      : undefined);
+  // Ce qui attend d'abord ; sinon une saisie commencée, sinon un envoi récent, sinon une nouveauté.
+  const waiting = all.find((c) => c.id === first) ?? sections[0]![1][0] ?? sections[1]![1][0];
+  const latest = sections[2]![1][0];
+  const fresh =
+    latest?.completedAt && Date.now() - Date.parse(latest.completedAt) < FRESH_MS
+      ? latest
+      : undefined;
+  const hasWork = () => Boolean(orgId && readWork(orgId));
+  const byDefault = checking
+    ? undefined
+    : scene
+      ? (waiting ?? (readOnly ? latest : hasWork() ? undefined : fresh))
+      : wide
+        ? waiting
+        : undefined;
+  const current = all.find((c) => c.id === selected) ?? (selected === NEW ? undefined : byDefault);
+  // La sélection tient tant que le gérant travaille : une relecture ne change pas de page.
+  const settled = scene && !checking && list && !selected ? (current?.id ?? NEW) : undefined;
+  useEffect(() => {
+    if (settled) setSelected(settled);
+  }, [settled]);
 
   const currentId = current?.id;
   const currentStatus = current?.status;
@@ -518,7 +545,7 @@ export function Atelier() {
       })),
     };
     // La lecture seule voit tout et ne change rien.
-    if (!readOnly) return full;
+    if (!readOnly) return scene ? staged(campaign, full) : full;
     return {
       ...full,
       primary: undefined,
@@ -526,6 +553,35 @@ export function Atelier() {
       quiet: results,
       menu: csv ? [csv] : [],
     };
+  }
+
+  /** La nouvelle page dit ce qui est prévu, sans promettre de départ ni de réception. */
+  function staged(campaign: Campaign, view: View): View {
+    const planned = campaign.status === 'SCHEDULED' ? campaign.scheduledAt : null;
+    const open = launchable(campaign) || planned || campaign.status === 'PAUSED';
+    const reach = reachOf(campaign, reading && engagementOf(reading, campaign.id));
+    const announced =
+      planned && !view.heading && !view.text && !step && reading
+        ? reading.sendsOpen
+          ? `Envoi prévu ${when(planned, 'long')} à ${clients(reach).toLowerCase()}. La liste est revérifiée au départ.`
+          : `Programmée pour ${when(planned, 'long')}, mais les envois sont fermés : rien ne part tant qu’ils le restent.`
+        : view.text;
+    return { ...view, text: announced, restriction: open ? closedSends : undefined };
+  }
+
+  function announcementRow(campaign: Campaign): [string, string] {
+    const service = reading && engagementOf(reading, campaign.id)?.service;
+    const day = service
+      ? new Date(`${service.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long' })
+      : '';
+    return [
+      day
+        ? `${campaign.name} · ${day.charAt(0).toUpperCase() + day.slice(1)} ${service!.service}`
+        : campaign.name,
+      campaign.status === 'SCHEDULED' && campaign.scheduledAt
+        ? `programmée ${when(campaign.scheduledAt)}`
+        : 'brouillon',
+    ];
   }
 
   function actionsOf(campaign: Campaign): View {
@@ -612,7 +668,10 @@ export function Atelier() {
       return {
         ...view,
         heading: `${notSent} envois restants`,
-        text: 'L’envoi s’est arrêté en cours. Rien ne repart sans votre accord.',
+        text:
+          scene && toVerify
+            ? `L’envoi s’est arrêté en cours. Les ${toVerify} incertains ne sont pas renvoyés ; rien ne repart sans votre accord.`
+            : 'L’envoi s’est arrêté en cours. Rien ne repart sans votre accord.',
         rows: [
           ['Acceptés', String(accepted)],
           ['Incertains', String(toVerify)],
@@ -675,9 +734,13 @@ export function Atelier() {
         return {
           ...view,
           heading: `Passer à ${to} € ?`,
-          text: others.length
-            ? `Aussi pour « ${others.map((c) => c.name).join(' » et « ')} ». Les dates d’envoi ne changent pas.`
-            : 'La date d’envoi ne change pas.',
+          text: scene
+            ? `${from} € → ${to} €. Les dates d’envoi ne changent pas.`
+            : others.length
+              ? `Aussi pour « ${others.map((c) => c.name).join(' » et « ')} ». Les dates d’envoi ne changent pas.`
+              : 'La date d’envoi ne change pas.',
+          // Chaque annonce concernée, avec son service et son état, avant toute écriture.
+          rows: scene && same.length > 1 ? same.map(announcementRow) : undefined,
           diff: changes,
           primary: {
             label: same.length > 1 ? `Passer les ${same.length} à ${to} €` : `Confirmer ${to} €`,
@@ -850,9 +913,11 @@ export function Atelier() {
       html = replacePrice(html, question.written[0]!, question.current);
     }
     const another = decisions.some((ids) => !ids.includes(campaign.id));
+    const sample = preview?.audience.sampleCustomer?.split(' ')[0] ?? null;
     return (
       <Sheet
         key={campaign.id}
+        split={scene}
         name={campaign.name}
         view={view}
         busy={busy}
@@ -871,12 +936,22 @@ export function Atelier() {
               L’aperçu de l’e-mail n’est pas disponible en lecture seule.
             </p>
           ) : html ? (
-            <EmailPreview
-              html={html}
-              paper={creation?.house?.paper}
-              name={campaign.name}
-              recipient={preview?.audience.sampleCustomer?.split(' ')[0] ?? null}
-            />
+            <div className="space-y-2">
+              <EmailPreview
+                html={html}
+                paper={creation?.house?.paper}
+                name={campaign.name}
+                recipient={sample}
+                {...(scene && {
+                  className: 'h-56 sm:h-80 lg:h-[clamp(22rem,calc(100vh-24rem),38rem)]',
+                })}
+              />
+              {scene && sample && (
+                <p className="text-xs text-muted-foreground">
+                  Exemple avec le prénom « {sample} ».
+                </p>
+              )}
+            </div>
           ) : previews[key] === 'erreur' ? (
             <div className="flex h-48 flex-col items-center justify-center gap-3 rounded-lg border border-border sm:h-64">
               <p className="text-sm text-muted-foreground">L’aperçu n’a pas pu être chargé.</p>
@@ -911,6 +986,54 @@ export function Atelier() {
       />
     );
   }
+
+  const factsOf = (c: Campaign) => {
+    const question = questions.get(c.id);
+    const engagement = reading && engagementOf(reading, c.id);
+    const sent = c.completedAt && !['PAUSED', 'CANCELLED'].includes(c.status);
+    const made = reading?.results.find((r) => r.id === c.id)?.reservations;
+    return sent && made !== undefined
+      ? [
+          when(c.completedAt!).replace(/ à .*/, ''),
+          made
+            ? `${made} réservation${made > 1 ? 's' : ''} associée${made > 1 ? 's' : ''}`
+            : 'Aucune réservation associée',
+        ].join(' · ')
+      : [
+          c.status === 'SCHEDULED' && c.scheduledAt
+            ? when(c.scheduledAt)
+            : sent
+              ? when(c.completedAt!)
+              : 'Sans date',
+          c.status === 'CANCELLED'
+            ? 'Annulée'
+            : reading && unverifiedOf(reading, c.id)
+              ? null
+              : !sent && !reachOf(c, engagement)
+                ? // La question en dessous le dit déjà.
+                  question && signal(question) === 'Aucun destinataire prévu'
+                  ? null
+                  : 'Aucun destinataire prévu'
+                : clients(reachOf(c, engagement)),
+        ]
+          .filter(Boolean)
+          .join(' · ');
+  };
+  const pointsLabel = `${decisions.length} point${decisions.length > 1 ? 's' : ''} à régler`;
+  const points = first ? (
+    <Button variant="ghost" onClick={() => goTo(first)} className="min-h-11 gap-2">
+      <span aria-hidden className="h-2 w-2 rounded-full bg-warning" />
+      {pointsLabel}
+    </Button>
+  ) : (
+    <span className="text-sm text-muted-foreground">{quietHeader}</span>
+  );
+  const loadOlderLabel = older.failed ? 'Réessayer' : 'Voir les envois plus anciens';
+  // Dit à côté du geste : on prépare et on enregistre, rien ne part.
+  const closedSends =
+    reading && !reading.sendsOpen
+      ? 'Envois désactivés : vous pouvez préparer et enregistrer, aucun message ne part.'
+      : undefined;
 
   return (
     <div className="space-y-5 p-4 pb-32 md:p-8 lg:pb-4 lg:pt-4">
@@ -961,7 +1084,7 @@ export function Atelier() {
         </div>
       </header>
       {readOnly && <p className="text-sm text-muted-foreground">Accès en lecture seule.</p>}
-      {reading && !reading.sendsOpen && (
+      {!scene && reading && !reading.sendsOpen && (
         <p className="text-sm text-muted-foreground">
           Envois désactivés : aucun message ne part pour l’instant.
         </p>
@@ -989,7 +1112,7 @@ export function Atelier() {
         </div>
       )}
       {!readOnly && <FillSuggestionLine onLeave={leave} />}
-      {!all.length && (
+      {!scene && !all.length && (
         <p className="text-sm text-muted-foreground">
           {readOnly
             ? 'Aucune annonce pour l’instant.'
@@ -1002,139 +1125,171 @@ export function Atelier() {
         </p>
       )}
 
-      {/* Sans aucune annonce, trois rubriques vides n'apprennent rien. */}
-      <div
-        className={cn(
-          'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
-          !all.length && 'hidden',
-        )}
-      >
-        <div className="space-y-5 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto">
-          {sections.map(([title, rows], index) => (
-            <section key={title} aria-label={title}>
-              <div className="flex min-h-11 items-center justify-between gap-2 px-2">
-                <h2 className="text-sm font-semibold">{title}</h2>
-                {index === 0 &&
-                  (first ? (
-                    <Button variant="ghost" onClick={() => goTo(first)} className="min-h-11 gap-2">
-                      <span aria-hidden className="h-2 w-2 rounded-full bg-warning" />
-                      {decisions.length} point{decisions.length > 1 ? 's' : ''} à régler
-                    </Button>
-                  ) : (
-                    <span className="text-sm text-muted-foreground">{quietHeader}</span>
-                  ))}
-              </div>
-              {!rows.length && <p className="px-2 py-2 text-sm text-muted-foreground">Aucun.</p>}
-              <ul className="space-y-1">
-                {rows.map((c) => {
-                  const active = current?.id === c.id;
+      {scene ? (
+        <div className="flex flex-col gap-6">
+          {/* Sans aucune annonce, pas de programme : la proposition suffit. */}
+          {all.length > 0 && (
+            <div className="order-last border-t border-border pt-3 lg:order-first lg:border-b lg:border-t-0 lg:pt-0">
+              <Programme
+                sections={sections}
+                current={current?.id ?? null}
+                onSelect={(id) => (id ? goTo(id) : select(NEW))}
+                proposal={!readOnly && !waiting}
+                compact={Boolean(
+                  current && !['SENT', 'FAILED', 'CANCELLED'].includes(current.status),
+                )}
+                status={points}
+                more={
+                  more
+                    ? { label: loadOlderLabel, disabled: Boolean(older.loading), load: loadOlder }
+                    : undefined
+                }
+                ticketOf={(c) => {
                   const question = questions.get(c.id);
-                  const engagement = reading && engagementOf(reading, c.id);
-                  const sent = c.completedAt && !['PAUSED', 'CANCELLED'].includes(c.status);
-                  const made = reading?.results.find((r) => r.id === c.id)?.reservations;
-                  const facts =
-                    sent && made !== undefined
-                      ? [
-                          when(c.completedAt!).replace(/ à .*/, ''),
-                          made
-                            ? `${made} réservation${made > 1 ? 's' : ''} associée${made > 1 ? 's' : ''}`
-                            : 'Aucune réservation associée',
-                        ].join(' · ')
-                      : [
-                          c.status === 'SCHEDULED' && c.scheduledAt
-                            ? when(c.scheduledAt)
-                            : sent
-                              ? when(c.completedAt!)
-                              : 'Sans date',
-                          c.status === 'CANCELLED'
-                            ? 'Annulée'
-                            : reading && unverifiedOf(reading, c.id)
-                              ? null
-                              : !sent && !reachOf(c, engagement)
-                                ? // La question en dessous le dit déjà.
-                                  question && signal(question) === 'Aucun destinataire prévu'
-                                  ? null
-                                  : 'Aucun destinataire prévu'
-                                : clients(reachOf(c, engagement)),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ');
-                  const Chevron = !wide && active ? ChevronDown : ChevronRight;
-                  return (
-                    <li
-                      key={c.id}
-                      data-entry={c.id}
-                      className={cn(
-                        'scroll-mt-28 rounded-2xl border border-transparent transition-all duration-200',
-                        active && 'border-border bg-card',
-                      )}
-                    >
-                      <button
-                        type="button"
-                        aria-current={wide && active ? true : undefined}
-                        aria-expanded={wide ? undefined : active}
-                        onClick={() => {
-                          if (!wide && active) select(null);
-                          else goTo(c.id);
-                        }}
-                        className="flex min-h-16 w-full items-center gap-3 rounded-2xl p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {(wide || !active) && (
-                          <Thumbnail
-                            creation={creationOf(c.id)}
-                            name={c.name}
-                            price={priceWritten(c)}
-                          />
-                        )}
-                        <span className="min-w-0 flex-1 px-1">
-                          <span className="block text-sm font-semibold">{c.name}</span>
-                          <span className="block text-xs text-muted-foreground">{facts}</span>
-                          {(wide || !active) &&
-                            (question ? (
-                              <span className="mt-0.5 flex items-center gap-1.5 text-xs font-medium">
-                                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-warning" />
-                                {signal(question)}
-                              </span>
-                            ) : (
-                              reading &&
-                              unverifiedOf(reading, c.id) && (
-                                <span className="mt-0.5 block text-xs text-muted-foreground">
-                                  Non vérifié
-                                </span>
-                              )
-                            ))}
-                        </span>
-                        <Chevron aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
-                      </button>
-                      {!wide && active && <div className="px-3 pb-2">{detail(c)}</div>}
-                    </li>
-                  );
-                })}
-              </ul>
-              {title === 'Historique' && more && (
-                <Button
-                  variant="ghost"
-                  className="min-h-11 w-full"
-                  disabled={older.loading}
-                  onClick={loadOlder}
-                >
-                  {older.failed ? 'Réessayer' : 'Voir les envois plus anciens'}
-                </Button>
+                  return {
+                    thumbnail: (
+                      <Thumbnail
+                        creation={creationOf(c.id)}
+                        name={c.name}
+                        price={priceWritten(c)}
+                      />
+                    ),
+                    date: factsOf(c),
+                    signal: question
+                      ? signal(question)
+                      : reading && unverifiedOf(reading, c.id)
+                        ? 'Non vérifié'
+                        : undefined,
+                  };
+                }}
+              />
+            </div>
+          )}
+          {current ? (
+            <div data-entry={current.id} className="scroll-mt-28">
+              {detail(current)}
+            </div>
+          ) : checking ? (
+            <Skeleton className="h-96 rounded-2xl" />
+          ) : readOnly ? (
+            <p className="text-sm text-muted-foreground">Aucune annonce pour l’instant.</p>
+          ) : (
+            <Proposal
+              announced={Object.values(studio?.creations ?? {}).flatMap(
+                (c) => c.house?.headline ?? [],
               )}
-            </section>
-          ))}
+              restriction={closedSends}
+              onLeave={leave}
+            />
+          )}
         </div>
-        {wide && checking && !current && <Skeleton className="h-96 rounded-2xl" />}
-        {wide && current && (
+      ) : (
+        <>
+          {/* Sans aucune annonce, trois rubriques vides n'apprennent rien. */}
           <div
-            key={current.id}
-            className="max-h-[calc(100vh-12rem)] overflow-y-auto rounded-2xl border border-border bg-card p-4"
+            className={cn(
+              'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
+              !all.length && 'hidden',
+            )}
           >
-            {detail(current)}
+            <div className="space-y-5 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto">
+              {sections.map(([title, rows], index) => (
+                <section key={title} aria-label={title}>
+                  <div className="flex min-h-11 items-center justify-between gap-2 px-2">
+                    <h2 className="text-sm font-semibold">{title}</h2>
+                    {index === 0 && points}
+                  </div>
+                  {!rows.length && (
+                    <p className="px-2 py-2 text-sm text-muted-foreground">Aucun.</p>
+                  )}
+                  <ul className="space-y-1">
+                    {rows.map((c) => {
+                      const active = current?.id === c.id;
+                      const question = questions.get(c.id);
+                      const facts = factsOf(c);
+                      const Chevron = !wide && active ? ChevronDown : ChevronRight;
+                      return (
+                        <li
+                          key={c.id}
+                          data-entry={c.id}
+                          className={cn(
+                            'scroll-mt-28 rounded-2xl border border-transparent transition-all duration-200',
+                            active && 'border-border bg-card',
+                          )}
+                        >
+                          <button
+                            type="button"
+                            aria-current={wide && active ? true : undefined}
+                            aria-expanded={wide ? undefined : active}
+                            onClick={() => {
+                              if (!wide && active) select(null);
+                              else goTo(c.id);
+                            }}
+                            className="flex min-h-16 w-full items-center gap-3 rounded-2xl p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {(wide || !active) && (
+                              <Thumbnail
+                                creation={creationOf(c.id)}
+                                name={c.name}
+                                price={priceWritten(c)}
+                              />
+                            )}
+                            <span className="min-w-0 flex-1 px-1">
+                              <span className="block text-sm font-semibold">{c.name}</span>
+                              <span className="block text-xs text-muted-foreground">{facts}</span>
+                              {(wide || !active) &&
+                                (question ? (
+                                  <span className="mt-0.5 flex items-center gap-1.5 text-xs font-medium">
+                                    <span
+                                      aria-hidden
+                                      className="h-1.5 w-1.5 rounded-full bg-warning"
+                                    />
+                                    {signal(question)}
+                                  </span>
+                                ) : (
+                                  reading &&
+                                  unverifiedOf(reading, c.id) && (
+                                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                                      Non vérifié
+                                    </span>
+                                  )
+                                ))}
+                            </span>
+                            <Chevron
+                              aria-hidden
+                              className="h-4 w-4 shrink-0 text-muted-foreground"
+                            />
+                          </button>
+                          {!wide && active && <div className="px-3 pb-2">{detail(c)}</div>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {title === 'Historique' && more && (
+                    <Button
+                      variant="ghost"
+                      className="min-h-11 w-full"
+                      disabled={older.loading}
+                      onClick={loadOlder}
+                    >
+                      {loadOlderLabel}
+                    </Button>
+                  )}
+                </section>
+              ))}
+            </div>
+            {wide && checking && !current && <Skeleton className="h-96 rounded-2xl" />}
+            {wide && current && (
+              <div
+                key={current.id}
+                className="max-h-[calc(100vh-12rem)] overflow-y-auto rounded-2xl border border-border bg-card p-4"
+              >
+                {detail(current)}
+              </div>
+            )}
           </div>
-        )}
-      </div>
-
+        </>
+      )}
       <ConfirmDialog
         open={Boolean(abandoning)}
         title="Abandonner cette annonce ?"

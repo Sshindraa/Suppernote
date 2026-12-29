@@ -35,7 +35,9 @@ import {
   nextSendSlot,
   previewHtml,
   publishedDishes,
+  readWork,
   toEmailImage,
+  workKey,
   type Dish,
   type Shot,
 } from './announce';
@@ -50,7 +52,8 @@ type Meta = { id: string; updatedAt: string };
 /** Une annonce préparée puis déprogrammée (READY) n'est pas partie : elle se modifie encore. */
 const editable = ({ status }: Saved) => status === 'DRAFT' || status === 'READY';
 
-const workKey = (orgId: string) => `suppernote.annonce.${orgId}`;
+/** Ce que la page Marketing transmet : le plat, et le service déjà choisi. */
+type Asked = { dish: string; date: string; meal: Meal };
 
 /** La saisie mise de côté pour regarder l'autre version. */
 const asideKey = (orgId: string, id: string) => `${workKey(orgId)}.de-cote.${id}`;
@@ -69,14 +72,6 @@ function writeAside(orgId: string, id: string, work?: Work) {
     else window.localStorage.removeItem(asideKey(orgId, id));
   } catch {
     // Sans stockage, elle reste disponible le temps de la page.
-  }
-}
-
-function readWork(orgId: string): Work | undefined {
-  try {
-    return JSON.parse(window.localStorage.getItem(workKey(orgId)) ?? 'null') ?? undefined;
-  } catch {
-    return undefined;
   }
 }
 
@@ -114,6 +109,7 @@ function Announce() {
   // `null` : annonce neuve. `undefined` : le brouillon demandé n'est pas encore lu.
   const [draft, setDraft] = useState<Saved | null>();
   const [work, setWork] = useState<Work>();
+  const [asked, setAsked] = useState<Asked>();
   const [conflict, setConflict] = useState<{ mine: Work; theirs: Saved }>();
   const [aside, setAside] = useState<Work>();
   // Change de valeur quand le formulaire doit repartir d'une autre version.
@@ -148,10 +144,15 @@ function Announce() {
     if (!orgId) return;
     let current = true;
     const kept = readWork(orgId);
-    const id = new URLSearchParams(window.location.search).get('id');
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id');
     if (!id) {
       setDraft(null);
       setWork(kept);
+      const [plat, date, meal] = ['plat', 'date', 'service'].map((key) => params.get(key) ?? '');
+      if (!kept && plat && /^\d{4}-\d{2}-\d{2}$/.test(date!) && date! >= parisToday()) {
+        setAsked({ dish: plat, date: date!, meal: meal === 'midi' ? 'midi' : 'soir' });
+      }
       return;
     }
     get<{ data: Saved }>(`marketing/recipients/draft/${encodeURIComponent(id)}`)
@@ -190,7 +191,7 @@ function Announce() {
   }, [get, orgId, attempt]);
 
   const dishes = useMemo(() => publishedDishes(design), [design]);
-  const wanted = work?.dish ?? draft?.house?.headline;
+  const wanted = work?.dish ?? draft?.house?.headline ?? asked?.dish;
   const found = dishes.find((item) => item.name.slice(0, 120) === wanted);
   // Le plat d'un brouillon peut avoir quitté la carte : son texte et son titre restent.
   const removedDish: Dish | undefined =
@@ -244,9 +245,14 @@ function Announce() {
       ) : !design || !dishes.length ? (
         <div className="space-y-3">
           <p>Publiez votre carte dans Connect pour annoncer un plat.</p>
-          <Button asChild>
-            <Link href="/dashboard/connect">Ouvrir Connect</Link>
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild>
+              <Link href="/dashboard/connect">Ouvrir Connect</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/dashboard/marketing/campaigns/new">Annoncer autre chose</Link>
+            </Button>
+          </div>
         </div>
       ) : (
         <Composer
@@ -256,6 +262,7 @@ function Announce() {
           dish={dish}
           saved={draft ?? undefined}
           work={work}
+          asked={asked}
           onSelect={setSelected}
           readOnly={readOnly}
           onConflict={onConflict}
@@ -279,6 +286,7 @@ function Composer({
   dish,
   saved,
   work,
+  asked,
   onSelect,
   onReset,
   readOnly,
@@ -291,6 +299,7 @@ function Composer({
   dish?: Dish;
   saved?: Saved;
   work?: Work;
+  asked?: Asked;
   onSelect: (key: string) => void;
   onReset: () => void;
   readOnly: boolean;
@@ -302,9 +311,9 @@ function Composer({
   const stored = saved?.targetServiceStart ? parisParts(saved.targetServiceStart) : undefined;
   // Le premier service encore annonçable : après 20 h, les e-mails ne partent que demain.
   const [date, setDate] = useState(
-    () => work?.date ?? stored?.date ?? nextSendSlot()?.date ?? parisToday(),
+    () => work?.date ?? stored?.date ?? asked?.date ?? nextSendSlot()?.date ?? parisToday(),
   );
-  const [meal, setMeal] = useState<Meal>(work?.meal ?? stored?.meal ?? 'soir');
+  const [meal, setMeal] = useState<Meal>(work?.meal ?? stored?.meal ?? asked?.meal ?? 'soir');
   const [groupId, setGroupId] = useState(work?.groupId ?? saved?.segmentId ?? '');
   const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>(() => {
     const subject = work?.subject ?? (saved?.subject ? readable(saved.subject) : undefined);
@@ -382,7 +391,12 @@ function Composer({
   }, [proposed, saved, work, keepOnly]);
   // Le texte suit le plat et le service : une retouche ne vaut que pour ceux qu'elle cite.
   const draftKey = `${dish?.name}|${date}|${meal}`;
-  const proposal = dish && validDate ? invitation(dish, date, meal) : { subject: '', body: '' };
+  const restaurant = useSender(design.title);
+  // Page de réservation hors ligne : l'e-mail ne propose pas de lien.
+  const proposal =
+    dish && validDate
+      ? invitation(dish, date, meal, restaurant.bookable !== false)
+      : { subject: '', body: '' };
   const subject = edits[draftKey]?.subject ?? proposal.subject;
   const body = edits[draftKey]?.body ?? proposal.body;
   const earlier = edits[draftKey]
@@ -450,7 +464,6 @@ function Composer({
     };
   }, [design.logo]);
 
-  const restaurant = useSender(design.title);
   const house = houseMail(
     design,
     dish ? dish.name.slice(0, 120) : 'Votre plat',

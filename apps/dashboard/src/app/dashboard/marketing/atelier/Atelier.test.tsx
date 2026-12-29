@@ -171,13 +171,53 @@ describe('nouvelle page Marketing', () => {
     expect(push).toHaveBeenCalledWith('/dashboard/marketing/announce?id=reprise');
   });
 
-  it('sans aucune annonce : une seule explication, sans rubriques vides', async () => {
+  it('première visite sans carte : la phrase à écrire, sans programme, et elle suit', async () => {
     answers['marketing/campaigns?scope=open'] = { data: [] };
     answers['marketing/campaigns?scope=closed'] = { data: [] };
+    answers['restaurants/resto-1/connect/site'] = { published: null };
     render(<Atelier />);
 
-    expect(await screen.findByText(/Rien ne part sans votre confirmation/)).toBeInTheDocument();
-    expect(screen.getAllByText('Aucun.')[0]!.closest('.hidden')).not.toBeNull();
+    const field = await screen.findByLabelText('Que souhaitez-vous annoncer ?');
+    expect(screen.queryByRole('navigation', { name: 'Programme' })).toBeNull();
+    const write = screen.getByRole('button', { name: 'Rédiger le message' });
+    expect(write).toBeDisabled();
+    fireEvent.change(field, { target: { value: 'Nous fermons lundi.' } });
+    fireEvent.click(write);
+
+    expect(push).toHaveBeenCalledWith('/dashboard/marketing/campaigns/new');
+    const stored = window.sessionStorage.getItem('sokar:campaign-draft')!;
+    expect(JSON.parse(stored).body).toContain('Nous fermons lundi.');
+    expect(stored).not.toContain('Lien de réservation');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('carte illisible : une erreur, jamais « pas de carte »', async () => {
+    answers['marketing/campaigns?scope=open'] = { data: [] };
+    answers['marketing/campaigns?scope=closed'] = { data: [] };
+    answers['restaurants/resto-1/connect/site'] = new Error('panne');
+    render(<Atelier />);
+
+    expect(await screen.findByText('Impossible de lire votre carte.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Que souhaitez-vous annoncer ?')).toBeNull();
+  });
+
+  it('un plat de la carte : aucun service annoncé avant qu’il soit choisi', async () => {
+    answers['marketing/campaigns?scope=open'] = { data: [] };
+    answers['marketing/campaigns?scope=closed'] = { data: [] };
+    answers['restaurants/resto-1/connect/site'] = {
+      published: {
+        title: 'Maison d’essai',
+        hidden: [],
+        menu: [{ name: 'Plats', dishes: [{ name: 'Gratin', price: '17', description: '' }] }],
+      },
+    };
+    answers['restaurants/resto-1'] = { name: 'Maison d’essai', onlineReservationsActive: true };
+    render(<Atelier />);
+
+    expect(await screen.findByText('Quand servez-vous ce plat ?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Relire l’annonce' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Soir' })).toHaveAttribute('aria-pressed', 'false');
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it('propose l’envoi d’un brouillon, avec confirmation du nombre de destinataires', async () => {
@@ -256,9 +296,10 @@ describe('nouvelle page Marketing', () => {
       'marketing/campaigns?scope=closed': { data: page },
     };
     render(<Atelier />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Toutes les annonces' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Voir les envois plus anciens' }));
 
-    expect(await screen.findByText('Annonce ancienne')).toBeInTheDocument();
+    expect((await screen.findAllByText('Annonce ancienne')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Voir les envois plus anciens' })).toBeNull();
   });
 
@@ -285,7 +326,7 @@ describe('nouvelle page Marketing', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('La page n’a pas pu être relue');
     expect(screen.getByRole('alert')).toHaveTextContent('Connexion perdue');
     expect(screen.queryByText('Rien à régler')).toBeNull();
-    expect(screen.getByText('Annonce prevue')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Annonce prevue' })).toBeInTheDocument();
   });
 
   it('action refusée pour trop de demandes : un seul état, sans relecture ni connexion perdue', async () => {
@@ -536,5 +577,22 @@ describe('prévision : une décision prise garde sa conséquence', () => {
 
     expect((await screen.findAllByText(/non vérifi/i)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Aucun destinataire prévu|Aucun client/)).toBeNull();
+  });
+
+  it('envois fermés : dit à côté du geste, sans promettre de départ', async () => {
+    answers['marketing/studio'] = { data: { ...reading, sendsOpen: false } };
+    answers['marketing/campaigns?scope=open'] = { data: [campaign('prevue', 'SCHEDULED')] };
+    render(<Atelier />);
+
+    expect(await screen.findByText(/les envois sont fermés : rien ne part/)).toBeInTheDocument();
+    expect(screen.getByText(/vous pouvez préparer et enregistrer/)).toBeInTheDocument();
+    expect(screen.queryByText(/Envoi prévu/)).toBeNull();
+  });
+
+  it('la disposition précédente reste disponible pour comparer', async () => {
+    render(<Atelier version="v1" />);
+
+    expect(await screen.findByRole('region', { name: 'Brouillons' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Programme' })).toBeNull();
   });
 });

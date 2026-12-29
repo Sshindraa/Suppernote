@@ -3,7 +3,14 @@ import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
 import { redisCache } from '../../shared/redis/client';
 import { isCountedVisit, isHistoricalVisit } from './customer-visit-rule';
-import { attendanceSelect, isCertainPresence, presenceOf, type PresenceRow } from './presence';
+import {
+  attendanceSelect,
+  distinctTimes,
+  findByCustomerChunks,
+  isCertainPresence,
+  presenceOf,
+  type PresenceRow,
+} from './presence';
 
 /**
  * Lifecycle status of a customer, computed from the real visits (the same
@@ -135,7 +142,15 @@ export function summarizeLifecycleReservations(
   for (const dates of [visitDates, countedDates, provenDates]) {
     dates.sort((a, b) => a.getTime() - b.getTime());
   }
-  return { visitDates, countedDates, provenDates, noShows365d };
+  // Une présence prouvée ne se compte qu'une fois ; les comptes historiques restent inchangés.
+  return { visitDates, countedDates, provenDates: distinctTimes(provenDates), noShows365d };
+}
+
+/** La seule règle « Habitué » : trois présences prouvées dans la fenêtre. */
+export function isProvenRegular(provenDates: Date[], now: Date): boolean {
+  const since = now.getTime() - LIFECYCLE_THRESHOLDS.regularWindowDays * DAY_MS;
+  const recent = provenDates.filter((d) => d.getTime() >= since && d.getTime() < now.getTime());
+  return recent.length >= LIFECYCLE_THRESHOLDS.regularMinVisits;
 }
 
 export function computeCustomerLifecycle(
@@ -180,7 +195,7 @@ export function computeCustomerLifecycle(
   }
   const windowStart = now.getTime() - t.regularWindowDays * DAY_MS;
   const recent = (dates: Date[]) => dates.filter((date) => date.getTime() >= windowStart).length;
-  if (recent(proven) >= t.regularMinVisits) {
+  if (isProvenRegular(proven, now)) {
     return {
       status: 'regular',
       reason: `${recent(proven)} visites en ${t.regularWindowDays} jours`,
@@ -203,13 +218,15 @@ export function computeCustomerLifecycle(
 }
 
 function medianIntervalDays(visits: Date[]): number {
-  const gaps: number[] = [];
-  for (let index = 1; index < visits.length; index += 1) {
-    gaps.push((visits[index].getTime() - visits[index - 1].getTime()) / DAY_MS);
-  }
-  gaps.sort((a, b) => a - b);
-  const middle = Math.floor(gaps.length / 2);
-  return gaps.length % 2 === 1 ? gaps[middle] : (gaps[middle - 1] + gaps[middle]) / 2;
+  return median(
+    visits.slice(1).map((date, index) => (date.getTime() - visits[index].getTime()) / DAY_MS),
+  );
+}
+
+export function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
 function rhythmLabel(intervalDays: number): string {
@@ -240,21 +257,21 @@ export async function loadCustomerVisitStats(
   const stats = new Map<string, CustomerVisitStats>();
   if (ids.length === 0) return stats;
   // Whole history: a window made a regular from three years ago look like a new customer.
-  const reservations = await reader.reservation.findMany({
-    where: {
-      restaurantId,
-      isTest: false,
-      customerId: { in: ids },
-    },
-    select: {
-      customerId: true,
-      state: true,
-      status: true,
-      startsAt: true,
-      reservedAt: true,
-      auditLog: attendanceSelect,
-    },
-  });
+  const reservations = await findByCustomerChunks(ids, (chunk, page) =>
+    reader.reservation.findMany({
+      ...page,
+      where: { restaurantId, isTest: false, customerId: { in: chunk } },
+      select: {
+        id: true,
+        customerId: true,
+        state: true,
+        status: true,
+        startsAt: true,
+        reservedAt: true,
+        auditLog: attendanceSelect,
+      },
+    }),
+  );
   const byCustomer = new Map<string, LifecycleReservation[]>();
   for (const reservation of reservations) {
     if (!reservation.customerId) continue;
@@ -328,17 +345,21 @@ export async function loadComputedCustomerVisits(
 
   const missing = ids.filter((id) => !results.has(id));
   if (!missing.length) return results;
-  const reservations = await db.reservation.findMany({
-    where: { restaurantId, isTest: false, customerId: { in: missing } },
-    select: {
-      customerId: true,
-      state: true,
-      status: true,
-      startsAt: true,
-      reservedAt: true,
-      auditLog: attendanceSelect,
-    },
-  });
+  const reservations = await findByCustomerChunks(missing, (chunk, page) =>
+    db.reservation.findMany({
+      ...page,
+      where: { restaurantId, isTest: false, customerId: { in: chunk } },
+      select: {
+        id: true,
+        customerId: true,
+        state: true,
+        status: true,
+        startsAt: true,
+        reservedAt: true,
+        auditLog: attendanceSelect,
+      },
+    }),
+  );
   const byCustomer = new Map<string, LifecycleReservation[]>();
   for (const reservation of reservations) {
     if (!reservation.customerId) continue;

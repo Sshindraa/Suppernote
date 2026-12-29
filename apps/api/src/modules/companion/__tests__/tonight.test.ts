@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { db } from '../../../shared/db/client';
 import { computeTonight } from '../tonight';
+import { loadCustomerVisitStats } from '../../customers/customer-lifecycle';
+
+vi.mock('../../customers/customer-lifecycle', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../customers/customer-lifecycle')>()),
+  loadCustomerVisitStats: vi.fn(),
+}));
 
 vi.mock('../../../shared/db/client', () => ({
   db: {
@@ -33,12 +39,13 @@ interface Fixtures {
   day?: ReturnType<typeof reservation>[];
   usual?: Array<{ reservedAt: Date; partySize: number }>;
   noShows?: Array<{ customerId: string | null }>;
-  honored?: Array<{ customerId: string | null; _count: { _all: number } }>;
+  /** Présences prouvées dans les 90 jours, par client. */
+  proven?: Record<string, number>;
   waitlist?: Array<{ slotStart: Date }>;
 }
 
 /** Répond à chaque requête selon son filtre : jour du service, historique, absences, fidélité. */
-function mockDb({ day = [], usual = [], noShows = [], honored = [], waitlist = [] }: Fixtures) {
+function mockDb({ day = [], usual = [], noShows = [], proven = {}, waitlist = [] }: Fixtures) {
   vi.mocked(db.reservation.findMany).mockImplementation((async (args: {
     where: { state?: unknown };
   }) => {
@@ -49,7 +56,14 @@ function mockDb({ day = [], usual = [], noShows = [], honored = [], waitlist = [
     }
     throw new Error('requête inattendue');
   }) as never);
-  vi.mocked(db.reservation.groupBy).mockResolvedValue(honored as never);
+  vi.mocked(loadCustomerVisitStats).mockResolvedValue(
+    new Map(
+      Object.entries(proven).map(([id, count]) => [
+        id,
+        { provenDates: Array(count).fill(new Date(LUNCH_MORNING.getTime() - 7 * 86_400_000)) },
+      ]),
+    ) as never,
+  );
   vi.mocked(db.waitingListEntry.findMany).mockResolvedValue(waitlist as never);
 }
 
@@ -129,10 +143,8 @@ describe('computeTonight', () => {
         reservation({ id: 'regular', customerId: 'c2' }),
         reservation({ id: 'neither', customerId: 'c3' }),
       ],
-      honored: [
-        { customerId: 'c2', _count: { _all: 3 } },
-        { customerId: 'c3', _count: { _all: 2 } },
-      ],
+      // Trois présences prouvées, comme sur la fiche ; deux ne suffisent pas.
+      proven: { c2: 3, c3: 2 },
     });
 
     const card = await computeTonight('r1', LUNCH_MORNING);
@@ -159,16 +171,15 @@ describe('computeTonight', () => {
     mockDb({
       day: [reservation({ customerId: 'c1' })],
       noShows: [{ customerId: 'c1' }],
-      honored: [{ customerId: 'c1', _count: { _all: 3 } }],
+      proven: { c1: 3 },
     });
 
     await computeTonight('r1', LUNCH_MORNING);
 
-    const reads = [
-      ...vi.mocked(db.reservation.findMany).mock.calls.map(([args]) => args),
-      ...vi.mocked(db.reservation.groupBy).mock.calls.map(([args]) => args),
-    ];
-    expect(reads.length).toBeGreaterThanOrEqual(4);
+    // La lecture des présences (`loadCustomerVisitStats`) écarte elle-même les tests.
+    const reads = vi.mocked(db.reservation.findMany).mock.calls.map(([args]) => args);
+    expect(reads.length).toBeGreaterThanOrEqual(3);
+    expect(loadCustomerVisitStats).toHaveBeenCalledWith('r1', ['c1'], expect.any(Date));
     for (const args of reads) {
       expect(args).toMatchObject({ where: { isTest: false } });
     }

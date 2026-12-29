@@ -66,17 +66,58 @@ export function isCertainPresence(presence: Presence): boolean {
   return presence === 'recorded' || presence === 'attested' || presence === 'walk_in_counted';
 }
 
+const PAGE = 10_000;
+type Page = { orderBy: { id: 'asc' }; take: number; cursor?: { id: string }; skip?: number };
+
+/**
+ * Prisma ne découpe pas la lecture d'une relation triée (le journal) : au-delà de 32 767
+ * réservations à la fois, la base refuse. On lit donc par pages, à partir du dernier identifiant.
+ */
+export async function findAllByPages<T extends { id: string }>(
+  find: (page: Page) => PromiseLike<T[]>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (;;) {
+    const after = rows.at(-1)?.id;
+    const page = await find({
+      orderBy: { id: 'asc' },
+      take: PAGE,
+      ...(after && { cursor: { id: after }, skip: 1 }),
+    });
+    for (const row of page) rows.push(row);
+    if (page.length < PAGE) return rows;
+  }
+}
+
+/** La même lecture pour une liste de clients, elle aussi trop longue pour un seul appel. */
+export async function findByCustomerChunks<T extends { id: string }>(
+  customerIds: string[],
+  find: (chunk: string[], page: Page) => PromiseLike<T[]>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let start = 0; start < customerIds.length; start += PAGE) {
+    const chunk = customerIds.slice(start, start + PAGE);
+    for (const row of await findAllByPages((page) => find(chunk, page))) rows.push(row);
+  }
+  return rows;
+}
+
 export type CustomerPresence = {
   /** Visites prouvées, de la plus ancienne à la plus récente. */
   certainVisits: Date[];
   /** Réservations passées jamais renseignées : une estimation, pas une preuve. */
   estimatedVisits: Date[];
+  /** « Je ne sais pas » : ni visite, ni absence, mais la réservation a bien existé. */
+  unknownAnswers: Date[];
   noShows: Date[];
+  upcoming: Date[];
+  /** Réservations passées maintenues (ni annulées ni absence), avec leurs couverts réservés. */
+  bookings: Array<{ at: Date; partySize: number }>;
 };
 
 /**
- * Lecture commune pour les usages à venir (marketing) : une réservation compte une fois, dans une
- * seule liste. Annulations, « Je ne sais pas » et réservations à venir n'apparaissent nulle part.
+ * Lecture commune : une réservation compte une fois, dans une seule liste de dates ; `bookings`
+ * reprend les réservations passées maintenues. Les annulations n'apparaissent nulle part.
  */
 export async function loadCustomerPresence(
   restaurantId: string,
@@ -85,20 +126,34 @@ export async function loadCustomerPresence(
   reader: Pick<PrismaClient, 'reservation'> = db,
 ): Promise<Map<string, CustomerPresence>> {
   const result = new Map<string, CustomerPresence>(
-    customerIds.map((id) => [id, { certainVisits: [], estimatedVisits: [], noShows: [] }]),
+    customerIds.map((id) => [
+      id,
+      {
+        certainVisits: [],
+        estimatedVisits: [],
+        unknownAnswers: [],
+        noShows: [],
+        upcoming: [],
+        bookings: [],
+      },
+    ]),
   );
-  const rows = await reader.reservation.findMany({
-    where: { restaurantId, isTest: false, customerId: { in: customerIds } },
-    select: {
-      id: true,
-      customerId: true,
-      state: true,
-      status: true,
-      startsAt: true,
-      reservedAt: true,
-      auditLog: attendanceSelect,
-    },
-  });
+  const rows = await findByCustomerChunks(customerIds, (chunk, page) =>
+    reader.reservation.findMany({
+      ...page,
+      where: { restaurantId, isTest: false, customerId: { in: chunk } },
+      select: {
+        id: true,
+        customerId: true,
+        state: true,
+        status: true,
+        startsAt: true,
+        reservedAt: true,
+        partySize: true,
+        auditLog: attendanceSelect,
+      },
+    }),
+  );
   // Heure effective (après un déplacement aussi), l'identifiant départage.
   const at = (row: { startsAt: Date | null; reservedAt: Date }) =>
     (row.startsAt ?? row.reservedAt).getTime();
@@ -110,7 +165,17 @@ export async function loadCustomerPresence(
     const date = row.startsAt ?? row.reservedAt;
     if (isCertainPresence(presence)) customer.certainVisits.push(date);
     else if (presence === 'unrecorded') customer.estimatedVisits.push(date);
+    else if (presence === 'unknown') customer.unknownAnswers.push(date);
     else if (presence === 'no_show') customer.noShows.push(date);
+    else if (presence === 'upcoming') customer.upcoming.push(date);
+    if (isCertainPresence(presence) || presence === 'unrecorded' || presence === 'unknown') {
+      customer.bookings.push({ at: date, partySize: row.partySize });
+    }
   }
   return result;
+}
+
+/** Deux réservations à la même heure (doublon, fiches regroupées) ne font qu'une présence. */
+export function distinctTimes(dates: Date[]): Date[] {
+  return [...new Map(dates.map((date) => [date.getTime(), date])).values()];
 }

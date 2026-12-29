@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { CustomerProfileDialog, type EditableCustomer } from '../../customer-profile-dialog';
+import { knowledgeSentence } from './knowledge-sentence';
 import { ReservationHistory, type Meal } from './reservation-history';
 import { useSiteSelection } from '@/features/sites/site-context';
 import { useParams } from 'next/navigation';
@@ -56,7 +57,7 @@ import { MarketingConsentCard } from '@/components/crm/marketing-consent-card';
 import { CustomerRealSpendCard, type CustomerRealSpend } from '@/components/pos/real-spend';
 import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError, type FeatureLock } from '@/lib/api-error';
-import { getErrorMessage, type CustomerVisitSummary } from '@/types/api';
+import { getErrorMessage, type CustomerKnowledge, type CustomerVisitSummary } from '@/types/api';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
 import { cn, formatPhone } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -113,6 +114,7 @@ type CrmCustomerDetail = EditableCustomer & {
   reservations?: Meal[];
   isVip: boolean;
   visitSummary?: CustomerVisitSummary | null;
+  knowledge?: CustomerKnowledge | null;
   // Absent sans ticket de caisse rapproché ou sans droit pos.connect.
   realSpend?: CustomerRealSpend | null;
   identities: CustomerIdentity[];
@@ -893,6 +895,15 @@ export default function CrmCustomerPage() {
           )}
         />
       </dl>
+
+      {customer.knowledge ? (
+        <p className="text-sm text-muted-foreground">
+          {knowledgeSentence(
+            customer.knowledge,
+            formatDay(customer.knowledge.lastProvenVisitAt, customer.timezone),
+          )}
+        </p>
+      ) : null}
 
       <CustomerRealSpendCard spend={customer.realSpend} />
 

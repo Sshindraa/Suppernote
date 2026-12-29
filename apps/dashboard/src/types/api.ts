@@ -275,6 +275,30 @@ export interface Customer {
   visitSummary?: CustomerVisitSummary | null;
 }
 
+/** Ce qu'on peut affirmer d'un client, et ce qu'on ignore (fiche détaillée seulement). */
+export interface CustomerKnowledge {
+  provenVisits: number;
+  lastProvenVisitAt?: string | null;
+  unknownBookings: number;
+  // Interprétation : CRM Pro seulement.
+  /** Couverts réservés : des places, pas des clients identifiés. */
+  usualPartySize?: Known<{ size: number; of: number }>;
+  /** 0 = dimanche. */
+  usualWeekday?: Known<{ day: number; visits: number; of: number }>;
+  usualService?: Known<{ service: 'midi' | 'soir'; visits: number; of: number }>;
+  daysBetweenVisits?: Known<{ days: number; gaps: number }>;
+  lastSixMonths?: Known<{ recent: number; previous: number }>;
+  season?: Known<{ season: 'hiver' | 'printemps' | 'ete' | 'automne'; visits: number; of: number }>;
+}
+
+/** `null` : indéterminé, avec la raison. */
+type Known<T> =
+  | { value: T }
+  | {
+      value: null;
+      why: 'not_enough_visits' | 'too_many_unknown' | 'history_too_short' | 'no_pattern';
+    };
+
 /**
  * The one visit count shown on every customer screen. `lastSeenAt` moves with every call:
  * never display it as the last visit.

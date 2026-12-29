@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { computeCustomerLifecycle, summarizeLifecycleReservations } from '../customer-lifecycle';
-import { loadCustomerPresence, presenceOf, type PresenceRow } from '../presence';
+import {
+  findByCustomerChunks,
+  loadCustomerPresence,
+  presenceOf,
+  type PresenceRow,
+} from '../presence';
 
 const NOW = new Date('2026-12-28T12:00:00.000Z');
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
@@ -116,5 +121,30 @@ describe('contrat de lecture', () => {
     };
     const found = await loadCustomerPresence('r1', ['c1'], NOW, reader as never);
     expect(found.get('c1')!.certainVisits).toEqual([daysAgo(10), daysAgo(2)]);
+  });
+});
+
+describe('grands volumes', () => {
+  const rows = Array.from({ length: 25_000 }, (_, i) => ({ id: `r${i}` }));
+
+  it('lit par pages : quelques clients peuvent à eux seuls dépasser la limite de la base', async () => {
+    const after: Array<string | undefined> = [];
+    const found = await findByCustomerChunks(['c1'], async (_chunk, { cursor, take }) => {
+      after.push(cursor?.id);
+      const start = cursor ? rows.findIndex((row) => row.id === cursor.id) + 1 : 0;
+      return rows.slice(start, start + take);
+    });
+    expect(after).toEqual([undefined, 'r9999', 'r19999']);
+    expect(found).toEqual(rows);
+  });
+
+  it('découpe aussi la liste des clients', async () => {
+    const chunks: number[] = [];
+    const ids = Array.from({ length: 12_000 }, (_, i) => `c${i}`);
+    await findByCustomerChunks(ids, async (chunk) => {
+      chunks.push(chunk.length);
+      return [];
+    });
+    expect(chunks).toEqual([10_000, 2_000]);
   });
 });

@@ -302,6 +302,11 @@ describe('customer CRM routes', () => {
     for (const proField of ['metrics', 'metricSnapshot', 'tags', 'tagAssignments', 'lifecycle']) {
       expect(data).not.toHaveProperty(proField);
     }
+    // Les faits de fréquentation, sans interprétation.
+    expect(data.knowledge).toMatchObject({ provenVisits: 0, unknownBookings: 0 });
+    for (const reading of ['usualWeekday', 'usualService', 'daysBetweenVisits', 'season']) {
+      expect(data.knowledge).not.toHaveProperty(reading);
+    }
 
     vi.mocked(db.customer.findUnique).mockResolvedValue({ restaurantId: 'test-rest-1' } as never);
     vi.mocked(db.customerPreference.upsert).mockResolvedValue({

@@ -513,7 +513,14 @@ function Composer() {
     <div className="mx-auto w-full max-w-6xl space-y-4 pb-8">
       <header className="flex items-center gap-3">
         <Button asChild variant="outline" size="icon" className="rounded-full">
-          <Link href="/dashboard/marketing" aria-label="Retour aux campagnes">
+          <Link
+            href={
+              campaign
+                ? `/dashboard/marketing?campaign=${encodeURIComponent(campaign.id)}`
+                : '/dashboard/marketing'
+            }
+            aria-label="Retour aux campagnes"
+          >
             <ArrowLeft />
           </Link>
         </Button>

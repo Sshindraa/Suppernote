@@ -4673,3 +4673,31 @@ passés en local. Une date contredite par le service annoncé bloque l'envoi (se
 livraison distingue confirmée, en attente, suivi indisponible, échec et envoi incertain. PR en brouillon
 vers la 939 (accord de Hamza), sans fusion ni déploiement.
 Reste : essai réel (adresses de test, réglages staging, webhook Resend), voir docs/studio/11.
+
+## 2026-12-29 — Marketing : consolidation
+
+- Base : `main` (8dbadc1f) + PR 944 (qui contient la 939) + prototype atelier + lecture Studio.
+- Prix : correction versionnée (`updatedAt`), idempotente, refusée après le début d'un envoi.
+  Report : nouvelle route `POST /marketing/campaigns/:id/reschedule` (vers plus tard seulement, une
+  écriture, `dryRun` pour la prévision). Worker : ne réserve que la version lue, rejoue sinon
+  (`CAMPAIGN_CHANGED`) ; contrat validé par le fil du worker. Aucune migration.
+- Lecture Studio : messages et réservations groupés, terminé borné (30 jours, 50), éligibilité quatre
+  à la fois ; hiérarchie `kind`, un même prix = une décision. Route Studio toujours non enregistrée.
+- Docs : `docs/studio/atelier/{contrat-creations,couverture-marketing}.md`.
+- Reste : éligibilité groupée (≈ 3 s pour 40 annonces × 500), vraies vignettes, automatisations et
+  « Envoyer » absents de l'atelier.
+
+## 2026-12-29 — Marketing V1 : nouvelle page, trois PR en brouillon (non fusionnées, non activées)
+
+- `/dashboard/marketing` sert la nouvelle page aux seuls établissements de `MARKETING_STUDIO_RESTAURANT_IDS`
+  (`GET /marketing/studio/access`) ; les autres gardent l'ancienne. Retirer un identifiant ne touche ni les
+  annonces ni les programmations (testé). Drapeau temporaire, à retirer après le pilote.
+- Ajoutés : envoi immédiat, messages automatiques, export CSV, groupe témoin, suggestion étayée,
+  `?campaign=`, retour depuis les anciens parcours, historique paginé, lecture seule et abonnement.
+- « Point suivant » parcourt toutes les décisions ; le compteur compte les décisions.
+- Vérification complète 3,2 s → 1,1 s (40 × 500) par un filtre dans `loadMarketingContacts` en `sentOnly`,
+  utilisé aussi au départ : même résultat, test PostgreSQL à l'appui.
+- Analyse en cours ou en échec : jamais « Rien à régler » ; « Non vérifié » sur l'annonce concernée.
+- PR empilées sur la 944 : report sûr et worker, lecture Studio et activation, nouvelle page.
+- Détail : `docs/studio/atelier/couverture-marketing.md`. Reste : mémoire de « Garder »
+  (`memoire-decisions.md`, migration à valider) et essai réel avant tout pilote.

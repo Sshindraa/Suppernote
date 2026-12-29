@@ -1,0 +1,296 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toApiError } from '@/lib/api-error';
+import { Atelier } from './Atelier';
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+const site = vi.hoisted(() => ({ role: 'OWNER' }));
+
+vi.mock('@/lib/api', () => ({ useApi: () => ({ ...api, orgId: 'resto-1' }) }));
+vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('@/features/sites/site-context', () => ({
+  useSiteSelection: () => ({ activeSite: { id: 'resto-1', role: site.role } }),
+}));
+
+const campaign = (id: string, status: string, more: object = {}) => ({
+  id,
+  name: `Annonce ${id}`,
+  status,
+  channel: 'EMAIL',
+  subject: 'Sujet',
+  bodyTemplate: 'Bonjour',
+  audienceCount: 8,
+  acceptedCount: status === 'SENT' ? 8 : 0,
+  scheduledAt: status === 'SCHEDULED' ? '2030-03-12T09:00:00.000Z' : null,
+  completedAt: status === 'SENT' ? '2026-12-01T09:00:00.000Z' : null,
+  updatedAt: '2026-12-01T09:00:00.000Z',
+  lastErrorCode: null,
+  ...more,
+});
+
+const reading = {
+  asOf: '2026-12-29T00:00:00.000Z',
+  sendsOpen: true,
+  main: null,
+  decisions: [],
+  upcoming: [],
+  drafts: [],
+  results: [],
+};
+
+const report = {
+  audience: { captured: 8 },
+  delivery: {
+    clicked: 0,
+    unsubscribed: 0,
+    outcomes: {
+      delivered: 8,
+      awaiting: 0,
+      untracked: 0,
+      rejected: 0,
+      complained: 0,
+      uncertain: 0,
+      refused: 0,
+      excluded: 0,
+      waiting: 0,
+    },
+  },
+  attribution: {
+    reservationsCreated: 1,
+    covers: 2,
+    visitsHonored: 0,
+    revenueCoverage: { visits: 0, pricedVisits: 0, amount: null, status: 'NO_VISIT' },
+  },
+  cost: { amount: null, status: 'NOT_AVAILABLE' },
+  serviceFill: {
+    treated: { customers: 8, covers: 2, coversPerCustomer: 0.25 },
+    holdout: { customers: 3, covers: 0, coversPerCustomer: 0 },
+    difference: 0.25,
+    conclusive: false,
+  },
+};
+
+/** Les réponses du serveur, à surcharger par chemin. */
+let answers: Record<string, unknown>;
+function answer(path: string) {
+  const key = Object.keys(answers).find((k) => path.startsWith(k));
+  const value = key ? answers[key] : { data: [] };
+  return value instanceof Error
+    ? Promise.reject(value)
+    : value instanceof Promise
+      ? value
+      : Promise.resolve(value);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  site.role = 'OWNER';
+  window.history.replaceState(null, '', '/dashboard/marketing');
+  window.sessionStorage.clear();
+  window.matchMedia = vi.fn().mockReturnValue({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  });
+  Element.prototype.scrollIntoView = vi.fn();
+  answers = {
+    'marketing/campaigns?scope=open': { data: [campaign('brouillon', 'DRAFT')] },
+    'marketing/campaigns?scope=closed': { data: [campaign('envoyee', 'SENT')] },
+    'marketing/studio/creations': { data: [] },
+    'marketing/studio': { data: reading },
+    'marketing/campaigns/envoyee/report': { data: report },
+  };
+  api.get.mockImplementation(answer);
+  api.post.mockResolvedValue({ data: { render: { html: '<p>aperçu</p>' }, audience: {} } });
+});
+
+const openRow = async (name: string) =>
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }));
+
+describe('nouvelle page Marketing', () => {
+  it('pendant la vérification : liste, correction et arrêt possibles, mais aucun envoi', async () => {
+    answers['marketing/studio'] = new Promise(() => {});
+    render(<Atelier />);
+
+    expect(await screen.findByText('Annonce brouillon')).toBeInTheDocument();
+    expect(screen.getByText('Vérification…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Envoyer ou programmer' })).toBeNull();
+    expect(screen.queryByText('Rien à régler')).toBeNull();
+  });
+
+  it('si la vérification échoue, le dit et laisse agir sur les annonces', async () => {
+    answers['marketing/studio'] = new Error('panne');
+    render(<Atelier />);
+
+    expect(await screen.findByText(/n’ont pas pu être vérifiés/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Envoyer ou programmer' })).toBeEnabled();
+    expect(screen.queryByText('Rien à régler')).toBeNull();
+  });
+
+  it('pendant la vérification, une annonce programmée peut encore être déprogrammée', async () => {
+    answers['marketing/studio'] = new Promise(() => {});
+    answers['marketing/campaigns?scope=open'] = { data: [campaign('prevue', 'SCHEDULED')] };
+    render(<Atelier />);
+    await openRow('Annonce prevue');
+
+    expect(screen.getByRole('button', { name: 'Déprogrammer' })).toBeEnabled();
+  });
+
+  it('une lecture en échec pour une annonce n’est pas dite sans problème', async () => {
+    const fact = 'Les destinataires n’ont pas pu être relus.';
+    answers['marketing/studio'] = {
+      data: {
+        ...reading,
+        drafts: [
+          {
+            id: 'brouillon',
+            actions: [],
+            findings: [{ code: 'PUBLIC_INVERIFIABLE', level: 'INVERIFIABLE', fact }],
+          },
+        ],
+      },
+    };
+    render(<Atelier />);
+
+    expect(await screen.findByText('Vérification incomplète')).toBeInTheDocument();
+    expect(screen.getByText('Non vérifié')).toBeInTheDocument();
+    expect(screen.getByText(`Non vérifié. ${fact}`)).toBeInTheDocument();
+    expect(screen.queryByText('Rien à régler')).toBeNull();
+  });
+
+  it('propose l’envoi d’un brouillon, avec confirmation du nombre de destinataires', async () => {
+    render(<Atelier />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Envoyer ou programmer' }));
+
+    expect(screen.getByRole('dialog')).toHaveTextContent('8 destinataires');
+    expect(api.post).not.toHaveBeenCalledWith('marketing/campaigns/brouillon/send');
+  });
+
+  it('en lecture seule : ni création, ni action, ni aperçu demandé', async () => {
+    site.role = 'READ_ONLY';
+    render(<Atelier />);
+
+    expect(await screen.findByText('Rien à régler')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Nouvelle annonce' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Envoyer ou programmer' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Autres opérations' })).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+    expect(api.get).not.toHaveBeenCalledWith('marketing/fill-suggestions');
+  });
+
+  it('résultats : comparaison avec les clients gardés à part, et export CSV', async () => {
+    render(<Atelier />);
+    await openRow('Annonce envoyee');
+    fireEvent.click(await screen.findByRole('button', { name: 'Tous les résultats' }));
+    expect(screen.getByText('title')).toBeInTheDocument(); // ServiceFillReport, messages factices
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Autres opérations' }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(screen.getByRole('menuitem', { name: /CSV/ })).toHaveAttribute(
+      'href',
+      '/api/proxy/marketing/campaigns/envoyee/report.csv?siteId=resto-1',
+    );
+  });
+
+  it('résultats hors formule : le dit, et ne propose pas d’export', async () => {
+    answers['marketing/campaigns/envoyee/report'] = toApiError(403, {
+      error: 'CAPABILITY_NOT_INCLUDED',
+    });
+    render(<Atelier />);
+    await openRow('Annonce envoyee');
+
+    expect(
+      await screen.findByText('Cette fonctionnalité n’est pas incluse dans votre formule.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Autres opérations' })).toBeNull();
+  });
+
+  it('un lien ?campaign= vers une annonce ancienne la retrouve', async () => {
+    window.history.replaceState(null, '', '/dashboard/marketing?campaign=vieille');
+    answers['marketing/campaigns/vieille'] = { data: campaign('vieille', 'CANCELLED') };
+    render(<Atelier />);
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('marketing/campaigns/vieille'));
+    expect(await screen.findByText('Cette annonce a été abandonnée.')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('marketing/campaigns/vieille');
+  });
+
+  it('au retour d’un autre écran, rouvre l’annonce d’origine', async () => {
+    window.sessionStorage.setItem('suppernote:marketing:retour', 'envoyee');
+    render(<Atelier />);
+
+    expect(await screen.findByText('1 réservation associée')).toBeInTheDocument();
+  });
+
+  it('l’historique se poursuit page par page', async () => {
+    const page = Array.from({ length: 20 }, (_, i) => campaign(`h${i}`, 'SENT'));
+    answers = {
+      'marketing/campaigns?scope=closed&limit=20&cursor=h19': {
+        data: [campaign('ancienne', 'SENT')],
+      },
+      ...answers,
+      'marketing/campaigns?scope=closed': { data: page },
+    };
+    render(<Atelier />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Voir les envois plus anciens' }));
+
+    expect(await screen.findByText('Annonce ancienne')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Voir les envois plus anciens' })).toBeNull();
+  });
+
+  it('réponse perdue : ne prétend pas que rien n’a changé', async () => {
+    answers['marketing/campaigns?scope=open'] = { data: [campaign('prevue', 'SCHEDULED')] };
+    render(<Atelier />);
+    api.post.mockImplementation((path: string) =>
+      path.endsWith('/unschedule')
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : Promise.resolve({ data: { render: { html: '' }, audience: {} } }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Déprogrammer' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Vérifiez l’état de l’annonce');
+  });
+
+  it('action faite puis connexion coupée : dit les deux, et garde la page', async () => {
+    answers['marketing/campaigns?scope=open'] = { data: [campaign('prevue', 'SCHEDULED')] };
+    render(<Atelier />);
+    const button = await screen.findByRole('button', { name: 'Déprogrammer' });
+    answers['marketing/campaigns?scope=open'] = new TypeError('Failed to fetch');
+    fireEvent.click(button);
+
+    expect(await screen.findByRole('status')).toHaveTextContent('La page n’a pas pu être relue');
+    expect(screen.getByRole('alert')).toHaveTextContent('Connexion perdue');
+    expect(screen.queryByText('Rien à régler')).toBeNull();
+    expect(screen.getByText('Annonce prevue')).toBeInTheDocument();
+  });
+
+  it('ne suggère un service à remplir que sur une prévision étayée', async () => {
+    const slot = { date: '2030-03-14', service: 'soir', emptyPlaces: 14, canPrepare: true };
+    answers['marketing/fill-suggestions'] = { data: [{ ...slot, forecastSource: 'simple' }] };
+    const { unmount } = render(<Atelier />);
+    await screen.findByText('Rien à régler');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('marketing/fill-suggestions'));
+    expect(screen.queryByText(/places resteraient libres/)).toBeNull();
+    unmount();
+
+    answers['marketing/fill-suggestions'] = { data: [{ ...slot, forecastSource: 'historique' }] };
+    render(<Atelier />);
+    expect(await screen.findByText(/environ 14 places resteraient libres/)).toBeInTheDocument();
+  });
+
+  it('les messages automatiques ne sont lus qu’à la demande', async () => {
+    render(<Atelier />);
+    await screen.findByText('Rien à régler');
+    expect(api.get).not.toHaveBeenCalledWith('marketing/automations');
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Plus d’options' }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Messages automatiques' }));
+
+    expect(await screen.findByText('Client dormant')).toBeInTheDocument();
+  });
+});

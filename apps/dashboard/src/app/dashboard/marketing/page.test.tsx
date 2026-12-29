@@ -58,6 +58,9 @@ const campaign = {
   updatedAt: new Date().toISOString(),
 };
 
+// L'ancienne page : l'établissement n'a pas la nouvelle.
+vi.mock('./studio-access', () => ({ useStudioAccess: () => false }));
+
 describe('MarketingPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();

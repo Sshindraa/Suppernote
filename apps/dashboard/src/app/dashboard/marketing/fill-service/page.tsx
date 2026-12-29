@@ -162,12 +162,13 @@ function FillServiceView() {
 
   return (
     <div className="space-y-6 p-6 md:p-8">
+      {/* Venu de Marketing, on y retourne ; sinon, au tableau de bord. */}
       <Link
-        href="/dashboard"
+        href={params?.get('retour') === 'marketing' ? '/dashboard/marketing' : '/dashboard'}
         className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-all duration-200 hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        {t('back')}
+        {params?.get('retour') === 'marketing' ? 'Retour à Marketing' : t('back')}
       </Link>
 
       <header className="space-y-2">

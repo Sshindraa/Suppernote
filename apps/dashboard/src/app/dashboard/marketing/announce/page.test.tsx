@@ -8,12 +8,13 @@ const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), orgId
 vi.mock('@/lib/api', () => ({ useApi: () => api }));
 // Le navigateur de test ne sait pas décoder une image : seule la lecture de la photo est simulée.
 const readShot = vi.hoisted(() => vi.fn());
+const site = vi.hoisted(() => ({ role: 'OWNER' }));
 vi.mock('./announce', async (original) => ({
   ...(await original<typeof import('./announce')>()),
   readShot,
 }));
 vi.mock('@/features/sites/site-context', () => ({
-  useSiteSelection: () => ({ activeSite: { name: 'La Cantine' } }),
+  useSiteSelection: () => ({ activeSite: { name: 'La Cantine', role: site.role } }),
 }));
 
 const dish = (name: string, price: string, description = '') => ({
@@ -88,6 +89,7 @@ async function confirmSend() {
 describe('annoncer un plat', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    site.role = 'OWNER';
     window.localStorage.clear();
     window.history.replaceState(null, '', '/');
     // Midi à Paris : l'envoi immédiat est ouvert, quelle que soit l'heure de la machine.
@@ -218,7 +220,7 @@ describe('annoncer un plat', () => {
       goal: 'occasion',
       target: { service: 'soir' },
     });
-    expect(body.bodyTemplate).toMatch(/Joue de porc, 17\s€\./);
+    expect(body.bodyTemplate).toMatch(/nous servons ce plat à 17\s€\./);
     expect(body.bodyTemplate).toContain('{{reservationLink}}');
     expect(body.bodyTemplate).toContain('{{unsubscribeUrl}}');
     expect(body.house).toMatchObject({
@@ -397,5 +399,73 @@ describe('annoncer un plat', () => {
       }),
     ]);
     expect(calls('marketing/recipients/draft')).toHaveLength(0);
+  });
+
+  it('en conflit, garde la saisie et ne la repose qu’à la demande', async () => {
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    const version = (subject: string, updatedAt: string) => ({
+      data: {
+        id: 'campaign-9',
+        status: 'DRAFT',
+        subject,
+        bodyTemplate: 'Bonjour, à jeudi.\n\n{{unsubscribeUrl}}',
+        targetServiceStart: '2027-01-09T11:00:00.000Z',
+        updatedAt,
+        photo: null,
+        house: { headline: 'Joue de porc' },
+        segmentId: null,
+        recipients: ['c1', 'c2'],
+      },
+    });
+    let stored = version('Mon objet', '2027-01-07T08:00:00.000Z');
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/recipients/draft/campaign-9' ? stored : answer(path),
+    );
+    api.put.mockImplementationOnce(async () => {
+      stored = version('Objet du collègue', '2027-01-07T09:00:00.000Z');
+      throw toApiError(409, { error: 'CAMPAIGN_CHANGED', message: 'Modifiée ailleurs' });
+    });
+    window.history.replaceState(null, '', '?id=campaign-9');
+    render(<AnnounceDishPage />);
+    fireEvent.change(await screen.findByDisplayValue('Mon objet'), {
+      target: { value: 'Ma nouvelle idée' },
+    });
+    const save = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+
+    expect(await screen.findByText(/modifiée sur un autre appareil/)).toBeInTheDocument();
+    expect(screen.getByText('Objet du collègue')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Enregistrer|Envoyer/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Voir l’autre version' }));
+    expect(await screen.findByDisplayValue('Objet du collègue')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Comparer et reprendre' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reprendre mes modifications' }));
+    expect(await screen.findByDisplayValue('Ma nouvelle idée')).toBeInTheDocument();
+    // Seul le premier essai a écrit : reprendre n'enregistre rien tout seul.
+    expect(api.put).toHaveBeenCalledTimes(1);
+
+    api.put.mockResolvedValue({
+      data: { id: 'campaign-9', updatedAt: '2027-01-07T12:00:00.000Z' },
+    });
+    const again = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
+    await waitFor(() => expect(again).toBeEnabled());
+    fireEvent.click(again);
+    expect(await screen.findByText('Brouillon enregistré')).toBeInTheDocument();
+    expect(api.put.mock.calls[1][1]).toMatchObject({
+      subject: 'Ma nouvelle idée',
+      expectedUpdatedAt: '2027-01-07T09:00:00.000Z',
+    });
+  });
+
+  it('en lecture seule, montre l’annonce sans rien proposer d’écrire', async () => {
+    site.role = 'READ_ONLY';
+    mockApi();
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    expect(screen.queryByRole('button', { name: /Enregistrer|Envoyer/ })).toBeNull();
+    expect(screen.queryByText(/Recherche des destinataires/)).toBeNull();
+    expect(calls('marketing/recipients/preview')).toHaveLength(0);
   });
 });

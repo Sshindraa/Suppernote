@@ -100,8 +100,11 @@ export function EmailPreview({
   paper,
   name,
   recipient,
+  title,
   className = 'h-48 sm:h-64 lg:h-[clamp(15rem,calc(100vh-36rem),24rem)]',
 }: {
+  /** Texte posé sur la ligne du bouton, au-dessus de l'aperçu. */
+  title?: React.ReactNode;
   className?: string;
   html: string;
   paper?: string;
@@ -125,11 +128,13 @@ export function EmailPreview({
   const scale = Math.min(1, size.width / MAIL_WIDTH, size.height / MAIL_HEAD);
   return (
     <>
-      {/* Le bouton est sous l'aperçu : il ne recouvre jamais le message. */}
-      <div className="flex flex-col gap-2">
+      {/* Le bouton est hors de l'aperçu : il ne recouvre jamais le message. */}
+      <div className={title === undefined ? 'flex flex-col gap-2' : 'flex flex-col-reverse gap-3'}>
         <div
           ref={box}
-          className={`relative overflow-hidden rounded-lg border border-border ${className}`}
+          // Au doigt, toucher l'aperçu l'ouvre ; au clavier, le bouton suffit.
+          onClick={() => setOpen(true)}
+          className={`relative cursor-pointer overflow-hidden rounded-lg border border-border ${className}`}
           style={{ background: paper }}
         >
           <iframe
@@ -153,14 +158,28 @@ export function EmailPreview({
             />
           )}
         </div>
-        <Button
-          variant="outline"
-          onClick={() => setOpen(true)}
-          className="min-h-11 gap-2 self-end bg-card text-card-foreground"
-        >
-          <Maximize2 aria-hidden className="h-4 w-4" />
-          E-mail entier
-        </Button>
+        {title === undefined ? (
+          <Button
+            variant="outline"
+            onClick={() => setOpen(true)}
+            className="min-h-11 shrink-0 gap-2 self-end bg-card text-card-foreground"
+          >
+            <Maximize2 aria-hidden className="h-4 w-4" />
+            E-mail entier
+          </Button>
+        ) : (
+          <div className="flex min-h-14 items-center justify-between gap-3">
+            <div className="min-w-0">{title}</div>
+            <Button
+              variant="outline"
+              onClick={() => setOpen(true)}
+              className="min-h-11 shrink-0 gap-2 self-end bg-card text-card-foreground"
+            >
+              <Maximize2 aria-hidden className="h-4 w-4" />
+              E-mail entier
+            </Button>
+          </div>
+        )}
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent

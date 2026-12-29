@@ -8,14 +8,14 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataFetchError } from '@/components/DataFetchError';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
 import { Button } from '@/components/ui/button';
+import { useSiteSelection } from '@/features/sites/site-context';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError } from '@/lib/api-error';
 import { parisToday } from '@/lib/paris-date';
-import { toZonedInput } from '@/lib/zoned-time';
 import { cn } from '@/lib/utils';
-import { houseMail, type ConnectDesign } from '@suppernote/shared';
+import { houseMail, readConnectDesign, type ConnectDesign } from '@suppernote/shared';
 import { Recipients, useAudience } from '../campaigns/new/Audience';
 import {
   messageProblem,
@@ -40,38 +40,34 @@ import {
   type Shot,
 } from './announce';
 import { EmailPreview } from '../atelier/Creation';
+import { Conflict } from './Conflict';
+import { differences, parisParts, rebase, type Field, type Saved, type Work } from './rebase';
 import { DishPhoto } from './DishPhoto';
 import { useSender } from './useSender';
 
 type Meta = { id: string; updatedAt: string };
 
-/** Ce qui se reprend après une fermeture : des choix et du texte, jamais la liste des clients. */
-type Work = {
-  dish: string;
-  date: string;
-  meal: Meal;
-  groupId: string;
-  /** Chaîne vide : sans photo ; absente : celle de la carte. */
-  photo?: string;
-  subject?: string;
-  body?: string;
-  draft?: Meta;
-};
-
-type Saved = {
-  id: string;
-  status: string;
-  subject: string | null;
-  bodyTemplate: string;
-  targetServiceStart: string | null;
-  updatedAt: string;
-  photo: string | null;
-  house: { headline?: string } | null;
-  segmentId: string | null;
-  recipients: string[];
-};
-
 const workKey = (orgId: string) => `suppernote.annonce.${orgId}`;
+
+/** La saisie mise de côté pour regarder l'autre version. */
+const asideKey = (orgId: string, id: string) => `${workKey(orgId)}.de-cote.${id}`;
+
+function readAside(orgId: string, id: string): Work | undefined {
+  try {
+    return JSON.parse(window.localStorage.getItem(asideKey(orgId, id)) ?? 'null') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeAside(orgId: string, id: string, work?: Work) {
+  try {
+    if (work) window.localStorage.setItem(asideKey(orgId, id), JSON.stringify(work));
+    else window.localStorage.removeItem(asideKey(orgId, id));
+  } catch {
+    // Sans stockage, elle reste disponible le temps de la page.
+  }
+}
 
 function readWork(orgId: string): Work | undefined {
   try {
@@ -97,14 +93,7 @@ function writeWork(orgId: string, work?: Work) {
   }
 }
 
-const parisParts = (at: string) => {
-  const local = toZonedInput(new Date(at), 'Europe/Paris');
-  return {
-    date: local.slice(0, 10),
-    meal: (Number(local.slice(11, 13)) < 16 ? 'midi' : 'soir') as Meal,
-  };
-};
-
+const UNREAD = 'Impossible de relire l’autre version. Votre saisie est gardée.';
 const TOO_LATE =
   'Les e-mails partent entre 8 h et 20 h : au prochain départ, ce service sera passé. Choisissez une autre date.';
 
@@ -122,6 +111,35 @@ function Announce() {
   // `null` : annonce neuve. `undefined` : le brouillon demandé n'est pas encore lu.
   const [draft, setDraft] = useState<Saved | null>();
   const [work, setWork] = useState<Work>();
+  const [conflict, setConflict] = useState<{ mine: Work; theirs: Saved }>();
+  const [aside, setAside] = useState<Work>();
+  // Change de valeur quand le formulaire doit repartir d'une autre version.
+  const [round, setRound] = useState(0);
+  const readOnly = useSiteSelection().activeSite?.role === 'READ_ONLY';
+
+  async function onConflict(mine: Work) {
+    const { data } = await get<{ data: Saved }>(
+      `marketing/recipients/draft/${encodeURIComponent(mine.draft!.id)}`,
+    );
+    writeWork(orgId!, mine);
+    setDraft(data);
+    setConflict({ mine, theirs: data });
+  }
+
+  function restart(theirs: Saved, next?: Work) {
+    writeWork(orgId!, next);
+    setDraft(theirs);
+    setWork(next);
+    setSelected('');
+    setConflict(undefined);
+    setRound((value) => value + 1);
+    window.history.replaceState(null, '', `?id=${encodeURIComponent(theirs.id)}`);
+  }
+
+  function keepAside(id: string, next?: Work) {
+    writeAside(orgId!, id, next);
+    setAside(next);
+  }
 
   useEffect(() => {
     if (!orgId) return;
@@ -137,10 +155,12 @@ function Announce() {
       .then(({ data }) => {
         if (!current) return;
         // Des retouches faites ici et pas encore enregistrées valent sur la version lue.
-        setWork(
-          kept?.draft?.id === id && kept.draft.updatedAt === data.updatedAt ? kept : undefined,
-        );
+        const mine = kept?.draft?.id === id ? kept : undefined;
         setDraft(data);
+        setAside(readAside(orgId, id));
+        // Retouches faites sur une version dépassée : au gérant de choisir.
+        if (mine && mine.draft!.updatedAt !== data.updatedAt) setConflict({ mine, theirs: data });
+        else setWork(mine);
       })
       .catch(() => current && setFailed(true));
     return () => {
@@ -152,7 +172,7 @@ function Announce() {
     if (!orgId) return;
     let current = true;
     get<{ published: ConnectDesign | null }>(`restaurants/${orgId}/connect/site`)
-      .then((site) => current && setDesign(site.published))
+      .then((site) => current && setDesign(readConnectDesign(site.published)))
       .catch(() => current && setFailed(true));
     return () => {
       current = false;
@@ -170,7 +190,7 @@ function Announce() {
   const dish = dishes.find((item) => item.key === selected) ?? found ?? removedDish;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 pb-8">
+    <div className="mx-auto w-full max-w-6xl space-y-3 pb-8 sm:space-y-6">
       <header className="flex items-center gap-3">
         <Button asChild variant="outline" size="icon" className="rounded-full">
           <Link href="/dashboard/marketing" aria-label="Retour aux campagnes">
@@ -185,6 +205,19 @@ function Announce() {
           onRetry={() => {
             setFailed(false);
             setAttempt((value) => value + 1);
+          }}
+        />
+      ) : conflict && conflict.theirs.status === 'DRAFT' ? (
+        <Conflict
+          differences={differences(conflict.mine, conflict.theirs)}
+          onMine={() => {
+            keepAside(conflict.theirs.id);
+            restart(conflict.theirs, rebase(conflict.mine, conflict.theirs));
+          }}
+          onTheirs={() => {
+            const { mine, theirs } = conflict;
+            keepAside(theirs.id, differences(mine, theirs).length ? mine : undefined);
+            restart(theirs);
           }}
         />
       ) : draft && draft.status !== 'DRAFT' ? (
@@ -207,12 +240,17 @@ function Announce() {
         </div>
       ) : (
         <Composer
+          key={round}
           design={design}
           dishes={dishes}
           dish={dish}
           saved={draft ?? undefined}
           work={work}
           onSelect={setSelected}
+          readOnly={readOnly}
+          onConflict={onConflict}
+          aside={aside}
+          onCompare={() => void onConflict(aside!).catch(() => toast.error(UNREAD))}
           onReset={() => {
             writeWork(orgId!);
             window.location.assign('/dashboard/marketing/announce');
@@ -233,6 +271,10 @@ function Composer({
   work,
   onSelect,
   onReset,
+  readOnly,
+  onConflict,
+  aside,
+  onCompare,
 }: {
   design: ConnectDesign;
   dishes: Dish[];
@@ -241,6 +283,10 @@ function Composer({
   work?: Work;
   onSelect: (key: string) => void;
   onReset: () => void;
+  readOnly: boolean;
+  onConflict: (mine: Work) => Promise<void>;
+  aside?: Work;
+  onCompare: () => void;
 }) {
   const { get, post, put, orgId } = useApi();
   const stored = saved?.targetServiceStart ? parisParts(saved.targetServiceStart) : undefined;
@@ -277,7 +323,13 @@ function Composer({
   });
   const [sent, setSent] = useState<{ slot: SendSlot }>();
   const [draftSaved, setDraftSaved] = useState(false);
-  const [touched, setTouched] = useState(false);
+  const [changed, setChanged] = useState<Field[]>(work?.changed ?? []);
+  // Une reprise de conflit n'est pas encore enregistrée : elle reste gardée ici.
+  const [touched, setTouched] = useState(!!work?.changed?.length);
+  const touch = (field: Field) => {
+    setTouched(true);
+    setChanged((all) => (all.includes(field) ? all : [...all, field]));
+  };
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<unknown>();
   const [sendsOff, setSendsOff] = useState(false);
@@ -295,7 +347,7 @@ function Composer({
     meal,
     channel: 'EMAIL',
     selectedId: groupId,
-    active: !!dish,
+    active: !!dish && !readOnly,
     listOnly: true,
   });
 
@@ -308,15 +360,16 @@ function Composer({
     segmentId: groupId || undefined,
     channel: 'EMAIL',
     sendAt: slot?.at.toISOString() ?? null,
-    active: !!dish && validDate,
+    active: !!dish && validDate && !readOnly,
   });
   const restored = useRef(false);
   const { keepOnly, data: proposed } = selection;
   useEffect(() => {
-    if (restored.current || !proposed || !saved?.recipients.length) return;
+    const kept = work?.keep ?? saved?.recipients;
+    if (restored.current || !proposed || !kept?.length) return;
     restored.current = true;
-    keepOnly(saved.recipients);
-  }, [proposed, saved, keepOnly]);
+    keepOnly(kept);
+  }, [proposed, saved, work, keepOnly]);
   // Le texte suit le plat et le service : une retouche ne vaut que pour ceux qu'elle cite.
   const draftKey = `${dish?.name}|${date}|${meal}`;
   const proposal = dish && validDate ? invitation(dish, date, meal) : { subject: '', body: '' };
@@ -335,7 +388,8 @@ function Composer({
   const closed =
     state !== NO_FLOOR_PLAN || serialize(body).includes('{{reservationLink}}') ? state : '';
   const update = (patch: { subject?: string; body?: string }) => {
-    setTouched(true);
+    if (patch.subject !== undefined) touch('subject');
+    if (patch.body !== undefined) touch('body');
     setEdits((all) => ({ ...all, [draftKey]: { ...all[draftKey], ...patch } }));
   };
 
@@ -352,9 +406,10 @@ function Composer({
       groupId,
       photo,
       ...own,
+      changed,
       ...(draftId && { draft: { id: draftId, updatedAt: draftVersion! } }),
     });
-  }, [orgId, dishName, date, meal, groupId, photo, own, draftId, draftVersion, touched]);
+  }, [orgId, dishName, date, meal, groupId, photo, own, changed, draftId, draftVersion, touched]);
 
   const cardImage = dish?.image;
   const dishKey = dish?.name;
@@ -459,9 +514,29 @@ function Composer({
     const campaign = { id: data.id, updatedAt: data.updatedAt, prepared: false };
     setCreated(campaign);
     setTouched(false);
+    setChanged([]);
     writeWork(orgId!);
     window.history.replaceState(null, '', `?id=${encodeURIComponent(data.id)}`);
     return campaign;
+  }
+
+  /** Vrai si l'écriture a été refusée parce que l'annonce a changé ailleurs. Rien n'est réécrit. */
+  async function stale(err: unknown, version = created) {
+    if (!(err instanceof ApiError) || err.code !== 'CAMPAIGN_CHANGED' || !version) return false;
+    await onConflict({
+      dish: dish!.name.slice(0, 120),
+      date,
+      meal,
+      groupId,
+      photo,
+      subject,
+      body,
+      // La sélection ne compte que si le gérant y a touché.
+      changed: selection.edited ? [...changed, 'recipients'] : changed,
+      keep: selection.edited || changed.includes('group') ? selection.ids : undefined,
+      draft: { id: version.id, updatedAt: version.updatedAt },
+    });
+    return true;
   }
 
   async function saveDraft() {
@@ -472,7 +547,8 @@ function Composer({
       await save(dish);
       setDraftSaved(true);
     } catch (err) {
-      setError(err);
+      // Sans la version récente (réseau), le refus reste affiché et la saisie en place.
+      if (!(await stale(err).catch(() => false))) setError(err);
     } finally {
       setSending(false);
     }
@@ -482,10 +558,15 @@ function Composer({
     if (!dish) return;
     setSending(true);
     setError(undefined);
+    let version = created;
     try {
       const campaign = await save(dish);
+      version = campaign;
       if (!campaign.prepared) {
-        await post(`marketing/campaigns/${campaign.id}/prepare`);
+        // Un autre appareil a pu écrire depuis : le serveur refuse alors de la préparer.
+        await post(`marketing/campaigns/${campaign.id}/prepare`, {
+          expectedUpdatedAt: campaign.updatedAt,
+        });
         setCreated({ ...campaign, prepared: true });
       }
       if (at) {
@@ -501,7 +582,7 @@ function Composer({
       // Déjà parti : la réponse précédente s'était perdue.
       if (err instanceof ApiError && err.code === 'CAMPAIGN_ALREADY_RUNNING')
         setSent({ slot: null });
-      else setError(err);
+      else if (!(await stale(err, version).catch(() => false))) setError(err);
     } finally {
       setSending(false);
       setConfirming(undefined);
@@ -580,7 +661,9 @@ function Composer({
           .filter(Boolean)
           .join(' · ')
       : selection.data.advice.message;
-  const canSend = !!dish && !sendProblem && !saveProblem && selection.ready && !reading && !lock;
+  const locked = readOnly || sending || !!created?.prepared;
+  const canSend =
+    !readOnly && !!dish && !sendProblem && !saveProblem && selection.ready && !reading && !lock;
   // Un brouillon garde aussi un travail sans public ; il lui faut seulement l'avoir vérifié.
   const canSave = !saveProblem && !!selection.data && !reading && !sending && !lock;
 
@@ -599,7 +682,7 @@ function Composer({
                   type="button"
                   aria-pressed={dish?.key === item.key}
                   onClick={() => {
-                    setTouched(true);
+                    touch('dish');
                     setPicking(false);
                     onSelect(item.key);
                   }}
@@ -632,13 +715,16 @@ function Composer({
       reading={reading}
       onReading={setReading}
       onShot={(next) => {
-        setTouched(true);
+        touch('photo');
         setShot(next);
         setOriginal(false);
       }}
-      onOriginal={setOriginal}
+      onOriginal={(value) => {
+        touch('photo');
+        setOriginal(value);
+      }}
       onRemove={() => {
-        setTouched(true);
+        touch('photo');
         setShot(undefined);
         if (dish) setPhotos((all) => ({ ...all, [dish.name]: '' }));
       }}
@@ -646,28 +732,45 @@ function Composer({
   );
 
   const preview = (
-    <aside aria-label="Exemple de message" className="min-w-0 space-y-2">
-      {dish && (
-        <p className="text-sm font-semibold [overflow-wrap:anywhere]">
-          {subject || 'Objet de votre e-mail'}
-        </p>
-      )}
+    <aside aria-label="Exemple de message" className="min-w-0">
       <EmailPreview
+        title={
+          dish && (
+            <p className="line-clamp-2 min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
+              {subject || 'Objet de votre e-mail'}
+            </p>
+          )
+        }
         html={mail}
         paper={house.paper}
         name={dish?.name ?? 'Votre annonce'}
         recipient={null}
-        className="h-52 sm:h-72 lg:h-[clamp(24rem,calc(100vh-18rem),44rem)]"
+        className="h-[clamp(8.5rem,calc(100svh-34rem),34rem)] lg:h-[clamp(24rem,calc(100vh-18rem),44rem)]"
       />
     </aside>
   );
 
   return (
     <div className="grid items-start gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr]">
-      <fieldset
-        disabled={sending || !!created?.prepared}
-        className="order-1 min-w-0 space-y-3 lg:col-start-1"
-      >
+      <fieldset disabled={locked} className="order-1 min-w-0 space-y-3 lg:col-start-1">
+        {readOnly && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Vous consultez en lecture seule : rien ne peut être modifié ni envoyé.
+          </p>
+        )}
+        {aside && !changed.length && !readOnly && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Votre saisie précédente est gardée sur cet appareil.{' '}
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto min-h-11 px-0"
+              onClick={onCompare}
+            >
+              Comparer et reprendre
+            </Button>
+          </p>
+        )}
         {work && !saved && (
           <p role="status" className="text-sm text-muted-foreground">
             Votre annonce en cours est reprise.{' '}
@@ -700,7 +803,7 @@ function Composer({
                 </span>
               )}
             </span>
-            <span className="shrink-0 text-sm text-muted-foreground">Changer</span>
+            {!readOnly && <span className="shrink-0 text-sm text-muted-foreground">Changer</span>}
           </button>
         )}
         {dish?.key === 'saved' && (
@@ -720,7 +823,7 @@ function Composer({
                 min={parisToday()}
                 value={{ date, service: meal }}
                 onChange={(next) => {
-                  setTouched(true);
+                  touch('service');
                   setDate(next.date);
                   setMeal(next.service);
                 }}
@@ -746,11 +849,12 @@ function Composer({
       </div>
 
       {dish && validDate && (
-        <fieldset
-          disabled={sending || !!created?.prepared}
-          className="order-3 min-w-0 space-y-3 lg:col-start-1"
-        >
-          <Section title="Message" value="Modifier le message et la photo" open={!!contentProblem}>
+        <fieldset disabled={locked} className="order-4 min-w-0 space-y-3 lg:order-3 lg:col-start-1">
+          <Section
+            title="Message"
+            value={readOnly ? 'Voir le message' : 'Modifier le message et la photo'}
+            open={!!contentProblem}
+          >
             {!dish.price && dish.key !== 'saved' && (
               <p className="text-sm text-muted-foreground">
                 La carte ne dit pas ce que couvre le prix : ajoutez-le au message si vous le
@@ -771,58 +875,61 @@ function Composer({
             />
             {photoPicker}
           </Section>
-          <Section title="Destinataires" value={audienceLabel} detail={audienceDetail}>
-            <Selection selection={selection} bare />
-            {selection.newcomers > 0 && (
-              <p role="status" className="text-sm text-muted-foreground">
-                {selection.newcomers > 1
-                  ? `${selection.newcomers} autres clients peuvent maintenant la recevoir.`
-                  : 'Un autre client peut maintenant la recevoir.'}{' '}
-                <Button
-                  type="button"
-                  variant="link"
-                  className="h-auto min-h-11 px-0"
-                  onClick={() => selection.keepOnly()}
-                >
-                  Les ajouter
-                </Button>
-              </p>
-            )}
-            <details className="text-sm">
-              <summary className="min-h-11 cursor-pointer py-3 font-medium">
-                Choisir un groupe moi-même
-              </summary>
-              <div className="space-y-2">
-                {groupId && (
+          {!readOnly && (
+            <Section title="Destinataires" value={audienceLabel} detail={audienceDetail}>
+              <Selection selection={selection} bare />
+              {selection.newcomers > 0 && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {selection.newcomers > 1
+                    ? `${selection.newcomers} autres clients peuvent maintenant la recevoir.`
+                    : 'Un autre client peut maintenant la recevoir.'}{' '}
                   <Button
                     type="button"
-                    variant="outline"
-                    onClick={() => {
-                      setTouched(true);
-                      selection.keepOnly();
-                      setGroupId('');
-                    }}
+                    variant="link"
+                    className="h-auto min-h-11 px-0"
+                    onClick={() => selection.keepOnly()}
                   >
-                    Revenir à la proposition de Suppernote
+                    Les ajouter
                   </Button>
-                )}
-                <Recipients
-                  audience={audience}
-                  fill={false}
-                  onSelect={(id) => {
-                    setTouched(true);
-                    selection.keepOnly();
-                    setGroupId(id);
-                  }}
-                />
-              </div>
-            </details>
-          </Section>
+                </p>
+              )}
+              <details className="text-sm">
+                <summary className="min-h-11 cursor-pointer py-3 font-medium">
+                  Choisir un groupe moi-même
+                </summary>
+                <div className="space-y-2">
+                  {groupId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        touch('group');
+                        selection.keepOnly();
+                        setGroupId('');
+                      }}
+                    >
+                      Revenir à la proposition de Suppernote
+                    </Button>
+                  )}
+                  <Recipients
+                    audience={audience}
+                    fill={false}
+                    onSelect={(id) => {
+                      touch('group');
+                      selection.keepOnly();
+                      setGroupId(id);
+                    }}
+                  />
+                </div>
+              </details>
+            </Section>
+          )}
         </fieldset>
       )}
 
-      {dish && (
-        <div className="order-4 min-w-0 space-y-3 lg:col-start-1">
+      {/* Sur téléphone elles suivent l'aperçu ; sur grand écran elles ferment la colonne. */}
+      {dish && !readOnly && (
+        <div className="order-3 min-w-0 space-y-3 lg:order-4 lg:col-start-1">
           {lock ? (
             <FeatureLockCard feature="Campagnes" lock={lock} />
           ) : (
@@ -834,13 +941,8 @@ function Composer({
               </p>
             )
           )}
-          {slot && !sendProblem && !saveProblem && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Les e-mails partent entre 8 h et 20 h. Cette annonce partira {slot.label}.
-            </p>
-          )}
           {/* Une seule action principale : envoyer quand c'est possible, sinon garder. */}
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             {canSend && (
               <Button
                 size="lg"
@@ -858,10 +960,19 @@ function Composer({
                 variant={canSend ? 'outline' : 'default'}
                 className="rounded-full px-5"
                 disabled={!canSave}
+                aria-label="Enregistrer en brouillon"
                 onClick={() => void saveDraft()}
               >
                 {sending && !canSend && <Loader2 className="animate-spin" />}
-                Enregistrer en brouillon
+                {canSend ? (
+                  <>
+                    {/* Sur téléphone, les deux actions tiennent sur la même ligne. */}
+                    <span className="sm:hidden">Brouillon</span>
+                    <span className="hidden sm:inline">Enregistrer en brouillon</span>
+                  </>
+                ) : (
+                  'Enregistrer en brouillon'
+                )}
               </Button>
             )}
             {created && !!error && (
@@ -872,6 +983,11 @@ function Composer({
               </Button>
             )}
           </div>
+          {slot && !sendProblem && !saveProblem && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Les e-mails partent entre 8 h et 20 h. Cette annonce partira {slot.label}.
+            </p>
+          )}
           {(saveProblem || (sendProblem && sendProblem !== dateProblem)) && (
             <p role="status" className="text-sm text-muted-foreground">
               {saveProblem || sendProblem}

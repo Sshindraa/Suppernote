@@ -224,6 +224,7 @@ const AutomationUpsertSchema = z.object({
   channel: z.enum(CAMPAIGN_CHANNELS),
   config: z.record(z.string(), z.unknown()),
 });
+const CampaignPrepareBodySchema = z.object({ expectedUpdatedAt: z.coerce.date().optional() });
 const CampaignScheduleBodySchema = z.object({
   scheduledAt: z.coerce.date(),
 });
@@ -291,6 +292,7 @@ function statusForError(error: unknown): number {
 
 /** Messages français pour les refus d'état d'une campagne (le texte du service reste un code interne). */
 const CAMPAIGN_CONFLICT_MESSAGES: Record<string, string> = {
+  CAMPAIGN_CHANGED: 'Cette annonce a été modifiée sur un autre écran. Rien n’a été envoyé.',
   AUDIENCE_EMPTY: 'Aucun destinataire n’a donné son consentement : il n’y a rien à envoyer.',
   CAMPAIGN_NOT_DRAFT: 'Cette campagne n’est plus un brouillon.',
   CAMPAIGN_NOT_CANCELLABLE: 'Cette campagne ne peut plus être annulée.',
@@ -879,10 +881,12 @@ export async function marketingRoutes(app: FastifyInstance) {
     { preHandler: requireMarketingCampaigns },
     async (request, reply) => {
       const { id } = CampaignIdParamsSchema.parse(request.params);
+      const { expectedUpdatedAt } = CampaignPrepareBodySchema.parse(request.body ?? {});
       try {
         const campaign = await prepareMarketingCampaign({
           restaurantId: request.restaurantId!,
           campaignId: id,
+          expectedUpdatedAt,
         });
         return reply.send({ data: campaign });
       } catch (error) {

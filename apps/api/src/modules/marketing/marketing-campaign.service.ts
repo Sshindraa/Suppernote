@@ -1280,6 +1280,8 @@ export async function assertDailyEmailBudget(
 export async function prepareMarketingCampaign(args: {
   restaurantId: string;
   campaignId: string;
+  /** Version que le gérant a sous les yeux : une écriture faite ailleurs depuis refuse l'envoi. */
+  expectedUpdatedAt?: Date;
 }): Promise<MarketingCampaign> {
   const campaign = await getMarketingCampaign(args);
   if (!campaign) throw new Error('CAMPAIGN_NOT_FOUND');
@@ -1288,6 +1290,19 @@ export async function prepareMarketingCampaign(args: {
   }
   if (campaign.audienceCount < 1) throw new Error('AUDIENCE_EMPTY');
   return db.$transaction(async (tx) => {
+    if (args.expectedUpdatedAt) {
+      // La ligne reste verrouillée jusqu'à la préparation : aucune écriture ne s'intercale.
+      const current = await tx.marketingCampaign.updateMany({
+        where: {
+          id: campaign.id,
+          restaurantId: args.restaurantId,
+          status: MarketingCampaignStatus.DRAFT,
+          updatedAt: args.expectedUpdatedAt,
+        },
+        data: { lastErrorCode: null },
+      });
+      if (!current.count) throw new Error('CAMPAIGN_CHANGED');
+    }
     await ensureCampaignMessages(campaign.id, campaign.channel, tx);
     return tx.marketingCampaign.update({
       where: { id: campaign.id },

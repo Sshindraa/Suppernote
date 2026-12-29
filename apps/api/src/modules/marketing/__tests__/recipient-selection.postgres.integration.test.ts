@@ -10,6 +10,7 @@ import {
   type SelectionInput,
 } from '../recipient-selection.service';
 import { checkRecipientEligibility } from '../recipient-eligibility';
+import { prepareMarketingCampaign } from '../marketing-campaign.service';
 import { registerMarketingOptOut } from '../marketing-opt-out.service';
 
 vi.unmock('@prisma/client');
@@ -642,5 +643,35 @@ describe.skipIf(!run)('Sélection des destinataires sur PostgreSQL', () => {
       subject: 'Plus tard',
       recipients: [one.id],
     });
+  });
+
+  it('ne prépare pas l’envoi d’une version qu’un autre appareil a remplacée', async () => {
+    const one = await client({ consentedAt: now });
+    const input = {
+      restaurantId,
+      channel: 'EMAIL' as const,
+      goal: 'occasion' as const,
+      now,
+      target: jeudi,
+      name: 'Annonce · Tarte',
+      objective: 'Annoncer un plat',
+      subject: 'Jeudi soir',
+      bodyTemplate: 'Bonjour {{unsubscribeUrl}}',
+    };
+    const { campaign } = await createRecipientSelectionDraft({ ...input, recipients: [one.id] });
+    const theirs = await updateRecipientSelectionDraft({
+      ...input,
+      id: campaign.id,
+      recipients: [one.id],
+      subject: 'Depuis l’autre appareil',
+      expectedUpdatedAt: campaign.updatedAt,
+    });
+    const ref = { restaurantId, campaignId: campaign.id };
+    await expect(
+      prepareMarketingCampaign({ ...ref, expectedUpdatedAt: campaign.updatedAt }),
+    ).rejects.toThrow('CAMPAIGN_CHANGED');
+    await expect(
+      prepareMarketingCampaign({ ...ref, expectedUpdatedAt: theirs.campaign.updatedAt }),
+    ).resolves.toMatchObject({ status: 'READY' });
   });
 });

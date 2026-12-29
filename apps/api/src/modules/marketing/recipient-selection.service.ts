@@ -701,7 +701,8 @@ export async function updateRecipientSelectionDraft(
     select: {
       status: true,
       audienceMembers: { select: { snapshot: true }, take: 1 },
-      _count: { select: { messages: true } },
+      // Préparés mais jamais pris en charge : ils se refont. Le reste interdit la réécriture.
+      _count: { select: { messages: { where: { status: { not: 'PENDING' } } } } },
       visual: { select: { house: true } },
     },
   });
@@ -711,7 +712,7 @@ export async function updateRecipientSelectionDraft(
   // Un habillage versionné porte des champs que cet écran ne sait pas reconstruire.
   const versioned = (existing.visual?.house as Prisma.JsonObject | null | undefined)?.v;
   if (
-    existing.status !== 'DRAFT' ||
+    !['DRAFT', 'READY'].includes(existing.status) ||
     existing._count.messages > 0 ||
     first?.[RESUMED_FROM] ||
     versioned !== undefined
@@ -729,10 +730,12 @@ export async function updateRecipientSelectionDraft(
       where: {
         id: input.id,
         restaurantId: input.restaurantId,
-        status: 'DRAFT',
+        status: { in: ['DRAFT', 'READY'] },
         updatedAt: input.expectedUpdatedAt,
       },
       data: {
+        // Une annonce déprogrammée redevient un brouillon : elle sera préparée à nouveau.
+        status: 'DRAFT',
         name: input.name,
         subject: content.subject,
         bodyTemplate: content.bodyTemplate,

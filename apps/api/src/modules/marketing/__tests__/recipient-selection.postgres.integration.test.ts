@@ -674,4 +674,45 @@ describe.skipIf(!run)('Sélection des destinataires sur PostgreSQL', () => {
       prepareMarketingCampaign({ ...ref, expectedUpdatedAt: theirs.campaign.updatedAt }),
     ).resolves.toMatchObject({ status: 'READY' });
   });
+
+  it('rouvre une annonce préparée puis déprogrammée, jamais une annonce partie', async () => {
+    const one = await client({ consentedAt: now });
+    const input = {
+      restaurantId,
+      channel: 'EMAIL' as const,
+      goal: 'occasion' as const,
+      now,
+      target: jeudi,
+      name: 'Annonce · Tarte',
+      objective: 'Annoncer un plat',
+      subject: 'Jeudi soir',
+      bodyTemplate: 'Bonjour {{unsubscribeUrl}}',
+    };
+    const { campaign } = await createRecipientSelectionDraft({ ...input, recipients: [one.id] });
+    const ref = { restaurantId, campaignId: campaign.id };
+    const ready = await prepareMarketingCampaign(ref);
+    const resave = {
+      ...input,
+      id: campaign.id,
+      recipients: [one.id],
+      subject: 'Jeudi, finalement',
+    };
+    const again = await updateRecipientSelectionDraft({
+      ...resave,
+      expectedUpdatedAt: ready.updatedAt,
+    });
+    expect(again.campaign.status).toBe('DRAFT');
+    await expect(
+      prisma.campaignMessage.count({ where: { campaignId: campaign.id } }),
+    ).resolves.toBe(0);
+
+    const prepared = await prepareMarketingCampaign(ref);
+    await prisma.campaignMessage.updateMany({
+      where: { campaignId: campaign.id },
+      data: { status: 'ACCEPTED' },
+    });
+    await expect(
+      updateRecipientSelectionDraft({ ...resave, expectedUpdatedAt: prepared.updatedAt }),
+    ).rejects.toMatchObject({ code: 'CAMPAIGN_NOT_EDITABLE' });
+  });
 });

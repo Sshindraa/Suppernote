@@ -5,10 +5,11 @@ import { Atelier } from './Atelier';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 const site = vi.hoisted(() => ({ role: 'OWNER' }));
+const push = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/api', () => ({ useApi: () => ({ ...api, orgId: 'resto-1' }) }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@/features/sites/site-context', () => ({
   useSiteSelection: () => ({ activeSite: { id: 'resto-1', role: site.role } }),
 }));
@@ -157,6 +158,26 @@ describe('nouvelle page Marketing', () => {
     expect(screen.getByText('Non vérifié')).toBeInTheDocument();
     expect(screen.getByText(`Non vérifié. ${fact}`)).toBeInTheDocument();
     expect(screen.queryByText('Rien à régler')).toBeNull();
+  });
+
+  it('une annonce de plat déprogrammée se rouvre dans l’éditeur du plat', async () => {
+    answers['marketing/campaigns?scope=open'] = {
+      data: [campaign('reprise', 'READY', { objective: 'Annoncer un plat' })],
+    };
+    render(<Atelier />);
+    await openRow('Annonce reprise');
+    fireEvent.click(await screen.findByRole('button', { name: 'Modifier' }));
+
+    expect(push).toHaveBeenCalledWith('/dashboard/marketing/announce?id=reprise');
+  });
+
+  it('sans aucune annonce : une seule explication, sans rubriques vides', async () => {
+    answers['marketing/campaigns?scope=open'] = { data: [] };
+    answers['marketing/campaigns?scope=closed'] = { data: [] };
+    render(<Atelier />);
+
+    expect(await screen.findByText(/Rien ne part sans votre confirmation/)).toBeInTheDocument();
+    expect(screen.getAllByText('Aucun.')[0]!.closest('.hidden')).not.toBeNull();
   });
 
   it('propose l’envoi d’un brouillon, avec confirmation du nombre de destinataires', async () => {

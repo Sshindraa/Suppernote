@@ -22,6 +22,44 @@ Le serveur garde son empreinte dans `/opt/suppernote-staging/.staging-htpasswd` 
 secret `STAGING_BASIC_PASSWORD`. Pour le changer : supprimer `/home/deploy/.staging-access`, en générer
 un nouveau, refaire l'empreinte (`openssl passwd -6`) et mettre à jour le secret.
 
+## Anonymiser après la restauration d'une ancienne sauvegarde
+
+Staging ne contient que des données fictives. Toute sauvegarde de staging antérieure au 29/12/2026 (13 h, Paris)
+contient des données réelles : après l'avoir restaurée, anonymisez avant de redémarrer les services, sinon les
+workers peuvent écrire à de vraies personnes.
+
+Sur le serveur (`ssh suppernote`) :
+
+```bash
+cd /opt/suppernote-staging
+pm2 stop suppernote-staging-api suppernote-staging-workers
+# restaurer la sauvegarde (docs/runbooks/rollback.md), puis :
+export PGPASSWORD=$(grep '^DATABASE_URL=' apps/api/.env | cut -d= -f2- | tr -d "\"'" | sed -E 's#.*://[^:]+:([^@]+)@.*#\1#')
+P="-h 127.0.0.1 -U sokar_staging_app -d sokar_staging -X"
+psql $P -f scripts/database/anonymize-staging.sql                  # essai : tout est annulé
+psql $P -v appliquer=1 -f scripts/database/anonymize-staging.sql   # application
+psql $P -f scripts/database/anonymize-staging.sql                  # contrôle : plus rien à masquer
+unset PGPASSWORD
+pm2 restart suppernote-staging-api suppernote-staging-workers      # jamais --update-env
+```
+
+- L'application est irréversible. Le script refuse toute autre base que `sokar_staging`.
+- Au contrôle, les lignes `RESTE coordonnée : restaurants.phone_*` sont attendues (lignes des restaurants).
+  `RESTE ancien nom` signale un nom encore présent ailleurs : à relire.
+- Le journal d'audit des réservations est protégé en écriture et n'est pas modifié.
+- Non traités : la file d'attente Redis, les journaux, les sauvegardes et les fournisseurs d'e-mail et de SMS.
+
+### Copies contenant encore les anciennes données
+
+| Copie                            | Accès                       | Conservation                              |
+| -------------------------------- | --------------------------- | ----------------------------------------- |
+| Sauvegardes quotidiennes staging | root seulement              | purge automatique après 14 jours          |
+| Copie de preuve de l'incident    | compte de déploiement       | jusqu'à décision du propriétaire          |
+| Journaux et file d'attente       | compte de déploiement, root | aucune durée garantie ; voir l'inventaire |
+
+Les emplacements exacts figurent dans l'inventaire confidentiel, hors dépôt. Aucune suppression manuelle sans
+accord du propriétaire.
+
 ## URLs
 
 - Dashboard: `https://staging.suppernote.com`

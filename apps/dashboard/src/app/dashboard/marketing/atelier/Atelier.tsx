@@ -472,7 +472,11 @@ export function Atelier() {
       question?.kind !== 'blocage'
         ? forecastOf(engagement)
         : null;
-    const later = engagement?.limit?.options.find((o) => o.code === 'REPORTER')?.at;
+    // Seul un envoi programmé se reporte ; un brouillon change de date dans l'éditeur.
+    const later =
+      campaign.status === 'SCHEDULED'
+        ? engagement?.limit?.options.find((o) => o.code === 'REPORTER')?.at
+        : undefined;
     const move: Move | undefined =
       !engagement?.limit || readOnly
         ? undefined
@@ -679,9 +683,10 @@ export function Atelier() {
         text: `Avec les dates actuelles, ${
           reach ? `elle n’atteindra que ${reach} sur ${total}` : 'cette annonce n’en touchera aucun'
         } : « ${conflict.a.title} » part avant.`,
-        primary: later?.at
-          ? { label: 'Voir le report', run: () => void review(campaign, later.at!) }
-          : edit('Changer la date'),
+        primary:
+          later?.at && campaign.status === 'SCHEDULED'
+            ? { label: 'Voir le report', run: () => void review(campaign, later.at!) }
+            : edit('Changer la date'),
         secondary: conflict.decision && {
           label: 'Garder les dates',
           run: () => keep(id, conflict.decision!),

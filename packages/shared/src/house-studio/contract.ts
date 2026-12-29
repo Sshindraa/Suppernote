@@ -313,10 +313,14 @@ export function withPhoto(snapshot: HouseSnapshot, photo: boolean): HouseSnapsho
     ...rest,
     recipe: adaptComposition(
       direction,
-      { photo, lines: !!(lines?.length || commitments?.length), logo: !!snapshot.logo },
+      {
+        photo: photo && !taste?.noPhoto,
+        lines: !!(lines?.length || commitments?.length),
+        logo: !!snapshot.logo,
+      },
       taste,
     ),
-    source: { ...source, ...(photo && { photoId: 'campaign' }) },
+    source: { ...source, ...(photo && !taste?.noPhoto && { photoId: 'campaign' }) },
   });
 }
 

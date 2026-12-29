@@ -8,6 +8,7 @@ import { DIRECTIONS, type DirectionId } from './directions';
 import type { MailBlock, MailIdentity, MailLine, MailText } from './mail';
 import {
   activeDecisions,
+  defaultVoice,
   preferencesFor,
   usable,
   type HouseProfile,
@@ -188,16 +189,21 @@ export function suggestedMessage(
   preferences: Preferences = {},
 ): string {
   if (occasion === 'plat') {
-    const warm = profile.voice.warm && !preferences.reserved;
-    const lead = warm ? 'Nous avions envie de vous le faire découvrir.' : 'Voici le plat prévu.';
-    const { greeting, closing } = profile.voice;
+    const { greeting } = profile.voice;
+    // « Plus sobre » ne touche que la formule de la maison d'essai, jamais celle qu'elle a écrite.
+    const closing =
+      preferences.reserved && profile.voice.closing === defaultVoice(true).closing
+        ? defaultVoice(false).closing
+        : profile.voice.closing;
     return [
       greeting,
-      // La description vient de la carte : ces signes désigneraient des champs à remplacer.
-      [lead, description?.replace(/[«»{}[\]]/g, '').trim()].filter(Boolean).join('\n'),
+      // La carte dit le plat mieux qu'une phrase d'annonce. Ces signes désigneraient des champs.
+      description?.replace(/[«»{}[\]]/g, '').trim(),
       '«Lien de réservation»',
       `${closing}\n«Restaurant»`,
-    ].join('\n\n');
+    ]
+      .filter(Boolean)
+      .join('\n\n');
   }
   if (occasion === 'horaires') return 'Voici nos nouveaux horaires.';
   if (occasion !== 'presentation') return '';
@@ -249,14 +255,21 @@ export function adaptComposition(
     if (!placed) blocks = [...blocks, list];
   }
 
+  // « Moins chargé » : ni motifs, ni filets, ni ornement, ni aplat de couleur ni cadre.
   if (preferences.lighter)
-    blocks = walk(blocks, (b) =>
-      b.t === 'checker' || b.t === 'stripes' || b.t === 'image'
-        ? []
-        : b.t === 'disc'
-          ? [{ t: 'text', v: 'price', size: 22, align: 'center', pad: '10px 32px 0' }]
-          : [b],
-    );
+    blocks = walk(blocks, (b) => {
+      if (b.t === 'checker' || b.t === 'stripes' || b.t === 'image' || b.t === 'rule') return [];
+      if (b.t === 'disc')
+        return [{ t: 'text', v: 'price', size: 22, align: 'center', pad: '10px 32px 0' }];
+      // Sorti de son aplat, un texte reprend l'encre du papier.
+      if (b.t === 'panel')
+        return b.blocks.map((x) =>
+          'color' in x && (x.color === 'onPanel' || x.color === 'paper')
+            ? ({ ...x, color: undefined } as MailBlock)
+            : x,
+        );
+      return [b];
+    });
   if (preferences.plainer)
     blocks = walk(blocks, (b) =>
       b.t === 'text'
@@ -428,31 +441,70 @@ export function composeAnnouncement(profile: HouseProfile, input: Announcement):
   );
 }
 
-export type Correction = {
-  say: string;
-  /** Une préférence applicable tout de suite, ou une ressource à demander au restaurateur. */
-  apply: Preferences | 'photo' | 'menu' | 'identity';
-};
-
 /** « Ça ne nous ressemble pas » : la composition qui suit celle affichée. */
 export function nextDirection(profile: HouseProfile, shown: DirectionId): DirectionId {
   const { directions } = profile;
   return directions[(directions.indexOf(shown) + 1) % directions.length]!;
 }
 
-/** Les réponses à proposer, la plus probable d'abord, d'après ce qui est affiché. */
-export function suggestCorrections(snapshot: HouseSnapshot): Correction[] {
-  const recipe = JSON.stringify(snapshot.recipe);
-  const { title } = snapshot.identity.fonts;
-  const all: [boolean, Correction][] = [
-    [!!snapshot.source.photoId, { say: 'Ce n’est pas la bonne photo', apply: 'photo' }],
-    [
-      /"t":"(checker|stripes|image|disc)"/.test(recipe),
-      { say: 'C’est trop chargé', apply: { lighter: true } },
-    ],
-    [title !== 'neutre', { say: 'C’est trop sophistiqué pour nous', apply: { plainer: true } }],
-    [true, { say: 'Nous avons changé de carte', apply: 'menu' }],
-    [true, { say: 'Ce n’est plus notre identité', apply: 'identity' }],
-  ];
-  return all.filter(([relevant]) => relevant).map(([, correction]) => correction);
+const CORRECTIONS = [
+  ['lighter', 'Moins chargé'],
+  ['plainer', 'Écriture plus simple'],
+  ['reserved', 'Ton plus sobre'],
+  ['noPhoto', 'Sans photo'],
+] as const;
+
+export type Correction = {
+  key: keyof Preferences;
+  say: string;
+  /** Déjà appliquée : la choisir la retire. */
+  on: boolean;
+  /** Les choix « pour cette annonce » une fois celui-ci fait. */
+  once: Preferences;
+};
+
+/**
+ * Les retouches qui changent réellement ce qui est à l'écran. `render` rend ce que le restaurateur
+ * verrait : une réponse qui ne le modifie pas n'est jamais proposée.
+ */
+export function suggestCorrections(
+  profile: HouseProfile,
+  announcement: Announcement,
+  render: (draft: Extract<Draft, { ok: true }>) => string,
+): Correction[] {
+  const shown = (once: Preferences) => {
+    const draft = composeAnnouncement(profile, { ...announcement, once });
+    return draft.ok ? render(draft) : '';
+  };
+  const once = announcement.once ?? {};
+  const current = shown(once);
+  if (!current) return [];
+  // Ce qui est retenu sans rien dire : une retouche revenue à cette valeur disparaît des choix.
+  const retained = preferencesFor(profile);
+  const effective = preferencesFor(profile, once);
+  const choose = <K extends keyof Preferences>(key: K, value: Preferences[K]): Preferences => {
+    const { [key]: _old, ...rest } = once;
+    const usual =
+      key === 'direction'
+        ? (retained.direction ?? profile.directions[0])
+        : (retained[key] ?? false);
+    return value === usual ? rest : { ...rest, [key]: value };
+  };
+
+  const found: Correction[] = CORRECTIONS.map(([key, say]) => ({
+    key,
+    say,
+    on: !!effective[key],
+    once: choose(key, !effective[key]),
+  })).filter((correction) => shown(correction.once) !== current);
+
+  let direction = effective.direction ?? profile.directions[0]!;
+  for (let i = 1; i < profile.directions.length; i++) {
+    direction = nextDirection(profile, direction);
+    const next = choose('direction', direction);
+    if (shown(next) === current) continue;
+    found.push({ key: 'direction', say: 'Autre mise en page', on: false, once: next });
+    break;
+  }
+  return found;
 }

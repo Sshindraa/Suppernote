@@ -187,7 +187,7 @@ function signalsFrom(title: MailFont, paper: string, look: HouseLook): Signals {
   };
 }
 
-const defaultVoice = (warm: boolean): Voice => ({
+export const defaultVoice = (warm: boolean): Voice => ({
   warm,
   greeting: 'Bonjour «Prénom»,',
   closing: warm ? 'Au plaisir de vous recevoir,' : 'À bientôt,',

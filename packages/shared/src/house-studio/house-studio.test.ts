@@ -7,6 +7,7 @@ import {
   changeIdentity,
   changeLogo,
   changeMenu,
+  composeAnnouncement,
   composeDraft,
   composeHouseMail,
   createHouseProfile,
@@ -25,6 +26,7 @@ import {
   suggestCorrections,
   whenLabel,
   withPhoto,
+  type Announcement,
   type Communication,
   type HouseProfile,
   type HouseSnapshot,
@@ -128,11 +130,7 @@ describe('parcours complet d’un restaurant fictif', () => {
     expect(sent.text).toContain(`Réserver une table : ${links.reservationUrl}`);
     expect(sent.text).not.toContain('<');
 
-    // « Pas la bonne photo », toujours : la suite en tient compte, après rechargement aussi.
-    const offered = suggestCorrections(first.snapshot).map((c) => c.say);
-    expect(offered[0]).toBe('Ce n’est pas la bonne photo');
-    // Une composition sans motif ne propose pas de l'alléger.
-    expect(offered).not.toContain('C’est trop chargé');
+    // « Sans photo », toujours : la suite en tient compte, après rechargement aussi.
     const plainOnce = draft(house, { ...dish, once: { plainer: true } });
     expect(plainOnce.snapshot.identity.fonts.title).toBe('neutre');
     expect(draft(house).snapshot.identity.fonts.title).toBe('classique');
@@ -191,18 +189,81 @@ describe('mémoire', () => {
 });
 
 describe('corrections', () => {
-  it('« trop chargé » retire les motifs, une fois ou toujours, et se reprend', () => {
-    const base = approveIdentity(fictive('h', 'H', '#7a2e1d'), at);
-    // L'affiche sans photo porte des rayures et un disque de prix.
-    const busy = remember(base, { direction: 'affiche' }, { id: 'a', at, by: 'g' });
-    expect(suggestCorrections(draft(busy).snapshot).map((c) => c.say)).toContain(
-      'C’est trop chargé',
+  const pork = {
+    dish: 'Joue de porc au cidre',
+    description: 'Cuite longuement, purée de céleri.',
+    date: '2027-01-14',
+    meal: 'soir' as const,
+    price: 19,
+  };
+  const render = (made: ReturnType<typeof draft>) => mail(made.snapshot).html;
+  const offered = (house: HouseProfile, input: Announcement) =>
+    suggestCorrections(house, input, render);
+  const html = (house: HouseProfile, input: Announcement) => {
+    const made = composeAnnouncement(house, input);
+    if (!made.ok) throw new Error(made.problems.join());
+    return render(made);
+  };
+
+  it('chaque retouche proposée change l’e-mail, dans toutes les compositions', () => {
+    for (const direction of DIRECTION_IDS)
+      for (const withImage of [false, true]) {
+        const base = approveIdentity(fictive('h', 'H', '#7a2e1d'), at);
+        const house = remember(base, { direction }, { id: 'a', at, by: 'g' });
+        const input = { ...pork, photo: withImage };
+        const current = html(house, input);
+        const found = offered(house, input);
+        // Sans photo, toute composition a un décor à retirer.
+        if (!withImage) expect(found.map((c) => c.key)).toContain('lighter');
+        expect(found.map((c) => c.key).includes('noPhoto')).toBe(withImage);
+        for (const correction of found)
+          expect(html(house, { ...input, once: correction.once })).not.toBe(current);
+      }
+  });
+
+  it('un choix se reprend, sans laisser de trace', () => {
+    const house = fictive('h', 'H', '#7a2e1d');
+    const input = { ...pork, photo: true };
+    const [first] = offered(house, input);
+    const back = offered(house, { ...input, once: first!.once }).find((c) => c.key === first!.key)!;
+    expect(back.on).toBe(true);
+    expect(back.once).toEqual({});
+  });
+
+  it('« Sans photo » tient quand le plat a une photo', () => {
+    const house = fictive('h', 'H', '#7a2e1d');
+    const made = composeAnnouncement(house, { ...pork, photo: true, once: { noPhoto: true } });
+    if (!made.ok) throw new Error();
+    expect(uses(made.snapshot, 'photo')).toBe(false);
+    expect(uses(withPhoto(made.snapshot, true), 'photo')).toBe(false);
+    expect(mail(withPhoto(made.snapshot, true)).html).not.toContain('cid:photo');
+  });
+
+  it('« Moins chargé » retenu s’applique, et s’oublie', () => {
+    const busy = remember(
+      fictive('h', 'H', '#7a2e1d'),
+      { direction: 'affiche' },
+      { id: 'a', at, by: 'g' },
     );
-    expect(uses(draft(busy, { ...dish, once: { lighter: true } }).snapshot, 'stripes')).toBe(false);
-    expect(uses(draft(busy).snapshot, 'stripes')).toBe(true);
     const kept = reload(remember(busy, { lighter: true }, { id: 'd', at, by: 'g' }));
     expect(uses(draft(kept).snapshot, 'stripes')).toBe(false);
     expect(uses(draft(forget(kept, 'd', at)).snapshot, 'stripes')).toBe(true);
+  });
+
+  it('le message dit le plat avec les mots de la carte, sans phrase de remplissage', () => {
+    const house = fictive('h', 'H', '#7a2e1d');
+    const message = (input: Announcement) => {
+      const made = composeAnnouncement(house, input);
+      if (!made.ok) throw new Error();
+      return made.suggestedMessage;
+    };
+    const closing = `${house.voice.closing}\n«Restaurant»`;
+    expect(message({ ...pork, photo: false })).toBe(
+      `${house.voice.greeting}\n\nCuite longuement, purée de céleri.\n\n«Lien de réservation»\n\n${closing}`,
+    );
+    expect(message({ ...pork, description: undefined, photo: false })).toBe(
+      `${house.voice.greeting}\n\n«Lien de réservation»\n\n${closing}`,
+    );
   });
 });
 

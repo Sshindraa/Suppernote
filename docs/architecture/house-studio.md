@@ -14,6 +14,15 @@ sources dans `apps/api/src/modules/marketing/house/`. Aucun modèle externe, auc
 5. Avant le premier message, le worker refuse un habillage non relu, modifié ou dont la date est
    passée (`HOUSE_MAIL_OUTDATED`).
 
+## Ajuster la présentation
+
+Rien n'est demandé à qui veut seulement envoyer. Le bouton « Ajuster la présentation », sous l'objet,
+ouvre un panneau avec l'e-mail entier. `suggestCorrections` ne propose que les retouches qui changent
+ce rendu-là (« Sans photo » n'existe pas sans photo). Une retouche vaut pour l'annonce ; « Retenir pour
+les prochaines » ou « Garder cette présentation pour ma maison » sont les seuls gestes durables.
+
+Le message proposé est la description de la carte, sans phrase d'annonce ajoutée.
+
 ## Sources et confiance
 
 Saisi ou publié par le restaurateur (**confirmé**), puis annonces envoyées (**approuvé**, seules les
@@ -26,7 +35,7 @@ par mois, avec la lecture protégée contre les adresses internes (`safe-fetch.t
 
 Table `house_profiles` (une ligne par établissement, `revision` pour les écritures croisées). Elle
 contient les goûts retenus (moins chargé, plus simple, ton retenu, sans photo, composition),
-l'apparence approuvée par « C'est nous » et le relevé du site. Jamais un prix, une date, un plat ni une
+l'apparence gardée par « Garder cette présentation pour ma maison » et le relevé du site. Jamais un prix, une date, un plat ni une
 disponibilité : `parsePreferences` refuse toute autre clé. Tout s'oublie (« Oublier », « Revenir à la
 proposition »).
 
@@ -35,7 +44,7 @@ proposition »).
 Six (`directions.ts`) : carte, enseigne, affiche, lettre, ardoise, vitrine, chacune avec une version
 sans photo. L'écriture, le fond, le ton et la longueur des descriptions réduisent le choix ; un tirage
 stable sur l'identifiant départage. **Deux maisons proches peuvent donc recevoir la même composition**
-(environ une fois sur trois quand rien ne les distingue). « Ça ne nous ressemble pas » passe à la
+(environ une fois sur trois quand rien ne les distingue). « Autre mise en page » passe à la
 suivante.
 
 ## Contrat `v: 2`
@@ -53,6 +62,9 @@ pnpm --filter @suppernote/api exec tsx scripts/render-house-mails.ts /tmp/maison
 ```
 
 Cinq maisons fictives et les six compositions, en véritables e-mails, sans base ni envoi.
+
+Mémoire, isolation, écritures croisées, prix et anciennes annonces sur base jetable :
+`house.postgres.integration.test.ts` (`AGENTIC_INT_TESTS=1`, base locale).
 
 ## Ce qui n'est pas fait
 

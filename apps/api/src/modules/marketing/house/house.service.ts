@@ -4,6 +4,7 @@ import {
   composeAnnouncement,
   forget,
   parsePreferences,
+  preferencesFor,
   readConnectDesign,
   remember,
   type Announcement,
@@ -114,7 +115,9 @@ export async function approveHouse(args: {
   const { profile, fingerprint } = await readHouse(args.restaurantId);
   if (fingerprint !== args.fingerprint) throw new HouseChangedError();
   const at = new Date().toISOString();
-  const { direction = profile.directions[0]!, ...taste } = parsePreferences(args.once ?? {});
+  const { direction: _shown, ...taste } = parsePreferences(args.once ?? {});
+  // La composition approuvée est celle affichée, y compris retenue d'une fois précédente.
+  const direction = preferencesFor(profile, args.once).direction ?? profile.directions[0]!;
   await writeMemory(args.restaurantId, (memory) => {
     // La composition approuvée remplace celle qu'on avait retenue à part.
     const decisions = memory.decisions.map((decision) =>

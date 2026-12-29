@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHouseProfile } from '@suppernote/shared';
 import { toApiError } from '@/lib/api-error';
@@ -248,7 +248,7 @@ describe('annoncer un plat', () => {
       target: { service: 'soir' },
     });
     // Le titre, la date et le prix sont déjà dans l'habillage : le message ne les répète pas.
-    expect(body.bodyTemplate).toContain('Voici le plat prévu.');
+    expect(body.bodyTemplate).not.toMatch(/Voici le plat|envie de vous le faire découvrir/);
     expect(body.bodyTemplate).not.toContain('17');
     expect(body.bodyTemplate).toContain('{{reservationLink}}');
     expect(body.bodyTemplate).toContain('{{unsubscribeUrl}}');
@@ -513,33 +513,68 @@ describe('annoncer un plat', () => {
     mockApi();
     render(<AnnounceDishPage />);
     fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
-    expect(screen.queryByRole('button', { name: /Enregistrer|Envoyer/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Enregistrer|Envoyer|Ajuster/ })).toBeNull();
     expect(screen.queryByText(/Recherche des destinataires/)).toBeNull();
     expect(calls('marketing/recipients/preview')).toHaveLength(0);
   });
 
-  it('retient « C’est nous » pour la maison, sur la version affichée', async () => {
+  const openAdjust = async () => {
     mockApi();
     render(<AnnounceDishPage />);
     fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'C’est nous' }));
-    await waitFor(() =>
-      expect(calls('marketing/house/approval')[0]?.[1]).toEqual({ fingerprint: 'f1', once: {} }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Ajuster la présentation' }));
+  };
+  const mailShown = () =>
+    (screen.getByTitle('E-mail avec vos ajustements') as HTMLIFrameElement).srcdoc;
+
+  it('ne demande rien tant que le gérant n’ajuste pas', async () => {
+    mockApi();
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    await screen.findByRole('button', { name: 'Ajuster la présentation' });
+    expect(screen.queryByText(/ressemble|C’est nous|Presque/)).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // La carte de test n’a pas de photo : « Sans photo » ne voudrait rien dire.
+    fireEvent.click(screen.getByRole('button', { name: 'Ajuster la présentation' }));
+    expect(screen.queryByRole('button', { name: 'Sans photo' })).toBeNull();
   });
 
-  it('corrige une seule annonce, puis retient la retouche à la demande', async () => {
-    mockApi();
-    render(<AnnounceDishPage />);
-    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Presque' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Nous ne parlons pas comme ça' }));
+  it('chaque retouche proposée change l’e-mail affiché', async () => {
+    await openAdjust();
+    const group = screen.getByRole('group', { name: 'Retouches' });
+    const names = within(group)
+      .getAllByRole('button')
+      .map((button) => button.textContent!);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      const before = mailShown();
+      fireEvent.click(within(group).getByRole('button', { name }));
+      expect(mailShown()).not.toBe(before);
+      fireEvent.click(screen.getByRole('button', { name: 'Annuler mes retouches' }));
+      expect(mailShown()).toBe(before);
+    }
+    expect(calls('marketing/house/preferences')).toHaveLength(0);
+  });
+
+  it('ne retient une retouche qu’à la demande', async () => {
+    await openAdjust();
+    fireEvent.click(screen.getByRole('button', { name: 'Autre mise en page' }));
     expect(calls('marketing/house/preferences')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Retenir pour les prochaines' }));
     await waitFor(() =>
       expect(calls('marketing/house/preferences')[0]?.[1]).toEqual({
-        change: { reserved: true },
+        change: { direction: expect.any(String) },
       }),
+    );
+  });
+
+  it('garde la présentation pour la maison, sur la version affichée', async () => {
+    await openAdjust();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Garder cette présentation pour ma maison' }),
+    );
+    await waitFor(() =>
+      expect(calls('marketing/house/approval')[0]?.[1]).toEqual({ fingerprint: 'f1', once: {} }),
     );
   });
 });

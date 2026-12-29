@@ -48,7 +48,7 @@ import { EmailPreview } from '../atelier/Creation';
 import { Conflict } from './Conflict';
 import { differences, parisParts, rebase, type Field, type Saved, type Work } from './rebase';
 import { DishPhoto } from './DishPhoto';
-import { HouseAnswers, type House } from './HouseAnswers';
+import { AdjustPresentation, type House } from './AdjustPresentation';
 import { useSender } from './useSender';
 
 type Meta = { id: string; updatedAt: string };
@@ -809,9 +809,31 @@ function Composer({
       <EmailPreview
         title={
           dish && (
-            <p className="line-clamp-2 min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
-              {subject || 'Objet de votre e-mail'}
-            </p>
+            <div className="flex min-w-0 flex-col items-start">
+              <p className="line-clamp-2 text-sm font-semibold [overflow-wrap:anywhere]">
+                {subject || 'Objet de votre e-mail'}
+              </p>
+              {snapshot && !readOnly && !created?.prepared && (
+                <AdjustPresentation
+                  house={house}
+                  input={{ ...facts, photo: !!photo }}
+                  // Le même rendu que la page : le texte du gérant reste, la proposition suit.
+                  render={(draft) =>
+                    previewHtml(
+                      draft.snapshot,
+                      edits[draftKey]?.body ?? draft.suggestedMessage,
+                      restaurant,
+                      { photoSrc: photo || undefined },
+                    )
+                  }
+                  html={mail}
+                  paper={snapshot.paper}
+                  onTaste={changeTaste}
+                  onHouse={onHouse}
+                  onStale={onHouseChanged}
+                />
+              )}
+            </div>
           )
         }
         html={mail}
@@ -820,17 +842,6 @@ function Composer({
         recipient={null}
         className="h-[clamp(8.5rem,calc(100svh-34rem),34rem)] lg:h-[clamp(24rem,calc(100vh-18rem),44rem)]"
       />
-      {dish && snapshot && (
-        <HouseAnswers
-          house={house}
-          snapshot={snapshot}
-          taste={taste}
-          onTaste={changeTaste}
-          onHouse={onHouse}
-          onStale={onHouseChanged}
-          readOnly={readOnly || sending || !!created?.prepared}
-        />
-      )}
     </aside>
   );
 

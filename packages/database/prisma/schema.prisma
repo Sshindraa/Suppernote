@@ -2174,6 +2174,7 @@ model MarketingCampaign {
   automationDispatches MarketingAutomationDispatch[]
   legacyReactivation   ReactivationCampaign?
   visual               MarketingCampaignVisual?
+  studioDecisions      MarketingStudioDecision[]
 
   @@index([restaurantId, status, updatedAt(sort: Desc)], map: "marketing_campaigns_restaurant_status_updated_idx")
   @@index([restaurantId, status, startedAt], map: "marketing_campaigns_restaurant_status_started_idx")
@@ -2258,6 +2259,25 @@ model MarketingCampaignVisual {
   campaign MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
   @@map("marketing_campaign_visuals")
+}
+
+/// Un choix « Garder » du restaurateur sur un point précis d'une annonce. Retenu tant que l'empreinte
+/// de ses circonstances ne change pas. Aucun destinataire ni coordonnée n'y figure.
+model MarketingStudioDecision {
+  campaignId    String   @map("campaign_id")
+  /// `PRIX` ou `DATES`.
+  kind          String
+  /// Le point réglé : le plat (`PRIX`) ou l'autre annonce (`DATES`).
+  subject       String
+  /// Empreinte SHA-256, calculée par le serveur.
+  circumstances String
+  decidedByHash String   @map("decided_by_hash")
+  decidedAt     DateTime @default(now()) @map("decided_at")
+
+  campaign MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@id([campaignId, kind, subject])
+  @@map("marketing_studio_decisions")
 }
 
 model CampaignAudienceMember {

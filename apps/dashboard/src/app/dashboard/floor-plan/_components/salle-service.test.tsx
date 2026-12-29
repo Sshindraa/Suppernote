@@ -77,6 +77,7 @@ let refusal: string | null;
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.setSystemTime(new Date('2027-01-15T19:45:00.000Z'));
+  sessionStorage.clear();
   reservations = [alice, paul];
   writes = [];
   offline = false;
@@ -382,6 +383,62 @@ describe('Salle : « Sans résa », réponse perdue et second appareil', () => {
     await undo();
     expect(deleted).toHaveLength(1);
     expect(deleted[0]).toContain('/walk-ins/le-notre');
+  });
+
+  describe('panneau fermé après une réponse perdue', () => {
+    const t7 = { ...plan.tables![0], id: 't7', name: 'T7', positionX: 320 };
+    beforeEach(() => void plan.tables!.push(t7));
+    afterEach(() => void plan.tables!.pop());
+    const notFound = () => json(200, { status: 'not_found' });
+    const reopen = async () => {
+      await press('Fermer la suggestion');
+      await press('Sans réservation, 4 personnes');
+      await press('Installer 4 personnes à T7');
+      await wait(100);
+    };
+    // La table T4 est prise entre-temps : la nouvelle tentative vise forcément une autre table.
+    const loseAtT4 = async () => {
+      answers = [
+        () => {
+          reservations = [twin];
+          return lost();
+        },
+        () => json(201, { id: 'second' }),
+      ];
+      lookups = [notFound];
+      await install();
+      await reopen();
+    };
+
+    it('même groupe : la clé suit, l’envoi tardif ne peut plus l’installer deux fois', async () => {
+      await loseAtT4();
+      expect(writes).toHaveLength(1);
+      await press('Oui, le même groupe');
+      await wait(100);
+      expect(keys()[1]).toBe(keys()[0]);
+    });
+
+    it('autre groupe : nouvelle clé, rien n’est bloqué', async () => {
+      await loseAtT4();
+      await press('Non, un autre groupe');
+      await wait(100);
+      expect(keys()).toHaveLength(2);
+      expect(keys()[1]).not.toBe(keys()[0]);
+    });
+
+    it('envoi arrivé entre-temps : annoncé, rien n’est envoyé', async () => {
+      answers = [
+        () => {
+          reservations = [twin];
+          return lost();
+        },
+      ];
+      lookups = [() => json(200, { status: 'seated', id: 'x', tableId: 't4', tableName: 'T4' })];
+      await install();
+      await reopen();
+      expect(writes).toHaveLength(1);
+      expect(toast).toHaveBeenCalledWith('Les 4 personnes sans réponse sont installées à T4.');
+    });
   });
 
   describe('« Vérifier » : lecture seule', () => {

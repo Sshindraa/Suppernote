@@ -25,6 +25,7 @@ import {
   type WaitingListStatus,
 } from '@/types/api';
 import { ApiError } from '@/lib/api-error';
+import { offerPresenceCorrection } from '@/features/service-close/presence-conflict';
 import { useIsMobile } from '@/lib/useMediaQuery';
 import { cn, formatPhone } from '@/lib/utils';
 import { serviceOf } from '@/lib/service-period';
@@ -197,6 +198,7 @@ type CustomerSuggestion = {
   phone: string;
   email: string | null;
   visitCount: number | null;
+  pastBookings?: number | null;
   lastVisitAt: string | null;
   badges: ServiceCardBadge[];
 };
@@ -666,7 +668,7 @@ export default function ReservationsPage() {
   }
 
   /** L'état et le créneau lus partent avec la demande : le serveur refuse s'ils ont changé. */
-  async function markNoShow(reservation: Reservation) {
+  async function markNoShow(reservation: Reservation, contradictsPresence?: true) {
     if (noShowRef.current || pendingActionId) return;
     noShowRef.current = true;
     const { id, customerName } = reservation;
@@ -678,13 +680,24 @@ export default function ReservationsPage() {
     const startedScope = scopeRef.current;
     try {
       setError('');
-      const updated = await post<Reservation>(`reservations/${id}/no-show`, { expected });
+      const updated = await post<Reservation>(`reservations/${id}/no-show`, {
+        expected,
+        ...(contradictsPresence && { contradictsPresence }),
+      });
       const apply = (rows: Reservation[]) =>
         rows.map((r) => (r.id === id ? { ...r, ...updated } : r));
       setReservations(apply);
       setAllDateReservations(apply);
     } catch (err: unknown) {
       if (scopeRef.current !== startedScope) return;
+      if (
+        offerPresenceCorrection(err, customerName, activeSite?.role, () =>
+          markNoShow(reservation, true),
+        )
+      ) {
+        await reloadShown(startedScope);
+        return;
+      }
       const conflict = err instanceof ApiError && err.kind === 'conflict';
       // Route absente (serveur restauré) ou réservation introuvable : aucun repli vers le PATCH.
       const missing = err instanceof ApiError && (err.status === 404 || err.status === 405);
@@ -1831,9 +1844,11 @@ function CreateReservation({
           <span className="block font-medium">
             {customer.name || 'Sans nom'} · {formatPhone(customer.phone)}
           </span>
-          {customer.visitCount !== null && (
+          {customer.pastBookings != null && (
             <span className="block text-xs text-muted-foreground">
-              {customer.visitCount === 0 ? '1re' : `${customer.visitCount + 1}e`} visite
+              {customer.pastBookings === 0
+                ? 'Première réservation'
+                : `${customer.pastBookings} réservation${customer.pastBookings > 1 ? 's' : ''} passée${customer.pastBookings > 1 ? 's' : ''}`}
               {customer.lastVisitAt
                 ? ` · dernière le ${format(parseISO(customer.lastVisitAt), 'dd/MM')}`
                 : ''}

@@ -36,6 +36,10 @@ export default defineConfig({
     // sans démarrer le dev server local.
     baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:4002',
     trace: 'on-first-retry',
+    // Staging est fermé par mot de passe (nginx).
+    httpCredentials: process.env.STAGING_BASIC_PASSWORD
+      ? { username: 'suppernote', password: process.env.STAGING_BASIC_PASSWORD }
+      : undefined,
     screenshot: 'only-on-failure',
   },
 

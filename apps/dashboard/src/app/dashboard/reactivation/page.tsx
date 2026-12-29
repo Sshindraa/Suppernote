@@ -22,6 +22,7 @@ interface ReactivationCustomer {
   name: string;
   visitCount: number;
   lastSeenAt: string | null;
+  lastSeenConfirmed?: boolean;
 }
 
 interface ReactivationCampaign {
@@ -79,7 +80,9 @@ function CampaignCustomers({ campaign }: { campaign: ReactivationCampaign }) {
               </p>
               <p className="text-muted-foreground">
                 {customer.lastSeenAt
-                  ? 'Dernière visite le ' + formatDate(customer.lastSeenAt)
+                  ? (customer.lastSeenConfirmed === false
+                      ? 'Dernière réservation le '
+                      : 'Dernière visite le ') + formatDate(customer.lastSeenAt)
                   : 'Aucune visite enregistrée'}
               </p>
             </div>

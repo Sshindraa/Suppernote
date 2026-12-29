@@ -42,7 +42,7 @@ export function targetOf(campaign: MarketingCampaign): Engagement['service'] {
   return { date, service: time === '00:00' ? 'midi' : 'soir' };
 }
 
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
@@ -62,7 +62,7 @@ export function dishIn(design: ConnectDesign | null | undefined, name: string) {
 
 const euros = (value: string) => Number(value.replace(',', '.'));
 
-function menuFindings(campaign: CheckedCampaign, site: Site): Finding[] {
+export function menuFindings(campaign: CheckedCampaign, site: Site): Finding[] {
   const headline = (campaign.visual?.house as { headline?: string } | null | undefined)?.headline;
   if (!headline) return [];
   const published = site?.published;

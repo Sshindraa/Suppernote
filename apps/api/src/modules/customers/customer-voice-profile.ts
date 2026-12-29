@@ -1,5 +1,6 @@
 import { db } from '../../shared/db/client';
-import { PAST_VISIT_STATES } from './customer-visit-rule';
+import { isHistoricalVisit } from './customer-visit-rule';
+import { attendanceSelect, isCertainPresence, presenceOf, type PresenceRow } from './presence';
 import { CUSTOMER_PREFERENCE_KEYS, type CustomerPreferenceKey } from './customer-crm.service';
 
 /**
@@ -10,6 +11,8 @@ import { CUSTOMER_PREFERENCE_KEYS, type CustomerPreferenceKey } from './customer
 export interface CustomerVoiceProfile {
   /** Past reservations the caller did not cancel and was not marked absent for. */
   pastVisits: number;
+  /** Parmi elles, les venues prouvées. */
+  confirmedVisits: number;
   lastVisitAt: string | null;
   upcomingReservation: { startsAt: string; partySize: number } | null;
   /** Median party size of the past visits; null without any visit. */
@@ -23,10 +26,7 @@ export interface CustomerVoiceProfile {
   lastReservationName: string | null;
 }
 
-interface ReservationForHistory {
-  state: string;
-  startsAt: Date | null;
-  reservedAt: Date;
+interface ReservationForHistory extends PresenceRow {
   partySize: number;
 }
 
@@ -48,17 +48,19 @@ export function summarizeVisitHistory(
   now: Date,
 ): Pick<
   CustomerVoiceProfile,
-  'pastVisits' | 'lastVisitAt' | 'upcomingReservation' | 'typicalPartySize'
+  'pastVisits' | 'confirmedVisits' | 'lastVisitAt' | 'upcomingReservation' | 'typicalPartySize'
 > {
   const pastPartySizes: number[] = [];
   let lastVisit: Date | null = null;
+  let confirmedVisits = 0;
   let upcoming: ReservationForHistory | null = null;
   let upcomingDate: Date | null = null;
 
   for (const reservation of reservations) {
     const date = reservation.startsAt ?? reservation.reservedAt;
     if (date.getTime() < now.getTime()) {
-      if (!PAST_VISIT_STATES.has(reservation.state)) continue;
+      if (!isHistoricalVisit(reservation, now)) continue;
+      if (isCertainPresence(presenceOf(reservation, now))) confirmedVisits += 1;
       pastPartySizes.push(reservation.partySize);
       if (!lastVisit || date > lastVisit) lastVisit = date;
     } else if (UPCOMING_STATES.has(reservation.state) && (!upcomingDate || date < upcomingDate)) {
@@ -69,6 +71,7 @@ export function summarizeVisitHistory(
 
   return {
     pastVisits: pastPartySizes.length,
+    confirmedVisits,
     lastVisitAt: lastVisit?.toISOString() ?? null,
     upcomingReservation:
       upcoming && upcomingDate
@@ -134,6 +137,7 @@ export async function loadCustomerVoiceProfile(
         reservedAt: true,
         partySize: true,
         customerName: true,
+        auditLog: attendanceSelect,
       },
       orderBy: { reservedAt: 'desc' },
       take: HISTORY_LIMIT,

@@ -30,6 +30,7 @@ import {
   releaseCardGuaranteeOnCancel,
 } from '../reservation-payments/reservation-guarantee.release';
 import { loadConfirmationConditions } from './reservation-confirmation-conditions';
+import { ATTENDANCE_EVENT, PresenceAttestedError } from '../../shared/reservations/attendance';
 
 export class ReservationNotFoundError extends Error {
   constructor(public readonly id: string) {
@@ -112,6 +113,27 @@ function assertStillAsRead(current: Reservation, expected: ConfirmationPrecondit
   }
 }
 
+/** Ce que l'on sait déjà de la venue, lu sous le verrou de la ligne. */
+async function knownPresence(
+  tx: Prisma.TransactionClient,
+  row: Reservation,
+): Promise<'seated' | 'came' | 'counted_walk_in' | null> {
+  // Toute attestation de ce créneau, même effacée depuis : « Corriger » puis « Pas venu » ne
+  // doit pas contourner la correction réservée aux responsables.
+  const logs = await tx.reservationAuditLog.findMany({
+    where: { reservationId: row.id, event: ATTENDANCE_EVENT },
+    orderBy: { createdAt: 'desc' },
+    select: { metadata: true },
+  });
+  const startsAt = (row.startsAt ?? row.reservedAt).toISOString();
+  for (const log of logs) {
+    const said = (log.metadata ?? {}) as { answer?: string; startsAt?: string };
+    if (said.startsAt !== startsAt) continue;
+    if (said.answer === 'came' || said.answer === 'counted_walk_in') return said.answer;
+  }
+  return row.state === 'SEATED' ? 'seated' : null;
+}
+
 export type ReservationLifecycleResult = {
   reservation: Reservation;
   previous: Reservation;
@@ -124,6 +146,12 @@ export type ReservationLifecycleResult = {
 };
 
 export type ReservationLifecycleTransitionInput = {
+  /** Contrôle métier joué sous le verrou de ligne, dans la transaction de l'écriture. */
+  guard?: (tx: Prisma.TransactionClient) => Promise<void>;
+  /** Correction voulue : marquer absent un client dont la présence est connue. Tracée. */
+  contradictsPresence?: boolean;
+  /** `false` : départ sans e-mail de remerciement (clôture du service). */
+  feedbackEmail?: false;
   reservationId: string;
   restaurantId: string;
   toState: ReservationState;
@@ -226,6 +254,14 @@ export class ReservationLifecycleService {
     const previous = queried === undefined ? args.snapshot : queried;
     if (!previous) throw new ReservationNotFoundError(args.reservationId);
     if (args.expected) assertStillAsRead(previous, args.expected);
+    await args.guard?.(tx);
+    const contradicted =
+      args.toState === 'NO_SHOW' && previous.state !== 'NO_SHOW'
+        ? await knownPresence(tx, previous)
+        : null;
+    // Un écran qui affichait « installée » a vu la présence ; une attestation exige la correction.
+    const seenSeated = contradicted === 'seated' && args.expected?.state === 'SEATED';
+    if (contradicted && !seenSeated && !args.contradictsPresence) throw new PresenceAttestedError();
 
     const fromState = previous.state as ReservationState;
     if (args.onlyIfFromState && fromState !== args.onlyIfFromState) {
@@ -352,6 +388,7 @@ export class ReservationLifecycleService {
     if (
       !sameState &&
       args.toState === 'HONORED' &&
+      args.feedbackEmail !== false &&
       reservation.customerEmail &&
       reservation.customerId &&
       !reservation.isTest
@@ -400,6 +437,7 @@ export class ReservationLifecycleService {
           metadata: {
             ...(args.metadata ?? {}),
             ...(args.changedFields?.length ? { changedFields: args.changedFields } : {}),
+            ...(contradicted ? { contradictedPresence: contradicted } : {}),
           } as Prisma.InputJsonValue,
         },
       });

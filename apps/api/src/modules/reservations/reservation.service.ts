@@ -39,6 +39,7 @@ import {
 } from '../marketing/marketing-attribution.service';
 import {
   ReservationLifecycleService,
+  type ReservationLifecycleTransitionInput,
   type ConfirmationPrecondition,
 } from './reservation-lifecycle.service.js';
 import {
@@ -516,6 +517,11 @@ export class ReservationService {
     data: Prisma.ReservationUpdateInput,
     actor = 'legacy:reservation-update',
     expected?: ConfirmationPrecondition,
+    // Lus seulement par une transition d'état seule (sans changement de couverts).
+    options?: Pick<
+      ReservationLifecycleTransitionInput,
+      'guard' | 'feedbackEmail' | 'contradictsPresence'
+    >,
   ) {
     const reservation = await db.reservation.findUniqueOrThrow({
       where: { id, restaurantId },
@@ -699,6 +705,7 @@ export class ReservationService {
         allowAlreadyInTarget: true,
         snapshot: reservation,
         expected,
+        ...options,
       });
       updated = result.reservation;
       stateChanged = result.fromState !== result.toState;

@@ -256,6 +256,25 @@ describe.skipIf(!run)('Règles d’éligibilité au départ, sur PostgreSQL', ()
     ).toContain('Déjà contactés récemment');
   });
 
+  it('un choix « Garder » enregistré ne change rien au départ : un seul message par client', async () => {
+    const [alice] = await clients(1);
+    const first = await campaign([alice!]);
+    const second = await campaign([alice!]);
+    for (const [campaignId, subject] of [
+      [first, second],
+      [second, first],
+    ] as const) {
+      await prisma.marketingStudioDecision.create({
+        data: { campaignId, kind: 'DATES', subject, circumstances: 'x', decidedByHash: 'x' },
+      });
+    }
+
+    await send(first);
+    await send(second);
+
+    expect(sent).toEqual([alice!.email]);
+  });
+
   it('un envoi interrompu, peut-être parti, protège le contact des autres campagnes', async () => {
     const [interrupted, free] = await clients(2);
     const crashed = await campaign([interrupted!], { status: 'SENDING' });

@@ -1010,7 +1010,10 @@ export function Atelier() {
                             : reading && unverifiedOf(reading, c.id)
                               ? null
                               : !sent && !reachOf(c, engagement)
-                                ? 'Aucun destinataire prévu'
+                                ? // La question en dessous le dit déjà.
+                                  question && signal(question) === 'Aucun destinataire prévu'
+                                  ? null
+                                  : 'Aucun destinataire prévu'
                                 : clients(reachOf(c, engagement)),
                         ]
                           .filter(Boolean)

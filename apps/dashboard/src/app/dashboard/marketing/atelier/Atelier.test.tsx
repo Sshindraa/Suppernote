@@ -425,6 +425,36 @@ describe('prévision : une décision prise garde sa conséquence', () => {
     await openRow('Annonce prevue');
   };
 
+  it('brouillon sans destinataire : la ligne ne le dit qu’une fois', async () => {
+    const nobody = {
+      code: 'PLUS_PERSONNE',
+      level: 'OBSTACLE',
+      fact: 'Aucun des 8 destinataires ne recevrait ce message.',
+      obsoleteWhen: 'la date change',
+      engagementId: 'brouillon',
+    };
+    answers['marketing/campaigns?scope=open'] = { data: [campaign('brouillon', 'DRAFT')] };
+    answers['marketing/studio'] = {
+      data: {
+        ...reading,
+        attention: [nobody],
+        drafts: [
+          {
+            id: 'brouillon',
+            actions: [],
+            findings: [nobody],
+            audience: { captured: 8, reachable: 0, excluded: {} },
+          },
+        ],
+      },
+    };
+    render(<Atelier />);
+
+    const row = await screen.findByRole('button', { name: /Annonce brouillon/ });
+    await waitFor(() => expect(row).toHaveTextContent('Aucun destinataire prévu'));
+    expect(row.textContent?.match(/Aucun destinataire prévu/g)).toHaveLength(1);
+  });
+
   it('aucun destinataire prévu : le dit, avec la cause, sans reposer de question', async () => {
     await show(upcoming(none, { limit }));
 

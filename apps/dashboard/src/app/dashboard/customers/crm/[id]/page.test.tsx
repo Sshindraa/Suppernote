@@ -138,7 +138,7 @@ describe('CrmCustomerPage', () => {
     expect(apiMocks.get).toHaveBeenCalledWith('crm/customers/customer-1');
     expect(screen.getByText('Couverts · 365 j').nextElementSibling).toHaveTextContent('12');
     expect(screen.getByText('Annulations · 365 j').nextElementSibling).toHaveTextContent('2');
-    expect(screen.getByText('Première visite').nextElementSibling).toHaveTextContent(
+    expect(screen.getByText('Première réservation').nextElementSibling).toHaveTextContent(
       '2 janv. 2026',
     );
     expect(screen.getByText('Prochaine réservation').nextElementSibling).toHaveTextContent('19:45');

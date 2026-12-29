@@ -186,7 +186,7 @@ function CustomerMobileCard({
             </div>
           </div>
           <div className="min-w-0 px-2 text-center">
-            <p className="text-xs text-muted-foreground">Dernière</p>
+            <p className="text-xs text-muted-foreground">Dernière résa.</p>
             <p className="mt-1 truncate text-sm font-medium text-foreground">
               {formatVisitDate(customer.visitSummary?.lastVisitAt ?? null)}
             </p>
@@ -691,7 +691,7 @@ export default function CustomersPage() {
                       crmState === 'open' && applied.sort === 'lastVisit' ? 'descending' : undefined
                     }
                   >
-                    {sortHeader('Dernière visite', 'lastVisit')}
+                    {sortHeader('Dernière réservation', 'lastVisit')}
                   </TableHead>
                   <TableHead>VIP</TableHead>
                 </TableRow>

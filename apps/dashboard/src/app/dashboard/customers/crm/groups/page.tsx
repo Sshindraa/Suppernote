@@ -510,7 +510,7 @@ export default function CustomerGroupsPage() {
                     </div>
                     {detail.summary.lastVisitAt ? (
                       <p className="text-sm text-muted-foreground">
-                        Dernière visite le {day.format(new Date(detail.summary.lastVisitAt))}
+                        Dernière réservation le {day.format(new Date(detail.summary.lastVisitAt))}
                       </p>
                     ) : null}
                   </div>

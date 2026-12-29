@@ -1295,7 +1295,7 @@ describe('Page Appels V2 — espace unique', () => {
     expect(within(panel).getByText('Anniversaire')).toBeVisible();
     expect(within(panel).getByText('Visites').parentElement?.textContent).toMatch(/4/);
     expect(within(panel).getByText('Prochaine réservation')).toBeVisible();
-    expect(within(panel).getByText('Dernière visite')).toBeVisible();
+    expect(within(panel).getByText('Dernière réservation')).toBeVisible();
     expect(within(panel).getByRole('link', { name: /Voir la fiche client/ })).toHaveAttribute(
       'href',
       '/dashboard/customers/crm/cust-1',

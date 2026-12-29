@@ -454,9 +454,9 @@ describe('CustomersPage', () => {
           screen.getByRole('columnheader', { name: /Visites estimées 365 j/ }),
         ).toHaveAttribute('aria-sort', 'descending'),
       );
-      expect(screen.getByRole('columnheader', { name: /Dernière visite/ })).not.toHaveAttribute(
-        'aria-sort',
-      );
+      expect(
+        screen.getByRole('columnheader', { name: /Dernière réservation/ }),
+      ).not.toHaveAttribute('aria-sort');
 
       fireEvent.click(screen.getByRole('button', { name: 'Visites estimées 365 j' }));
       await waitFor(() =>

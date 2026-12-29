@@ -873,11 +873,11 @@ export default function CrmCustomerPage() {
           />
         ) : null}
         <Stat
-          label="Première visite"
+          label="Première réservation"
           value={formatDay(customer.visitSummary?.firstVisitAt, customer.timezone)}
         />
         <Stat
-          label="Dernière visite"
+          label="Dernière réservation"
           value={formatDay(
             customer.visitSummary ? customer.visitSummary.lastVisitAt : metrics?.lastHonoredAt,
             customer.timezone,

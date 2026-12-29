@@ -6,7 +6,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { ATTENDANCE_EVENT } from '../../shared/reservations/attendance';
-import { restaurantClockParts } from '../../shared/timezone/restaurant-day';
 
 export type Presence =
   /** Installée ou partie. */
@@ -75,11 +74,14 @@ export type CustomerPresence = {
   /** « Je ne sais pas » : ni visite, ni absence, mais la réservation a bien existé. */
   unknownAnswers: Date[];
   noShows: Date[];
+  upcoming: Date[];
+  /** Réservations passées maintenues (ni annulées ni absence), avec leurs couverts réservés. */
+  bookings: Array<{ at: Date; partySize: number }>;
 };
 
 /**
- * Lecture commune : une réservation compte une fois, dans une seule liste. Annulations et
- * réservations à venir n'apparaissent nulle part.
+ * Lecture commune : une réservation compte une fois, dans une seule liste de dates ; `bookings`
+ * reprend les réservations passées maintenues. Les annulations n'apparaissent nulle part.
  */
 export async function loadCustomerPresence(
   restaurantId: string,
@@ -90,7 +92,14 @@ export async function loadCustomerPresence(
   const result = new Map<string, CustomerPresence>(
     customerIds.map((id) => [
       id,
-      { certainVisits: [], estimatedVisits: [], unknownAnswers: [], noShows: [] },
+      {
+        certainVisits: [],
+        estimatedVisits: [],
+        unknownAnswers: [],
+        noShows: [],
+        upcoming: [],
+        bookings: [],
+      },
     ]),
   );
   const rows = await reader.reservation.findMany({
@@ -102,6 +111,7 @@ export async function loadCustomerPresence(
       status: true,
       startsAt: true,
       reservedAt: true,
+      partySize: true,
       auditLog: attendanceSelect,
     },
   });
@@ -118,6 +128,10 @@ export async function loadCustomerPresence(
     else if (presence === 'unrecorded') customer.estimatedVisits.push(date);
     else if (presence === 'unknown') customer.unknownAnswers.push(date);
     else if (presence === 'no_show') customer.noShows.push(date);
+    else if (presence === 'upcoming') customer.upcoming.push(date);
+    if (isCertainPresence(presence) || presence === 'unrecorded' || presence === 'unknown') {
+      customer.bookings.push({ at: date, partySize: row.partySize });
+    }
   }
   return result;
 }
@@ -125,47 +139,4 @@ export async function loadCustomerPresence(
 /** Deux réservations à la même heure (doublon, fiches regroupées) ne font qu'une présence. */
 export function distinctTimes(dates: Date[]): Date[] {
   return [...new Map(dates.map((date) => [date.getTime(), date])).values()];
-}
-
-const USUAL_MIN_VISITS = 3;
-
-export type CustomerKnowledge = {
-  provenVisits: number;
-  lastProvenVisitAt: Date | null;
-  /** Réservations passées dont on ignore si le client est venu. */
-  unknownBookings: number;
-  noShows: number;
-  lastBookingAt: Date | null;
-  /** 0 = dimanche. Établi : 3 visites prouvées ce jour-là, et au moins la moitié du total. */
-  usualWeekdays: number[];
-  usualServices: Array<'midi' | 'soir'>;
-  completeness: 'complete' | 'partial' | 'none';
-};
-
-/** Ce qu'on peut affirmer d'un client, et ce qu'on ignore, à partir de ses réservations passées. */
-export function describeCustomer(presence: CustomerPresence, timeZone: string): CustomerKnowledge {
-  const proven = distinctTimes(presence.certainVisits).sort((a, b) => a.getTime() - b.getTime());
-  const provenTimes = new Set(proven.map((date) => date.getTime()));
-  const unknown = distinctTimes([...presence.estimatedVisits, ...presence.unknownAnswers]).filter(
-    (date) => !provenTimes.has(date.getTime()),
-  );
-  const last = (dates: Date[]) =>
-    dates.length ? new Date(Math.max(...dates.map((date) => date.getTime()))) : null;
-  const usual = <T>(values: T[]) =>
-    [...new Set(values)].filter((value) => {
-      const count = values.filter((other) => other === value).length;
-      return count >= USUAL_MIN_VISITS && count * 2 >= values.length;
-    });
-  const local = proven.map((date) => restaurantClockParts(date, timeZone));
-  const known = proven.length + presence.noShows.length;
-  return {
-    provenVisits: proven.length,
-    lastProvenVisitAt: last(proven),
-    unknownBookings: unknown.length,
-    noShows: presence.noShows.length,
-    lastBookingAt: last([...proven, ...unknown]),
-    usualWeekdays: usual(local.map((part) => new Date(`${part.dayKey}T12:00:00Z`).getUTCDay())),
-    usualServices: usual(local.map((part) => (part.hour < 16 ? 'midi' : 'soir'))),
-    completeness: unknown.length === 0 ? 'complete' : known === 0 ? 'none' : 'partial',
-  };
 }

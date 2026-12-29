@@ -217,13 +217,15 @@ export function computeCustomerLifecycle(
 }
 
 function medianIntervalDays(visits: Date[]): number {
-  const gaps: number[] = [];
-  for (let index = 1; index < visits.length; index += 1) {
-    gaps.push((visits[index].getTime() - visits[index - 1].getTime()) / DAY_MS);
-  }
-  gaps.sort((a, b) => a - b);
-  const middle = Math.floor(gaps.length / 2);
-  return gaps.length % 2 === 1 ? gaps[middle] : (gaps[middle - 1] + gaps[middle]) / 2;
+  return median(
+    visits.slice(1).map((date, index) => (date.getTime() - visits[index].getTime()) / DAY_MS),
+  );
+}
+
+export function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
 function rhythmLabel(intervalDays: number): string {

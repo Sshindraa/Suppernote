@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { CustomerProfileDialog, type EditableCustomer } from '../../customer-profile-dialog';
+import { knowledgeSentence } from './knowledge-sentence';
 import { ReservationHistory, type Meal } from './reservation-history';
 import { useSiteSelection } from '@/features/sites/site-context';
 import { useParams } from 'next/navigation';
@@ -286,29 +287,6 @@ function initials(name: string | null): string {
       .slice(0, 2)
       .toUpperCase() || '?'
   );
-}
-
-const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
-
-/** Une phrase : ce qui est prouvé, ce qu'on ignore, l'habitude établie. */
-function knowledgeSentence(known: CustomerKnowledge, timeZone?: string): string {
-  const { provenVisits: proven, unknownBookings: unknown } = known;
-  const parts = [
-    proven
-      ? `Présence prouvée : ${proven} visite${proven > 1 ? 's' : ''}, la dernière le ${formatDay(known.lastProvenVisitAt, timeZone)}.`
-      : 'Aucune visite prouvée.',
-  ];
-  if (unknown) {
-    parts.push(
-      `Présence inconnue pour ${unknown} réservation${unknown > 1 ? 's' : ''} passée${unknown > 1 ? 's' : ''}.`,
-    );
-  }
-  const habits = [
-    ...known.usualWeekdays.map((day) => `le ${WEEKDAYS[day]}`),
-    ...known.usualServices.map((service) => (service === 'midi' ? 'au déjeuner' : 'au dîner')),
-  ];
-  if (habits.length) parts.push(`Vient surtout ${habits.join(', ')}.`);
-  return parts.join(' ');
 }
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
@@ -920,7 +898,10 @@ export default function CrmCustomerPage() {
 
       {customer.knowledge ? (
         <p className="text-sm text-muted-foreground">
-          {knowledgeSentence(customer.knowledge, customer.timezone)}
+          {knowledgeSentence(
+            customer.knowledge,
+            formatDay(customer.knowledge.lastProvenVisitAt, customer.timezone),
+          )}
         </p>
       ) : null}
 

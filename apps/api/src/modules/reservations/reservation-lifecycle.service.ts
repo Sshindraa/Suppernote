@@ -118,15 +118,20 @@ async function knownPresence(
   tx: Prisma.TransactionClient,
   row: Reservation,
 ): Promise<'seated' | 'came' | 'counted_walk_in' | null> {
-  if (row.state === 'SEATED') return 'seated';
-  const last = await tx.reservationAuditLog.findFirst({
+  // Toute attestation de ce créneau, même effacée depuis : « Corriger » puis « Pas venu » ne
+  // doit pas contourner la correction réservée aux responsables.
+  const logs = await tx.reservationAuditLog.findMany({
     where: { reservationId: row.id, event: ATTENDANCE_EVENT },
     orderBy: { createdAt: 'desc' },
     select: { metadata: true },
   });
-  const said = (last?.metadata ?? null) as { answer?: string; startsAt?: string } | null;
-  if (said?.startsAt !== (row.startsAt ?? row.reservedAt).toISOString()) return null;
-  return said.answer === 'came' || said.answer === 'counted_walk_in' ? said.answer : null;
+  const startsAt = (row.startsAt ?? row.reservedAt).toISOString();
+  for (const log of logs) {
+    const said = (log.metadata ?? {}) as { answer?: string; startsAt?: string };
+    if (said.startsAt !== startsAt) continue;
+    if (said.answer === 'came' || said.answer === 'counted_walk_in') return said.answer;
+  }
+  return row.state === 'SEATED' ? 'seated' : null;
 }
 
 export type ReservationLifecycleResult = {

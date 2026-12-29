@@ -287,6 +287,8 @@ export class ServiceCloseService {
     partySize: number;
     previous: StoredAnswer | null;
     actor: string;
+    /** Responsable : peut déclarer absent un client dont la venue a été attestée. */
+    contradictsPresence?: boolean;
     now?: Date;
   }): Promise<void> {
     const now = input.now ?? new Date();
@@ -362,8 +364,8 @@ export class ServiceCloseService {
         guard: async (tx) => {
           await check(tx);
         },
-        // « Pas venu » par-dessus un « Venu » affiché (`previous` vérifié sous verrou) : voulu.
-        contradictsPresence: input.previous === 'came' || input.previous === 'counted_walk_in',
+        // Un « Venu » arrivé entre-temps est déjà refusé par `check` (`previous` sous verrou).
+        contradictsPresence: input.contradictsPresence,
         // Clôture tardive : pas de série de remerciements. « Libérer la table » ne change pas.
         feedbackEmail: false,
       },

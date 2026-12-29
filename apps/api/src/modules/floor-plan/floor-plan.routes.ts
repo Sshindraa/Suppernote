@@ -1,3 +1,4 @@
+import { mayContradictPresence, PresenceAttestedError } from '../../shared/reservations/attendance';
 import type { FastifyInstance } from 'fastify';
 import {
   isClosedByRestaurantClosure,
@@ -1137,8 +1138,12 @@ export async function floorPlanRoutes(app: FastifyInstance): Promise<void> {
           startsAt: new Date(body.startsAt),
           restaurantId: id,
           actor: req.userId ? `staff:${req.userId}` : id,
+          contradictsPresence: mayContradictPresence(req.siteRole),
         });
       } catch (err) {
+        if (err instanceof PresenceAttestedError) {
+          return reply.status(409).send({ error: err.message, code: err.code });
+        }
         if (
           err instanceof ServiceCloseConflictError ||
           err instanceof StaleConfirmationError ||

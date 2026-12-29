@@ -156,7 +156,11 @@ await step('Serveur MCP protégé et documenté', async () => {
   assert(meta.status === 200, `métadonnées : HTTP ${meta.status}`);
   const doc = meta.body?.resource_documentation;
   assert(typeof doc === 'string', 'resource_documentation absent');
-  const page = await fetch(doc, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  // Le mot de passe de staging ne part que vers le site de test, jamais vers une adresse annoncée ailleurs.
+  const page = await fetch(doc, {
+    headers: doc.startsWith(`${SITE}/`) ? ACCESS : {},
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
   assert(page.status === 200, `documentation ${doc} : HTTP ${page.status}`);
 });
 

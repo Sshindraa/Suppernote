@@ -5,6 +5,8 @@ import {
   createRecipientSelectionDraft,
   listRecipientPeople,
   previewRecipientSelection,
+  readRecipientSelectionDraft,
+  updateRecipientSelectionDraft,
   type SelectionInput,
 } from '../recipient-selection.service';
 import { checkRecipientEligibility } from '../recipient-eligibility';
@@ -574,5 +576,42 @@ describe.skipIf(!run)('Sélection des destinataires sur PostgreSQL', () => {
     const selection = await preview();
     const group = selection.groups.find(({ key }) => key === 'EVENEMENT');
     expect(group).toMatchObject({ ids: [came.id], interest: 'OBSERVE', recommended: true });
+  });
+
+  it('garde une annonce sans public, la complète, et refuse d’écraser un autre écran', async () => {
+    const asked = { restaurantId, channel: 'EMAIL' as const, goal: 'occasion' as const, now };
+    const content = {
+      name: 'Annonce · Tarte',
+      objective: 'Annoncer un plat',
+      subject: 'Jeudi soir',
+      bodyTemplate: 'Bonjour {{customer.firstName}} {{unsubscribeUrl}}',
+    };
+    const input = { ...asked, target: jeudi, ...content };
+    const { campaign } = await createRecipientSelectionDraft({ ...input, recipients: [] });
+    expect(campaign).toMatchObject({ status: 'DRAFT', audienceCount: 0 });
+
+    const one = await client({ consentedAt: now });
+    const resave = { ...input, id: campaign.id, recipients: [one.id], subject: 'Jeudi, la tarte' };
+    const saved = await updateRecipientSelectionDraft({
+      ...resave,
+      expectedUpdatedAt: campaign.updatedAt,
+    });
+    expect(saved.campaign.audienceCount).toBe(1);
+    await expect(readRecipientSelectionDraft(restaurantId, campaign.id)).resolves.toMatchObject({
+      subject: 'Jeudi, la tarte',
+      recipients: [one.id],
+    });
+    await expect(
+      updateRecipientSelectionDraft({ ...resave, expectedUpdatedAt: campaign.updatedAt }),
+    ).rejects.toMatchObject({ code: 'CAMPAIGN_CHANGED' });
+    const other = await restaurant();
+    await expect(readRecipientSelectionDraft(other, campaign.id)).resolves.toBeNull();
+    await expect(
+      updateRecipientSelectionDraft({
+        ...resave,
+        restaurantId: other,
+        expectedUpdatedAt: saved.campaign.updatedAt,
+      }),
+    ).rejects.toMatchObject({ code: 'CAMPAIGN_NOT_FOUND' });
   });
 });

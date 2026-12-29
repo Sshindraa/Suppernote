@@ -5,7 +5,7 @@
  */
 import type { HouseMail } from '@suppernote/shared';
 import { randomInt } from 'node:crypto';
-import type { MarketingCampaign } from '@prisma/client';
+import { Prisma, type MarketingCampaign } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import {
   addDaysToDateKey,
@@ -28,6 +28,8 @@ import {
   buildAudience,
   createMarketingCampaign,
   readRemainingDailyEmailBudget,
+  RESUMED_FROM,
+  validateMarketingTemplate,
   type CampaignChannelCode,
 } from './marketing-campaign.service';
 import {
@@ -437,6 +439,24 @@ async function prepare(input: SelectionInput) {
       advice = advise(knowledge === 'SUFFISANTE' ? 'NOBODY_LATE' : 'NOT_ENOUGH_HISTORY');
     } else advice = advise('NOBODY_LEFT');
   }
+  // Une prochaine date possible après le service annoncé n'aide pas : le dire pour ce service.
+  if (
+    advice?.code === 'ALL_SOLICITED' &&
+    input.target &&
+    loaded.freeAgainAt &&
+    loaded.freeAgainAt >= serviceWindow(input.target.date, input.target.service, timeZone).start
+  ) {
+    const who = input.goal === 'group' ? 'de ce groupe ' : '';
+    const meal = input.target.service === 'midi' ? 'midi' : 'soir';
+    const day = dayLabel(
+      serviceWindow(input.target.date, input.target.service, timeZone).start,
+      timeZone,
+    );
+    advice = {
+      ...advice,
+      message: `Aucun client ${who}ne peut recevoir cette invitation avant ${day} ${meal}.`,
+    };
+  }
   // Pour un groupe choisi, « personne » parle de ce groupe, pas de toute la clientèle.
   if (input.goal === 'group' && advice?.code === 'NO_CONTACT') {
     advice = {
@@ -556,30 +576,33 @@ export async function listRecipientPeople(
   };
 }
 
+type DraftInput = SelectionInput & {
+  recipients: string[];
+  name: string;
+  objective: string;
+  subject?: string | null;
+  bodyTemplate: string;
+  scheduledAt?: Date | null;
+  timezone?: string;
+  photo?: string;
+  house?: HouseMail & { logo?: string };
+  createdBy?: string;
+};
+
 /**
- * Brouillon pour les clients que le gérant a vus et gardés. La sélection est recalculée : elle peut
- * en retirer (réservé ou invité entre-temps), jamais en ajouter.
+ * Les membres d'un brouillon. La sélection est recalculée : elle peut retirer des clients (réservés
+ * ou invités entre-temps), jamais en ajouter. Sans aucun destinataire demandé, le travail se garde
+ * quand même : le départ reste refusé tant que la liste est vide.
  */
-export async function createRecipientSelectionDraft(
-  input: SelectionInput & {
-    recipients: string[];
-    name: string;
-    objective: string;
-    subject?: string | null;
-    bodyTemplate: string;
-    scheduledAt?: Date | null;
-    timezone?: string;
-    photo?: string;
-    house?: HouseMail & { logo?: string };
-    createdBy?: string;
-  },
-): Promise<{ campaign: MarketingCampaign; dropped: number }> {
+async function draftMembers(input: DraftInput) {
   const { picks, advice, snapshots, segmentKey } = await prepare(input);
-  if (BLOCKING_ADVICE.has(advice.code)) throw new SelectionRefusedError(advice);
   const asked = new Set(input.recipients);
   const selected = picks.filter((pick) => asked.has(pick.id));
-  if (selected.length === 0) {
-    throw new SelectionRefusedError(advice.send ? advise('NOBODY_LEFT') : advice);
+  if (asked.size > 0) {
+    if (BLOCKING_ADVICE.has(advice.code)) throw new SelectionRefusedError(advice);
+    if (selected.length === 0) {
+      throw new SelectionRefusedError(advice.send ? advise('NOBODY_LEFT') : advice);
+    }
   }
   const seed = randomInt(0x7fffffff);
   const holdout = drawHoldout(
@@ -587,30 +610,40 @@ export async function createRecipientSelectionDraft(
     holdoutSize(input.goal, selected.length),
     seed,
   );
+  const members = selected.map((pick) => {
+    const member = snapshots.get(pick.id)!;
+    return {
+      customerId: pick.id,
+      inclusionReason: holdout.has(pick.id) ? HOLDOUT_INCLUSION_REASON : member.inclusionReason,
+      snapshot: {
+        ...member.snapshot,
+        modelVersion: SELECTION_VERSION,
+        selectionGoal: input.goal,
+        // Le départ applique la même règle que l'aperçu pour ce groupe.
+        ...(segmentKey && { segmentKey }),
+        ...(input.goal === 'group' && { selectionSegmentId: input.segmentId }),
+        group: pick.group,
+        fact: pick.fact,
+        recommended: pick.recommended,
+        ...(input.goal === 'service' && { tier: pick.tier, holdoutSeed: seed }),
+      },
+    };
+  });
+  return { members, dropped: asked.size - selected.length };
+}
+
+/** Brouillon pour les clients que le gérant a vus et gardés. */
+export async function createRecipientSelectionDraft(
+  input: DraftInput,
+): Promise<{ campaign: MarketingCampaign; dropped: number }> {
+  const { members, dropped } = await draftMembers(input);
   const window = input.target && serviceWindow(input.target.date, input.target.service);
   const campaign = await createMarketingCampaign({
     restaurantId: input.restaurantId,
     name: input.name,
     objective: input.objective,
     channel: input.channel,
-    members: selected.map((pick) => {
-      const member = snapshots.get(pick.id)!;
-      return {
-        customerId: pick.id,
-        inclusionReason: holdout.has(pick.id) ? HOLDOUT_INCLUSION_REASON : member.inclusionReason,
-        snapshot: {
-          ...member.snapshot,
-          modelVersion: SELECTION_VERSION,
-          selectionGoal: input.goal,
-          // Le départ applique la même règle que l'aperçu pour ce groupe.
-          ...(segmentKey && { segmentKey }),
-          group: pick.group,
-          fact: pick.fact,
-          recommended: pick.recommended,
-          ...(input.goal === 'service' && { tier: pick.tier, holdoutSeed: seed }),
-        },
-      };
-    }),
+    members,
     targetServiceStart: window?.start,
     targetServiceEnd: window?.end,
     subject: input.subject,
@@ -621,5 +654,100 @@ export async function createRecipientSelectionDraft(
     house: input.house,
     createdBy: input.createdBy,
   });
-  return { campaign, dropped: asked.size - selected.length };
+  return { campaign, dropped };
+}
+
+/** Ce qu'il faut pour reprendre une annonce là où elle a été laissée. */
+export async function readRecipientSelectionDraft(restaurantId: string, id: string) {
+  const campaign = await db.marketingCampaign.findFirst({
+    where: { id, restaurantId },
+    include: { visual: true, audienceMembers: { select: { customerId: true, snapshot: true } } },
+  });
+  if (!campaign) return null;
+  const chosen = campaign.audienceMembers[0]?.snapshot as Prisma.JsonObject | undefined;
+  return {
+    id: campaign.id,
+    status: campaign.status,
+    subject: campaign.subject,
+    bodyTemplate: campaign.bodyTemplate,
+    targetServiceStart: campaign.targetServiceStart,
+    updatedAt: campaign.updatedAt,
+    photo: campaign.visual?.photoDataUrl ?? null,
+    house: campaign.visual?.house ?? null,
+    segmentId: (chosen?.selectionSegmentId as string | undefined) ?? null,
+    recipients: campaign.audienceMembers.map((member) => member.customerId),
+  };
+}
+
+export class DraftConflictError extends Error {
+  constructor(readonly code: 'CAMPAIGN_NOT_FOUND' | 'CAMPAIGN_NOT_EDITABLE' | 'CAMPAIGN_CHANGED') {
+    super(code);
+  }
+}
+
+/**
+ * Réenregistre un brouillon. `expectedUpdatedAt` : deux appareils ouverts sur la même annonce ne
+ * s'écrasent pas en silence, le second est prévenu.
+ */
+export async function updateRecipientSelectionDraft(
+  input: DraftInput & { id: string; expectedUpdatedAt: Date },
+): Promise<{ campaign: MarketingCampaign; dropped: number }> {
+  const owned = { id: input.id, restaurantId: input.restaurantId };
+  const existing = await db.marketingCampaign.findFirst({
+    where: owned,
+    select: {
+      status: true,
+      audienceMembers: { select: { snapshot: true }, take: 1 },
+      _count: { select: { messages: true } },
+    },
+  });
+  if (!existing) throw new DraftConflictError('CAMPAIGN_NOT_FOUND');
+  const first = existing.audienceMembers[0]?.snapshot as Prisma.JsonObject | undefined;
+  // La liste d'une reprise écarte les personnes peut-être déjà jointes : elle ne se refait pas.
+  if (existing.status !== 'DRAFT' || existing._count.messages > 0 || first?.[RESUMED_FROM]) {
+    throw new DraftConflictError('CAMPAIGN_NOT_EDITABLE');
+  }
+  const content = validateMarketingTemplate(input);
+  const { members, dropped } = await draftMembers(input);
+  const window = input.target && serviceWindow(input.target.date, input.target.service);
+  const now = new Date();
+  const campaign = await db.$transaction(async (tx) => {
+    const { count } = await tx.marketingCampaign.updateMany({
+      where: { ...owned, status: 'DRAFT', updatedAt: input.expectedUpdatedAt },
+      data: {
+        name: input.name,
+        subject: content.subject,
+        bodyTemplate: content.bodyTemplate,
+        targetServiceStart: window?.start ?? null,
+        targetServiceEnd: window?.end ?? null,
+        audienceCount: members.filter(
+          (member) => member.inclusionReason !== HOLDOUT_INCLUSION_REASON,
+        ).length,
+        lastErrorCode: null,
+        updatedAt: now,
+      },
+    });
+    if (!count) throw new DraftConflictError('CAMPAIGN_CHANGED');
+    await tx.campaignAudienceMember.deleteMany({ where: { campaignId: input.id } });
+    if (members.length) {
+      await tx.campaignAudienceMember.createMany({
+        data: members.map((member) => ({
+          campaignId: input.id,
+          customerId: member.customerId,
+          audienceVersion: 1,
+          inclusionReason: member.inclusionReason,
+          snapshot: member.snapshot as Prisma.InputJsonValue,
+          capturedAt: now,
+        })),
+      });
+    }
+    const visual = { photoDataUrl: input.photo ?? null, house: input.house ?? Prisma.DbNull };
+    await tx.marketingCampaignVisual.upsert({
+      where: { campaignId: input.id },
+      create: { campaignId: input.id, ...visual },
+      update: visual,
+    });
+    return tx.marketingCampaign.findUniqueOrThrow({ where: { id: input.id } });
+  });
+  return { campaign, dropped };
 }

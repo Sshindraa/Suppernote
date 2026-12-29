@@ -11,8 +11,11 @@ import {
 import { houseSchema, photoDataUrl } from './marketing-email';
 import { INTEREST, type GroupKey } from './recipient-selection';
 import {
+  DraftConflictError,
   SelectionRefusedError,
   createRecipientSelectionDraft,
+  readRecipientSelectionDraft,
+  updateRecipientSelectionDraft,
   listRecipientPeople,
   previewRecipientSelection,
 } from './recipient-selection.service';
@@ -42,7 +45,8 @@ const PeopleSchema = SelectionSchema.extend({
 
 const DraftSchema = SelectionSchema.extend({
   /** Les clients vus et gardés par le gérant : le brouillon ne peut en contenir d'autres. */
-  recipients: z.array(Id).min(1).max(MAX_CAMPAIGN_AUDIENCE),
+  // Vide : le gérant garde son annonce avant d'avoir un public ; rien ne pourra partir.
+  recipients: z.array(Id).max(MAX_CAMPAIGN_AUDIENCE),
   name: z.string().trim().min(1).max(100),
   objective: z.string().trim().min(1).max(120),
   subject: z.string().trim().min(1).max(200).nullable().optional(),
@@ -52,6 +56,31 @@ const DraftSchema = SelectionSchema.extend({
   photo: photoDataUrl.optional(),
   house: houseSchema.optional(),
 });
+
+const ResaveSchema = DraftSchema.extend({ expectedUpdatedAt: z.coerce.date() });
+const Params = z.object({ id: Id });
+
+const RESAVE_PROBLEMS = {
+  CAMPAIGN_NOT_FOUND: [404, 'Cette annonce n’existe plus.'],
+  CAMPAIGN_NOT_EDITABLE: [409, 'Cette annonce ne peut plus être modifiée ici.'],
+  CAMPAIGN_CHANGED: [
+    409,
+    'Cette annonce a été modifiée sur un autre écran. Rouvrez-la avant d’enregistrer.',
+  ],
+} as const;
+
+/** Ce qui ne va pas dans un brouillon, avant de toucher à la base. */
+function draftProblem(body: z.infer<typeof DraftSchema>): string | null {
+  if ((body.photo || body.house) && body.channel !== 'EMAIL') {
+    return 'La photo et l’habillage partent par e-mail uniquement.';
+  }
+  try {
+    validateMarketingTemplate(body);
+    return null;
+  } catch {
+    return 'Vérifiez l’objet et le texte de votre message.';
+  }
+}
 
 /**
  * Destinataires préparés pour une campagne demandée par le gérant. Des POST : l'équipe de service et
@@ -82,20 +111,8 @@ export async function recipientSelectionRoutes(app: FastifyInstance) {
 
   app.post('/marketing/recipients/draft', { preHandler }, async (request, reply) => {
     const body = DraftSchema.refine(complete, incomplete).parse(request.body);
-    if ((body.photo || body.house) && body.channel !== 'EMAIL') {
-      return reply.status(400).send({
-        error: 'INVALID_CAMPAIGN',
-        message: 'La photo et l’habillage partent par e-mail uniquement.',
-      });
-    }
-    try {
-      validateMarketingTemplate(body);
-    } catch {
-      return reply.status(400).send({
-        error: 'INVALID_CAMPAIGN',
-        message: 'Vérifiez l’objet et le texte de votre message.',
-      });
-    }
+    const problem = draftProblem(body);
+    if (problem) return reply.status(400).send({ error: 'INVALID_CAMPAIGN', message: problem });
     try {
       const { campaign, dropped } = await createRecipientSelectionDraft({
         ...body,
@@ -109,11 +126,53 @@ export async function recipientSelectionRoutes(app: FastifyInstance) {
           status: campaign.status,
           audienceCount: campaign.audienceCount,
           dropped,
+          updatedAt: campaign.updatedAt,
           targetServiceStart: campaign.targetServiceStart,
           targetServiceEnd: campaign.targetServiceEnd,
         },
       });
     } catch (error) {
+      if (error instanceof SelectionRefusedError) {
+        return reply
+          .status(409)
+          .send({ error: `SELECTION_${error.advice.code}`, message: error.advice.message });
+      }
+      if (tooLarge(error)) return reply.status(413).send({ error: 'AUDIENCE_TOO_LARGE' });
+      throw error;
+    }
+  });
+
+  app.get('/marketing/recipients/draft/:id', { preHandler }, async (request, reply) => {
+    const { id } = Params.parse(request.params);
+    const data = await readRecipientSelectionDraft(request.restaurantId!, id);
+    if (!data) return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });
+    return reply.send({ data });
+  });
+
+  app.put('/marketing/recipients/draft/:id', { preHandler }, async (request, reply) => {
+    const { id } = Params.parse(request.params);
+    const body = ResaveSchema.refine(complete, incomplete).parse(request.body);
+    const problem = draftProblem(body);
+    if (problem) return reply.status(400).send({ error: 'INVALID_CAMPAIGN', message: problem });
+    try {
+      const { campaign, dropped } = await updateRecipientSelectionDraft({
+        ...body,
+        id,
+        restaurantId: request.restaurantId!,
+      });
+      return reply.send({
+        data: {
+          id: campaign.id,
+          audienceCount: campaign.audienceCount,
+          dropped,
+          updatedAt: campaign.updatedAt,
+        },
+      });
+    } catch (error) {
+      if (error instanceof DraftConflictError) {
+        const [status, message] = RESAVE_PROBLEMS[error.code];
+        return reply.status(status).send({ error: error.code, message });
+      }
       if (error instanceof SelectionRefusedError) {
         return reply
           .status(409)

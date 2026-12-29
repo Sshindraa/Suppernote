@@ -15,6 +15,10 @@
  *
  * - GLOBAL — 100 req/min/IP. Default for anonymous traffic (no Clerk session).
  *
+ * - DEMO_STAGING — 600 req/min/IP, only when DEMO_STAGING=1 and DEMO_RESTAURANT_ID are set (the
+ *   password-protected demo site, where every screen calls the API without a session). Routes with
+ *   their own budget keep it.
+ *
  * - PROVIDER_WEBHOOK — 600 req/min/IP. Callbacks authenticated by signature
  *   (Telnyx voice/SMS/WhatsApp, Stripe billing and reservation payments). A
  *   legitimate burst must never be answered with 429: a throttled callback
@@ -46,6 +50,8 @@
 export const RATE_LIMIT_WINDOW = '1 minute';
 
 export const RATE_LIMIT_GLOBAL_MAX = 100;
+
+export const RATE_LIMIT_DEMO_STAGING_MAX = 600;
 
 export const RATE_LIMIT_USER_READ_MAX = 600;
 

@@ -157,6 +157,13 @@ function Announce() {
     get<{ data: Saved }>(`marketing/recipients/draft/${encodeURIComponent(id)}`)
       .then(({ data }) => {
         if (!current) return;
+        // Une reprise se modifie dans le composeur : ici, rien ne pourrait être enregistré.
+        if (data.elsewhere) {
+          window.location.replace(
+            `/dashboard/marketing/campaigns/new?id=${encodeURIComponent(data.id)}`,
+          );
+          return;
+        }
         // Des retouches faites ici et pas encore enregistrées valent sur la version lue.
         const mine = kept?.draft?.id === id ? kept : undefined;
         setDraft(data);

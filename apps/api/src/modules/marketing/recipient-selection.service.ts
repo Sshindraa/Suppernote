@@ -672,6 +672,8 @@ export async function readRecipientSelectionDraft(restaurantId: string, id: stri
   return {
     id: campaign.id,
     status: campaign.status,
+    /** La liste d'une reprise et un habillage versionné ne se refont pas dans « Annoncer un plat ». */
+    elsewhere: !rewritable(chosen, campaign.visual?.house),
     subject: campaign.subject,
     bodyTemplate: campaign.bodyTemplate,
     targetServiceStart: campaign.targetServiceStart,
@@ -681,6 +683,12 @@ export async function readRecipientSelectionDraft(restaurantId: string, id: stri
     segmentId: (chosen?.selectionSegmentId as string | undefined) ?? null,
     recipients: campaign.audienceMembers.map((member) => member.customerId),
   };
+}
+
+// La liste d'une reprise écarte les personnes peut-être déjà jointes ; un habillage versionné porte
+// des champs que cet écran ne sait pas reconstruire.
+function rewritable(first: Prisma.JsonObject | undefined, house: Prisma.JsonValue | undefined) {
+  return !first?.[RESUMED_FROM] && (house as Prisma.JsonObject | null | undefined)?.v === undefined;
 }
 
 export class DraftConflictError extends Error {
@@ -708,14 +716,10 @@ export async function updateRecipientSelectionDraft(
   });
   if (!existing) throw new DraftConflictError('CAMPAIGN_NOT_FOUND');
   const first = existing.audienceMembers[0]?.snapshot as Prisma.JsonObject | undefined;
-  // La liste d'une reprise écarte les personnes peut-être déjà jointes : elle ne se refait pas.
-  // Un habillage versionné porte des champs que cet écran ne sait pas reconstruire.
-  const versioned = (existing.visual?.house as Prisma.JsonObject | null | undefined)?.v;
   if (
     !['DRAFT', 'READY'].includes(existing.status) ||
     existing._count.messages > 0 ||
-    first?.[RESUMED_FROM] ||
-    versioned !== undefined
+    !rewritable(first, existing.visual?.house)
   ) {
     throw new DraftConflictError('CAMPAIGN_NOT_EDITABLE');
   }

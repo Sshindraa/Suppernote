@@ -304,4 +304,28 @@ describeIntegration('clôture du service — PostgreSQL', () => {
     expect(await noShow).toBeInstanceOf(PresenceAttestedError);
     expect(await state(row.id)).toBe('CONFIRMED');
   });
+
+  it('équipe : effacer « Venu » puis « Pas venu » ne contourne pas la correction du responsable', async () => {
+    const { id, book, say, state } = await house();
+    const row = await book();
+    await say(row.id, 'came');
+    await say(row.id, 'clear', 'came');
+    await expect(say(row.id, 'no_show')).rejects.toBeInstanceOf(PresenceAttestedError);
+    await expect(
+      ReservationService.update(row.id, id, { status: 'NO_SHOW' }, 'staff:team'),
+    ).rejects.toBeInstanceOf(PresenceAttestedError);
+    expect(await state(row.id)).toBe('CONFIRMED');
+    await close.answer({
+      restaurantId: id,
+      reservationId: row.id,
+      answer: 'no_show',
+      startsAt: row.startsAt!,
+      partySize: row.partySize,
+      previous: null,
+      actor: 'staff:manager',
+      contradictsPresence: true,
+      now,
+    });
+    expect(await state(row.id)).toBe('NO_SHOW');
+  });
 });

@@ -1,4 +1,4 @@
-import { PresenceAttestedError } from '../../shared/reservations/attendance';
+import { mayContradictPresence, PresenceAttestedError } from '../../shared/reservations/attendance';
 import { FastifyInstance, FastifyReply } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -518,6 +518,11 @@ export async function reservationRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const { expected, contradictsPresence } = NoShowReservationSchema.parse(req.body);
     const restaurantId = req.restaurantId!;
+    if (contradictsPresence && !mayContradictPresence(req.siteRole)) {
+      return reply
+        .status(403)
+        .send({ error: 'Seul un responsable peut corriger une venue.', code: 'ROLE_FORBIDDEN' });
+    }
     const known = await db.reservation.findFirst({
       where: { id, restaurantId },
       select: { id: true },

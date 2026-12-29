@@ -10,3 +10,8 @@ export class PresenceAttestedError extends Error {
     this.name = 'PresenceAttestedError';
   }
 }
+
+/** Seul un responsable déclare absent un client dont la venue a été attestée. */
+export function mayContradictPresence(role: string | undefined): boolean {
+  return role === 'OWNER' || role === 'MANAGER' || role === 'ORG_MEMBER';
+}

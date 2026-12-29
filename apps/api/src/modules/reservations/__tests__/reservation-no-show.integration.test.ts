@@ -6,12 +6,13 @@ vi.mock('../../../plugins/clerk', () => ({
   requireOrg:
     () =>
     async (
-      req: { headers: Record<string, unknown>; restaurantId?: string },
+      req: { headers: Record<string, unknown>; restaurantId?: string; siteRole?: string },
       reply: { status: (code: number) => { send: (body: unknown) => unknown } },
     ) => {
       const restaurantId = req.headers['x-test-restaurant'];
       if (typeof restaurantId !== 'string') return reply.status(403).send({ error: 'Forbidden' });
       req.restaurantId = restaurantId;
+      req.siteRole = String(req.headers['x-test-role'] ?? 'OWNER');
     },
 }));
 import { db } from '../../../shared/db/client';
@@ -60,11 +61,17 @@ describe.skipIf(!enabled)('absence avec précondition sur PostgreSQL', () => {
     return row.id;
   }
 
-  const send = (method: 'PATCH' | 'POST', url: string, body: unknown, tenant = restaurantId) =>
+  const send = (
+    method: 'PATCH' | 'POST',
+    url: string,
+    body: unknown,
+    tenant = restaurantId,
+    role = 'OWNER',
+  ) =>
     app.inject({
       method,
       url,
-      headers: { 'x-test-restaurant': tenant },
+      headers: { 'x-test-restaurant': tenant, 'x-test-role': role },
       payload: body as Record<string, unknown>,
     });
   const noShow = (id: string, expected: unknown, tenant?: string) =>
@@ -131,6 +138,24 @@ describe.skipIf(!enabled)('absence avec précondition sur PostgreSQL', () => {
     });
     expect(forced.statusCode).toBe(200);
     expect(await stateOf(id)).toBe('NO_SHOW');
+  });
+
+  it('STAFF et lecture seule ne forcent jamais une absence', async () => {
+    const id = await booking();
+    for (const role of ['STAFF', 'READ_ONLY']) {
+      const res = await send(
+        'POST',
+        `/reservations/${id}/no-show`,
+        {
+          expected: read,
+          contradictsPresence: true,
+        },
+        restaurantId,
+        role,
+      );
+      expect(res.statusCode).toBe(403);
+    }
+    expect(await stateOf(id)).toBe('CONFIRMED');
   });
 
   it('installée entre-temps : la route dédiée refuse sans rien écrire', async () => {

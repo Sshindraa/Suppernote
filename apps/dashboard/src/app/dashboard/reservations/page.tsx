@@ -689,7 +689,11 @@ export default function ReservationsPage() {
       setAllDateReservations(apply);
     } catch (err: unknown) {
       if (scopeRef.current !== startedScope) return;
-      if (offerPresenceCorrection(err, customerName, () => markNoShow(reservation, true))) {
+      if (
+        offerPresenceCorrection(err, customerName, activeSite?.role, () =>
+          markNoShow(reservation, true),
+        )
+      ) {
         await reloadShown(startedScope);
         return;
       }

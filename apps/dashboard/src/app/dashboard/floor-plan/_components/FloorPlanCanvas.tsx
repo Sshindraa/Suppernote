@@ -4442,14 +4442,14 @@ export function FloorPlanCanvas({
         await loadReservations({ force: true });
       } catch (err) {
         const who = reservation.customerName || 'Client';
-        if (offerPresenceCorrection(err, who, () => send(reservation, true))) {
+        if (offerPresenceCorrection(err, who, activeSite?.role, () => send(reservation, true))) {
           await loadReservations({ force: true });
           return;
         }
         toast.error(getErrorMessage(err, 'L’absence n’a pas été enregistrée'));
       }
     },
-    [loadReservations],
+    [activeSite?.role, loadReservations],
   );
 
   // Même fenêtre « Annuler » que la libération : une absence ne se corrige pas depuis la salle.

@@ -172,6 +172,7 @@ export function ServiceClose({
   const save = () =>
     run(async () => {
       let changed = 0;
+      let reserved = 0;
       for (const item of staged) {
         try {
           await answer(item, choiceOf(item)!);
@@ -181,9 +182,13 @@ export function ServiceClose({
             // est sans effet.
             return 'Connexion perdue. Ce qui reste coché n’est pas confirmé : enregistrez à nouveau.';
           }
-          changed += 1;
+          if ((err as { code?: string }).code === 'PRESENCE_ATTESTED') reserved += 1;
+          else changed += 1;
         }
         setChoices(({ [item.id]: _sent, ...rest }) => rest);
+      }
+      if (reserved) {
+        return `${plural(reserved, 'absence n’a', 'absences n’ont')} pas été enregistrée${reserved > 1 ? 's' : ''} : la venue avait été indiquée. Un responsable peut corriger.`;
       }
       return changed
         ? `${plural(changed, 'situation avait', 'situations avaient')} changé sur un autre appareil : rien n’y a été modifié.`

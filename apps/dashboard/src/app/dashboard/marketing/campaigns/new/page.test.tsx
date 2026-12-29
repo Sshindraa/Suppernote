@@ -284,7 +284,7 @@ describe('NewMarketingCampaignPage', () => {
     click('Clients');
     click('Choisir un groupe moi-même');
     const dormant = await screen.findByRole('radio', {
-      name: /Pas revenus depuis plus de 90 jours/,
+      name: /Sans réservation depuis plus de 90 jours/,
     });
     expect(dormant).toBeChecked();
     expect(screen.getByText('Langue renseignée')).not.toBeVisible();

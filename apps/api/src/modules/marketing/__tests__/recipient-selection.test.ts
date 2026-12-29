@@ -76,7 +76,7 @@ describe('sélection des destinataires', () => {
       expect(picks.every((pick) => pick.recommended && pick.group === 'SANS_HISTORIQUE')).toBe(
         true,
       );
-      expect(picks[0]!.fact).toBe('Accepte vos messages, aucune visite connue');
+      expect(picks[0]!.fact).toBe('Accepte vos messages, aucune réservation connue');
     });
 
     it('un nouveau contact reste invité même quand la maison a un historique riche', () => {

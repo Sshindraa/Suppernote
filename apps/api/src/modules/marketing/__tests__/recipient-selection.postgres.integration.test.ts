@@ -351,7 +351,7 @@ describe.skipIf(!run)('Sélection des destinataires sur PostgreSQL', () => {
     expect(members.map((member) => member.customerId)).toEqual([mine.id]);
     expect(members[0]!.snapshot).toMatchObject({
       group: 'SANS_HISTORIQUE',
-      fact: 'Accepte vos messages, aucune visite connue',
+      fact: 'Accepte vos messages, aucune réservation connue',
     });
     expect(campaign).toMatchObject({ status: 'DRAFT', audienceCount: 1 });
   });

@@ -140,9 +140,13 @@ const mealName = (service: TonightService) => (service === 'midi' ? 'déjeuner' 
 export function groupLabel(key: GroupKey, target?: Occasion['target']): string {
   switch (key) {
     case 'CRENEAU':
-      return target ? `Habitués du ${slotName(target)}` : 'Habitués de ce service';
+      return target
+        ? `Ont réservé plusieurs fois le ${slotName(target)}`
+        : 'Ont réservé ce service';
     case 'MEME_REPAS':
-      return target ? `Habitués du ${mealName(target.service)}` : 'Habitués de ce repas';
+      return target
+        ? `Ont réservé plusieurs fois au ${mealName(target.service)}`
+        : 'Ont réservé ce repas';
     case 'EVENEMENT':
       return 'Déjà inscrits à l’un de vos événements';
     case 'INVITATION':
@@ -150,21 +154,21 @@ export function groupLabel(key: GroupKey, target?: Occasion['target']): string {
     case 'ACTUELS':
       return 'Vos clients actuels';
     case 'RYTHME_ROMPU':
-      return 'Avaient leurs habitudes chez vous';
+      return 'Réservaient régulièrement chez vous';
     case 'PEU_VENUS':
-      return 'Venus une ou deux fois, il y a plus de 6 mois';
+      return 'Une ou deux réservations, il y a plus de 6 mois';
     case 'NOUVEAUX':
       return 'Nouveaux contacts';
     case 'AUTRE_MOMENT':
-      return 'Viennent plutôt à d’autres moments';
+      return 'Réservent plutôt à d’autres moments';
     case 'ELOIGNES':
-      return 'Ne viennent plus comme avant';
+      return 'Ne réservent plus comme avant';
     case 'A_LEUR_RYTHME':
-      return 'Viennent à leur rythme';
+      return 'Réservent à leur rythme';
     case 'TRES_ANCIENS':
-      return 'Pas venus depuis plus de 3 ans';
+      return 'Aucune réservation depuis plus de 3 ans';
     case 'SANS_HISTORIQUE':
-      return 'Aucune visite connue';
+      return 'Aucune réservation connue';
     case 'AU_DELA':
       return 'Plus nombreux que les places à proposer';
     case 'GROUPE_CHOISI':
@@ -307,7 +311,7 @@ function classify(
   if (goal === 'group') {
     return as(
       'GROUPE_CHOISI',
-      last ? visitFact(visits, now) : 'Accepte vos messages, aucune visite connue',
+      last ? visitFact(visits, now) : 'Accepte vos messages, aucune réservation connue',
     );
   }
   if (goal === 'occasion') {
@@ -327,12 +331,12 @@ function classify(
     return consent && daysBetween(consent, now) <= SELECTION_THRESHOLDS.recentConsentDays
       ? as(
           'NOUVEAUX',
-          `Accord enregistré ${ago(consent, now)}, aucune visite connue`,
+          `Accord enregistré ${ago(consent, now)}, aucune réservation connue`,
           consent.getTime(),
         )
       : as(
           'SANS_HISTORIQUE',
-          'Accepte vos messages, aucune visite connue',
+          'Accepte vos messages, aucune réservation connue',
           consent?.getTime() ?? 0,
         );
   }

@@ -136,18 +136,18 @@ export function useAudience({ goal, date, meal, channel, selectedId, active, lis
 
 const groups: Record<string, { title: string; detail: string }> = {
   dormant_90d: {
-    title: 'Pas revenus depuis plus de 90 jours',
+    title: 'Sans réservation depuis plus de 90 jours',
     detail: 'Aucune réservation à venir.',
   },
   cancelled_without_return: {
     title: 'Après une annulation',
     detail: 'Au moins une annulation en un an et aucune réservation à venir.',
   },
-  regulars_365d: { title: 'Habitués', detail: 'Au moins 3 visites en un an.' },
+  regulars_365d: { title: 'Habitués', detail: 'Au moins 3 réservations passées en un an.' },
   vip_manual: { title: 'Clients VIP', detail: 'Clients que votre équipe a marqués comme VIP.' },
   first_visit_30d: {
-    title: 'Visiteurs récents',
-    detail: 'Une seule visite ces 30 derniers jours.',
+    title: 'Clients récents',
+    detail: 'Une seule réservation passée ces 30 derniers jours.',
   },
   no_show_365d: { title: 'Réservation non honorée', detail: 'Au moins une absence en un an.' },
   real_spend: {

@@ -34,4 +34,15 @@ docker exec -i "${CONTAINER}" pg_restore \
   --username="${DB_USER}" \
   --dbname="${TARGET_DB}" <"${BACKUP_PATH}"
 
+# Chaque base d'environnement appartient à son rôle applicatif ; la restauration doit le rétablir.
+case "${TARGET_DB}" in
+  sokar) APP_ROLE=sokar_prod ;;
+  sokar_staging) APP_ROLE=sokar_staging_app ;;
+  *) APP_ROLE="" ;;
+esac
+if [ -n "${APP_ROLE}" ]; then
+  docker exec -i "${CONTAINER}" psql -X -v ON_ERROR_STOP=1 -v role="${APP_ROLE}" \
+    -U "${DB_USER}" -d "${TARGET_DB}" <"$(dirname "$0")/apply-db-ownership.sql"
+fi
+
 echo "✅ Dump restauré dans ${TARGET_DB}"

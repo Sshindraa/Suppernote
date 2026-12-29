@@ -211,7 +211,13 @@ describe('nouvelle page Marketing', () => {
         menu: [{ name: 'Plats', dishes: [{ name: 'Gratin', price: '17', description: '' }] }],
       },
     };
-    answers['restaurants/resto-1'] = { name: 'Maison d’essai', onlineReservationsActive: true };
+    answers['restaurants/resto-1'] = {
+      name: 'Maison d’essai',
+      slug: 'maison',
+      publishedAt: '2026-01-01T00:00:00.000Z',
+      agenticOptIn: true,
+      exposureSettings: { connectPublished: true },
+    };
     render(<Atelier />);
 
     expect(await screen.findByText('Quand servez-vous ce plat ?')).toBeInTheDocument();
@@ -556,6 +562,15 @@ describe('prévision : une décision prise garde sa conséquence', () => {
       'marketing/campaigns/prevue/reschedule',
       expect.objectContaining({ scheduledAt: at, dryRun: true }),
     );
+  });
+
+  it('envois fermés : aucun report proposé, le serveur le refuserait', async () => {
+    const answered = upcoming(none, { limit });
+    await show({ data: { ...answered.data, sendsOpen: false } });
+
+    expect(await screen.findByText(/part avant et touche/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Voir un autre créneau' })).toBeNull();
+    expect(screen.getAllByText(/Programmée pour/).length).toBeGreaterThan(0);
   });
 
   it('en lecture seule, la prévision se lit sans proposer d’action', async () => {

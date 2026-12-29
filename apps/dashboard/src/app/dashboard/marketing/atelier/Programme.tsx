@@ -19,6 +19,9 @@ import type { Campaign } from './model';
 /** Les derniers envois visibles sans ouvrir la liste complète. */
 const SENT_SHOWN = 3;
 
+/** Le composeur préfixe ses noms : dans un programme d’annonces, le préfixe ne dit rien. */
+export const shortName = (name: string) => name.replace(/^Annonce · /, '');
+
 export type Ticket = {
   thumbnail: ReactNode;
   date: string;
@@ -84,7 +87,7 @@ export function Programme({
           {thumbnail}
           <span className="min-w-0 flex-1">
             <span className="block text-xs text-muted-foreground">{date}</span>
-            <span className="line-clamp-2 text-sm font-semibold">{campaign.name}</span>
+            <span className="line-clamp-2 text-sm font-semibold">{shortName(campaign.name)}</span>
             {signal && (
               <span className="mt-0.5 flex items-center gap-1.5 text-xs font-medium">
                 <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" />

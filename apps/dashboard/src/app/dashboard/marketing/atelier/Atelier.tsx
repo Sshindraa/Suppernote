@@ -51,11 +51,17 @@ import {
   type Campaign,
   type Question,
 } from './model';
-import { Programme } from './Programme';
+import { Programme, shortName } from './Programme';
 import { Proposal } from './Proposal';
 import { Sheet, type Move, type View } from './Sheet';
 import type { DecisionRef, Kept, StudioReading } from './types';
 
+const shortDay = (date: string) =>
+  new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
 /** Une page d'historique. Les annonces en cours, elles, sont toutes lues. */
 const HISTORY = 20;
 /** Où l'on était avant de partir annoncer, remplir ou composer : on y revient. */
@@ -257,7 +263,8 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
   /** Avant de partir vers un autre écran : on reviendra sur l'annonce affichée. */
   const leave = () => {
     const id = selected ?? '';
-    if (id) window.sessionStorage.setItem(RETURN_KEY, id);
+    // Rien n’était choisi : au retour, l’annonce qu’on vient d’enregistrer doit passer devant.
+    if (id && id !== NEW) window.sessionStorage.setItem(RETURN_KEY, id);
   };
   const go = (href: string) => {
     leave();
@@ -527,8 +534,10 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
       campaign.status === 'SCHEDULED'
         ? engagement?.limit?.options.find((o) => o.code === 'REPORTER')?.at
         : undefined;
+    // Envois fermés, le serveur refuse tout report : on ne propose pas un geste voué à l’échec.
+    const barred = scene && later && reading?.sendsOpen === false;
     const move: Move | undefined =
-      !engagement?.limit || readOnly
+      !engagement?.limit || readOnly || barred
         ? undefined
         : later
           ? { label: 'Voir un autre créneau', run: () => void review(campaign, later) }
@@ -576,8 +585,8 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
       : '';
     return [
       day
-        ? `${campaign.name} · ${day.charAt(0).toUpperCase() + day.slice(1)} ${service!.service}`
-        : campaign.name,
+        ? `${shortName(campaign.name)} · ${day.charAt(0).toUpperCase() + day.slice(1)} ${service!.service}`
+        : shortName(campaign.name),
       campaign.status === 'SCHEDULED' && campaign.scheduledAt
         ? `programmée ${when(campaign.scheduledAt)}`
         : 'brouillon',
@@ -605,7 +614,8 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
     };
     const view: View = {
       status: planned
-        ? `Envoi ${when(planned)}`
+        ? // Envois fermés : une date enregistrée, pas la promesse d’un départ.
+          `${scene && reading?.sendsOpen === false ? 'Programmée pour' : 'Envoi'} ${when(planned)}`
         : campaign.status === 'SENDING'
           ? 'Envoi en cours'
           : campaign.status === 'PAUSED'
@@ -740,7 +750,15 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
               ? `Aussi pour « ${others.map((c) => c.name).join(' » et « ')} ». Les dates d’envoi ne changent pas.`
               : 'La date d’envoi ne change pas.',
           // Chaque annonce concernée, avec son service et son état, avant toute écriture.
-          rows: scene && same.length > 1 ? same.map(announcementRow) : undefined,
+          rows:
+            scene && same.length > 1
+              ? // La programmée d’abord : c’est elle qui partirait avec l’ancien prix.
+                [...same]
+                  .sort(
+                    (a, b) => Number(b.status === 'SCHEDULED') - Number(a.status === 'SCHEDULED'),
+                  )
+                  .map(announcementRow)
+              : undefined,
           diff: changes,
           primary: {
             label: same.length > 1 ? `Passer les ${same.length} à ${to} €` : `Confirmer ${to} €`,
@@ -816,8 +834,9 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
             ? 'Le message cite une date ou un repas qui n’est pas celui du service annoncé.'
             : campaign.channel !== 'EMAIL'
               ? 'L’envoi par ce canal n’est pas encore ouvert : créez l’annonce en e-mail.'
-              : campaign.audienceCount === 0
-                ? 'Aucun destinataire consentant pour le moment : rien à envoyer.'
+              : campaign.audienceCount === 0 && !scene
+                ? // La nouvelle page le dit déjà en tête, sans en deviner la cause.
+                  'Aucun destinataire consentant pour le moment : rien à envoyer.'
                 : incident || undefined,
         heading: incident && sendable(campaign) ? 'Le dernier essai n’a pas abouti' : undefined,
         primary: ended
@@ -991,6 +1010,7 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
     const question = questions.get(c.id);
     const engagement = reading && engagementOf(reading, c.id);
     const sent = c.completedAt && !['PAUSED', 'CANCELLED'].includes(c.status);
+    const service = engagement?.service;
     const made = reading?.results.find((r) => r.id === c.id)?.reservations;
     return sent && made !== undefined
       ? [
@@ -1004,7 +1024,9 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
             ? when(c.scheduledAt)
             : sent
               ? when(c.completedAt!)
-              : 'Sans date',
+              : service
+                ? `Pour ${shortDay(service.date)} ${service.service}`
+                : 'Sans date',
           c.status === 'CANCELLED'
             ? 'Annulée'
             : reading && unverifiedOf(reading, c.id)
@@ -1135,9 +1157,9 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
                 current={current?.id ?? null}
                 onSelect={(id) => (id ? goTo(id) : select(NEW))}
                 proposal={!readOnly && !waiting}
-                compact={Boolean(
-                  current && !['SENT', 'FAILED', 'CANCELLED'].includes(current.status),
-                )}
+                compact={
+                  current ? !['SENT', 'FAILED', 'CANCELLED'].includes(current.status) : !readOnly
+                }
                 status={points}
                 more={
                   more

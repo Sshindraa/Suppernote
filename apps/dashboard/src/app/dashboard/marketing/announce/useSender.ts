@@ -7,8 +7,17 @@ import { useApi } from '@/lib/api';
 type Sender = {
   name?: string;
   formattedAddress?: string | null;
-  onlineReservationsActive?: boolean;
+  slug?: string | null;
+  publishedAt?: string | null;
+  agenticOptIn?: boolean;
+  siteStatus?: string;
+  exposureSettings?: { connectPublished?: boolean } | null;
 };
+
+/** shortcut: la règle de `isPublicConnectPage` (API), recopiée ; à lire du serveur s'il l'expose. */
+const online = (r: Sender) =>
+  Boolean(r.slug && r.publishedAt && r.agenticOptIn && r.exposureSettings?.connectPublished) &&
+  !['ARCHIVED', 'SUSPENDED'].includes(r.siteStatus ?? '');
 
 /** Le nom et l'adresse du pied de l'e-mail, tels que l'API les écrira. */
 export function useSender(fallback?: string) {
@@ -27,6 +36,6 @@ export function useSender(fallback?: string) {
     name: record?.name || activeSite?.name || fallback || 'Votre restaurant',
     formattedAddress: record?.formattedAddress,
     /** `undefined` tant que ce n'est pas lu. */
-    bookable: record?.onlineReservationsActive,
+    bookable: record?.exposureSettings === undefined ? undefined : online(record),
   };
 }

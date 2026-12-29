@@ -5,6 +5,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { shortName } from './Programme';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -75,7 +76,7 @@ export function Sheet({
     >
       {split ? (
         <header className="space-y-1 lg:col-start-2 lg:row-start-1">
-          <h2 className="text-base font-semibold lg:text-xl">{name}</h2>
+          <h2 className="text-base font-semibold lg:text-xl">{shortName(name)}</h2>
           <p className="text-sm text-muted-foreground">
             {view.status} · <span className="tabular-nums">{view.count}</span>
           </p>

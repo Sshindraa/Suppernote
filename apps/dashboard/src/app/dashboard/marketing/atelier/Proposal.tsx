@@ -38,9 +38,9 @@ import { useServiceCheck } from '../campaigns/new/useServiceCheck';
 import { EmailPreview } from './Creation';
 
 const SAMPLE = 'Camille';
-const PREVIEW = 'h-56 sm:h-80 lg:h-[clamp(22rem,calc(100vh-24rem),38rem)]';
+const PREVIEW = 'h-48 sm:h-80 lg:h-[clamp(22rem,calc(100vh-24rem),38rem)]';
 const SHEET =
-  'grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,600px)_minmax(18rem,26rem)] lg:gap-x-10';
+  'grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,600px)_minmax(18rem,26rem)] lg:grid-rows-[auto_1fr] lg:gap-x-10';
 
 /** Une image de la carte, réduite comme à l'envoi ; vide tant qu'elle n'est pas lue. */
 function useEmailImage(src: string | undefined, type: 'jpeg' | 'png') {
@@ -182,7 +182,10 @@ function DishPiece({
         <p className="text-sm text-muted-foreground">
           {work ? 'Saisie en cours sur cet appareil' : 'Un plat de votre carte, rien d’enregistré'}
         </p>
-        <h2 className="text-balance text-xl font-semibold tracking-tight">{dish.name}</h2>
+        {/* Sur téléphone, l’aperçu porte déjà le nom du plat en titre. */}
+        <h2 className="sr-only text-balance text-xl font-semibold tracking-tight lg:not-sr-only">
+          {dish.name}
+        </h2>
       </header>
       <div className="min-w-0 space-y-2 lg:col-start-1 lg:row-span-2 lg:row-start-1">
         <EmailPreview

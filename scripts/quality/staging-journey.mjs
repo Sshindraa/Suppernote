@@ -9,7 +9,8 @@
  * Usage : node scripts/quality/staging-journey.mjs
  * Variables : JOURNEY_API_URL (défaut https://api-staging.suppernote.com),
  *             JOURNEY_SITE_URL (défaut https://staging.suppernote.com),
- *             JOURNEY_RESTAURANT_SLUG (défaut chez-suppernote-demo).
+ *             JOURNEY_RESTAURANT_SLUG (défaut chez-suppernote-demo),
+ *             STAGING_BASIC_PASSWORD (accès protégé, voir docs/runbooks/staging.md).
  */
 
 const API = (process.env.JOURNEY_API_URL ?? 'https://api-staging.suppernote.com').replace(
@@ -19,6 +20,10 @@ const API = (process.env.JOURNEY_API_URL ?? 'https://api-staging.suppernote.com'
 const SITE = (process.env.JOURNEY_SITE_URL ?? 'https://staging.suppernote.com').replace(/\/+$/, '');
 const SLUG = process.env.JOURNEY_RESTAURANT_SLUG ?? 'chez-suppernote-demo';
 const TIMEOUT_MS = 15_000;
+const PASSWORD = process.env.STAGING_BASIC_PASSWORD;
+const ACCESS = PASSWORD
+  ? { authorization: `Basic ${Buffer.from(`suppernote:${PASSWORD}`).toString('base64')}` }
+  : {};
 
 const results = [];
 
@@ -131,7 +136,7 @@ await step('Créneau gardé (expire seul, aucune réservation créée)', async (
 });
 
 await step('Facturation Stripe active (statut lisible)', async () => {
-  const { status, body } = await call(`${API}/billing/status`);
+  const { status, body } = await call(`${API}/billing/status`, { headers: ACCESS });
   assert(status === 200, `HTTP ${status} ${JSON.stringify(body)?.slice(0, 160)}`);
   assert(typeof body?.plan === 'string', 'réponse sans formule');
 });
@@ -157,7 +162,10 @@ await step('Serveur MCP protégé et documenté', async () => {
 
 for (const path of ['/', '/pricing', '/assistants-ia', `/restaurant/${SLUG}`]) {
   await step(`Page ${path}`, async () => {
-    const response = await fetch(`${SITE}${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const response = await fetch(`${SITE}${path}`, {
+      headers: ACCESS,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
     assert(response.status === 200, `HTTP ${response.status}`);
   });
 }

@@ -904,9 +904,11 @@ describe('NewMarketingCampaignPage', () => {
     );
     expect(await screen.findByRole('button', { name: 'Envoyer' })).toBeInTheDocument();
     // L'e-mail composé par le serveur remplace la simulation.
-    expect(await screen.findByTitle('Aperçu de l’e-mail')).toHaveAttribute(
-      'srcdoc',
-      expect.stringContaining('<p>Le vrai e-mail</p>'),
+    await waitFor(() =>
+      expect(screen.getByTitle('Aperçu de l’e-mail')).toHaveAttribute(
+        'srcdoc',
+        expect.stringContaining('<p>Le vrai e-mail</p>'),
+      ),
     );
   });
 

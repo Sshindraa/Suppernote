@@ -593,7 +593,7 @@ function ClientInfoBlock({ detail, timeZone }: { detail: CallDetailResponse; tim
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-xs text-muted-foreground">Dernière visite</dt>
+            <dt className="text-xs text-muted-foreground">Dernière réservation</dt>
             <dd className="mt-0.5">
               {client.visitSummary.lastVisitAt
                 ? formatCompactDateTime(client.visitSummary.lastVisitAt, timeZone)

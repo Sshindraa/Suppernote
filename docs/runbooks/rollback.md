@@ -61,6 +61,19 @@ bash scripts/deploy.sh --env prod --confirm-production rollback --with-db-rollba
 
 La migration `20261105020000_customer_visit_cache_revision` ajoute une table, une séquence et un déclencheur sur les réservations. Un rollback des seuls artefacts laisse ce déclencheur actif ; une ancienne API fonctionne avec lui. Avant toute suppression de la table lors d’un rollback de schéma planifié, retirer d’abord le déclencheur `reservation_visit_cache_revision`, puis sa fonction : sinon les écritures de réservations échoueront. Les clés Redis expirent au plus tard après cinq minutes ; changer leur préfixe de version si le format ou les règles de calcul du cache changent.
 
+## Rôles de base de données
+
+Chaque environnement se connecte avec son propre rôle, propriétaire de sa seule base
+(`sokar_prod` pour `sokar`, `sokar_staging_app` pour `sokar_staging`). Le rôle
+d'administration `sokar` n'est utilisé que par `docker exec` (sauvegardes, restaurations).
+
+- `restore-postgres-backup.sh` réapplique la propriété après restauration
+  (`scripts/database/apply-db-ownership.sql`).
+- Ne recopiez jamais une ancienne sauvegarde de `.env`.
+- Après reconstruction complète du volume PostgreSQL, recréez les deux rôles avec de
+  nouveaux mots de passe avant de redémarrer l'API et les workers.
+- Une base neuve exige que l'administrateur crée d'abord l'extension `earthdistance`.
+
 ## Mesure du restore vierge
 
 Le test reproductible se lance depuis le VPS, via le wrapper privilégié (le

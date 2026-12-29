@@ -12,6 +12,7 @@ import {
  */
 export type ServiceCardBadgeKind =
   | 'regular'
+  | 'books_often'
   | 'allergy'
   | 'diet'
   | 'accessibility'
@@ -68,6 +69,7 @@ export interface ServiceCardInput {
     specialOccasion: string | null;
   } | null;
   visitDates: Date[];
+  provenDates?: Date[];
   noShows365d: number;
   preferences: PreferenceForCard[];
   timezone: string;
@@ -87,9 +89,11 @@ export function buildServiceCard(input: ServiceCardInput): ReservationServiceCar
     };
   }
 
-  const lifecycle = computeCustomerLifecycle(input.visitDates, input.now);
+  const lifecycle = computeCustomerLifecycle(input.visitDates, input.now, input.provenDates);
   if (lifecycle.status === 'regular') {
     badges.push({ kind: 'regular', label: 'Habitué', detail: lifecycle.reason });
+  } else if (lifecycle.status === 'books_often') {
+    badges.push({ kind: 'books_often', label: 'Réserve régulièrement', detail: lifecycle.reason });
   }
 
   for (const preference of input.preferences) {
@@ -296,6 +300,7 @@ export async function loadReservationServiceCards(
       specialRequests: reservation.specialRequests,
       customer,
       visitDates: stats?.visitDates ?? [],
+      provenDates: stats?.provenDates,
       noShows365d: stats?.noShows365d ?? 0,
       preferences: customer ? (preferencesByCustomer.get(customer.id) ?? []) : [],
       timezone: restaurant?.timezone ?? 'Europe/Paris',

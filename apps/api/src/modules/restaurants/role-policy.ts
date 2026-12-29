@@ -63,6 +63,8 @@ export const STAFF_RULES: readonly Rule[] = [
   { methods: ['POST'], path: '/restaurants/:id/floor-plan/walk-ins' },
   // « Annuler » : le service ne défait que ses propres installations (`cancelWalkIn`).
   { methods: ['DELETE'], path: '/restaurants/:id/floor-plan/walk-ins/:reservationId' },
+  // Fin de service : dire qui est venu.
+  { methods: ['POST'], path: '/restaurants/:id/floor-plan/close/answers' },
   { path: '/restaurants/:id/floor-plan/reservations', below: true },
   { path: '/restaurants/:id/waiting-list', below: true },
   { path: '/restaurants/:id/service-copilot', below: true },

@@ -2,11 +2,13 @@
  * « Reprendre en brouillon » une invitation arrêtée pour son service. Le gérant relit le message ;
  * rien n'est envoyé ni programmé. Le brouillon ne reprend que les personnes à qui rien n'est parti :
  * ni un message accepté, ni un résultat à vérifier. L'originale ne peut être reprise qu'une fois.
+ * Il garde le service visé, même passé : le lancement attend alors un nouveau service, relu.
  */
 import { MarketingCampaignStatus, type MarketingCampaign, type Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import {
   HOLDOUT_INCLUSION_REASON,
+  RESUMED_FROM,
   STOPPED_SERVICE_CODES,
   TARGET_SERVICE_RESUMED,
   hashActor,
@@ -17,7 +19,7 @@ import { hasServiceEnded } from './service-send-window';
 
 const SUFFIX = ' (reprise)';
 
-/** Service encore à venir : le brouillon le vise toujours, et l'en-tête garde son jour. */
+/** Service encore à venir : l'en-tête garde son jour. */
 function isStillAhead(
   { targetServiceStart: start, targetServiceEnd: end }: MarketingCampaign,
   timezone: string | null | undefined,
@@ -110,10 +112,7 @@ export async function resumeStoppedCampaign(args: {
   ).length;
   if (audienceCount === 0) throw new Error('AUDIENCE_EMPTY');
 
-  // Service encore à venir : mêmes protections que l'original.
-  const { targetServiceStart: start, targetServiceEnd: end } = source;
-  const stillAhead = isStillAhead(source, restaurant?.timezone, now);
-  const carried = visual && carriedVisual(visual, stillAhead);
+  const carried = visual && carriedVisual(visual, isStillAhead(source, restaurant?.timezone, now));
 
   return db.$transaction(async (tx) => {
     const claimed = await tx.marketingCampaign.updateMany({
@@ -145,8 +144,8 @@ export async function resumeStoppedCampaign(args: {
         bodyTemplate: content.bodyTemplate,
         timezone: source.timezone,
         audienceCount,
-        targetServiceStart: stillAhead ? start : null,
-        targetServiceEnd: stillAhead ? end : null,
+        targetServiceStart: source.targetServiceStart,
+        targetServiceEnd: source.targetServiceEnd,
         createdByHash: hashActor(args.createdBy),
         ...(carried && {
           visual: {
@@ -166,7 +165,10 @@ export async function resumeStoppedCampaign(args: {
         customerId: member.customerId,
         audienceVersion: draft.audienceVersion,
         inclusionReason: member.inclusionReason,
-        snapshot: member.snapshot as Prisma.InputJsonValue,
+        snapshot: {
+          ...(member.snapshot as Prisma.JsonObject | null),
+          [RESUMED_FROM]: source.id,
+        },
         capturedAt: member.capturedAt,
       })),
     });

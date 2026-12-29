@@ -1,9 +1,42 @@
 import { MarketingMessageStatus, MarketingConversionType, Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { ACTIVE_RESERVATION_STATES } from '../../shared/reservations/capacity';
-import { HOLDOUT_INCLUSION_REASON, STOPPED_SERVICE_CODES } from './marketing-campaign.service';
+import {
+  HOLDOUT_INCLUSION_REASON,
+  STOPPED_SERVICE_CODES,
+  messageOutcome,
+} from './marketing-campaign.service';
 import { HOLDOUT_MIN_CUSTOMERS } from './fill-service.service';
 import { TIER_PROBABILITY, type FillTier } from './fill-targeting';
+
+/**
+ * Revenu des visites honorées **associées** à une invitation : une association, jamais la preuve
+ * que la campagne a provoqué la vente.
+ */
+export type MarketingRevenueCoverage = {
+  visits: number;
+  pricedVisits: number;
+  /** Tickets de caisse, sinon montant confirmé sur la réservation. `null` : inconnu, pas zéro. */
+  amount: number | null;
+  /** Part encaissée : tickets de caisse seuls, nets des remboursements. `null` sans ticket. */
+  collectedAmount: number | null;
+  status: 'NO_VISIT' | 'NOT_REPORTED' | 'PARTIAL' | 'COMPLETE';
+};
+
+export type DeliveryOutcome =
+  | 'delivered'
+  /** Accepté, le retour du fournisseur peut encore arriver. */
+  | 'awaiting'
+  /** Accepté, aucun retour à attendre : on ignore si le client l'a reçu. */
+  | 'untracked'
+  /** Accepté, puis rejeté par la messagerie du client. */
+  | 'rejected'
+  | 'complained'
+  /** On ignore si le fournisseur l'a pris en charge. */
+  | 'uncertain'
+  | 'refused'
+  | 'excluded'
+  | 'waiting';
 
 export type MarketingCampaignReport = {
   campaign: {
@@ -18,6 +51,8 @@ export type MarketingCampaignReport = {
     captured: number;
     eligible: number;
     excludedBeforeSend: number;
+    /** Pourquoi elles ont été écartées au départ, en clair ; le plus fréquent d'abord. */
+    excludedReasons: Array<{ label: string; count: number }>;
   };
   delivery: {
     pending: number;
@@ -30,13 +65,23 @@ export type MarketingCampaignReport = {
     complained: number;
     clicked: number;
     unsubscribed: number;
+    /** Chaque message une seule fois : la somme est le nombre de messages préparés. */
+    outcomes: Record<DeliveryOutcome, number>;
   };
   attribution: {
     reservationsCreated: number;
+    /** Couverts de ces réservations, chacune comptée une fois. */
+    covers: number;
     visitsHonored: number;
     activeConversions: number;
     estimatedRevenue: number;
     confirmedRevenue: number;
+    /**
+     * Revenu réel des visites honorées, dont les deux champs ci-dessus ne disent pas s'il manque.
+     * Un ticket de caisse rapproché, net des remboursements, sinon le montant confirmé. `amount` est
+     * `null` quand aucune visite n'est chiffrée : ce n'est pas zéro.
+     */
+    revenueCoverage: MarketingRevenueCoverage;
   };
   cost: {
     amount: number | null;
@@ -66,6 +111,10 @@ export function marketingCampaignReportToCsv(report: MarketingCampaignReport): s
     ['audience_captured', report.audience.captured],
     ['audience_eligible', report.audience.eligible],
     ['audience_excluded_before_send', report.audience.excludedBeforeSend],
+    ...report.audience.excludedReasons.map(({ label, count }): [string, number] => [
+      `excluded: ${label}`,
+      count,
+    ]),
     ['delivery_pending', report.delivery.pending],
     ['delivery_accepted', report.delivery.accepted],
     ['delivery_sent', report.delivery.sent],
@@ -83,6 +132,16 @@ export function marketingCampaignReportToCsv(report: MarketingCampaignReport): s
     ['confirmed_revenue_eur', report.attribution.confirmedRevenue],
     ['cost_eur', report.cost.amount],
     ['cost_status', report.cost.status],
+    ['visits_priced', report.attribution.revenueCoverage.pricedVisits],
+    ['visits_priced_revenue_eur', report.attribution.revenueCoverage.amount],
+    ['visits_priced_status', report.attribution.revenueCoverage.status],
+    ['visits_collected_revenue_eur', report.attribution.revenueCoverage.collectedAmount],
+    ['delivery_awaiting_confirmation', report.delivery.outcomes.awaiting],
+    ['delivery_tracking_unavailable', report.delivery.outcomes.untracked],
+    ['delivery_uncertain', report.delivery.outcomes.uncertain],
+    ['delivery_refused', report.delivery.outcomes.refused],
+    ['delivery_waiting', report.delivery.outcomes.waiting],
+    ['reservations_covers', report.attribution.covers],
   ];
   return `\uFEFFmetric,value\n${rows.map(([metric, value]) => `${csvCell(metric)},${csvCell(value)}`).join('\n')}\n`;
 }
@@ -91,6 +150,189 @@ function amount(value: Prisma.Decimal | number | null | undefined): number {
   if (value === null || value === undefined) return 0;
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+const EXCLUSION_LABELS: Record<string, string> = {
+  SOLICITED: 'Déjà contactés récemment',
+  FREQUENCY_CAP: 'Déjà contactés récemment',
+  ALREADY_BOOKED: 'Déjà attendus',
+  BOOKED_NEARBY: 'Attendus à quelques jours près',
+  DUPLICATE: 'Même adresse qu’un autre destinataire',
+  BOOKING_BLOCKED: 'Réservation en ligne bloquée',
+  CUSTOMER_INACTIVE: 'Fiche supprimée ou modifiée',
+  OPTED_OUT: 'Désinscrits ou opposés',
+  OPTED_OUT_REGISTER: 'Désinscrits ou opposés',
+  UNKNOWN: 'Accord non recueilli',
+  NO_LEGACY_CONSENT: 'Accord non recueilli',
+  NO_CONTACT: 'Sans coordonnées',
+  REACTIVATION_NO_LONGER_ELIGIBLE: 'Ne sont plus à relancer',
+  NOT_IN_TEST_ALLOWLIST: 'Hors liste d’essai',
+};
+
+/** shortcut: passé ce délai sans retour, on cesse d'attendre ; à revoir avec les retours réels. */
+const DELIVERY_FEEDBACK_MS = 72 * 3_600_000;
+
+function awaitsFeedback(acceptedAt: Date | null | undefined): boolean {
+  return (
+    !!process.env.RESEND_WEBHOOK_SECRET &&
+    !!acceptedAt &&
+    Date.now() - acceptedAt.getTime() < DELIVERY_FEEDBACK_MS
+  );
+}
+
+function deliveryOutcomes(
+  messages: Array<Parameters<typeof messageOutcome>[0]>,
+  campaignStatus: string,
+): Record<DeliveryOutcome, number> {
+  const counts: Record<DeliveryOutcome, number> = {
+    delivered: 0,
+    awaiting: 0,
+    untracked: 0,
+    rejected: 0,
+    complained: 0,
+    uncertain: 0,
+    refused: 0,
+    excluded: 0,
+    waiting: 0,
+  };
+  for (const message of messages) {
+    const { status } = message;
+    const outcome = messageOutcome(message);
+    if (status === MarketingMessageStatus.DELIVERED) counts.delivered++;
+    else if (status === MarketingMessageStatus.COMPLAINED) counts.complained++;
+    else if (status === MarketingMessageStatus.BOUNCED) counts.rejected++;
+    else if (status === MarketingMessageStatus.CANCELLED) counts.excluded++;
+    else if (outcome === 'accepted') {
+      counts[
+        status === MarketingMessageStatus.FAILED
+          ? 'rejected'
+          : awaitsFeedback(message.acceptedAt)
+            ? 'awaiting'
+            : 'untracked'
+      ]++;
+    } else if (
+      status === MarketingMessageStatus.PENDING ||
+      // Pris par l'envoi en cours ; une fois l'envoi arrêté, on ne sait plus ce qu'il est devenu.
+      (status === MarketingMessageStatus.SENDING && campaignStatus === 'SENDING')
+    ) {
+      counts.waiting++;
+    } else counts[outcome === 'toVerify' ? 'uncertain' : 'refused']++;
+  }
+  return counts;
+}
+
+function excludedReasons(messages: Array<{ status: string; errorCode?: string | null }>) {
+  const counts: Record<string, number> = {};
+  for (const { status, errorCode } of messages) {
+    if (status !== MarketingMessageStatus.CANCELLED) continue;
+    const label = errorCode?.startsWith('SUPPRESSED_')
+      ? 'Désinscrits ou opposés'
+      : (EXCLUSION_LABELS[errorCode ?? ''] ?? 'Autre motif');
+    increment(counts, label);
+  }
+  return Object.entries(counts)
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
+/** Mêmes tickets que le suivi des réservations web (`web-booking-metrics.ts`). */
+const visitRevenueSelect = (restaurantId: string) => ({
+  isTest: true,
+  confirmedRevenue: true,
+  reservationCheckMatches: {
+    where: {
+      restaurantId,
+      status: 'MATCHED',
+      posCheck: { restaurantId, closedAt: { not: null }, currency: 'EUR' },
+    },
+    select: { posCheck: { select: { id: true, total: true, refundedAmount: true } } },
+  },
+});
+
+/**
+ * Revenu unique de toutes les campagnes : chaque réservation et chaque ticket une seule fois.
+ * Ne jamais additionner les rapports de campagne, qui comptent chacun le ticket entier.
+ */
+export async function getMarketingRevenueSummary(args: {
+  restaurantId: string;
+}): Promise<MarketingRevenueCoverage> {
+  const reservations = await db.reservation.findMany({
+    where: {
+      restaurantId: args.restaurantId,
+      marketingConversions: {
+        some: {
+          active: true,
+          conversionType: MarketingConversionType.RESERVATION_HONORED,
+          campaign: { restaurantId: args.restaurantId },
+        },
+      },
+    },
+    select: { id: true, ...visitRevenueSelect(args.restaurantId) },
+  });
+  return revenueCoverage(
+    reservations.map((reservation) => ({
+      customerId: reservation.id,
+      reservationId: reservation.id,
+      conversionType: MarketingConversionType.RESERVATION_HONORED,
+      active: true,
+      reservation,
+    })),
+  );
+}
+
+type VisitRevenue = {
+  isTest?: boolean;
+  confirmedRevenue: Prisma.Decimal | null;
+  reservationCheckMatches?: {
+    posCheck: { id: string; total: Prisma.Decimal; refundedAmount: Prisma.Decimal };
+  }[];
+};
+
+function revenueCoverage(
+  conversions: {
+    customerId: string;
+    reservationId: string | null;
+    conversionType: MarketingConversionType;
+    active: boolean;
+    reservation: VisitRevenue | null;
+  }[],
+): MarketingRevenueCoverage {
+  const visits = new Map<string, VisitRevenue | null>();
+  for (const { active, conversionType, reservationId, customerId, reservation } of conversions) {
+    if (reservation?.isTest) continue;
+    if (active && conversionType === MarketingConversionType.RESERVATION_HONORED) {
+      visits.set(reservationId ?? customerId, reservation);
+    }
+  }
+  // Un ticket partagé par deux visites les chiffre toutes les deux, mais ne compte qu'une fois.
+  const checks = new Map<string, Prisma.Decimal>();
+  let total = new Prisma.Decimal(0);
+  let pricedVisits = 0;
+  for (const visit of visits.values()) {
+    const matches = visit?.reservationCheckMatches ?? [];
+    for (const { posCheck } of matches) {
+      checks.set(posCheck.id, posCheck.total.minus(posCheck.refundedAmount));
+    }
+    const confirmed = matches.length ? null : (visit?.confirmedRevenue ?? null);
+    if (confirmed !== null) total = total.plus(confirmed);
+    if (matches.length || confirmed !== null) pricedVisits++;
+  }
+  let collected = new Prisma.Decimal(0);
+  for (const net of checks.values()) collected = collected.plus(net);
+  total = total.plus(collected);
+  return {
+    visits: visits.size,
+    pricedVisits,
+    amount: pricedVisits ? Number(total.toFixed(2)) : null,
+    collectedAmount: checks.size ? Number(collected.toFixed(2)) : null,
+    status: !visits.size
+      ? 'NO_VISIT'
+      : !pricedVisits
+        ? 'NOT_REPORTED'
+        : pricedVisits < visits.size
+          ? 'PARTIAL'
+          : 'COMPLETE',
+  };
 }
 
 function increment(target: Record<string, number>, key: string): void {
@@ -111,6 +353,36 @@ function isPricedUsage(metadata: unknown, estimatedCost: Prisma.Decimal): boolea
  * conversion rows. The result contains counters only; no contact data leaves
  * this service.
  */
+/** Réservations et couverts associés, pour plusieurs campagnes en une lecture. Même règle que le rapport. */
+export async function getCampaignReservationTotals(
+  restaurantId: string,
+  campaignIds: string[],
+): Promise<Map<string, { reservations: number; covers: number }>> {
+  const conversions = await db.marketingConversion.findMany({
+    where: {
+      campaignId: { in: campaignIds },
+      active: true,
+      conversionType: MarketingConversionType.RESERVATION_CREATED,
+      OR: [{ reservationId: null }, { reservation: { is: { restaurantId } } }],
+    },
+    select: { campaignId: true, reservationId: true, reservation: { select: { partySize: true } } },
+  });
+  const totals = new Map<string, { reservations: number; covers: number }>();
+  const counted = new Set<string>();
+  for (const conversion of conversions) {
+    if (!conversion.campaignId) continue;
+    const total = totals.get(conversion.campaignId) ?? { reservations: 0, covers: 0 };
+    total.reservations++;
+    const key = `${conversion.campaignId}:${conversion.reservationId}`;
+    if (conversion.reservationId && !counted.has(key)) {
+      counted.add(key);
+      total.covers += conversion.reservation?.partySize ?? 0;
+    }
+    totals.set(conversion.campaignId, total);
+  }
+  return totals;
+}
+
 export async function getMarketingCampaignReport(args: {
   restaurantId: string;
   campaignId: string;
@@ -141,7 +413,7 @@ export async function getMarketingCampaignReport(args: {
     }),
     db.campaignMessage.findMany({
       where: { campaignId: campaign.id },
-      select: { id: true, status: true },
+      select: { id: true, status: true, errorCode: true, acceptedAt: true },
     }),
     db.marketingAttributionLink.findMany({
       where: { campaignId: campaign.id },
@@ -157,7 +429,13 @@ export async function getMarketingCampaignReport(args: {
         reservationId: true,
         conversionType: true,
         active: true,
-        reservation: { select: { estimatedRevenue: true, confirmedRevenue: true } },
+        reservation: {
+          select: {
+            estimatedRevenue: true,
+            partySize: true,
+            ...visitRevenueSelect(args.restaurantId),
+          },
+        },
       },
     }),
   ]);
@@ -182,6 +460,7 @@ export async function getMarketingCampaignReport(args: {
   let reservationsCreated = 0;
   let visitsHonored = 0;
   let activeConversions = 0;
+  const coversByReservation = new Map<string, number>();
   let estimatedRevenue = 0;
   let confirmedRevenue = 0;
   const revenueByReservation = new Map<string, { estimated: number; confirmed: number }>();
@@ -192,6 +471,9 @@ export async function getMarketingCampaignReport(args: {
       conversion.conversionType === MarketingConversionType.RESERVATION_CREATED
     ) {
       reservationsCreated++;
+      if (conversion.reservationId) {
+        coversByReservation.set(conversion.reservationId, conversion.reservation?.partySize ?? 0);
+      }
     }
     if (
       conversion.active &&
@@ -279,6 +561,7 @@ export async function getMarketingCampaignReport(args: {
       captured: audience?.length ?? 0,
       eligible: campaign.audienceCount,
       excludedBeforeSend,
+      excludedReasons: excludedReasons(messages ?? []),
     },
     delivery: {
       pending,
@@ -291,13 +574,16 @@ export async function getMarketingCampaignReport(args: {
       complained: statusCounts[MarketingMessageStatus.COMPLAINED] ?? 0,
       clicked,
       unsubscribed,
+      outcomes: deliveryOutcomes(messages ?? [], campaign.status),
     },
     attribution: {
       reservationsCreated,
+      covers: [...coversByReservation.values()].reduce((sum, covers) => sum + covers, 0),
       visitsHonored,
       activeConversions,
       estimatedRevenue: Number(estimatedRevenue.toFixed(2)),
       confirmedRevenue: Number(confirmedRevenue.toFixed(2)),
+      revenueCoverage: revenueCoverage(conversions ?? []),
     },
     cost: {
       amount: pricedUsage > 0 ? Number(usageCost.toFixed(6)) : null,

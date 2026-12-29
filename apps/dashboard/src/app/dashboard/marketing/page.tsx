@@ -1,5 +1,6 @@
 'use client';
 
+import type { staleInvitation } from '@suppernote/shared';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, MoreHorizontal } from 'lucide-react';
@@ -14,12 +15,16 @@ import { StatusBadge, type StatusLevel } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { LaunchCampaignDialog, recipientsLabel } from './LaunchCampaignDialog';
-import { channelChoices } from './offered-channels';
 import { ResumeDialog, type ResumeChanges } from './ResumeDialog';
-import { ServiceFillReport, type ServiceFillReportData } from './ServiceFillReport';
+import { ServiceFillReport } from './ServiceFillReport';
+import { Atelier } from './atelier/Atelier';
+import { useStudioAccess } from './studio-access';
+import { campaignErrorLabel } from './campaign-labels';
+import { AutomationRules, channelLabel, formatDate, type Automation } from './Automations';
+import { CampaignResults, type CampaignReport } from './CampaignResults';
+import { SERVICE_ENDED, serviceEnded } from './campaigns/new/campaign';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,28 +32,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
-type AutomationType = 'AFTER_FIRST_HONORED' | 'DORMANT' | 'BIRTHDAY';
 type MarketingChannel = 'SMS' | 'EMAIL' | 'WHATSAPP';
-
-type AutomationConfig = {
-  bodyTemplate: string;
-  subject: string | null;
-  timezone: string;
-  delayHours?: number;
-  inactiveDays?: number;
-  daysBefore?: number;
-  sendHour?: number;
-};
-
-type Automation = {
-  id: string;
-  type: AutomationType;
-  channel: MarketingChannel;
-  config: AutomationConfig;
-  version: number;
-  enabled: boolean;
-  lastEvaluatedAt: string | null;
-};
 
 type Campaign = {
   id: string;
@@ -59,6 +43,9 @@ type Campaign = {
   subject: string | null;
   bodyTemplate: string;
   targetServiceStart: string | null;
+  targetServiceEnd?: string | null;
+  /** Mentions qui contredisent le service annoncé, jugées par le serveur. */
+  stale?: ReturnType<typeof staleInvitation>;
   audienceCount: number;
   acceptedCount: number;
   deliveredCount: number;
@@ -71,30 +58,6 @@ type Campaign = {
   updatedAt: string;
   /** Présent seulement quand l'envoi a été arrêté à cause de l'heure du service. */
   sendOutcome?: { accepted: number; toVerify: number; notSent: number };
-};
-
-type CampaignReport = {
-  delivery: {
-    pending: number;
-    accepted: number;
-    sent: number;
-    delivered: number;
-    failed: number;
-    cancelled: number;
-    bounced: number;
-    complained: number;
-    clicked: number;
-    unsubscribed: number;
-  };
-  attribution: {
-    reservationsCreated: number;
-    visitsHonored: number;
-    estimatedRevenue: number;
-    confirmedRevenue: number;
-  };
-  cost: { amount: number | string | null; currency: string; status: string };
-  /** Présent seulement pour une campagne de remplissage de service. */
-  serviceFill?: ServiceFillReportData;
 };
 
 type ProviderReadiness = {
@@ -119,93 +82,6 @@ type ProviderReadiness = {
     callbackMissing: string[];
   };
 };
-
-type Draft = {
-  enabled: boolean;
-  channel: MarketingChannel;
-  bodyTemplate: string;
-  subject: string;
-  timezone: string;
-  delayHours: string;
-  inactiveDays: string;
-  daysBefore: string;
-  sendHour: string;
-};
-
-const AUTOMATION_META: Record<AutomationType, { title: string; description: string }> = {
-  AFTER_FIRST_HONORED: {
-    title: 'Après la première visite',
-    description: 'Remerciez un nouveau client après une visite honorée.',
-  },
-  DORMANT: {
-    title: 'Client dormant',
-    description: 'Relancez les clients sans visite récente et sans réservation future.',
-  },
-  BIRTHDAY: {
-    title: 'Anniversaire',
-    description: 'Proposez une attention avant la date anniversaire renseignée.',
-  },
-};
-
-const AUTOMATION_ORDER: AutomationType[] = ['AFTER_FIRST_HONORED', 'DORMANT', 'BIRTHDAY'];
-
-function emptyDraft(type: AutomationType): Draft {
-  return {
-    enabled: false,
-    channel: 'EMAIL',
-    bodyTemplate:
-      type === 'AFTER_FIRST_HONORED'
-        ? 'Merci {{customer.firstName}} pour votre visite. À bientôt, {{restaurant.name}}. {{unsubscribeUrl}}'
-        : type === 'DORMANT'
-          ? 'Bonjour {{customer.firstName}}, vous nous manquez. {{unsubscribeUrl}}'
-          : 'Joyeux anniversaire {{customer.firstName}} ! {{unsubscribeUrl}}',
-    subject:
-      type === 'AFTER_FIRST_HONORED'
-        ? 'Merci pour votre visite'
-        : type === 'DORMANT'
-          ? 'Au plaisir de vous revoir'
-          : 'Joyeux anniversaire',
-    timezone: 'Europe/Paris',
-    delayHours: '24',
-    inactiveDays: '90',
-    daysBefore: '7',
-    sendHour: '10',
-  };
-}
-
-function draftFromAutomation(automation: Automation): Draft {
-  const config = automation.config ?? emptyDraft(automation.type);
-  return {
-    enabled: automation.enabled,
-    channel: automation.channel,
-    bodyTemplate: config.bodyTemplate ?? '',
-    subject: config.subject ?? '',
-    timezone: config.timezone ?? 'Europe/Paris',
-    delayHours: String(config.delayHours ?? 24),
-    inactiveDays: String(config.inactiveDays ?? 90),
-    daysBefore: String(config.daysBefore ?? 7),
-    sendHour: String(config.sendHour ?? 10),
-  };
-}
-
-function formatDate(value: string | null | undefined, timeZone?: string): string {
-  if (!value) return 'Jamais';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone });
-}
-
-function formatEur(value: number | string | null): string {
-  if (value === null) return 'À rapprocher';
-  const numeric = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(numeric)) return 'À rapprocher';
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(numeric);
-}
-
-function channelLabel(channel: MarketingChannel): string {
-  return channel === 'SMS' ? 'SMS' : channel === 'EMAIL' ? 'Email' : 'WhatsApp';
-}
 
 function statusLabel(status: string): string {
   const labels: Record<string, string> = {
@@ -245,23 +121,6 @@ function campaignState(campaign: Campaign): { label: string; level: StatusLevel 
   return { label: statusLabel(campaign.status), level: campaignStatusLevel(campaign.status) };
 }
 
-/** Explication lisible d'un incident de campagne : le code interne ne dit rien au restaurateur. */
-function campaignErrorLabel(code: string): string {
-  const labels: Record<string, string> = {
-    MARKETING_QUEUE_ENQUEUE_UNKNOWN: 'Envoi non démarré, vous pouvez réessayer',
-    STALE_CLAIM_MANUAL_REVIEW: 'Vérification manuelle en cours',
-    LEASE_EXPIRED: 'Envoi interrompu, reprise automatique',
-    WORKER_INTERRUPTED: 'Envoi interrompu, reprise automatique',
-    AUTOMATION_ALREADY_DISPATCHED: 'Campagne déjà envoyée pour cette règle',
-    NO_CONTACT_OR_UNAVAILABLE: 'Aucun destinataire consentant joignable',
-    LEGACY_REACTIVATION_AUDIENCE_EMPTY: 'Aucun destinataire consentant joignable',
-    TARGET_SERVICE_FULL: 'Votre service est complet : les messages restants ne sont pas partis',
-    MARKETING_EMAIL_FROM_MISSING: 'L’envoi d’e-mails n’est pas encore ouvert sur votre compte',
-    MARKETING_DAILY_BUDGET_EXCEEDED: 'Budget d’e-mails du jour atteint : reprogrammez l’envoi',
-  };
-  return labels[code] ?? 'Un incident est survenu';
-}
-
 /** Invitation arrêtée pour son service : jamais relancée, seulement reprise en brouillon. */
 function serviceStop(
   campaign: Campaign,
@@ -276,6 +135,7 @@ function serviceStop(
     TARGET_SERVICE_NO_FLOOR_PLAN:
       'Votre page de réservation ne propose aucun créneau : aucun plan de salle n’est enregistré.',
     TARGET_SERVICE_SEND_INTERRUPTED: 'L’envoi n’a pas pu se terminer après plusieurs essais.',
+    CAMPAIGN_OUTSIDE_HOURS: 'Les campagnes partent entre 8 h et 20 h.',
     TARGET_SERVICE_RESUMED: 'Reprise dans un nouveau brouillon.',
   }[campaign.lastErrorCode ?? ''];
   if (!reason) return null;
@@ -298,105 +158,23 @@ function serviceStop(
   };
 }
 
-/** Statut de coût du rapport ; `null` quand le montant parle de lui-même. */
-function costStatusLabel(status: string): string | null {
-  if (status === 'PARTIAL') return 'partiel';
-  if (status === 'UNPRICED' || status === 'NOT_AVAILABLE') return 'estimation indisponible';
-  return null;
-}
-
-const TIMEZONES: Array<[string, string]> = [
-  ['Europe/Paris', 'Paris (métropole)'],
-  ['Europe/Brussels', 'Bruxelles'],
-  ['Europe/Zurich', 'Zurich'],
-  ['Europe/London', 'Londres'],
-  ['America/Martinique', 'Martinique'],
-  ['America/Guadeloupe', 'Guadeloupe'],
-  ['America/Cayenne', 'Guyane'],
-  ['Indian/Reunion', 'La Réunion'],
-  ['Indian/Mayotte', 'Mayotte'],
-  ['Pacific/Tahiti', 'Polynésie française'],
-  ['Pacific/Noumea', 'Nouvelle-Calédonie'],
-];
-
-type DraftField =
-  | 'bodyTemplate'
-  | 'subject'
-  | 'delayHours'
-  | 'inactiveDays'
-  | 'daysBefore'
-  | 'sendHour';
-type DraftErrors = Partial<Record<DraftField, string>>;
-
-function integerInRange(raw: string, min: number, max: number): boolean {
-  if (!/^\d+$/.test(raw.trim())) return false;
-  const value = Number(raw);
-  return value >= min && value <= max;
-}
-
-/** Contrôle avant l'envoi à l'API : un message en français par champ, jamais un nombre vide envoyé comme 0. */
-function validateDraft(type: AutomationType, draft: Draft): DraftErrors {
-  const errors: DraftErrors = {};
-  if (!draft.bodyTemplate.trim()) {
-    errors.bodyTemplate = 'Écrivez le message à envoyer.';
-  } else if (!draft.bodyTemplate.includes('{{unsubscribeUrl}}')) {
-    errors.bodyTemplate =
-      'Le message doit contenir {{unsubscribeUrl}} : le lien de désinscription est obligatoire.';
-  }
-  if (draft.channel === 'EMAIL' && !draft.subject.trim()) {
-    errors.subject = 'Indiquez un objet pour l’e-mail.';
-  }
-  if (type === 'AFTER_FIRST_HONORED' && !integerInRange(draft.delayHours, 0, 168)) {
-    errors.delayHours = 'Entre 0 et 168 heures.';
-  }
-  if (type === 'DORMANT' && !integerInRange(draft.inactiveDays, 30, 365)) {
-    errors.inactiveDays = 'Entre 30 et 365 jours.';
-  }
-  if (type === 'BIRTHDAY') {
-    if (!integerInRange(draft.daysBefore, 0, 30)) errors.daysBefore = 'Entre 0 et 30 jours.';
-    if (!integerInRange(draft.sendHour, 8, 19)) errors.sendHour = 'Entre 8 et 19 h.';
-  }
-  return errors;
-}
-
-function draftsEqual(left: Draft, right: Draft): boolean {
-  return (Object.keys(left) as Array<keyof Draft>).every((key) => left[key] === right[key]);
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return (
-    <p id={id} className="text-xs font-normal text-destructive">
-      {message}
-    </p>
-  );
-}
-
 function launchable(campaign: Campaign): boolean {
   return campaign.status === 'DRAFT' || campaign.status === 'READY';
 }
 
-export default function MarketingPage() {
-  const { get, put, post, orgId } = useApi();
+function ClassicMarketing() {
+  const { get, post, orgId } = useApi();
   const [automations, setAutomations] = useState<Automation[]>([]);
-  const [drafts, setDrafts] = useState<Record<AutomationType, Draft>>({
-    AFTER_FIRST_HONORED: emptyDraft('AFTER_FIRST_HONORED'),
-    DORMANT: emptyDraft('DORMANT'),
-    BIRTHDAY: emptyDraft('BIRTHDAY'),
-  });
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [reports, setReports] = useState<Record<string, CampaignReport>>({});
   const [providerReadiness, setProviderReadiness] = useState<ProviderReadiness | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<AutomationType | null>(null);
   const [action, setAction] = useState<string | null>(null);
   const [error, setError] = useState('');
   // Le chargement initial a échoué : on n'affiche ni règles par défaut, ni « 0/3 », ni liste vide.
   const [loadError, setLoadError] = useState<{ message: string; lock: FeatureLock | null } | null>(
     null,
   );
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<AutomationType, DraftErrors>>>({});
-  const [editingAutomation, setEditingAutomation] = useState<AutomationType | null>(null);
   const [campaignToLaunch, setCampaignToLaunch] = useState<Campaign | null>(null);
   const [campaignToCancel, setCampaignToCancel] = useState<Campaign | null>(null);
   const [campaignToResume, setCampaignToResume] = useState<Campaign | null>(null);
@@ -431,12 +209,6 @@ export default function MarketingPage() {
         ? automationResponse.data
         : [];
       setAutomations(loadedAutomations);
-      setDrafts((previous) => {
-        const next = { ...previous };
-        for (const automation of loadedAutomations)
-          next[automation.type] = draftFromAutomation(automation);
-        return next;
-      });
       setCampaigns(Array.isArray(campaignResponse.data) ? campaignResponse.data : []);
       const readiness = providerResponse?.data;
       setProviderReadiness(
@@ -455,102 +227,6 @@ export default function MarketingPage() {
   useEffect(() => {
     void load();
   }, [load]);
-
-  function updateDraft(type: AutomationType, patch: Partial<Draft>) {
-    setDrafts((previous) => ({ ...previous, [type]: { ...previous[type], ...patch } }));
-    setFieldErrors((previous) => ({ ...previous, [type]: undefined }));
-  }
-
-  /** Brouillon enregistré (ou valeurs de départ) : sert à repérer les modifications en attente. */
-  function baselineFor(type: AutomationType): Draft {
-    const saved = automations.find((automation) => automation.type === type);
-    return saved ? draftFromAutomation(saved) : emptyDraft(type);
-  }
-
-  const dirtyTypes = AUTOMATION_ORDER.filter(
-    (type) => !draftsEqual(drafts[type], baselineFor(type)),
-  );
-  const hasUnsavedChanges = dirtyTypes.length > 0;
-
-  useEffect(() => {
-    if (!hasUnsavedChanges) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [hasUnsavedChanges]);
-
-  /**
-   * L'interrupteur agit tout de suite : activer enregistre le message affiché, couper repart du dernier
-   * message enregistré, pour toujours pouvoir arrêter une règle.
-   */
-  function toggleAutomation(type: AutomationType, enabled: boolean) {
-    if (enabled && drafts[type].channel !== 'EMAIL') {
-      toast.error(
-        `L’envoi par ${channelLabel(drafts[type].channel)} n’est pas encore ouvert. Passez cette règle en e-mail pour l’activer.`,
-      );
-      return;
-    }
-    void saveAutomation(type, { ...(enabled ? drafts[type] : baselineFor(type)), enabled });
-  }
-
-  async function saveAutomation(type: AutomationType, draft = drafts[type]) {
-    if (loadError) return;
-    const stopping = !draft.enabled && baselineFor(type).enabled;
-    const problems = stopping ? {} : validateDraft(type, draft);
-    setError('');
-    setFieldErrors((previous) => ({ ...previous, [type]: problems }));
-    if (Object.keys(problems).length > 0) {
-      setEditingAutomation(type);
-      return;
-    }
-    setSaving(type);
-    const config: Record<string, unknown> = {
-      bodyTemplate: draft.bodyTemplate,
-      subject: draft.channel === 'EMAIL' ? draft.subject || null : null,
-      timezone: draft.timezone,
-    };
-    if (type === 'AFTER_FIRST_HONORED') config.delayHours = Number(draft.delayHours);
-    if (type === 'DORMANT') config.inactiveDays = Number(draft.inactiveDays);
-    if (type === 'BIRTHDAY') {
-      config.daysBefore = Number(draft.daysBefore);
-      config.sendHour = Number(draft.sendHour);
-    }
-    try {
-      const response = await put<{ data: Automation }>(`marketing/automations/${type}`, {
-        enabled: draft.enabled,
-        channel: draft.channel,
-        config,
-      });
-      if (response.data) {
-        setAutomations((previous) => {
-          const without = previous.filter((item) => item.type !== type);
-          return [...without, response.data!].sort(
-            (left, right) =>
-              AUTOMATION_ORDER.indexOf(left.type) - AUTOMATION_ORDER.indexOf(right.type),
-          );
-        });
-        setDrafts((previous) => ({
-          ...previous,
-          [type]: stopping
-            ? { ...previous[type], enabled: false }
-            : draftFromAutomation(response.data!),
-        }));
-      }
-      toast.success(
-        draft.enabled === baselineFor(type).enabled
-          ? 'Modifications enregistrées.'
-          : draft.enabled
-            ? 'Automation activée.'
-            : 'Automation désactivée.',
-      );
-    } catch (err: unknown) {
-      toast.error(getErrorMessage(err, 'Impossible d’enregistrer cette automation.'));
-    } finally {
-      setSaving(null);
-    }
-  }
 
   function replaceCampaign(updated: Campaign) {
     setCampaigns((previous) => previous.map((item) => (item.id === updated.id ? updated : item)));
@@ -598,8 +274,8 @@ export default function MarketingPage() {
       setCampaignToResume(null);
       setHighlightedCampaign(data.id);
       toast.success(
-        source.targetServiceStart && !data.targetServiceStart
-          ? 'Brouillon créé, rien n’a été envoyé. Le service visé est passé : ce brouillon n’a plus d’échéance.'
+        serviceEnded(data.targetServiceEnd)
+          ? 'Brouillon créé, rien n’a été envoyé. Il reste à choisir un nouveau service.'
           : 'Brouillon créé, rien n’a été envoyé.',
       );
     } catch (err: unknown) {
@@ -727,6 +403,9 @@ export default function MarketingPage() {
             {campaigns.map((campaign) => {
               const report = reports[campaign.id];
               const stop = serviceStop(campaign);
+              const ended = launchable(campaign) && serviceEnded(campaign.targetServiceEnd);
+              const stale = (launchable(campaign) && !ended && campaign.stale) || [];
+              const composer = `/dashboard/marketing/campaigns/new?id=${encodeURIComponent(campaign.id)}`;
               return (
                 <Card
                   key={campaign.id}
@@ -775,21 +454,40 @@ export default function MarketingPage() {
                         <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
                           <span>
                             <strong className="text-foreground">{campaign.acceptedCount}</strong>{' '}
-                            acceptés
+                            {campaign.acceptedCount > 1 ? 'acceptés' : 'accepté'}
                           </span>
-                          <span>
-                            <strong className="text-foreground">{campaign.deliveredCount}</strong>{' '}
-                            délivrés
-                          </span>
+                          {/* Sans retour du fournisseur, « 0 livré » laisserait croire à un échec. */}
+                          {campaign.deliveredCount > 0 ? (
+                            <span>
+                              <strong className="text-foreground">{campaign.deliveredCount}</strong>{' '}
+                              {campaign.deliveredCount > 1
+                                ? 'livraisons confirmées'
+                                : 'livraison confirmée'}
+                            </span>
+                          ) : (
+                            campaign.acceptedCount > 0 && <span>Livraison non confirmée</span>
+                          )}
                           <span>
                             <strong className="text-foreground">{campaign.failedCount}</strong>{' '}
-                            échecs
+                            {campaign.failedCount > 1 ? 'échecs' : 'échec'}
                           </span>
                           <span>
                             <strong className="text-foreground">{campaign.conversionCount}</strong>{' '}
-                            conversions
+                            {campaign.conversionCount > 1
+                              ? 'réservations associées'
+                              : 'réservation associée'}
                           </span>
                         </div>
+                      )}
+                      {ended && <p className="mt-2 text-sm">{SERVICE_ENDED}</p>}
+                      {stale.length > 0 && (
+                        <p className="mt-2 text-sm">
+                          Envoi bloqué :{' '}
+                          {[...new Set(stale.flatMap(({ mentions }) => mentions))]
+                            .map((mention) => `« ${mention} »`)
+                            .join(', ')}{' '}
+                          ne correspond pas au service annoncé.
+                        </p>
                       )}
                       {launchable(campaign) && campaign.audienceCount === 0 && (
                         <p className="mt-2 text-xs text-muted-foreground">
@@ -802,32 +500,6 @@ export default function MarketingPage() {
                           ouvert : créez-la en e-mail pour l’envoyer.
                         </p>
                       )}
-                      {report && (
-                        <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs sm:grid-cols-5">
-                          <span>
-                            Clics <strong>{report.delivery.clicked}</strong>
-                          </span>
-                          <span>
-                            Réservations <strong>{report.attribution.reservationsCreated}</strong>
-                          </span>
-                          <span>
-                            Visites <strong>{report.attribution.visitsHonored}</strong>
-                          </span>
-                          <span>
-                            CA confirmé{' '}
-                            <strong>{formatEur(report.attribution.confirmedRevenue)}</strong>
-                          </span>
-                          <span>
-                            Coût messages <strong>{formatEur(report.cost.amount)}</strong>{' '}
-                            {costStatusLabel(report.cost.status) ? (
-                              <span className="text-muted-foreground">
-                                ({costStatusLabel(report.cost.status)})
-                              </span>
-                            ) : null}
-                          </span>
-                        </div>
-                      )}
-                      {report?.serviceFill && <ServiceFillReport fill={report.serviceFill} />}
                     </div>
                     <div className="flex flex-wrap gap-2 md:justify-end">
                       {stop && stop.resumable > 0 && (
@@ -841,7 +513,28 @@ export default function MarketingPage() {
                           Reprendre en brouillon
                         </Button>
                       )}
-                      {launchable(campaign) ? (
+                      {ended ? (
+                        <Button asChild size="sm" className="transition-all duration-200">
+                          <Link
+                            href={`/dashboard/marketing/campaigns/new?id=${encodeURIComponent(campaign.id)}`}
+                          >
+                            Choisir un nouveau service
+                          </Link>
+                        </Button>
+                      ) : stale.length > 0 ? (
+                        <Button asChild size="sm" className="transition-all duration-200">
+                          {/* Le titre seul ne se modifie pas à l'étape Message. */}
+                          <Link
+                            href={
+                              stale.every(({ field }) => field === 'headline')
+                                ? composer
+                                : `${composer}&step=message`
+                            }
+                          >
+                            Revoir le message
+                          </Link>
+                        </Button>
+                      ) : launchable(campaign) ? (
                         <>
                           <Button
                             asChild
@@ -921,6 +614,15 @@ export default function MarketingPage() {
                       </DropdownMenu>
                     </div>
                   </CardContent>
+                  {report && (
+                    <CardContent className="p-4 pt-0 md:p-5 md:pt-0">
+                      <CampaignResults report={report} sending={campaign.status === 'SENDING'} />
+                      {/* Sans clients gardés à part, il n'y a rien à comparer. */}
+                      {!!report.serviceFill?.holdout.customers && (
+                        <ServiceFillReport fill={report.serviceFill} />
+                      )}
+                    </CardContent>
+                  )}
                 </Card>
               );
             })}
@@ -934,235 +636,7 @@ export default function MarketingPage() {
             Messages automatiques
           </h2>
         </div>
-        <div className="grid gap-4 xl:grid-cols-3">
-          {AUTOMATION_ORDER.map((type) => {
-            const draft = drafts[type];
-            const saved = automations.find((automation) => automation.type === type);
-            const dirty = dirtyTypes.includes(type);
-            return (
-              <Card key={type} className="flex flex-col">
-                <CardHeader className="pb-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <CardTitle className="text-base">{AUTOMATION_META[type].title}</CardTitle>
-                      <CardDescription className="mt-1">
-                        {AUTOMATION_META[type].description}
-                      </CardDescription>
-                    </div>
-                    <Switch
-                      checked={draft.enabled}
-                      onCheckedChange={(enabled) => toggleAutomation(type, enabled)}
-                      disabled={saving === type}
-                      aria-label={`Activer ${AUTOMATION_META[type].title}`}
-                    />
-                  </div>
-                </CardHeader>
-                <CardContent className="flex flex-1 flex-col gap-3">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="self-start transition-all duration-200"
-                    aria-expanded={editingAutomation === type}
-                    onClick={() => setEditingAutomation(editingAutomation === type ? null : type)}
-                  >
-                    Modifier
-                  </Button>
-                  {dirty && editingAutomation !== type && (
-                    <p className="text-xs font-medium text-foreground">
-                      Modifications non enregistrées
-                    </p>
-                  )}
-                  {editingAutomation === type && (
-                    <div className="flex flex-col gap-3">
-                      {channelChoices(draft.channel).length > 1 && (
-                        <label className="space-y-1 text-xs font-medium">
-                          Canal
-                          <select
-                            value={draft.channel}
-                            onChange={(event) =>
-                              updateDraft(type, { channel: event.target.value as MarketingChannel })
-                            }
-                            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                          >
-                            {channelChoices(draft.channel).map((value) => (
-                              <option key={value} value={value}>
-                                {channelLabel(value)}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                      {draft.channel === 'EMAIL' && (
-                        <label className="space-y-1 text-xs font-medium">
-                          Objet
-                          <input
-                            value={draft.subject}
-                            onChange={(event) => updateDraft(type, { subject: event.target.value })}
-                            placeholder="Une attention pour vous"
-                            aria-invalid={Boolean(fieldErrors[type]?.subject)}
-                            aria-describedby={`${type}-subject-error`}
-                            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                          />
-                          <FieldError
-                            id={`${type}-subject-error`}
-                            message={fieldErrors[type]?.subject}
-                          />
-                        </label>
-                      )}
-                      <label className="space-y-1 text-xs font-medium">
-                        Message
-                        <textarea
-                          value={draft.bodyTemplate}
-                          onChange={(event) =>
-                            updateDraft(type, { bodyTemplate: event.target.value })
-                          }
-                          rows={4}
-                          aria-invalid={Boolean(fieldErrors[type]?.bodyTemplate)}
-                          aria-describedby={`${type}-body-error`}
-                          className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm font-normal outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                        />
-                        <FieldError
-                          id={`${type}-body-error`}
-                          message={fieldErrors[type]?.bodyTemplate}
-                        />
-                      </label>
-                      <div className="grid grid-cols-2 gap-2">
-                        {type === 'AFTER_FIRST_HONORED' && (
-                          <label className="space-y-1 text-xs font-medium">
-                            Délai (heures)
-                            <input
-                              type="number"
-                              min={0}
-                              max={168}
-                              value={draft.delayHours}
-                              onChange={(event) =>
-                                updateDraft(type, { delayHours: event.target.value })
-                              }
-                              aria-invalid={Boolean(fieldErrors[type]?.delayHours)}
-                              aria-describedby={`${type}-delayHours-error`}
-                              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm font-normal outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                            />
-                            <FieldError
-                              id={`${type}-delayHours-error`}
-                              message={fieldErrors[type]?.delayHours}
-                            />
-                          </label>
-                        )}
-                        {type === 'DORMANT' && (
-                          <label className="space-y-1 text-xs font-medium">
-                            Inactivité (jours)
-                            <input
-                              type="number"
-                              min={30}
-                              max={365}
-                              value={draft.inactiveDays}
-                              onChange={(event) =>
-                                updateDraft(type, { inactiveDays: event.target.value })
-                              }
-                              aria-invalid={Boolean(fieldErrors[type]?.inactiveDays)}
-                              aria-describedby={`${type}-inactiveDays-error`}
-                              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm font-normal outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                            />
-                            <FieldError
-                              id={`${type}-inactiveDays-error`}
-                              message={fieldErrors[type]?.inactiveDays}
-                            />
-                          </label>
-                        )}
-                        {type === 'BIRTHDAY' && (
-                          <>
-                            <label className="space-y-1 text-xs font-medium">
-                              Jours avant
-                              <input
-                                type="number"
-                                min={0}
-                                max={30}
-                                value={draft.daysBefore}
-                                onChange={(event) =>
-                                  updateDraft(type, { daysBefore: event.target.value })
-                                }
-                                aria-invalid={Boolean(fieldErrors[type]?.daysBefore)}
-                                aria-describedby={`${type}-daysBefore-error`}
-                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm font-normal outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                              />
-                              <FieldError
-                                id={`${type}-daysBefore-error`}
-                                message={fieldErrors[type]?.daysBefore}
-                              />
-                            </label>
-                            <label className="space-y-1 text-xs font-medium">
-                              Heure locale
-                              <input
-                                type="number"
-                                min={8}
-                                max={19}
-                                value={draft.sendHour}
-                                onChange={(event) =>
-                                  updateDraft(type, { sendHour: event.target.value })
-                                }
-                                aria-invalid={Boolean(fieldErrors[type]?.sendHour)}
-                                aria-describedby={`${type}-sendHour-error`}
-                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm font-normal outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                              />
-                              <FieldError
-                                id={`${type}-sendHour-error`}
-                                message={fieldErrors[type]?.sendHour}
-                              />
-                            </label>
-                          </>
-                        )}
-                        <label className="col-span-2 space-y-1 text-xs font-medium">
-                          Fuseau horaire
-                          <select
-                            value={draft.timezone}
-                            onChange={(event) =>
-                              updateDraft(type, { timezone: event.target.value })
-                            }
-                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm font-normal outline-none transition-all duration-200 focus:ring-2 focus:ring-ring"
-                          >
-                            {TIMEZONES.some(([value]) => value === draft.timezone) ? null : (
-                              <option value={draft.timezone}>{draft.timezone}</option>
-                            )}
-                            {TIMEZONES.map(([value, label]) => (
-                              <option key={value} value={value}>
-                                {label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      </div>
-                      <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-                        <span
-                          className={cn(
-                            'text-xs',
-                            dirty ? 'font-medium text-foreground' : 'text-muted-foreground',
-                          )}
-                        >
-                          {dirty
-                            ? 'Modifications non enregistrées'
-                            : saved
-                              ? saved.lastEvaluatedAt
-                                ? `Exécutée le ${formatDate(saved.lastEvaluatedAt)}`
-                                : 'Jamais exécutée'
-                              : 'Pas encore enregistrée'}
-                        </span>
-                        <Button
-                          size="sm"
-                          variant={dirty ? 'default' : 'outline'}
-                          onClick={() => void saveAutomation(type)}
-                          disabled={saving === type}
-                          className="transition-all duration-200"
-                        >
-                          {saving === type ? 'Enregistrement…' : 'Enregistrer'}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+        <AutomationRules initial={automations} />
       </section>
 
       {campaignToResume && (
@@ -1196,4 +670,12 @@ export default function MarketingPage() {
       />
     </div>
   );
+}
+
+/** La nouvelle page pour l'établissement pilote ; l'ancienne pour tous les autres. */
+export default function MarketingPage() {
+  const { orgId } = useApi();
+  const studio = useStudioAccess();
+  if (studio === undefined) return <Skeleton className="h-64 rounded-2xl" />;
+  return studio ? <Atelier key={orgId} /> : <ClassicMarketing />;
 }

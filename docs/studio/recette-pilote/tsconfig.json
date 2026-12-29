@@ -1,0 +1,16 @@
+{
+  "extends": "../../../apps/api/tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../../..",
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "module": "ESNext",
+    "moduleResolution": "node",
+    "incremental": false,
+    "typeRoots": ["../../../apps/api/node_modules/@types", "../../../node_modules/@types"],
+    "types": ["node"],
+    "paths": { "vitest": ["../../../apps/api/node_modules/vitest"] }
+  },
+  "include": ["./*.ts", "../../../apps/api/src/types/*.d.ts"]
+}

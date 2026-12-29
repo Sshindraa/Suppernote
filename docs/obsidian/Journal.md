@@ -4635,12 +4635,72 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - 2026-12-27 : décision — le dashboard s'ouvre quand seul manque le numéro Suppernote (pool vide), avec un bandeau. Les deux canaux restent obligatoires pour tout ce qui dépend du restaurateur (`isDashboardOpen`).
 - 2026-12-28 : page en ligne — une adresse absente de la carte est signalée une fois puis acceptée sans latitude ni longitude (la publication ne les exigeait pas). Restent exigées par OpenAI Reserve.
 - 2026-12-28 : petites gênes de l'essai nouveau restaurateur corrigées — plus de photo de banque d'images sur la page de réservation sans photo (aplat), motif du « Continuer » gris aux horaires, avertissement sur la limite de groupe en ligne, exemple d'appel avec le vrai accueil (buildFixedGreeting), boutons de style, pays en liste.
+- 2026-12-28 : Studio — sélection des destinataires (PR en brouillon, branche `claude/studio-destinataires`). Moteur `recipient-selection*`, contrat d'éligibilité `recipient-eligibility.ts` (7 jours, réservation, doublons), routes `POST /marketing/recipients/{preview,people,draft}`, étape Clients du composeur ; aucune migration ni dépendance. Détail et limites : `docs/studio/09-SELECTION-DESTINATAIRES.md`. Reste : appeler le contrat dans le worker d'envoi.
 - 2026-12-28 : Salle, passe ergonomique (branche `codex/salle-service-recette`, pas en ligne) — plan dense de nouveau défilable avec repères de tables hors champ (régression de la PR 917), installation « Sans résa » refusée rendue compréhensible ; réponse perdue : même clé d'idempotence au nouvel essai, jamais d'« Annuler » sans identifiant renvoyé par le serveur (un groupe identique peut venir d'un autre appareil), table promise expliquée, taille du groupe de 1 à 20, « Changer de table » au téléphone. Aucune règle serveur changée ; `createWalkIn` contrôle la table avant la clé d'idempotence, corrigé dans une PR séparée ; « Vérifier » renvoie la même clé. Recette : `docs/design/reviews/salle-service-recette/README.md`.
 - 2026-12-28 : Salle, « Vérifier » passé en lecture seule (route `by-key` de la PR serveur) : il ne peut plus créer une installation si le premier envoi n'est jamais arrivé.
 - 2026-12-28 : Salle, la clé d'installation suit le groupe d'une table à l'autre (panneau ouvert) ; « Annuler » retiré dès que l'installation change. Essai navigateur avec envoi en retard : une seule installation.
 - 2026-12-28 : « Sans résa » côté serveur (branche `codex/walkin-idempotence`, pas en ligne) — la clé d'idempotence est réservée dans `IdempotencyRecord`, par établissement, avant le contrôle de la table ; un rejeu rend l'installation d'origine seulement si elle est encore assise à la même table, sinon 409 avec un code (`WALK_IN_MOVED`, `WALK_IN_NOT_ACTIVE`, `IDEMPOTENCY_CONFLICT`). « Annuler » échouait depuis la PR 921 (journal d'audit en ajout seul) : la ligne passe en `CANCELLED` + `isTest`, donc hors service et statistiques, purgée après 24 h. Aucune migration.
 - 2026-12-28 : « Sans résa », après revue — `GET …/floor-plan/walk-ins/by-key/:clé` en lecture seule ; une installation annulée n'est plus marquée `isTest` mais `source = WALK_IN_UNDONE`, écartée des lectures en masse par `test-reservation-scope.ts` (la rétention RGPD la voit toujours). Retour arrière du serveur : ces lignes seraient recomptées comme annulations. À traiter à part : l'équipe de service ne peut pas annuler (`DELETE …/walk-ins` absent de `STAFF_RULES`).
 - 2026-12-28 : « Sans résa » — la clé désigne le groupe : tant qu'il est assis, toute autre demande de la même clé répond 409 (`WALK_IN_MOVED`). Annulation ouverte à STAFF pour ses propres installations (auteur `staff:<userId>` au journal), refusée après déplacement ou modification ; le déplacement de table refuse une réservation dont l'état vient de changer.
+- 2026-12-28 : pilote marketing (branche locale `codex/studio-pilote-marketing`, non commité, non livré) — recette rejouable `docs/studio/recette-pilote/rejouer.sh` du brouillon à la visite honorée, et douze semaines de relevés du rythme. Quatre défauts corrigés : plainte reçue après livraison ignorée, liste d'adresses de test illisible qui laissait tout partir, envoi vers une page de réservation dépubliée, réponse perdue de Resend classée « non envoyée » (second e-mail à la reprise). À décider par Hamza : fenêtre d'essai, conservation des relevés (126 jours proposés, aucune purge n'existe), reprise d'une annonce au texte inchangé après le service.
+- 2026-12-28 : pilote marketing, lot 1 (même branche locale, non commité, non livré) — essai isolé par `MARKETING_PILOT_RESTAURANT_ID` : un établissement, e-mail seulement, liste entièrement valide, sinon zéro appel ; les autres restaurants ne perdent aucun destinataire. Heures d'envoi (8 h à 20 h, heure de l'annonce et du restaurant) relues au départ et avant chaque destinataire ; hors créneau, pause `CAMPAIGN_OUTSIDE_HOURS` et reprise par le gérant. Preuves : `docs/studio/recette-pilote/ESSAI-ISOLE.md`. Reste à l'agent 2 : libellé et bouton de reprise pour ce motif.
+- 2026-12-28 : envois marketing fermés par défaut — `MARKETING_SENDS_ENABLED=true` ne suffit plus, il faut un essai (`MARKETING_PILOT_RESTAURANT_ID`) ou `MARKETING_SENDS_ALL_RESTAURANTS=true` ; les deux ensemble ferment tout. Une ligne d'essai effacée n'ouvre donc plus la plateforme. Lots 0 et 1 en PR brouillon.
+
+## 2026-12-28 · Studio : reprise d'annonce et revenu attribué (lots 2 et 3)
+
+Nouveau service sur un brouillon repris (relecture obligatoire), e-mail de test identique à l'envoi, couverture du revenu à quatre états avec `collectedAmount` (tickets seuls) et total `GET /marketing/revenue` sans double comptage. Association, jamais causalité : ne pas additionner les rapports de campagne. Détail : `docs/studio/recette-pilote/REVENU-ET-TEST.md` et `REPRISE.md`. Écrans non faits.
+
+## 2026-12-28 — Studio : règles d’éligibilité au départ (PR 939, brouillon)
+
+Le worker de campagnes rappelle `checkRecipientEligibility` par lot de 25 (règle par objectif), tient les 7 jours entre campagnes simultanées (verrou par restaurant à la réservation du message), suspend au lieu d’envoyer en cas de doute (registre des désinscriptions illisible, lecture en échec, y compris campagnes sans service visé) et reprend les motifs en clair dans le rapport. Aucune migration, aucun envoi réel. Contient 934, 936 et 938 : à fusionner après elles. Détail : `docs/studio/09-SELECTION-DESTINATAIRES.md`.
+
+## 2026-12-28 — Marketing : stabilisation avant l’essai (PR 939, brouillon)
+
+Réservations relues par destinataire avant chaque envoi (déplacées ou rétablies comprises), suspension après 3 échecs fournisseur d’affilée, envoi interrompu clos après 15 min, fin d’envoi datée de sa fin. Matrice des pannes, livraison et mesures : `docs/studio/10-STABILISATION-PILOTE.md`. Fusionner 939 = mise en production (envois fermés).
+
+## 2026-12-28 — Marketing : recette de staging de la PR 939
+
+Branche déployée sur staging seul (20bf9aab), parcours rejoué envois fermés, prérequis lus en états. Manque pour un premier e-mail : restaurant pilote, adresses de test dans les deux listes (liste générale figée par PM2), client d’essai, webhook Resend. Procédure : `docs/studio/11-PREMIER-ENVOI-STAGING.md`.
+
+## 2026-12-28 — Marketing : brouillon rouvert, boutons d’envoi, reprise hors horaires (PR 939)
+
+Un brouillon rouvert garde objectif, date et service (non modifiables) ; « Envoyer » et « M’envoyer un test » attendent l’état des envois ; reprise proposée après une heure d’envoi passée. Staging : restaurant pilote posé, envois fermés.
+## 2026-12-28 : parcours marketing de bout en bout (branche claude/project-thread-ny313e, sur la 939)
+
+Fait : reprise avec nouveau service, résultats détaillés, sélection commune à « Annoncer un plat »,
+e-mail réel en aperçu, compteur des réservations corrigé, mots longs dans l'e-mail. Recette et écrans
+passés en local. Une date contredite par le service annoncé bloque l'envoi (serveur et écran) ; la
+livraison distingue confirmée, en attente, suivi indisponible, échec et envoi incertain. PR en brouillon
+vers la 939 (accord de Hamza), sans fusion ni déploiement.
+Reste : essai réel (adresses de test, réglages staging, webhook Resend), voir docs/studio/11.
+
+## 2026-12-29 — Marketing : consolidation
+
+- Base : `main` (8dbadc1f) + PR 944 (qui contient la 939) + prototype atelier + lecture Studio.
+- Prix : correction versionnée (`updatedAt`), idempotente, refusée après le début d'un envoi.
+  Report : nouvelle route `POST /marketing/campaigns/:id/reschedule` (vers plus tard seulement, une
+  écriture, `dryRun` pour la prévision). Worker : ne réserve que la version lue, rejoue sinon
+  (`CAMPAIGN_CHANGED`) ; contrat validé par le fil du worker. Aucune migration.
+- Lecture Studio : messages et réservations groupés, terminé borné (30 jours, 50), éligibilité quatre
+  à la fois ; hiérarchie `kind`, un même prix = une décision. Route Studio toujours non enregistrée.
+- Docs : `docs/studio/atelier/{contrat-creations,couverture-marketing}.md`.
+- Reste : éligibilité groupée (≈ 3 s pour 40 annonces × 500), vraies vignettes, automatisations et
+  « Envoyer » absents de l'atelier.
+
+## 2026-12-29 — Marketing V1 : nouvelle page, trois PR en brouillon (non fusionnées, non activées)
+
+- `/dashboard/marketing` sert la nouvelle page aux seuls établissements de `MARKETING_STUDIO_RESTAURANT_IDS`
+  (`GET /marketing/studio/access`) ; les autres gardent l'ancienne. Retirer un identifiant ne touche ni les
+  annonces ni les programmations (testé). Drapeau temporaire, à retirer après le pilote.
+- Ajoutés : envoi immédiat, messages automatiques, export CSV, groupe témoin, suggestion étayée,
+  `?campaign=`, retour depuis les anciens parcours, historique paginé, lecture seule et abonnement.
+- « Point suivant » parcourt toutes les décisions ; le compteur compte les décisions.
+- Vérification complète 3,2 s → 1,1 s (40 × 500) par un filtre dans `loadMarketingContacts` en `sentOnly`,
+  utilisé aussi au départ : même résultat, test PostgreSQL à l'appui.
+- Analyse en cours ou en échec : jamais « Rien à régler » ; « Non vérifié » sur l'annonce concernée.
+- PR empilées sur la 944 : report sûr et worker, lecture Studio et activation, nouvelle page.
+- Détail : `docs/studio/atelier/couverture-marketing.md`. Reste : mémoire de « Garder »
+  (`memoire-decisions.md`, migration à valider) et essai réel avant tout pilote.
 - 2026-12-28 : Fin de service (branche `claude/project-thread-prprg0`, pas en ligne) — les PR 932 et 933 sont, elles, en production. `GET/POST …/floor-plan/close(/answers)` : bilan « couverts accueillis » (installés + confirmés venus) et seules les situations à demander. « Venu » n'est pas un état : ligne `attendance_attested` au journal d'audit, réversible ; « Pas venu » passe par l'écriture habituelle des absences. Rien n'est déduit d'une réservation non renseignée. Arbitrage ouvert : transition CONFIRMED → HONORED (mail de remerciement, taux d'honorées). Bouton dans la Salle, encart dans Pilotage.
 - 2026-12-28 : Fin de service, après revue (PR 941) — « Pas venu » se vérifie et s'écrit sous le même verrou ; renvoi d'une réponse perdue sans effet ; départs de la clôture sans e-mail de remerciement (`feedbackEmail: false`), « Libérer la table » inchangé.
 - 2026-12-28 : Présence (branche `claude/project-thread-prprg0-visites`, sur la PR 941, pas en ligne) — règle commune `customers/presence.ts` : enregistrée, attestée, déjà en « Sans résa », non renseignée, « Je ne sais pas », absence, annulée. Seul changement de compte : « Je ne sais pas » n'est plus une visite (aucune donnée historique concernée). Habitués et réactivation restent sur l'estimation : règle stricte mesurée sur fiches fictives, à décider. Contrat marketing : `loadCustomerPresence`.
@@ -4648,3 +4708,10 @@ Migration ajoutée : `20261221163000_service_book_snapshots` (additive). La mém
 - 2026-12-28 : Habitué (PR 945) — 3 présences prouvées sur 90 jours, sinon « Réserve régulièrement » ; récence et réactivation inchangées ; voix : « a réservé » quand non prouvé. Contrat : `docs/architecture/presence-contract.md`.
 - 2026-12-28 : Présences sur tous les écrans (PR 941) — garde unique dans `reservation-lifecycle.service.ts` : aucune absence sur un client « Venu » ou installé sans l'avoir vu ; refus `PRESENCE_ATTESTED`, correction volontaire (`contradictsPresence` sur `/reservations/:id/no-show`, ou « Corriger » en fin de service), tracée `contradictedPresence`.
 - 2026-12-29 : Sécurité staging, chantier clos (PR 943, 946, 948) — accès par mot de passe ; un rôle de base par environnement ; base staging anonymisée (procédure après restauration : `docs/runbooks/staging.md`) ; `/mcp` sort du mot de passe et reste protégé par son jeton (contrôlé : sans jeton, faux jeton, mot de passe seul → 401). Vérifié après mise en production : pages et API privées 401, production saine, aucune valeur secrète trouvée dans les journaux lus, parcours nocturne 10/10. Les anciennes copies sont conservées ; inventaire confidentiel hors dépôt.
+
+2026-12-29 — Marketing : « Garder ce prix » et « Garder les dates » sont enregistrés (table `marketing_studio_decisions`, migration additive, PR 950 et 951). Dépendance notée pour l'intégration de l'identité artistique : `houseSchema` (`marketing-email.ts`) supprime sans le dire les futurs champs `v`, `identity` et `recipe`.
+- 2026-12-29 : Marketing, recette sur staging de la pile 939→951 (données fictives, « La Cantine du Coin ») : parcours complet validé. Fermeture immédiate vérifiée : `MARKETING_SENDS_ENABLED=false` puis redémarrage API et workers ; une campagne due est mise en pause et se reprend en brouillon. Rien fusionné ni déployé en production.
+- 2026-12-29 : Studio, création d'annonce (branche `claude/studio-creation`, sur la 951). Un seul rendu d'e-mail ; l'annonce propose le public par le moteur de sélection ; brouillon sans destinataire, rouvrable (`GET`/`PUT /marketing/recipients/draft/:id`) ; page en lignes repliables, 3 115 → 990 px à 390 px sur les mêmes données ; habillage inconnu refusé (branchement house-studio à faire en lot séparé, voir son contrat). Le 429 vu à deux écrans vient du mode démo, qui compte tout dans un budget anonyme de 100 req/min.
+- 2026-12-29 — PR 955, passe de finition après recette indépendante : actions libres de la navigation sur téléphone (mesuré 375 et 390 px), conflit entre deux appareils avec saisie gardée et réappliquée à la demande, `prepare` refuse une version dépassée (`expectedUpdatedAt`, optionnel), lecture tolérante des anciennes versions Connect (carte masquée si la visibilité est inconnue), lecture seule sans action.
+- 2026-12-29 — Destinataires (brouillon, PR 954 sur la 944 ; recherche « mémoire comportementale » close) : annonce datée plafonnée, ceux qui réservent ce repas (au moins 2 fois et la moitié des réservations des 6 derniers mois) passent devant dans leur groupe ; la sélection dit « réservations », jamais « visites ». Ordre : 939, 944, 954 ; 947 indépendante. Au second arrivé entre 939 et 947, conflit dans `customer-lifecycle.ts` : garder le corps de la 947 et exporter `medianIntervalDays`.
+- 2026-12-29 — Studio V1, intégration (branche `claude/project-thread-1ihhcd`) : PR 939, 944, 949, 950, 951, 954, 955 réunies, une semaine de restaurateur jouée sur banc fictif. Corrigé : annonce déprogrammée de nouveau modifiable, reprise modifiée dans le composeur, premier accès, débordement à 375 px. Une migration additive (`marketing_studio_decisions`). Envois marketing inchangés (coupés en production) ; nouvelle page par établissement (`MARKETING_STUDIO_RESTAURANT_IDS`).

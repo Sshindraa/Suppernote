@@ -1,8 +1,9 @@
-import { marketingEmailFooter, toMarketingHtml, type HouseMail } from '@suppernote/shared';
+import { type HouseMail, staleInvitation } from '@suppernote/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   MarketingCampaignStatus,
   MarketingChannel,
+  MarketingConversionType,
   MarketingMessageStatus,
   Prisma,
   type MarketingCampaign,
@@ -13,6 +14,10 @@ import {
   compileCustomerSegmentWhere,
   parseCustomerSegmentDefinition,
 } from '../customers/customer-segment.service';
+import type { ServiceWindow } from './fill-forecast';
+import { composeMarketingEmail } from './marketing-email';
+import { marketingPilot, outsideMarketingPilot } from './marketing-pilot';
+import { hasServiceEnded } from './service-send-window';
 import { buildMarketingUnsubscribeUrl } from './marketing-unsubscribe.service';
 import { loadOptedOutCustomerIds } from './marketing-opt-out.service';
 import {
@@ -84,6 +89,7 @@ export type MarketingCampaignPreview = {
     eligible: number;
     sampleCustomer: string | null;
   };
+  stale: ReturnType<typeof staleInvitation>;
   render: {
     subject: string | null;
     body: string;
@@ -167,6 +173,24 @@ export function usesReservationLink(template: string): boolean {
   return /{{\s*reservationLink\s*}}/.test(template);
 }
 
+/** Nom du client pour un message ; vide s'il est inconnu (« Client » est posé par un appel sans nom). */
+export function templateCustomer(name: string | null | undefined) {
+  const known = name?.trim().replace(/^client$/i, '') ?? '';
+  return { firstName: known.split(/\s+/)[0], name: known };
+}
+
+/** Sans nom, la salutation s'en passe : « Bonjour, », jamais « Bonjour client, ». */
+function withoutMissingName(template: string, { customer }: MarketingTemplateContext): string {
+  if (customer.name) return template;
+  const name = String.raw`{{\s*customer\.(?:firstName|name)\s*}}`;
+  return template
+    .replace(
+      new RegExp(String.raw`^[^\S\n]*${name}[^\S\n]*,?[^\S\n]*(\S?)`, 'gm'),
+      (_, next: string) => next.toUpperCase(),
+    )
+    .replace(new RegExp(String.raw`[^\S\n]*${name}`, 'g'), '');
+}
+
 export function renderMarketingTemplate(
   template: string,
   context: MarketingTemplateContext,
@@ -178,14 +202,15 @@ export function renderMarketingTemplate(
     reservationLink: context.reservationLink,
     unsubscribeUrl: context.unsubscribeUrl,
   };
-  return template.replace(/{{\s*([a-zA-Z][a-zA-Z0-9.]*)\s*}}/g, (_match, key: string) => {
-    const value = values[key];
-    if (value === undefined) throw new Error(`template variable has no value: ${key}`);
-    return value;
-  });
+  return withoutMissingName(template, context).replace(
+    /{{\s*([a-zA-Z][a-zA-Z0-9.]*)\s*}}/g,
+    (_match, key: string) => {
+      const value = values[key];
+      if (value === undefined) throw new Error(`template variable has no value: ${key}`);
+      return value;
+    },
+  );
 }
-
-export { marketingEmailFooter };
 
 export function buildMarketingReservationLink(
   slug: string | null | undefined,
@@ -220,17 +245,24 @@ export function buildMarketingReservationLink(
 /**
  * Interrupteur global de sécurité du pilote : `MARKETING_RECIPIENT_ALLOWLIST` (adresses e-mail ou
  * numéros, séparés par des virgules). Renseigné, seuls ces contacts reçoivent un message marketing,
- * tous restaurants confondus ; vide ou absent, aucune restriction. Contrairement à
+ * tous restaurants confondus ; vide ou absent, aucune restriction, sauf pendant un essai
+ * (`marketing-pilot.ts`), où une liste inutilisable n'autorise personne. Contrairement à
  * `EMAIL_TEST_ALLOWLIST`, il ne touche ni les confirmations ni les alertes.
  */
 export function marketingRecipientAllowlist(
   environment: NodeJS.ProcessEnv = process.env,
 ): Set<string> | null {
-  const entries = (environment.MARKETING_RECIPIENT_ALLOWLIST ?? '')
-    .split(',')
-    .map((entry) => entry.trim().toLowerCase())
-    .filter((entry) => entry.length > 0);
-  return entries.length > 0 ? new Set(entries) : null;
+  const pilot = marketingPilot(environment);
+  if (pilot !== undefined) return pilot?.recipients ?? new Set();
+  const raw = environment.MARKETING_RECIPIENT_ALLOWLIST?.trim();
+  if (!raw) return null;
+  // Posée mais sans adresse lisible (« , ») : personne, jamais tout le monde.
+  return new Set(
+    raw
+      .split(',')
+      .map((entry) => entry.trim().toLowerCase())
+      .filter((entry) => entry.length > 0),
+  );
 }
 
 /** Nom affiché = restaurant, entre guillemets : une virgule dans le nom ne casse pas l'en-tête. */
@@ -612,24 +644,74 @@ async function sendOutcome(campaignId: string): Promise<SendOutcome> {
   return outcome;
 }
 
+/** Tant que l'annonce demande encore quelque chose. */
+const OPEN_STATUSES: MarketingCampaignStatus[] = [
+  MarketingCampaignStatus.DRAFT,
+  MarketingCampaignStatus.READY,
+  MarketingCampaignStatus.SCHEDULED,
+  MarketingCampaignStatus.SENDING,
+  MarketingCampaignStatus.PAUSED,
+];
+
 export async function listMarketingCampaigns(args: {
   restaurantId: string;
   limit?: number;
-}): Promise<Array<MarketingCampaign & { sendOutcome?: SendOutcome }>> {
+  /** `open` : toutes les annonces en cours, sans limite utile ; `closed` : l'historique, par pages. */
+  scope?: 'open' | 'closed';
+  /** Dernière annonce de la page précédente. */
+  cursor?: string;
+}): Promise<
+  Array<
+    MarketingCampaign & {
+      sendOutcome?: SendOutcome;
+      stale?: ReturnType<typeof staleInvitation>;
+    }
+  >
+> {
   const limit = Math.min(Math.max(args.limit ?? 50, 1), 100);
   const campaigns = await db.marketingCampaign.findMany({
-    where: { restaurantId: args.restaurantId },
-    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-    take: limit,
+    where: {
+      restaurantId: args.restaurantId,
+      ...(args.scope && {
+        status: args.scope === 'open' ? { in: OPEN_STATUSES } : { notIn: OPEN_STATUSES },
+      }),
+    },
+    // L'historique se pagine sur une date qui ne change pas : une réservation tardive modifie
+    // `updatedAt` et ferait sauter ou répéter des lignes d'une page à l'autre.
+    orderBy: [{ [args.scope ? 'createdAt' : 'updatedAt']: 'desc' }, { id: 'desc' }],
+    take: args.scope === 'open' ? 500 : limit,
+    ...(args.cursor && { cursor: { id: args.cursor }, skip: 1 }),
   });
+  // La colonne `conversionCount` ajoute les visites honorées aux réservations et ne retire pas
+  // les annulées : la liste compte comme le rapport, les réservations encore actives.
+  const booked = await db.marketingConversion.groupBy({
+    by: ['campaignId'],
+    where: {
+      campaignId: { in: campaigns.map(({ id }) => id) },
+      conversionType: MarketingConversionType.RESERVATION_CREATED,
+      active: true,
+    },
+    _count: { _all: true },
+  });
+  const bookedBy = new Map(booked.map((row) => [row.campaignId, row._count._all]));
+  const counted = campaigns.map((campaign) => ({
+    ...campaign,
+    conversionCount: bookedBy.get(campaign.id) ?? 0,
+  }));
   return Promise.all(
-    campaigns.map(async (campaign) =>
-      (campaign.status === MarketingCampaignStatus.PAUSED &&
+    counted.map(async (campaign) => {
+      // Même règle qu'au départ : la liste ne propose pas un envoi que le serveur refuserait.
+      if (
+        campaign.status === MarketingCampaignStatus.DRAFT ||
+        campaign.status === MarketingCampaignStatus.READY
+      )
+        return { ...campaign, stale: await staleMentions(campaign) };
+      return (campaign.status === MarketingCampaignStatus.PAUSED &&
         (STOPPED_SERVICE_CODES as readonly (string | null)[]).includes(campaign.lastErrorCode)) ||
-      campaign.lastErrorCode === TARGET_SERVICE_RESUMED
+        campaign.lastErrorCode === TARGET_SERVICE_RESUMED
         ? { ...campaign, sendOutcome: await sendOutcome(campaign.id) }
-        : campaign,
-    ),
+        : campaign;
+    }),
   );
 }
 
@@ -708,19 +790,15 @@ function previewContext(
   context: MarketingTemplateContext;
   usedFallbackCustomer: boolean;
 } {
-  const normalizedName = customerName?.trim() || '';
-  const firstName = normalizedName.split(/\s+/)[0] || 'Client';
+  const customer = templateCustomer(customerName);
   return {
     context: {
-      customer: {
-        firstName,
-        name: normalizedName || 'Client de démonstration',
-      },
+      customer,
       restaurant: { name: restaurantName || 'Votre restaurant' },
       reservationLink: 'https://suppernote.com/book/preview?campaignPreview=1',
       unsubscribeUrl: 'https://suppernote.com/marketing/unsubscribe?token=preview',
     },
-    usedFallbackCustomer: !normalizedName,
+    usedFallbackCustomer: !customer.name,
   };
 }
 
@@ -811,6 +889,7 @@ export async function previewMarketingCampaign(args: {
       body,
       usedFallbackCustomer: rendered.usedFallbackCustomer,
     },
+    stale: await staleMentions(campaign),
     usage: {
       category:
         campaign.channel === 'SMS'
@@ -844,34 +923,78 @@ export async function testMarketingCampaign(args: {
   };
 }
 
+/** L'e-mail de l'aperçu, composé comme à l'envoi. */
+async function previewMail(
+  restaurantId: string,
+  { campaign, render }: MarketingCampaignPreview,
+): Promise<{
+  restaurant: { name: string; managerEmail: string | null } | null;
+  mail: ReturnType<typeof composeMarketingEmail> | null;
+}> {
+  const [restaurant, visual] = await Promise.all([
+    db.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { name: true, managerEmail: true, formattedAddress: true },
+    }),
+    db.marketingCampaignVisual.findUnique({ where: { campaignId: campaign.id } }),
+  ]);
+  if (!restaurant) return { restaurant, mail: null };
+  const links = previewContext(null, restaurant.name).context;
+  return {
+    restaurant,
+    mail: composeMarketingEmail({
+      body: render.body,
+      visual,
+      restaurant,
+      reservationUrl: links.reservationLink,
+      unsubscribeUrl: links.unsubscribeUrl,
+    }),
+  };
+}
+
+/** L'e-mail que le client recevra, images comprises ; `null` hors e-mail. */
+export async function previewMarketingCampaignHtml(
+  restaurantId: string,
+  preview: MarketingCampaignPreview,
+): Promise<string | null> {
+  if (preview.campaign.channel !== 'EMAIL') return null;
+  const { mail } = await previewMail(restaurantId, preview);
+  if (!mail) return null;
+  // Un navigateur ne lit pas les pièces jointes : elles reviennent dans la page.
+  return (mail.attachments ?? []).reduce(
+    (html, image) =>
+      html.replaceAll(
+        `cid:${image.contentId}`,
+        () => `data:${image.contentType};base64,${image.content}`,
+      ),
+    mail.html,
+  );
+}
+
 /**
  * Envoie un vrai exemplaire de test à l'adresse du gérant. Aucun message de campagne n'est créé et
- * aucun client n'est touché ; les liens sont ceux de l'aperçu, donc sans effet.
+ * aucun client n'est touché. Même composition que l'envoi, photo et logo compris ; les liens sont ceux
+ * de l'aperçu, donc sans effet.
  */
 export async function sendMarketingCampaignTest(args: {
   restaurantId: string;
   campaignId: string;
 }): Promise<{ sentTo: string }> {
-  const { campaign, render } = await previewMarketingCampaign(args);
+  const preview = await previewMarketingCampaign(args);
+  const { campaign, render } = preview;
   if (campaign.channel !== 'EMAIL') throw new Error('CAMPAIGN_CHANNEL_NOT_OPEN');
+  if (outsideMarketingPilot(args.restaurantId, 'EMAIL')) throw new Error('CAMPAIGN_TEST_FAILED');
   const from = env.MARKETING_EMAIL_FROM;
   if (!from) throw new Error('CAMPAIGN_TEST_FAILED');
-  const restaurant = await db.restaurant.findUnique({
-    where: { id: args.restaurantId },
-    select: { name: true, managerEmail: true, formattedAddress: true },
-  });
+  const { restaurant, mail } = await previewMail(args.restaurantId, preview);
   const to = normalizeCustomerEmail(restaurant?.managerEmail ?? '');
   if (!restaurant || !to) throw new Error('CAMPAIGN_TEST_NO_RECIPIENT');
   const allowlist = marketingRecipientAllowlist();
   if (allowlist && !allowlist.has(to.toLowerCase())) throw new Error('CAMPAIGN_TEST_FAILED');
-  const links = previewContext(null, restaurant.name).context;
   const result = await sendEmail({
     to,
     subject: `[Test] ${render.subject ?? restaurant.name}`,
-    html: toMarketingHtml(`${render.body}\n\n${marketingEmailFooter(restaurant)}`, {
-      [links.reservationLink]: 'Réserver une table',
-      [links.unsubscribeUrl]: 'Se désinscrire',
-    }),
+    ...mail!,
     from: marketingFromHeader(restaurant.name, from),
     replyTo: to,
     usage: {
@@ -885,6 +1008,9 @@ export async function sendMarketingCampaignTest(args: {
   return { sentTo: to };
 }
 
+/** Posé sur chaque destinataire d'un brouillon repris : la campagne d'origine. Cette liste ne se recalcule pas. */
+export const RESUMED_FROM = 'resumedFromCampaignId';
+
 export type MarketingCampaignUpdateInput = {
   name?: string;
   objective?: string;
@@ -894,6 +1020,9 @@ export type MarketingCampaignUpdateInput = {
   bodyTemplate?: string;
   scheduledAt?: Date | null;
   timezone?: string;
+  /** Nouveau service annoncé ; exige `contentReviewed`, le gérant ayant relu le message pour lui. */
+  targetService?: ServiceWindow;
+  contentReviewed?: boolean;
 };
 
 /**
@@ -929,6 +1058,21 @@ export async function updateMarketingCampaign(args: {
   }
   // L'accord et les coordonnées dépendent du canal : en changer recalcule aussi l'audience.
   const audienceChanged = segmentChanged || channelChanged;
+  if (audienceChanged) {
+    // La liste d'une reprise écarte les personnes déjà ou peut-être jointes : la refaire les ramènerait.
+    const member = await db.campaignAudienceMember.findFirst({
+      where: { campaignId: campaign.id },
+      select: { snapshot: true },
+    });
+    if ((member?.snapshot as Prisma.JsonObject | null)?.[RESUMED_FROM]) {
+      throw new Error('CAMPAIGN_AUDIENCE_FROZEN');
+    }
+  }
+  const { targetService } = args.changes;
+  if (targetService) {
+    if (!args.changes.contentReviewed) throw new Error('CAMPAIGN_REVIEW_REQUIRED');
+    assertServiceAhead(targetService, await restaurantTimezone(args.restaurantId), new Date());
+  }
   const nextSegmentId = args.changes.segmentId ?? campaign.segmentId ?? undefined;
   const nextBody = args.changes.bodyTemplate ?? campaign.bodyTemplate;
   const nextSubject = args.changes.subject === undefined ? campaign.subject : args.changes.subject;
@@ -964,6 +1108,23 @@ export async function updateMarketingCampaign(args: {
 
   const now = new Date();
   return db.$transaction(async (tx) => {
+    if (targetService) {
+      // Le grand jour de l'en-tête suit le service : le gérant ne peut pas le corriger lui-même.
+      const visual = await tx.marketingCampaignVisual.findUnique({
+        where: { campaignId: campaign.id },
+        select: { house: true },
+      });
+      if (visual?.house) {
+        const day = targetService.start.toLocaleDateString('fr-FR', {
+          weekday: 'long',
+          timeZone: 'Europe/Paris',
+        });
+        await tx.marketingCampaignVisual.update({
+          where: { campaignId: campaign.id },
+          data: { house: { ...(visual.house as Prisma.JsonObject), day } },
+        });
+      }
+    }
     if (audience) {
       await tx.campaignAudienceMember.deleteMany({ where: { campaignId: campaign.id } });
       if (audience.members.length > 0) {
@@ -989,6 +1150,10 @@ export async function updateMarketingCampaign(args: {
         bodyTemplate: content.bodyTemplate,
         scheduledAt: nextScheduledAt,
         timezone: nextTimezone,
+        ...(targetService && {
+          targetServiceStart: targetService.start,
+          targetServiceEnd: targetService.end,
+        }),
         ...(audienceChanged
           ? {
               segmentId: nextSegmentId,
@@ -1014,6 +1179,9 @@ export const TARGET_SERVICE_SEND_INTERRUPTED = 'TARGET_SERVICE_SEND_INTERRUPTED'
 export const TARGET_SERVICE_NO_FLOOR_PLAN = 'TARGET_SERVICE_NO_FLOOR_PLAN';
 /** Le gérant a repris l'invitation arrêtée dans un nouveau brouillon (`campaign-resume.service.ts`). */
 export const TARGET_SERVICE_RESUMED = 'TARGET_SERVICE_RESUMED';
+/** L'heure d'envoi est passée avant ou pendant le départ : le reste attend le gérant, jamais le lendemain. */
+export const CAMPAIGN_OUTSIDE_HOURS = 'CAMPAIGN_OUTSIDE_HOURS';
+export const CAMPAIGN_STALE_DATE = 'CAMPAIGN_STALE_DATE';
 export const STOPPED_SERVICE_CODES = [
   TARGET_SERVICE_FULL,
   TARGET_SERVICE_ENDED,
@@ -1022,6 +1190,7 @@ export const STOPPED_SERVICE_CODES = [
   TARGET_SERVICE_SEND_INTERRUPTED,
   TARGET_SERVICE_NO_FLOOR_PLAN,
   TARGET_SERVICE_RESUMED,
+  CAMPAIGN_OUTSIDE_HOURS,
 ] as const;
 export type StoppedServiceCode = (typeof STOPPED_SERVICE_CODES)[number];
 
@@ -1038,7 +1207,9 @@ export function dayWindow(now: Date): { start: Date; end: Date } {
  * Reste du budget e-mail du jour d'envoi `sendAt` (UTC), lu sous verrou de transaction. Il retire les
  * e-mails acceptés ce jour-là, les envois en cours ou suspendus, les campagnes programmées pour ce jour
  * et les automatisations prêtes (elles partent à la même passe). `excludeCampaignId` retire la campagne
- * qui se contrôle elle-même. Une campagne READY manuelle ne réserve rien.
+ * qui se contrôle elle-même. Une campagne READY manuelle ne réserve rien. Pendant un essai, ce que les
+ * autres restaurants gardent en attente ne part pas, donc ne réserve rien ; leurs e-mails déjà acceptés
+ * ce jour-là restent comptés, le quota du fournisseur est commun.
  */
 export async function remainingDailyEmailBudget(
   tx: Prisma.TransactionClient,
@@ -1060,6 +1231,11 @@ async function countRemainingDailyEmailBudget(
   excludeCampaignId?: string,
 ): Promise<number> {
   const { start, end } = dayWindow(sendAt);
+  const pilot = marketingPilot();
+  // Un envoi arrêté attend un geste du gérant, qui repassera ce contrôle : il ne réserve rien.
+  const notHeld = {
+    OR: [{ lastErrorCode: null }, { lastErrorCode: { notIn: [...STOPPED_SERVICE_CODES] } }],
+  };
   const [acceptedOnDay, awaitingSend] = await Promise.all([
     tx.campaignMessage.count({
       where: { channel: MarketingChannel.EMAIL, acceptedAt: { gte: start, lt: end } },
@@ -1070,17 +1246,17 @@ async function countRemainingDailyEmailBudget(
         campaignId: excludeCampaignId ? { not: excludeCampaignId } : undefined,
         status: { in: [MarketingMessageStatus.PENDING, MarketingMessageStatus.SENDING] },
         campaign: {
+          ...(pilot && { restaurantId: pilot.restaurantId }),
           OR: [
             { status: MarketingCampaignStatus.SENDING },
-            // Une invitation arrêtée pour son service visé n'attend plus rien.
-            { status: MarketingCampaignStatus.PAUSED, lastErrorCode: null },
-            {
-              status: MarketingCampaignStatus.PAUSED,
-              lastErrorCode: { notIn: [...STOPPED_SERVICE_CODES] },
-            },
+            { status: MarketingCampaignStatus.PAUSED, ...notHeld },
             { status: MarketingCampaignStatus.SCHEDULED, scheduledAt: { gte: start, lt: end } },
             { status: MarketingCampaignStatus.READY, automationDispatches: { some: {} } },
-            { status: MarketingCampaignStatus.READY, legacyReactivation: { isNot: null } },
+            {
+              status: MarketingCampaignStatus.READY,
+              legacyReactivation: { isNot: null },
+              ...notHeld,
+            },
           ],
         },
       },
@@ -1104,6 +1280,8 @@ export async function assertDailyEmailBudget(
 export async function prepareMarketingCampaign(args: {
   restaurantId: string;
   campaignId: string;
+  /** Version que le gérant a sous les yeux : une écriture faite ailleurs depuis refuse l'envoi. */
+  expectedUpdatedAt?: Date;
 }): Promise<MarketingCampaign> {
   const campaign = await getMarketingCampaign(args);
   if (!campaign) throw new Error('CAMPAIGN_NOT_FOUND');
@@ -1112,6 +1290,19 @@ export async function prepareMarketingCampaign(args: {
   }
   if (campaign.audienceCount < 1) throw new Error('AUDIENCE_EMPTY');
   return db.$transaction(async (tx) => {
+    if (args.expectedUpdatedAt) {
+      // La ligne reste verrouillée jusqu'à la préparation : aucune écriture ne s'intercale.
+      const current = await tx.marketingCampaign.updateMany({
+        where: {
+          id: campaign.id,
+          restaurantId: args.restaurantId,
+          status: MarketingCampaignStatus.DRAFT,
+          updatedAt: args.expectedUpdatedAt,
+        },
+        data: { lastErrorCode: null },
+      });
+      if (!current.count) throw new Error('CAMPAIGN_CHANGED');
+    }
     await ensureCampaignMessages(campaign.id, campaign.channel, tx);
     return tx.marketingCampaign.update({
       where: { id: campaign.id },
@@ -1122,16 +1313,24 @@ export async function prepareMarketingCampaign(args: {
 
 export const SEND_HOURS = { start: 8, end: 20 } as const;
 
-/** Vrai entre 8 h et 20 h, heure locale de la campagne. */
-export function withinSendHours(timezone: string | null | undefined, at: Date): boolean {
-  const hour = Number(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone: timezone || 'Europe/Paris',
-      hour: '2-digit',
-      hourCycle: 'h23',
-    }).format(at),
-  );
-  return hour >= SEND_HOURS.start && hour < SEND_HOURS.end;
+/**
+ * Vrai entre 8 h et 20 h, à la fois à l'heure de la campagne et à celle du restaurant : ses clients ne
+ * reçoivent rien la nuit. Un fuseau illisible ne prouve rien, donc n'autorise rien.
+ */
+export function withinSendHours(
+  campaignTimezone: string | null | undefined,
+  restaurantTimezone: string | null | undefined,
+  at: Date,
+): boolean {
+  return [campaignTimezone, restaurantTimezone].every((timezone) => {
+    try {
+      const { time } = utcToZonedParts(at, timezone || 'Europe/Paris');
+      const hour = Number(time.slice(0, 2));
+      return hour >= SEND_HOURS.start && hour < SEND_HOURS.end;
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**
@@ -1140,14 +1339,58 @@ export function withinSendHours(timezone: string | null | undefined, at: Date): 
  * shortcut: e-mail seulement, les liens signés rendent les SMS trop longs ; rouvrir le SMS avec des
  * liens courts et l'accord du fournisseur.
  */
-function assertCampaignCanLaunch(campaign: MarketingCampaign, sendAt: Date): void {
+async function restaurantTimezone(restaurantId: string): Promise<string | undefined> {
+  const restaurant = await db.restaurant.findUnique({
+    where: { id: restaurantId },
+    select: { timezone: true },
+  });
+  return restaurant?.timezone;
+}
+
+function assertServiceAhead(target: ServiceWindow, timezone: string | undefined, at: Date): void {
+  if (hasServiceEnded(target, timezone, at)) throw new Error(TARGET_SERVICE_ENDED);
+}
+
+/** Mentions du message qui contredisent le service annoncé : tant qu'il en reste, rien ne part. */
+async function staleMentions(campaign: {
+  id: string;
+  subject: string | null;
+  bodyTemplate: string;
+  targetServiceStart: Date | null;
+}): Promise<ReturnType<typeof staleInvitation>> {
+  if (!campaign.targetServiceStart) return [];
+  const { date, time } = utcToZonedParts(campaign.targetServiceStart, 'Europe/Paris');
+  const visual = await db.marketingCampaignVisual.findUnique({
+    where: { campaignId: campaign.id },
+    select: { house: true },
+  });
+  return staleInvitation(
+    {
+      subject: campaign.subject,
+      body: campaign.bodyTemplate,
+      headline: (visual?.house as { headline?: string } | null | undefined)?.headline,
+    },
+    { date, service: time === '00:00' ? 'midi' : 'soir' },
+  );
+}
+
+export async function assertCampaignCanLaunch(
+  campaign: MarketingCampaign,
+  sendAt: Date,
+): Promise<void> {
   if (campaign.status === MarketingCampaignStatus.DRAFT && campaign.audienceCount < 1) {
     throw new Error('AUDIENCE_EMPTY');
   }
   if (campaign.channel === MarketingChannel.SMS || campaign.channel === MarketingChannel.WHATSAPP) {
     throw new Error('CAMPAIGN_CHANNEL_NOT_OPEN');
   }
-  if (!withinSendHours(campaign.timezone, sendAt)) throw new Error('CAMPAIGN_OUTSIDE_HOURS');
+  const timezone = await restaurantTimezone(campaign.restaurantId);
+  const { targetServiceStart: start, targetServiceEnd: end } = campaign;
+  if (start && end) assertServiceAhead({ start, end }, timezone, sendAt);
+  if ((await staleMentions(campaign)).length > 0) throw new Error(CAMPAIGN_STALE_DATE);
+  if (!withinSendHours(campaign.timezone, timezone, sendAt)) {
+    throw new Error(CAMPAIGN_OUTSIDE_HOURS);
+  }
 }
 
 export async function scheduleMarketingCampaign(args: {
@@ -1166,7 +1409,7 @@ export async function scheduleMarketingCampaign(args: {
   ) {
     throw new Error('CAMPAIGN_NOT_READY');
   }
-  assertCampaignCanLaunch(campaign, scheduledAt);
+  await assertCampaignCanLaunch(campaign, scheduledAt);
   return db.$transaction(async (tx) => {
     if (campaign.channel === MarketingChannel.EMAIL) {
       await assertDailyEmailBudget(tx, campaign.audienceCount, scheduledAt);
@@ -1225,7 +1468,7 @@ export async function startMarketingCampaign(args: {
       throw new Error('CAMPAIGN_NOT_DUE');
     }
   }
-  assertCampaignCanLaunch(campaign, now);
+  await assertCampaignCanLaunch(campaign, now);
   // Le lancement repasse le contrôle pour le jour réel d'envoi, sans compter ses propres messages.
   await db.$transaction(async (tx) => {
     if (campaign.channel === MarketingChannel.EMAIL) {

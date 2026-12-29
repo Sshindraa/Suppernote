@@ -218,7 +218,8 @@ describe('Suppernote Connect — Routes publiques', () => {
       const res = await app.inject({ method: 'GET', url: '/public/r/ancien-lien?site=address' });
       expect(res.statusCode).toBe(200);
       expect(res.json().slug).toBe('slug-origine');
-      expect(res.json().site).toEqual({ address: 'nouvelle-adresse' });
+      // Une version incomplète est complétée ; sa carte, de visibilité inconnue, reste masquée.
+      expect(res.json().site).toMatchObject({ address: 'nouvelle-adresse', hidden: ['carte'] });
       expect(db.connectSite.findUnique).toHaveBeenCalledWith({
         where: { restaurantId: RESTAURANT_ID },
         select: { published: true },

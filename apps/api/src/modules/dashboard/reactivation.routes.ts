@@ -7,7 +7,12 @@ import { queues } from '../../shared/queue/queues';
 import { requireOrg } from '../../plugins/clerk';
 import { requireCapability } from '../entitlements/entitlement.guard';
 import { selectVipReactivation } from '../marketing/vip-reactivation';
-import { renderMarketingTemplate } from '../marketing/marketing-campaign.service';
+import {
+  CAMPAIGN_OUTSIDE_HOURS,
+  renderMarketingTemplate,
+  withinSendHours,
+} from '../marketing/marketing-campaign.service';
+import { marketingSendsOpen } from '../marketing/marketing-pilot';
 import {
   LEGACY_REACTIVATION_BODY_TEMPLATE,
   LEGACY_REACTIVATION_SUBJECT,
@@ -87,7 +92,7 @@ export async function reactivationRoutes(app: FastifyInstance) {
         onboardingDone: restaurant.onboardingDone,
         automationActive: Boolean(automation),
         canManage: canManageReactivation(req.siteRole),
-        sendsEnabled: process.env.MARKETING_SENDS_ENABLED === 'true',
+        sendsEnabled: marketingSendsOpen(restaurantId),
         restaurantName: restaurant.name,
         editableEmailBody: LEGACY_REACTIVATION_EDITABLE_BODY,
         emailExample: {
@@ -230,8 +235,19 @@ export async function reactivationRoutes(app: FastifyInstance) {
       // The legacy sender had no consent/suppression/frequency gate. Keep the
       // old route behind the same global freeze as governed campaigns before
       // creating or queueing anything.
-      if (process.env.MARKETING_SENDS_ENABLED !== 'true') {
+      if (!marketingSendsOpen(restaurantId)) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
+      }
+      // Le programme d'envoi refuserait de toute façon ce départ : on le dit avant de valider la liste.
+      const restaurant = await db.restaurant.findUnique({
+        where: { id: restaurantId },
+        select: { timezone: true },
+      });
+      if (!withinSendHours(null, restaurant?.timezone, new Date())) {
+        return reply.status(409).send({
+          error: CAMPAIGN_OUTSIDE_HOURS,
+          message: 'Les e-mails partent entre 8 h et 20 h. Revenez dans ce créneau pour envoyer.',
+        });
       }
 
       const email = z
@@ -301,10 +317,14 @@ export async function reactivationRoutes(app: FastifyInstance) {
         // Queueing is an at-least-once operation. The deterministic job id
         // makes a retry safe when the provider accepted the first enqueue
         // but the HTTP request failed before receiving its response.
+        const jobId = `marketing-campaign-${migration.marketingCampaignId}`;
+        // Retenue la première fois (heure passée), sa tâche terminée bloquerait la même clé. Une
+        // tâche en cours, elle, n'est pas retirée.
+        await queues.marketingCampaign.remove(jobId);
         await queues.marketingCampaign.add(
           'send-campaign',
           { campaignId: migration.marketingCampaignId, restaurantId },
-          { jobId: `marketing-campaign-${migration.marketingCampaignId}` },
+          { jobId },
         );
       } catch (error) {
         req.log.error({ err: error }, 'legacy reactivation queue enqueue failed');

@@ -1,5 +1,7 @@
 import { useRef } from 'react';
 import { Mail, MessageCircle, MessageSquare, Plus } from 'lucide-react';
+import { previewHtml } from '../../announce/announce';
+import { MailPreview } from '../../announce/MailPreview';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -104,7 +106,13 @@ export function MessageEditor({
         />
         <div className="mt-2 flex flex-wrap gap-2">
           {Object.keys(FIELDS).map((label) => (
-            <Button key={label} size="sm" variant="outline" onClick={() => insert(label)}>
+            <Button
+              key={label}
+              size="sm"
+              variant="outline"
+              className="min-h-11 sm:min-h-9"
+              onClick={() => insert(label)}
+            >
               <Plus className="mr-1 size-3.5" />
               {label.slice(1, -1)}
             </Button>
@@ -129,7 +137,16 @@ export function MessagePreview({
       .replaceAll('«Prénom»', 'Camille')
       .replaceAll('«Nom»', 'Martin')
       .replaceAll('«Restaurant»', () => restaurant);
-  const email = channel === 'EMAIL';
+  // Par e-mail, la même composition que le serveur : ce qui est relu avant d'enregistrer est ce qui part.
+  if (channel === 'EMAIL') {
+    return (
+      <MailPreview
+        house={false}
+        subject={sample(subject)}
+        html={previewHtml(null, body || 'Votre message apparaîtra ici.', { name: restaurant }, {})}
+      />
+    );
+  }
   return (
     <aside
       aria-label="Exemple de message"
@@ -139,54 +156,18 @@ export function MessagePreview({
         <h2 className="font-semibold">Aperçu</h2>
         <span className="text-sm text-muted-foreground">{CHANNEL_LABELS[channel]}</span>
       </div>
-      <div
-        className={cn(
-          'overflow-hidden rounded-2xl bg-primary text-primary-foreground shadow-sm [overflow-wrap:anywhere]',
-          !email && 'rounded-bl-sm',
-        )}
-      >
-        <div className="flex items-center gap-3 border-b border-primary-foreground/10 px-5 py-4">
-          <span
-            aria-hidden
-            className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-foreground/10 font-serif text-xl"
-          >
-            {restaurant[0]}
-          </span>
-          <div>
-            <p className="text-sm font-semibold">{restaurant}</p>
-            <p className="text-xs opacity-70">À Camille</p>
-          </div>
+      <div className="space-y-4 rounded-2xl rounded-bl-sm bg-primary p-5 text-sm leading-relaxed text-primary-foreground shadow-sm [overflow-wrap:anywhere] sm:p-6">
+        <div className="whitespace-pre-wrap">
+          {sample(body || 'Votre message apparaîtra ici.')
+            .split('«Lien de réservation»')
+            .map((part, i) => (
+              <span key={i}>
+                {i > 0 && <span className="underline">Lien de réservation</span>}
+                {part}
+              </span>
+            ))}
         </div>
-        <div className="space-y-4 p-5 text-sm leading-relaxed sm:p-6">
-          {email && (
-            <p className="text-balance text-xl font-semibold leading-tight">
-              {sample(subject) || 'Objet de votre e-mail'}
-            </p>
-          )}
-          <div className="whitespace-pre-wrap">
-            {sample(body || 'Votre message apparaîtra ici.')
-              .split('«Lien de réservation»')
-              .map((part, i) => (
-                <span key={i}>
-                  {i > 0 && (
-                    <span
-                      className={
-                        email
-                          ? 'inline-block rounded-full bg-primary-foreground px-5 py-2.5 font-medium text-primary'
-                          : 'underline'
-                      }
-                    >
-                      {email ? 'Réserver une table' : 'Lien de réservation'}
-                    </span>
-                  )}
-                  {part}
-                </span>
-              ))}
-          </div>
-          <p className="text-xs underline opacity-70">
-            {email ? 'Se désinscrire' : 'STOP · Lien de désinscription'}
-          </p>
-        </div>
+        <p className="text-xs underline opacity-70">STOP · Lien de désinscription</p>
       </div>
       <p className="text-xs text-muted-foreground">
         Aperçu indicatif. Aucun message ne sera envoyé.

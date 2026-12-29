@@ -80,6 +80,7 @@ describe('marketing provider reconciliation', () => {
     expect(
       getMarketingProviderReadiness({
         MARKETING_SENDS_ENABLED: 'true',
+        MARKETING_SENDS_ALL_RESTAURANTS: 'true',
         MARKETING_WHATSAPP_ENABLED: 'true',
         TELNYX_API_KEY: 'key',
         TELNYX_FROM_NUMBER: '+33123456789',
@@ -136,6 +137,53 @@ describe('marketing provider reconciliation', () => {
     });
     expect(readiness.recipientAllowlistActive).toBe(true);
     expect(JSON.stringify(readiness)).not.toContain('testeur@example.com');
+  });
+
+  it.each([
+    [undefined, 'a@example.com,', true, undefined],
+    ['maison', 'a@example.com', true, 'THIS_RESTAURANT'],
+    ['autre', 'a@example.com', false, 'OTHER_RESTAURANT'],
+    ['maison', 'a@example.com,', false, 'MISCONFIGURED'],
+    ['', 'a@example.com', false, 'MISCONFIGURED'],
+  ])('essai limité à « %s », liste « %s » : ouvert = %s', (restaurant, list, open, pilot) => {
+    const environment = {
+      MARKETING_SENDS_ENABLED: 'true',
+      MARKETING_SENDS_ALL_RESTAURANTS: restaurant === undefined ? 'true' : 'false',
+      MARKETING_PILOT_RESTAURANT_ID: restaurant,
+      MARKETING_RECIPIENT_ALLOWLIST: list,
+    };
+    const readiness = getMarketingProviderReadiness(environment, 'maison');
+    expect(readiness).toMatchObject({ sendsEnabled: open, sendGate: { enabled: open } });
+    expect(readiness.pilot).toBe(pilot);
+    expect(JSON.stringify(readiness)).not.toContain('autre');
+    expect(
+      getMarketingProviderReadiness({ ...environment, MARKETING_SENDS_ENABLED: 'false' }, 'maison')
+        .sendsEnabled,
+    ).toBe(false);
+  });
+
+  it.each([
+    ['ni essai ni ouverture à tous', {}, false, undefined],
+    ['ouverture à « false »', { MARKETING_SENDS_ALL_RESTAURANTS: 'false' }, false, undefined],
+    ['ouverture mal écrite', { MARKETING_SENDS_ALL_RESTAURANTS: 'TRUE' }, false, undefined],
+    ['ouverture à tous demandée', { MARKETING_SENDS_ALL_RESTAURANTS: 'true' }, true, undefined],
+    [
+      'essai et ouverture à tous en même temps',
+      {
+        MARKETING_SENDS_ALL_RESTAURANTS: 'true',
+        MARKETING_PILOT_RESTAURANT_ID: 'maison',
+        MARKETING_RECIPIENT_ALLOWLIST: 'a@example.com',
+      },
+      false,
+      'MISCONFIGURED',
+    ],
+  ])('envois autorisés, %s : ouvert = %s', (_, reglages, open, pilot) => {
+    const readiness = getMarketingProviderReadiness(
+      { MARKETING_SENDS_ENABLED: 'true', ...reglages },
+      'maison',
+    );
+    expect(readiness.sendsEnabled).toBe(open);
+    expect(readiness.pilot).toBe(pilot);
   });
 
   it('normalise les événements Telnyx et Resend vers les statuts internes', () => {
@@ -463,35 +511,39 @@ describe('marketing provider reconciliation', () => {
       ...overrides,
     }) as never;
 
-  it('supprime le contact après une plainte pour spam, sans rejouer deux fois', async () => {
-    vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'k'.repeat(40));
-    vi.mocked(db.campaignMessage.findFirst).mockResolvedValue(sentEmail());
+  // Resend n'envoie une plainte qu'après avoir livré : `delivered` est le cas normal.
+  it.each([MarketingMessageStatus.SENT, MarketingMessageStatus.DELIVERED])(
+    'supprime le contact après une plainte pour spam (message %s)',
+    async (status) => {
+      vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'k'.repeat(40));
+      vi.mocked(db.campaignMessage.findFirst).mockResolvedValue(sentEmail({ status }));
 
-    await expect(
-      applyMarketingProviderEvent({
-        provider: 'resend',
-        providerMessageId: 'email-1',
-        eventType: 'email.complained',
-      }),
-    ).resolves.toMatchObject({ matched: true, changed: true, status: 'COMPLAINED' });
-    expect(db.marketingSuppression.upsert).toHaveBeenCalledWith({
-      where: {
-        customerId_channel_reason: {
+      await expect(
+        applyMarketingProviderEvent({
+          provider: 'resend',
+          providerMessageId: 'email-1',
+          eventType: 'email.complained',
+        }),
+      ).resolves.toMatchObject({ matched: true, changed: true, status: 'COMPLAINED' });
+      expect(db.marketingSuppression.upsert).toHaveBeenCalledWith({
+        where: {
+          customerId_channel_reason: {
+            customerId: 'customer-1',
+            channel: 'EMAIL',
+            reason: 'COMPLAINED',
+          },
+        },
+        create: {
+          restaurantId: 'restaurant-1',
           customerId: 'customer-1',
           channel: 'EMAIL',
           reason: 'COMPLAINED',
+          source: 'RESEND_WEBHOOK',
         },
-      },
-      create: {
-        restaurantId: 'restaurant-1',
-        customerId: 'customer-1',
-        channel: 'EMAIL',
-        reason: 'COMPLAINED',
-        source: 'RESEND_WEBHOOK',
-      },
-      update: {},
-    });
-  });
+        update: {},
+      });
+    },
+  );
 
   it('inscrit une plainte au registre d’opposition (haché), pas un rebond', async () => {
     vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'k'.repeat(40));

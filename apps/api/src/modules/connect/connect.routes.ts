@@ -31,6 +31,7 @@ import {
   OFFICIAL_DEMO_SLUGS,
   slugifyCity,
   slugifyCuisine,
+  readConnectDesign,
 } from '@suppernote/shared';
 import { DEFAULT_MAX_PARTY_SIZE } from '@suppernote/config';
 import { db } from '../../shared/db/client';
@@ -302,7 +303,7 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
         : null;
       return reply.send({
         ...restaurant,
-        ...(site?.published ? { site: site.published } : {}),
+        ...(site?.published ? { site: readConnectDesign(site.published) } : {}),
         whatsappReminderOptInEnabled: process.env.WHATSAPP_CONSENT_ENABLED === 'true',
       });
     },

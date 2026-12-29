@@ -1,6 +1,7 @@
 import {
   houseMailHtml,
   marketingEmailFooter,
+  plainMailHtml,
   type ConnectDesign,
   type HouseMail,
 } from '@suppernote/shared';
@@ -90,12 +91,13 @@ const plain = (text: string) => text.replace(/[«»{}[\]]/g, '').trim();
 export function invitation(dish: Dish, date: string, meal: Meal) {
   const day = dayLabel(date);
   const description = plain(dish.description);
-  const offer = plain(dish.name) + (dish.price ? `, ${dish.price}` : '');
   return {
     subject: `${day.split(' ')[0]} ${meal} : ${plain(dish.name)}`,
     body: [
       'Bonjour «Prénom»,',
-      `${day}, au ${meal === 'midi' ? 'déjeuner' : 'dîner'}, nous servons\u00a0: ${offer}.` +
+      // Le nom du plat est déjà le titre de l'e-mail et son objet : le texte ne le répète pas.
+      `${day}, au ${meal === 'midi' ? 'déjeuner' : 'dîner'}, nous servons ce plat` +
+        `${dish.price ? ` à ${dish.price}` : ''}.` +
         (description ? `\n${description}` : ''),
       '«Lien de réservation»',
       'À bientôt,\n«Restaurant»',
@@ -174,7 +176,8 @@ export async function readShot(src: string): Promise<Shot> {
 
 /** L'aperçu passe par la même composition que l'envoi, avec un client d'exemple. */
 export function previewHtml(
-  mail: HouseMail,
+  /** Absent : l'e-mail sans habillage, le même que celui que le serveur compose. */
+  mail: HouseMail | null,
   body: string,
   restaurant: { name: string; formattedAddress?: string | null },
   images: { photoSrc?: string; logoSrc?: string },
@@ -187,13 +190,16 @@ export function previewHtml(
     .replaceAll('«Restaurant»', () => restaurant.name)
     .replaceAll('«Lien de réservation»', reservationUrl)
     .trim();
-  const html = houseMailHtml(mail, {
+  const content = {
     // Même ordre qu'à l'envoi : message, désinscription, puis le pied de l'e-mail.
     text: `${text}\n\n${unsubscribeUrl}\n\n${marketingEmailFooter(restaurant)}`,
     reservationUrl,
     unsubscribeUrl,
     ...images,
-  });
+  };
+  const html = mail
+    ? houseMailHtml(mail, content)
+    : plainMailHtml({ ...content, name: restaurant.name });
   // `sandbox` sans fenêtres surgissantes : les liens de l'aperçu ne mènent nulle part.
   return `<base target="_blank"><body style="margin:0">${html}</body>`;
 }

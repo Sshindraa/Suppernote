@@ -58,6 +58,26 @@ const audience = {
   sample: [{ id: 'customer-1', name: 'Alice', isVip: false, inclusionReason: 'CHANNEL_OPT_IN' }],
 };
 
+const ids = (n: number) => Array.from({ length: n }, (_, i) => `c${i + 1}`);
+
+/** Aperçu des destinataires d'un groupe choisi à la main. */
+const groupPreview = {
+  advice: { send: true, blocking: false, code: 'OK', message: '' },
+  timeZone: 'Europe/Paris',
+  groups: [
+    {
+      key: 'GROUPE_CHOISI',
+      label: 'Votre groupe',
+      interest: 'INCONNU',
+      recommended: true,
+      ids: ids(12),
+    },
+  ],
+  excluded: [{ key: 'NO_CONSENT', label: 'N’ont pas donné leur accord', count: 2 }],
+  limits: [],
+  holdout: 0,
+};
+
 const campaignPreview = {
   campaign: {
     id: 'campaign-1',
@@ -98,8 +118,10 @@ describe('NewMarketingCampaignPage', () => {
     apiMocks.patch.mockResolvedValue({ data: saved });
     apiMocks.get.mockResolvedValue({ data: [segment] });
     apiMocks.post.mockImplementation((path: string) => {
-      if (path === 'marketing/campaigns/audience-preview') return Promise.resolve(audience);
-      if (path === 'marketing/campaigns') return Promise.resolve({ data: { id: 'campaign-1' } });
+      if (path === 'marketing/recipients/preview') return Promise.resolve({ data: groupPreview });
+      if (path === 'marketing/recipients/draft') {
+        return Promise.resolve({ data: { id: 'campaign-1', status: 'DRAFT', audienceCount: 12 } });
+      }
       if (path === 'marketing/campaigns/campaign-1/preview') {
         return Promise.resolve({ data: campaignPreview });
       }
@@ -110,24 +132,29 @@ describe('NewMarketingCampaignPage', () => {
     });
   });
 
+  const chosen = () => screen.findByText('clients sélectionnés');
+  const calls = (path: string) => apiMocks.post.mock.calls.filter(([url]) => url === path);
+
   function click(name: string | RegExp) {
     fireEvent.click(screen.getByRole('button', { name }));
   }
 
   async function chooseGroup() {
-    click(/Présenter la nouvelle carte/);
+    click(/Annoncer une occasion/);
     click('SMS');
     click('Choisir les clients');
+    click('Choisir un groupe moi-même');
     const choice = await screen.findByRole('radio', { name: 'Habitués' });
     expect(choice).not.toBeChecked();
     fireEvent.click(choice);
-    await screen.findByText(/Consentement non recueilli/);
+    await chosen();
   }
 
   it('propose un objectif et un aperçu avant de demander des données', () => {
     render(<NewMarketingCampaignPage />);
-    expect(screen.getByText('Réserver une table')).toBeVisible();
-    expect(screen.getByText(/Bonjour Camille/)).toBeVisible();
+    const mail = screen.getByTitle('Aperçu de l’e-mail').getAttribute('srcdoc');
+    expect(mail).toContain('Réserver une table');
+    expect(mail).toContain('Bonjour Camille');
     expect(apiMocks.get).not.toHaveBeenCalled();
     expect(apiMocks.post).not.toHaveBeenCalled();
   });
@@ -135,12 +162,11 @@ describe('NewMarketingCampaignPage', () => {
   it('vérifie les destinataires et crée un brouillon unique sans envoyer', async () => {
     render(<NewMarketingCampaignPage />);
     await chooseGroup();
-    expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/audience-preview', {
+    expect(apiMocks.post).toHaveBeenCalledWith('marketing/recipients/preview', {
+      goal: 'group',
       channel: 'SMS',
       segmentId: segment.id,
-      sampleLimit: 5,
     });
-    expect(screen.getByText(/Exemples de destinataires/)).toHaveTextContent('Alice');
     click('Rédiger le message');
     const body = screen.getByLabelText('Votre message');
     fireEvent.change(body, { target: { value: 'Bonjour «Prénom» !' } });
@@ -151,32 +177,36 @@ describe('NewMarketingCampaignPage', () => {
     fireEvent.change(screen.getByLabelText('Date indicative'), {
       target: { value: '2027-01-05T18:00' },
     });
+    await waitFor(() => expect(screen.getByText('Enregistrer le brouillon')).toBeEnabled());
     click('Enregistrer le brouillon');
     expect(await screen.findByText(/Bonjour Alice/)).toBeVisible();
-    expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns', {
+    // La date indicative part avec le brouillon et sert à juger la sélection ; rien n’est envoyé.
+    expect(apiMocks.post).toHaveBeenCalledWith('marketing/recipients/draft', {
+      goal: 'group',
       channel: 'SMS',
       segmentId: segment.id,
+      sendAt: '2027-01-05T17:00:00.000Z',
+      recipients: ids(12),
       subject: null,
       timezone: 'Europe/Paris',
       scheduledAt: '2027-01-05T17:00:00.000Z',
       name: 'Ma relance',
-      objective: 'Présenter la nouvelle carte',
+      objective: 'Annoncer une occasion',
       bodyTemplate: 'Bonjour {{customer.firstName}} ! STOP : {{unsubscribeUrl}}',
     });
     expect(screen.getByText(/12 segments SMS/)).toHaveTextContent('SMS standard');
     expect(screen.getByText(/Estimation indisponible/)).toBeVisible();
     expect(screen.queryByText('Enregistrer le brouillon')).toBeNull();
-    expect(apiMocks.post.mock.calls.map(([url]) => url)).toEqual([
-      'marketing/campaigns/audience-preview',
-      'marketing/campaigns',
-      'marketing/campaigns/campaign-1/preview',
-    ]);
+    expect(
+      apiMocks.post.mock.calls.map(([url]) => url).filter((url) => !/preview$/.test(url)),
+    ).toEqual(['marketing/recipients/draft']);
   });
 
   it('relance seulement l’aperçu en cas d’échec après création', async () => {
     render(<NewMarketingCampaignPage />);
     await chooseGroup();
     click('Vérification');
+    await waitFor(() => expect(screen.getByText('Enregistrer le brouillon')).toBeEnabled());
     apiMocks.post
       .mockResolvedValueOnce({ data: { id: 'campaign-1' } })
       .mockRejectedValueOnce(new Error());
@@ -184,9 +214,7 @@ describe('NewMarketingCampaignPage', () => {
     await screen.findByText('Réessayer l’aperçu');
     click('Réessayer l’aperçu');
     expect(await screen.findByText(/Bonjour Alice/)).toBeVisible();
-    expect(apiMocks.post.mock.calls.filter(([url]) => url === 'marketing/campaigns')).toHaveLength(
-      1,
-    );
+    expect(calls('marketing/recipients/draft')).toHaveLength(1);
   });
 
   it('reprend Companion et impose de compléter le message sans afficher de code', async () => {
@@ -223,17 +251,19 @@ describe('NewMarketingCampaignPage', () => {
     expect(input).toHaveValue('Bonjour «Prénom» ! ');
     click('Objectif');
     click(/Faire revenir/);
-    click(/Présenter la nouvelle/);
+    click(/Annoncer une occasion/);
     click('Message');
     expect(screen.getByLabelText('Votre message')).toHaveValue('Bonjour «Prénom» ! ');
     click('Clients');
+    click('Choisir un groupe moi-même');
     fireEvent.click(await screen.findByRole('radio', { name: 'Habitués' }));
-    await screen.findByText(/Consentement non recueilli/);
+    await chosen();
     click('Vérification');
+    await waitFor(() => expect(screen.getByText('Enregistrer le brouillon')).toBeEnabled());
     click('Enregistrer le brouillon');
     await screen.findByText(/Bonjour Alice/);
     expect(apiMocks.post).toHaveBeenCalledWith(
-      'marketing/campaigns',
+      'marketing/recipients/draft',
       expect.objectContaining({
         bodyTemplate: 'Bonjour {{customer.firstName}} !\n\n{{unsubscribeUrl}}',
       }),
@@ -253,8 +283,9 @@ describe('NewMarketingCampaignPage', () => {
     render(<NewMarketingCampaignPage />);
     click(/Faire revenir/);
     click('Clients');
+    click('Choisir un groupe moi-même');
     const dormant = await screen.findByRole('radio', {
-      name: /Pas revenus depuis plus de 90 jours/,
+      name: /Sans réservation depuis plus de 90 jours/,
     });
     expect(dormant).toBeChecked();
     expect(screen.getByText('Langue renseignée')).not.toBeVisible();
@@ -262,7 +293,7 @@ describe('NewMarketingCampaignPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Après une annulation/ }));
     await waitFor(() =>
       expect(apiMocks.post).toHaveBeenLastCalledWith(
-        'marketing/campaigns/audience-preview',
+        'marketing/recipients/preview',
         expect.objectContaining({ segmentId: 'cancel' }),
       ),
     );
@@ -271,46 +302,47 @@ describe('NewMarketingCampaignPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Tablées du dimanche' }));
     await waitFor(() =>
       expect(apiMocks.post).toHaveBeenLastCalledWith(
-        'marketing/campaigns/audience-preview',
+        'marketing/recipients/preview',
         expect.objectContaining({ segmentId: 'custom' }),
       ),
     );
     click('Vérification');
-    expect(screen.getByText('Tablées du dimanche')).toBeVisible();
+    expect(await screen.findByText(/^Tablées du dimanche · 12 clients/)).toBeVisible();
   });
 
-  it('distingue un groupe vide des clients injoignables sur le canal choisi', async () => {
-    apiMocks.get.mockResolvedValueOnce({
-      data: [
-        { ...segment, systemKey: 'regulars_365d' },
-        { ...segment, id: 'recent', systemKey: 'first_visit_30d', name: 'Première visite récente' },
-      ],
+  it('dit pourquoi personne ne recevrait rien et refuse le brouillon', async () => {
+    apiMocks.post.mockResolvedValue({
+      data: {
+        ...groupPreview,
+        advice: {
+          send: false,
+          blocking: true,
+          code: 'NO_CONTACT',
+          message: 'Aucun client dans ce groupe pour le moment.',
+        },
+        groups: [],
+        excluded: [],
+      },
     });
-    apiMocks.post
-      .mockResolvedValueOnce({
-        ...audience,
-        candidateCount: 0,
-        eligibleCount: 0,
-        sample: [],
-        excludedByReason: {},
-      })
-      .mockResolvedValueOnce({ ...audience, candidateCount: 2, eligibleCount: 0, sample: [] });
     render(<NewMarketingCampaignPage />);
-    click(/Présenter la nouvelle carte/);
-    click('Clients');
-    expect(await screen.findByText(/Aucun client dans ce groupe/)).toBeVisible();
-    expect(screen.getByRole('radio', { name: /Habitués/ })).toBeChecked();
-    expect(screen.queryByText('Première visite récente')).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: /Une seule visite ces 30 derniers jours/ }));
-    expect(await screen.findByText(/Aucun client de ce groupe n’a accepté/)).toBeVisible();
-    expect(screen.queryByText(/Aucun client dans ce groupe/)).toBeNull();
+    await chooseEmptyGroup();
+    expect(await screen.findByText('Aucun client dans ce groupe pour le moment.')).toBeVisible();
+    click('Vérification');
+    expect(screen.getByText('Enregistrer le brouillon')).toBeDisabled();
   });
+
+  async function chooseEmptyGroup() {
+    click(/Annoncer une occasion/);
+    click('Clients');
+    click('Choisir un groupe moi-même');
+    fireEvent.click(await screen.findByRole('radio', { name: 'Habitués' }));
+  }
 
   it('propose les clients absents depuis 90 jours et ignore une réponse obsolète', async () => {
     apiMocks.get.mockResolvedValueOnce({
       data: [segment, { ...segment, id: 'return', systemKey: 'dormant_90d' }],
     });
-    let resolve!: (value: typeof audience) => void;
+    let resolve!: (value: unknown) => void;
     apiMocks.post.mockReturnValueOnce(
       new Promise((done) => {
         resolve = done;
@@ -319,63 +351,182 @@ describe('NewMarketingCampaignPage', () => {
     render(<NewMarketingCampaignPage />);
     click(/Faire revenir/);
     click('Clients');
+    click('Choisir un groupe moi-même');
     await waitFor(() =>
-      expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/audience-preview', {
+      expect(apiMocks.post).toHaveBeenCalledWith('marketing/recipients/preview', {
+        goal: 'group',
         channel: 'EMAIL',
         segmentId: 'return',
-        sampleLimit: 5,
       }),
     );
     click('SMS');
-    await screen.findByText(/Consentement non recueilli/);
-    resolve({ ...audience, eligibleCount: 0 });
+    await chosen();
+    resolve({ data: { ...groupPreview, groups: [] } });
     click('Vérification');
     await waitFor(() => expect(screen.getByText('Enregistrer le brouillon')).toBeEnabled());
   });
 
-  it('relie le service et sa date au calcul et au brouillon dédié', async () => {
-    const plan = { status: 'PLANNED', freePlaces: 8, emptyPlaces: 5, audience: 10, sends: 9 };
-    apiMocks.post
-      .mockResolvedValueOnce({ data: plan })
-      .mockResolvedValueOnce({ data: plan })
-      .mockResolvedValueOnce({ data: { id: 'campaign-1' } });
+  const person = (id: string, name: string) => ({ id, name, fact: '2 visites le jeudi soir' });
+  const selectionPreview = {
+    advice: { send: true, blocking: false, code: 'OK', message: '' },
+    timeZone: 'Europe/Paris',
+    groups: [
+      {
+        key: 'CRENEAU',
+        label: 'Habitués du jeudi soir',
+        interest: 'OBSERVE',
+        recommended: true,
+        ids: ['c1', 'c2'],
+      },
+      {
+        key: 'AUTRE_MOMENT',
+        label: 'Viennent plutôt à d’autres moments',
+        interest: 'POSSIBLE',
+        recommended: false,
+        ids: ['c3', 'c4', 'c5'],
+      },
+    ],
+    excluded: [{ key: 'ALREADY_BOOKED', label: 'Ont déjà réservé', count: 12 }],
+    limits: [],
+    holdout: 0,
+  };
+  const selectionApi =
+    (preview: () => unknown) => (path: string, body?: { search?: string; offset?: number }) => {
+      if (path === 'marketing/recipients/preview') return Promise.resolve({ data: preview() });
+      if (path === 'marketing/recipients/draft') {
+        return Promise.resolve({ data: { id: 'campaign-1', status: 'DRAFT', audienceCount: 4 } });
+      }
+      if (path === 'marketing/recipients/people') {
+        const people = body?.search
+          ? [person('c130', 'Zoé')]
+          : body?.offset
+            ? [person('c51', 'Yann')]
+            : [person('c1', 'Alice'), person('c2', 'Bruno')];
+        return Promise.resolve({ data: { total: body?.search ? 1 : 51, people } });
+      }
+      return Promise.resolve({});
+    };
+  const total = () => screen.getByText(/clients? sélectionnés?$/).parentElement;
+
+  async function openService() {
     render(<NewMarketingCampaignPage />);
     fireEvent.change(screen.getByLabelText('Date du service'), { target: { value: '2099-02-14' } });
-    click('Voir les destinataires');
-    await screen.findByText('8 places disponibles');
-    expect(screen.getByText('9')).toBeVisible();
-    click('Message');
-    const input = screen.getByLabelText('Votre message') as HTMLTextAreaElement;
-    fireEvent.change(input, { target: { value: input.value + ' Merci' } });
-    click('Objectif');
     click('Midi');
+    click('Voir les destinataires');
+    await chosen();
+  }
+
+  it('prépare les destinataires du service et enregistre ce que le gérant garde', async () => {
+    apiMocks.post.mockImplementation(selectionApi(() => selectionPreview));
+    await openService();
+    expect(screen.getByText('Groupe principal : Habitués du jeudi soir.')).toBeVisible();
+    expect(screen.getByText('12 ont déjà réservé.')).toBeVisible();
+    fireEvent.click(screen.getByText('Voir la sélection'));
+    fireEvent.click(screen.getByRole('checkbox', { name: /d’autres moments/ }));
+    fireEvent.click(screen.getAllByText('Voir les clients')[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retirer Bruno' }));
+    expect(total()).toHaveTextContent('4 clients');
     click('Vérification');
-    await screen.findByText('8 places disponibles');
+    expect(screen.getByText('4 clients sélectionnés')).toBeVisible();
     click('Enregistrer le brouillon');
     await screen.findByText('Brouillon enregistré');
-    expect(apiMocks.post).toHaveBeenCalledWith('marketing/fill-service/preview', {
-      date: '2099-02-14',
-      service: 'midi',
-      channel: 'EMAIL',
-    });
     expect(apiMocks.post).toHaveBeenCalledWith(
-      'marketing/fill-service',
+      'marketing/recipients/draft',
       expect.objectContaining({
-        date: '2099-02-14',
-        service: 'midi',
-        bodyTemplate: expect.stringMatching(
-          /déjeuner du [^,]*14 février[\s\S]*Merci[\s\S]*unsubscribeUrl/,
-        ),
+        goal: 'service',
+        target: { date: '2099-02-14', service: 'midi' },
+        recipients: ['c1', 'c3', 'c4', 'c5'],
+        scheduledAt: null,
+        bodyTemplate: expect.stringContaining('unsubscribeUrl'),
       }),
     );
-    expect(apiMocks.get).not.toHaveBeenCalled();
+    // Réenregistrer modifie la même campagne, sans en créer une seconde.
+    click('Enregistrer et prévisualiser');
+    await waitFor(() => expect(apiMocks.patch).toHaveBeenCalled());
+    expect(apiMocks.patch.mock.calls[0]![1]).not.toHaveProperty('segmentId');
+    expect(calls('marketing/recipients/draft')).toHaveLength(1);
+    expect(apiMocks.get).not.toHaveBeenCalledWith('marketing/segments');
   });
 
-  it('bloque un service fermé', async () => {
-    apiMocks.post.mockResolvedValueOnce({ data: { status: 'SERVICE_CLOSED' } });
+  it('garde un client retiré après un changement de date, d’heure et une erreur réseau', async () => {
+    let preview = selectionPreview;
+    apiMocks.post.mockImplementation(selectionApi(() => preview));
+    await openService();
+    fireEvent.click(screen.getByText('Voir la sélection'));
+    fireEvent.click(screen.getAllByText('Voir les clients')[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retirer Bruno' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /d’autres moments/ }));
+    expect(total()).toHaveTextContent('4 clients');
+
+    // Autre date : le groupe coché à la main a disparu, un nouveau client est apparu.
+    preview = {
+      ...selectionPreview,
+      groups: [{ ...selectionPreview.groups[0]!, ids: ['c1', 'c2', 'c9'] }],
+    };
+    click('Objectif');
+    fireEvent.change(screen.getByLabelText('Date du service'), { target: { value: '2099-02-21' } });
+    click('Clients');
+    await chosen();
+    expect(total()).toHaveTextContent('2 clients');
+    expect(screen.getByText(/recalculée : 1 client de plus, 3 clients de moins/)).toBeVisible();
+    expect(screen.getByText('Le client que vous avez retiré reste écarté.')).toBeVisible();
+    expect(
+      screen.getByText(/Votre choix sur « Viennent plutôt à d’autres moments »/),
+    ).toBeVisible();
+
+    // Heure indicative, puis coupure réseau et nouvel essai.
+    apiMocks.post.mockRejectedValueOnce(new Error('offline'));
+    click('Vérification');
+    fireEvent.change(screen.getByLabelText('Date indicative'), {
+      target: { value: '2099-02-20T11:00' },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Réessayer' }));
+    expect(await screen.findByText(/Le client que vous avez retiré/)).toBeVisible();
+    await waitFor(() => expect(screen.getByText('Enregistrer le brouillon')).toBeEnabled());
+    click('Enregistrer le brouillon');
+    await screen.findByText('Brouillon enregistré');
+    expect(calls('marketing/recipients/draft')[0]![1]).toMatchObject({
+      recipients: ['c1', 'c9'],
+      sendAt: '2099-02-20T10:00:00.000Z',
+      scheduledAt: '2099-02-20T10:00:00.000Z',
+    });
+  });
+
+  it('retrouve un client par son nom ou page par page, et le retire', async () => {
+    apiMocks.post.mockImplementation(selectionApi(() => selectionPreview));
+    await openService();
+    fireEvent.click(screen.getByText('Voir la sélection'));
+    fireEvent.click(screen.getAllByText('Voir les clients')[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Voir plus (2 sur 51)' }));
+    expect(await screen.findByText('Yann')).toBeVisible();
+    expect(screen.getByText('Alice')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Rechercher un client'), { target: { value: 'zo' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retirer Zoé' }));
+    expect(screen.getByText('Retirés par vous')).toBeVisible();
+    expect(calls('marketing/recipients/people').at(-1)![1]).toMatchObject({
+      goal: 'service',
+      search: 'zo',
+      offset: 0,
+      limit: 50,
+    });
+  });
+
+  it('refuse le brouillon d’un service fermé et dit pourquoi', async () => {
+    apiMocks.post.mockImplementation(
+      selectionApi(() => ({
+        ...selectionPreview,
+        advice: {
+          send: false,
+          blocking: true,
+          code: 'SERVICE_CLOSED',
+          message: 'Vous n’ouvrez pas pour ce service. Choisissez une autre date.',
+        },
+      })),
+    );
     render(<NewMarketingCampaignPage />);
     click('Vérification');
-    await screen.findByText(/fermé pour ce service/);
+    expect(await screen.findByText(/n’ouvrez pas pour ce service/)).toBeVisible();
+    expect(screen.queryByText('Voir la sélection')).toBeNull();
     expect(screen.getByText('Enregistrer le brouillon')).toBeDisabled();
   });
 
@@ -428,14 +579,16 @@ describe('NewMarketingCampaignPage', () => {
     await screen.findByText(/Choisir un groupe sans vérifier/);
     click(/Choisir un groupe sans vérifier/);
     fireEvent.click(await screen.findByRole('radio', { name: 'Habitués' }));
-    await screen.findByText(/Consentement non recueilli/);
+    await chosen();
     click('Vérification');
     expect(screen.getByText(/Groupe choisi manuellement/)).toBeVisible();
+    await waitFor(() => expect(screen.getByText('Enregistrer le brouillon')).toBeEnabled());
     click('Enregistrer le brouillon');
     await screen.findByText('Brouillon enregistré');
     expect(apiMocks.post).toHaveBeenCalledWith(
-      'marketing/campaigns',
+      'marketing/recipients/draft',
       expect.objectContaining({
+        goal: 'group',
         segmentId: segment.id,
         bodyTemplate: expect.stringContaining('Invitation spéciale'),
       }),
@@ -463,21 +616,21 @@ describe('NewMarketingCampaignPage', () => {
     if (channel !== 'E-mail') click(channel);
     click('Choisir les clients');
     fireEvent.click(await screen.findByRole('radio', { name: 'Habitués' }));
-    await screen.findByText(/Consentement non recueilli/);
+    await chosen();
   }
 
-  it('charge les segments et contrôle l’audience avec exclusions', async () => {
+  it('charge les segments et contrôle les destinataires avec exclusions', async () => {
     render(<NewMarketingCampaignPage />);
 
     expect(await screen.findByRole('heading', { name: 'Nouvelle campagne' })).toBeInTheDocument();
     await chooseCustomGroup();
 
-    expect(await screen.findByText(/clients? recevr(a|ont) votre e-mail/)).toBeInTheDocument();
-    expect(screen.getByText('Consentement non recueilli')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Voir la sélection'));
+    expect(screen.getByText('N’ont pas donné leur accord · 2')).toBeInTheDocument();
     expect(screen.queryByText('NO_CONSENT')).toBeNull();
     expect(apiMocks.post).toHaveBeenCalledWith(
-      'marketing/campaigns/audience-preview',
-      expect.objectContaining({ channel: 'EMAIL', segmentId: 'segment-1', sampleLimit: 5 }),
+      'marketing/recipients/preview',
+      expect.objectContaining({ goal: 'group', channel: 'EMAIL', segmentId: 'segment-1' }),
     );
   });
 
@@ -501,21 +654,14 @@ describe('NewMarketingCampaignPage', () => {
   }
 
   it('crée le brouillon puis charge le rendu serveur et les unités', async () => {
-    apiMocks.post.mockImplementation((path: string) => {
-      if (path === 'marketing/campaigns/audience-preview') return Promise.resolve(audience);
-      if (path === 'marketing/campaigns') return Promise.resolve({ data: saved });
-      if (path === 'marketing/campaigns/campaign-1/preview') {
-        return Promise.resolve({ data: campaignPreview });
-      }
-      return Promise.resolve({});
-    });
     render(<NewMarketingCampaignPage />);
     await fillRequiredFields();
+    await waitFor(() => expect(screen.getByText('Enregistrer le brouillon')).toBeEnabled());
     click('Enregistrer le brouillon');
 
     await waitFor(() =>
       expect(apiMocks.post).toHaveBeenCalledWith(
-        'marketing/campaigns',
+        'marketing/recipients/draft',
         expect.objectContaining({
           name: 'Relance midi',
           objective: 'Remplir le service',
@@ -576,9 +722,7 @@ describe('NewMarketingCampaignPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('crochets');
     expect(screen.getByText('Enregistrer le brouillon')).toBeDisabled();
-    expect(
-      apiMocks.post.mock.calls.filter(([path]) => path === 'marketing/campaigns'),
-    ).toHaveLength(0);
+    expect(calls('marketing/recipients/draft')).toHaveLength(0);
   });
 
   it.each([
@@ -602,22 +746,13 @@ describe('NewMarketingCampaignPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('crochets');
     expect(screen.getByText('Enregistrer le brouillon')).toBeDisabled();
-    expect(
-      apiMocks.post.mock.calls.filter(([path]) => path === 'marketing/campaigns'),
-    ).toHaveLength(0);
+    expect(calls('marketing/recipients/draft')).toHaveLength(0);
   });
 
   it('après la création, enregistre la même campagne au lieu d’en créer une seconde', async () => {
-    apiMocks.post.mockImplementation((path: string) => {
-      if (path === 'marketing/campaigns/audience-preview') return Promise.resolve(audience);
-      if (path === 'marketing/campaigns') return Promise.resolve({ data: saved });
-      if (path === 'marketing/campaigns/campaign-1/preview') {
-        return Promise.resolve({ data: campaignPreview });
-      }
-      return Promise.resolve({});
-    });
     render(<NewMarketingCampaignPage />);
     await fillRequiredFields();
+    await waitFor(() => expect(screen.getByText('Enregistrer le brouillon')).toBeEnabled());
     click('Enregistrer le brouillon');
     await screen.findByText(/Bonjour Alice/);
 
@@ -636,25 +771,14 @@ describe('NewMarketingCampaignPage', () => {
       ),
     );
     await waitFor(() => expect(screen.getByRole('button', { name: 'Envoyer' })).toBeEnabled());
-    expect(
-      apiMocks.post.mock.calls.filter(([path]) => path === 'marketing/campaigns'),
-    ).toHaveLength(1);
+    expect(apiMocks.patch.mock.calls[0]![1]).not.toHaveProperty('segmentId');
+    expect(calls('marketing/recipients/draft')).toHaveLength(1);
   });
 
   it('envoie un vrai test au gérant et dit à quelle adresse', async () => {
-    apiMocks.post.mockImplementation((path: string) => {
-      if (path === 'marketing/campaigns/audience-preview') return Promise.resolve(audience);
-      if (path === 'marketing/campaigns') return Promise.resolve({ data: saved });
-      if (path === 'marketing/campaigns/campaign-1/preview') {
-        return Promise.resolve({ data: campaignPreview });
-      }
-      if (path === 'marketing/campaigns/campaign-1/test-send') {
-        return Promise.resolve({ data: { sentTo: 'gerant@example.test' } });
-      }
-      return Promise.resolve({});
-    });
     render(<NewMarketingCampaignPage />);
     await fillRequiredFields();
+    await waitFor(() => expect(screen.getByText('Enregistrer le brouillon')).toBeEnabled());
     click('Enregistrer le brouillon');
     fireEvent.click(await screen.findByRole('button', { name: 'M’envoyer un test' }));
 
@@ -684,11 +808,203 @@ describe('NewMarketingCampaignPage', () => {
     expect(apiMocks.patch.mock.calls[0]![1]).not.toHaveProperty('channel');
   });
 
+  it.each([
+    [
+      'midi',
+      '2099-02-13T23:00:00.000Z',
+      'Remplir un service',
+      'Remplir un service · 14/02/2099 midi',
+    ],
+    ['soir', '2099-07-14T14:00:00.000Z', 'Saint-Valentin', 'Saint-Valentin · 14/07/2099 soir'],
+    ['sans service', null, 'Faire revenir des clients', 'Faire revenir des clients'],
+  ])(
+    'rouvre un brouillon avec son objectif et son service : %s',
+    async (_, start, objective, row) => {
+      window.history.replaceState(null, '', '?id=campaign-1');
+      apiMocks.get.mockImplementation((path: string) =>
+        Promise.resolve({
+          data:
+            path === 'marketing/campaigns/campaign-1'
+              ? { ...saved, segmentId: null, objective, targetServiceStart: start }
+              : [],
+        }),
+      );
+      render(<NewMarketingCampaignPage />);
+
+      expect(await screen.findByText(row)).toBeVisible();
+      expect(screen.queryByText('Écrire un message libre')).toBeNull();
+      // L'objectif ne se change plus ; le service, si, quand la campagne en annonce un.
+      click('Modifier · Objectif');
+      expect(screen.getByText(row)).toBeVisible();
+      expect(screen.queryByRole('button', { name: /Écrire un message libre/ })).toBeNull();
+      expect(screen.queryAllByLabelText('Date du service')).toHaveLength(start ? 1 : 0);
+    },
+  );
+
+  it('service passé : en choisir un autre, relire, puis seulement enregistrer', async () => {
+    window.history.replaceState(null, '', '?id=campaign-1');
+    apiMocks.get.mockImplementation((path: string) =>
+      Promise.resolve({
+        data:
+          path === 'marketing/campaigns/campaign-1'
+            ? {
+                ...saved,
+                channel: 'EMAIL',
+                subject: 'Jeudi : blanquette',
+                bodyTemplate: 'Jeudi, blanquette. {{reservationLink}} {{unsubscribeUrl}}',
+                segmentId: null,
+                targetServiceStart: '2020-01-08T23:00:00.000Z',
+                targetServiceEnd: '2020-01-09T15:00:00.000Z',
+              }
+            : [],
+      }),
+    );
+    const answer = apiMocks.post.getMockImplementation()!;
+    apiMocks.post.mockImplementation((path: string) => {
+      if (path === 'marketing/fill-service/preview')
+        return Promise.resolve({ data: { status: 'PLANNED' } });
+      if (path === 'marketing/campaigns/campaign-1/preview')
+        return Promise.resolve({
+          data: {
+            ...campaignPreview,
+            render: { subject: 'Vendredi', body: 'x', html: '<p>Le vrai e-mail</p>' },
+          },
+        });
+      return answer(path);
+    });
+    apiMocks.patch.mockResolvedValue({
+      data: {
+        targetServiceStart: '2099-07-16T22:00:00.000Z',
+        targetServiceEnd: '2099-07-17T14:00:00.000Z',
+      },
+    });
+    render(<NewMarketingCampaignPage />);
+
+    // On arrive sur le choix du service, sans bouton d'envoi.
+    expect(await screen.findByText(/^Service passé/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Envoyer' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Date du service'), { target: { value: '2099-07-17' } });
+    click('Vérification');
+    // Vendredi 17 juillet 2099 : « jeudi » est signalé, jamais corrigé d'office.
+    expect(screen.getByText(/cite encore : jeudi/)).toBeVisible();
+    const save = screen.getByRole('button', { name: 'Enregistrer et prévisualiser' });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('J’ai relu le message pour ce service.'));
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(apiMocks.patch).toHaveBeenCalledWith(
+        'marketing/campaigns/campaign-1',
+        expect.objectContaining({
+          targetService: { date: '2099-07-17', service: 'midi' },
+          contentReviewed: true,
+        }),
+      ),
+    );
+    expect(await screen.findByRole('button', { name: 'Envoyer' })).toBeInTheDocument();
+    // L'e-mail composé par le serveur remplace la simulation.
+    await waitFor(() =>
+      expect(screen.getByTitle('Aperçu de l’e-mail')).toHaveAttribute(
+        'srcdoc',
+        expect.stringContaining('<p>Le vrai e-mail</p>'),
+      ),
+    );
+  });
+
+  it('date contredite : le brouillon s’enregistre sans relecture, mais rien ne part', async () => {
+    window.history.replaceState(null, '', '?id=campaign-1');
+    apiMocks.get.mockImplementation((path: string) =>
+      Promise.resolve({
+        data:
+          path === 'marketing/campaigns/campaign-1'
+            ? {
+                ...saved,
+                channel: 'EMAIL',
+                subject: 'Jeudi midi, la blanquette',
+                bodyTemplate: 'Jeudi midi, blanquette. {{reservationLink}} {{unsubscribeUrl}}',
+                segmentId: null,
+                targetServiceStart: '2020-01-08T23:00:00.000Z',
+                targetServiceEnd: '2020-01-09T15:00:00.000Z',
+              }
+            : [],
+      }),
+    );
+    const answer = apiMocks.post.getMockImplementation()!;
+    apiMocks.post.mockImplementation((path: string) => {
+      if (path === 'marketing/fill-service/preview')
+        return Promise.resolve({ data: { status: 'PLANNED' } });
+      if (path === 'marketing/campaigns/campaign-1/preview')
+        return Promise.resolve({
+          data: {
+            ...campaignPreview,
+            render: { subject: 'Vendredi', body: 'x', html: '<p>Le vrai e-mail</p>' },
+            stale: [{ field: 'subject', mentions: ['jeudi midi'] }],
+          },
+        });
+      return answer(path);
+    });
+    apiMocks.patch.mockResolvedValue({
+      data: {
+        targetServiceStart: '2099-07-16T22:00:00.000Z',
+        targetServiceEnd: '2099-07-17T14:00:00.000Z',
+      },
+    });
+    render(<NewMarketingCampaignPage />);
+
+    // On arrive sur le choix du service, sans bouton d'envoi.
+    expect(await screen.findByText(/^Service passé/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Envoyer' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Date du service'), { target: { value: '2099-07-17' } });
+    click('Vérification');
+    // « Jeudi midi » pour un vendredi : contradiction certaine, aucune case ne la lève.
+    expect(screen.getByRole('alert')).toHaveTextContent('Objet : « jeudi midi »');
+    expect(screen.queryByLabelText('J’ai relu le message pour ce service.')).toBeNull();
+    const save = screen.getByRole('button', { name: 'Enregistrer et prévisualiser' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(apiMocks.patch).toHaveBeenCalledWith(
+        'marketing/campaigns/campaign-1',
+        expect.objectContaining({
+          targetService: { date: '2099-07-17', service: 'midi' },
+          contentReviewed: true,
+        }),
+      ),
+    );
+    expect(await screen.findByRole('button', { name: 'Corriger le message' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Envoyer' })).toBeDisabled();
+  });
+
+  it('dès le premier enregistrement, ferme l’envoi et le test quand les envois sont coupés', async () => {
+    apiMocks.get.mockImplementation((path: string) =>
+      Promise.resolve({
+        data: path === 'marketing/providers/readiness' ? { sendsEnabled: false } : [segment],
+      }),
+    );
+    const selectionAnswer = selectionApi(() => selectionPreview);
+    apiMocks.post.mockImplementation((path: string) =>
+      path === 'marketing/campaigns/campaign-1/preview'
+        ? Promise.resolve({ data: campaignPreview })
+        : selectionAnswer(path),
+    );
+    await openService();
+    click('Vérification');
+    click('Enregistrer le brouillon');
+
+    expect(await screen.findByText(/Les envois ne sont pas encore ouverts/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Envoyer' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'M’envoyer un test' })).toBeDisabled();
+  });
+
   it('si l’aperçu échoue après la création, propose de relancer l’aperçu sans recréer', async () => {
     let previewCalls = 0;
     apiMocks.post.mockImplementation((path: string) => {
-      if (path === 'marketing/campaigns/audience-preview') return Promise.resolve(audience);
-      if (path === 'marketing/campaigns') return Promise.resolve({ data: saved });
+      if (path === 'marketing/recipients/preview') return Promise.resolve({ data: groupPreview });
+      if (path === 'marketing/recipients/draft') {
+        return Promise.resolve({ data: { id: 'campaign-1', status: 'DRAFT', audienceCount: 12 } });
+      }
       if (path === 'marketing/campaigns/campaign-1/preview') {
         previewCalls += 1;
         return previewCalls === 1
@@ -708,9 +1024,7 @@ describe('NewMarketingCampaignPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Réessayer l’aperçu/ }));
     expect(await screen.findByText(/Bonjour Alice/)).toBeInTheDocument();
-    expect(
-      apiMocks.post.mock.calls.filter(([path]) => path === 'marketing/campaigns'),
-    ).toHaveLength(1);
+    expect(calls('marketing/recipients/draft')).toHaveLength(1);
   });
 
   it('ajoute le lien de désinscription au message, sans doublon', async () => {
@@ -731,11 +1045,12 @@ describe('NewMarketingCampaignPage', () => {
     fireEvent.change(screen.getByPlaceholderText('Remplir le service du midi'), {
       target: { value: 'Remplir le service' },
     });
+    await waitFor(() => expect(screen.getByText('Enregistrer le brouillon')).toBeEnabled());
     click('Enregistrer le brouillon');
 
     await waitFor(() =>
       expect(apiMocks.post).toHaveBeenCalledWith(
-        'marketing/campaigns',
+        'marketing/recipients/draft',
         expect.objectContaining({ bodyTemplate: 'Bonjour à tous\n\n{{unsubscribeUrl}}' }),
       ),
     );
@@ -747,7 +1062,7 @@ describe('NewMarketingCampaignPage', () => {
     click(/Écrire un message libre/);
     click('Choisir les clients');
     fireEvent.click(await screen.findByRole('radio', { name: 'Habitués' }));
-    await screen.findByText(/Consentement non recueilli/);
+    await chosen();
     click('Rédiger le message');
 
     const message = screen.getByLabelText('Votre message');
@@ -770,7 +1085,7 @@ describe('NewMarketingCampaignPage', () => {
     apiMocks.get.mockResolvedValueOnce({ data: [segment] });
     fireEvent.click(screen.getByRole('button', { name: /réessayer/i }));
     fireEvent.click(await screen.findByRole('radio', { name: 'Habitués' }));
-    await screen.findByText(/Consentement non recueilli/);
+    await chosen();
     click('Rédiger le message');
     fireEvent.change(screen.getByLabelText('Votre message'), { target: { value: 'Bonjour' } });
     fireEvent.change(screen.getByPlaceholderText('Une invitation à découvrir notre carte'), {

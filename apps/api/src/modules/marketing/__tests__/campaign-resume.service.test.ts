@@ -63,6 +63,7 @@ const audience = () =>
   vi.mocked(db.campaignAudienceMember.createMany).mock.calls[0]![0]!.data as Array<{
     customerId: string;
     inclusionReason: string;
+    snapshot: Record<string, unknown>;
   }>;
 
 describe('reprendre en brouillon une invitation arrêtée', () => {
@@ -144,10 +145,14 @@ describe('reprendre en brouillon une invitation arrêtée', () => {
     await expect(resumeVisual(args)).rejects.toThrow('CAMPAIGN_NOT_FOUND');
   });
 
-  it('service passé : le brouillon n’est plus lié à un service', async () => {
+  it('service passé : le brouillon garde ce service et l’origine de chaque destinataire', async () => {
     world({ lastErrorCode: 'TARGET_SERVICE_ENDED' });
     await resume({ now: new Date('2027-01-07T15:00:00.000Z') });
-    expect(created()).toMatchObject({ targetServiceStart: null, targetServiceEnd: null });
+    expect(created()).toMatchObject({
+      targetServiceStart: stopped.targetServiceStart,
+      targetServiceEnd: stopped.targetServiceEnd,
+    });
+    expect(audience().every((m) => m.snapshot.resumedFromCampaignId === 'source')).toBe(true);
   });
 
   it('prend la correction du gérant', async () => {

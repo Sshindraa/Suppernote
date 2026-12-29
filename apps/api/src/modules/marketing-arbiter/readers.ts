@@ -3,6 +3,7 @@
  * ni Redis (la disponibilité est lue avec un client de transaction, ce qui contourne son cache).
  * Expérimental : aucun appelant dans le produit.
  */
+import type { Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { loadMinLeadTimeMinutes } from '../../shared/reservations/lead-time';
 import { COUNTED_RESERVATION_STATES } from '../../shared/reservations/reservation-state';
@@ -15,7 +16,7 @@ import { clockPartsInTimeZone } from '../companion/query-data';
 import { isInService, type TonightService } from '../companion/tonight';
 import { CapacityAwareAvailabilityService } from '../floor-plan/availability-capacity-aware.service';
 import { isPublicConnectPage } from '../connect/connect.types';
-import { buildAudience } from '../marketing/marketing-campaign.service';
+import { buildAudience, messageOutcome } from '../marketing/marketing-campaign.service';
 import { tierOf } from '../marketing/fill-targeting';
 import {
   SERVICE_BOOK_COMPARISON_MAX_OCCURRENCES,
@@ -179,6 +180,109 @@ export function probeBooking(args: {
   });
 }
 
+/**
+ * Invitations déjà envoyées, programmées ou en route, tous canaux confondus. `since` borne la lecture :
+ * avant cette date, seuls les envois encore à venir comptent.
+ */
+export async function loadMarketingContacts(
+  restaurantId: string,
+  since?: Date,
+  /** `sentOnly` : ignore les envois seulement prévus. `campaignId` : la campagne en cours d'envoi. */
+  options: {
+    sentOnly?: boolean;
+    campaignId?: string;
+    customerIds?: string[];
+    /** La transaction qui tient le verrou d'envoi. */
+    database?: Pick<Prisma.TransactionClient, 'marketingCampaign'>;
+  } = {},
+): Promise<Contact[]> {
+  const recent: Prisma.MarketingCampaignWhereInput = since
+    ? {
+        OR: [
+          { status: { in: ['SCHEDULED', 'SENDING'] } },
+          { status: { in: ['READY', 'PAUSED'] }, updatedAt: { gte: since } },
+          { messages: { some: { sentAt: { gte: since } } } },
+          {
+            messages: {
+              some: { status: { in: ['SENDING', 'FAILED'] }, updatedAt: { gte: since } },
+            },
+          },
+        ],
+      }
+    : {};
+  const campaigns = await (options.database ?? db).marketingCampaign.findMany({
+    where: { restaurantId, ...recent },
+    select: {
+      id: true,
+      status: true,
+      scheduledAt: true,
+      automationDispatches: { select: { id: true }, take: 1 },
+      legacyReactivation: { select: { id: true } },
+      audienceMembers: {
+        where: {
+          ...(options.customerIds && { customerId: { in: options.customerIds } }),
+          // En `sentOnly`, seul un message parti, en départ ou en échec peut compter : inutile de
+          // relire les milliers de destinataires encore en attente.
+          ...(options.sentOnly && {
+            message: {
+              is: { OR: [{ sentAt: { not: null } }, { status: { in: ['SENDING', 'FAILED'] } }] },
+            },
+          }),
+        },
+        select: {
+          customerId: true,
+          inclusionReason: true,
+          message: {
+            select: {
+              status: true,
+              sentAt: true,
+              acceptedAt: true,
+              errorCode: true,
+              updatedAt: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  // Un échec dont on ignore s'il est parti compte comme un message peut-être reçu.
+  const maybeReceived = (
+    message: (typeof campaigns)[number]['audienceMembers'][number]['message'],
+  ) =>
+    !!since &&
+    message?.status === 'FAILED' &&
+    message.updatedAt >= since &&
+    messageOutcome(message) === 'toVerify';
+  const contacts: Contact[] = [];
+  for (const campaign of campaigns) {
+    const approvedWithoutTime =
+      campaign.status === 'SENDING' ||
+      campaign.status === 'PAUSED' ||
+      (campaign.status === 'READY' &&
+        ((campaign.automationDispatches?.length ?? 0) > 0 || !!campaign.legacyReactivation));
+    for (const member of campaign.audienceMembers) {
+      if (member.inclusionReason === 'HOLDOUT') continue;
+      const sentAt = member.message?.sentAt ?? null;
+      const customerId = member.customerId;
+      if (sentAt) contacts.push({ customerId, at: sentAt, kind: 'ENVOYE' });
+      else if (options.sentOnly) {
+        if (member.message?.status === 'SENDING' || maybeReceived(member.message)) {
+          contacts.push({ customerId, at: null, kind: 'PROGRAMME' });
+        }
+      } else if (campaign.status === 'SCHEDULED') {
+        contacts.push({ customerId, at: campaign.scheduledAt, kind: 'PROGRAMME' });
+      } else if (
+        approvedWithoutTime ||
+        member.message?.status === 'SENDING' ||
+        maybeReceived(member.message)
+      ) {
+        contacts.push({ customerId, at: null, kind: 'PROGRAMME' });
+      }
+    }
+  }
+  return contacts;
+}
+
 /** Contacts joignables et autorisés, moins ceux qu'un envoi passé ou approuvé protège. */
 export function readAudience(args: {
   restaurantId: string;
@@ -203,42 +307,7 @@ export function readAudience(args: {
       for (const member of audience.members) eligible.add(member.customerId);
     }
 
-    // shortcut: toutes les campagnes de la maison ; à borner par date avant un essai réel.
-    const campaigns = await db.marketingCampaign.findMany({
-      where: { restaurantId },
-      select: {
-        status: true,
-        scheduledAt: true,
-        automationDispatches: { select: { id: true }, take: 1 },
-        legacyReactivation: { select: { id: true } },
-        audienceMembers: {
-          select: {
-            customerId: true,
-            inclusionReason: true,
-            message: { select: { status: true, sentAt: true } },
-          },
-        },
-      },
-    });
-    const contacts: Contact[] = [];
-    for (const campaign of campaigns) {
-      const approvedWithoutTime =
-        campaign.status === 'SENDING' ||
-        campaign.status === 'PAUSED' ||
-        (campaign.status === 'READY' &&
-          ((campaign.automationDispatches?.length ?? 0) > 0 || !!campaign.legacyReactivation));
-      for (const member of campaign.audienceMembers) {
-        if (member.inclusionReason === 'HOLDOUT') continue;
-        const sentAt = member.message?.sentAt ?? null;
-        const customerId = member.customerId;
-        if (sentAt) contacts.push({ customerId, at: sentAt, kind: 'ENVOYE' });
-        else if (campaign.status === 'SCHEDULED') {
-          contacts.push({ customerId, at: campaign.scheduledAt, kind: 'PROGRAMME' });
-        } else if (approvedWithoutTime || member.message?.status === 'SENDING') {
-          contacts.push({ customerId, at: null, kind: 'PROGRAMME' });
-        }
-      }
-    }
+    const contacts = await loadMarketingContacts(restaurantId);
 
     // Deux fiches avec la même adresse ou le même numéro : le recoupement entre canaux n'est pas sûr.
     const customers = await db.customer.findMany({

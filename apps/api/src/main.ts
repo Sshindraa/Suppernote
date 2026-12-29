@@ -35,6 +35,8 @@ import { customerRoutes } from './modules/customers/customer.routes';
 import { customerCrmRoutes } from './modules/customers/customer-crm.routes';
 import { customerSegmentRoutes } from './modules/customers/customer-segment.routes';
 import { marketingRoutes } from './modules/marketing/marketing.routes';
+import { recipientSelectionRoutes } from './modules/marketing/recipient-selection.routes';
+import { studioReadingRoutes } from './modules/marketing-studio/studio.routes';
 import { marketingProviderRoutes } from './modules/marketing/marketing-provider.routes';
 import { analyticsRoutes } from './modules/analytics/analytics.routes';
 import { reservationRoutes } from './modules/reservations/reservation.routes';
@@ -266,6 +268,8 @@ export async function buildApp() {
   await app.register(customerCrmRoutes);
   await app.register(customerSegmentRoutes);
   await app.register(marketingRoutes);
+  await app.register(studioReadingRoutes);
+  await app.register(recipientSelectionRoutes);
   await app.register(analyticsRoutes);
   await app.register(reservationRoutes);
   await app.register(callRoutes);

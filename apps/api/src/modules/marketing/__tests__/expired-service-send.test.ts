@@ -15,6 +15,23 @@ import {
   readRemainingDailyEmailBudget,
 } from '../marketing-campaign.service';
 
+/** L'échéance d'un dîner tardif se vérifie seule : la nuit, l'envoi est de toute façon retenu. */
+const hours = vi.hoisted(() => ({ ignored: false }));
+vi.mock('../marketing-campaign.service', async (original) => {
+  const actual = await original<typeof import('../marketing-campaign.service')>();
+  return {
+    ...actual,
+    withinSendHours: (...args: Parameters<typeof actual.withinSendHours>) =>
+      hours.ignored || actual.withinSendHours(...args),
+  };
+});
+
+vi.mock('../recipient-eligibility', async (original) => ({
+  ...(await original<typeof import('../recipient-eligibility')>()),
+  // La relecture au départ est couverte sur PostgreSQL (marketing-send-eligibility).
+  checkRecipientEligibility: vi.fn(async () => ({ refused: new Map(), sameAddress: new Map() })),
+  solicitedSinceCheck: vi.fn(async () => false),
+}));
 vi.mock('bullmq', () => {
   class Queue {
     add = vi.fn().mockResolvedValue({});
@@ -120,6 +137,9 @@ function world(options: World = {}) {
     id: 'restaurant-1',
     name: 'La Cantine',
     slug: 'la-cantine',
+    siteStatus: 'ACTIVE',
+    publishedAt: new Date('2026-01-01T00:00:00.000Z'),
+    agenticOptIn: true,
     managerEmail: 'gerant@cantine.test',
     formattedAddress: null,
     timezone,
@@ -129,6 +149,7 @@ function world(options: World = {}) {
     closures: options.closures ?? [],
     exposureSettings: {
       minLeadTimeMinutes: minLead,
+      connectPublished: true,
       capacitySpecials: options.serviceMinutes
         ? { serviceDurationMinutes: options.serviceMinutes }
         : null,
@@ -170,6 +191,7 @@ function world(options: World = {}) {
   const slots = { used: 0 };
 
   const db: Record<string, unknown> = {
+    marketingConversion: { groupBy: vi.fn(async () => []) },
     marketingCampaign: {
       findMany: vi.fn(async () => [{ ...campaign }]),
       findFirst: vi.fn(async ({ where }: { where: Row }) =>
@@ -288,6 +310,7 @@ beforeEach(() => {
   vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'k'.repeat(40));
 });
 afterEach(() => {
+  hours.ignored = false;
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
@@ -373,6 +396,7 @@ describe('heure de lancement et échéance', () => {
       body: 'Appelez-nous {{unsubscribeUrl}}',
     });
     at(now);
+    hours.ignored = true;
     await w.run();
     expect(w.sendEmail).toHaveBeenCalledTimes(calls);
   });
@@ -466,7 +490,11 @@ describe('traitement long et concurrence', () => {
 
   it('deux traitements en même temps : aucun doublon', async () => {
     const w = world({ accepted: 11, pending: 17 });
-    await Promise.all([w.run(), w.run()]);
+    // Le second peut voir un message encore en cours : il se reporte au lieu de finir.
+    const runs = await Promise.allSettled([w.run(), w.run()]);
+    expect(
+      runs.filter((run) => run.status === 'rejected' && run.reason.name !== 'DelayedError'),
+    ).toEqual([]);
     const recipients = w.sendEmail.mock.calls.map((c) => (c as unknown as [{ to: string }])[0].to);
     expect(recipients).toHaveLength(17);
     expect(new Set(recipients).size).toBe(17);
@@ -614,8 +642,8 @@ describe('fermeture ajoutée après la programmation', () => {
       };
     });
     await w.run();
-    expect(w.sendEmail).toHaveBeenCalledTimes(100);
-    expect(w.count('PENDING')).toBe(50);
+    expect(w.sendEmail).toHaveBeenCalledTimes(25);
+    expect(w.count('PENDING')).toBe(125);
     expect(w.campaign.lastErrorCode).toBe('TARGET_SERVICE_CLOSED');
   });
 });
@@ -684,6 +712,19 @@ describe('dîner du jeudi 19 h au vendredi 1 h, dernière arrivée 0 h 30 (Marti
     target: { start: '2027-01-07T23:00:00.000Z', end: '2027-01-08T05:00:00.000Z' },
     body: 'Appelez-nous {{unsubscribeUrl}}',
   };
+  beforeEach(() => {
+    hours.ignored = true;
+  });
+
+  it('avec les heures d’envoi, l’invitation de 23 h 45 est retenue, reprise possible', async () => {
+    hours.ignored = false;
+    const w = world({ ...dinner, tables: [] });
+    at('2027-01-08T03:45:00.000Z');
+    await w.run();
+    expect(w.sendEmail).not.toHaveBeenCalled();
+    expect(w.campaign).toMatchObject({ status: 'PAUSED', lastErrorCode: 'CAMPAIGN_OUTSIDE_HOURS' });
+    expect(w.count('PENDING')).toBe(28);
+  });
 
   it.each(PLANS)('%s : envoie à 23 h 45, le dernier créneau est à 0 h 30', async (_, tables) => {
     const w = world({ ...dinner, tables: [...tables] });
@@ -772,12 +813,13 @@ describe('panne de lecture jusqu’à la dernière tentative', () => {
     expect(w.campaign.status).toBe('CANCELLED');
   });
 
-  it('une campagne générale garde son fonctionnement', async () => {
+  it('une campagne générale est suspendue elle aussi, et peut être reprise', async () => {
     const w = broken();
     w.campaign.targetServiceStart = null;
     w.campaign.status = 'SENDING';
     await failed(w, Date.now());
-    expect(w.campaign.status).toBe('SENDING');
+    expect(w.campaign.status).toBe('PAUSED');
+    expect(w.campaign.lastErrorCode).toBe('TARGET_SERVICE_SEND_INTERRUPTED');
   });
 });
 
@@ -808,6 +850,29 @@ describe('limites vérifiées, inchangées', () => {
     await w.run();
     expect(w.sendEmail).not.toHaveBeenCalled();
     expect(w.campaign.lastErrorCode).toBe('TARGET_SERVICE_CLOSED');
+  });
+});
+
+describe('page de réservation fermée après la programmation', () => {
+  it.each([
+    [
+      'dépubliée',
+      (w: ReturnType<typeof world>) => (w.restaurant.exposureSettings.connectPublished = false),
+    ],
+    ['suspendue', (w: ReturnType<typeof world>) => (w.restaurant.siteStatus = 'SUSPENDED')],
+  ])('%s : le lien ne mène à rien, rien ne part', async (_, fermer) => {
+    const w = world();
+    fermer(w);
+    await w.run();
+    expect(w.sendEmail).not.toHaveBeenCalled();
+    expect(w.campaign.lastErrorCode).toBe('TARGET_SERVICE_BOOKING_CLOSED');
+  });
+
+  it('sans lien dans le message, l’invitation part', async () => {
+    const w = world({ body: 'Appelez-nous {{unsubscribeUrl}}' });
+    w.restaurant.exposureSettings.connectPublished = false;
+    await w.run();
+    expect(w.sendEmail).toHaveBeenCalledTimes(28);
   });
 });
 

@@ -10,6 +10,12 @@ import {
   type MarketingCampaignWorkerDependencies,
 } from '../marketing-campaign.worker';
 
+vi.mock('../recipient-eligibility', async (original) => ({
+  ...(await original<typeof import('../recipient-eligibility')>()),
+  // La relecture au départ est couverte sur PostgreSQL (marketing-send-eligibility).
+  checkRecipientEligibility: vi.fn(async () => ({ refused: new Map(), sameAddress: new Map() })),
+  solicitedSinceCheck: vi.fn(async () => false),
+}));
 vi.mock('../fill-service.service', () => ({
   targetServiceTableStop: vi.fn().mockResolvedValue(null),
 }));
@@ -156,6 +162,28 @@ describe('marketing campaign worker', () => {
     vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'k'.repeat(40));
   });
 
+  it('rejoue la tâche quand la campagne a changé entre sa lecture et la réservation', async () => {
+    const { db, deps, sendSms } = makeDependencies();
+    vi.mocked(db.marketingCampaign.updateMany).mockResolvedValue({ count: 0 });
+
+    await expect(processMarketingCampaignJob(makeJob(), deps)).rejects.toThrow('CAMPAIGN_CHANGED');
+    expect(sendSms).not.toHaveBeenCalled();
+  });
+
+  it('ne rejoue pas quand un autre envoi a déjà réservé la campagne', async () => {
+    const { db, deps, sendSms } = makeDependencies();
+    vi.mocked(db.marketingCampaign.updateMany).mockResolvedValue({ count: 0 });
+    const read = await db.marketingCampaign.findFirst();
+    vi.mocked(db.marketingCampaign.findFirst)
+      .mockResolvedValueOnce(read)
+      .mockResolvedValue({ status: MarketingCampaignStatus.SENDING } as never);
+
+    await expect(processMarketingCampaignJob(makeJob(), deps)).resolves.toMatchObject({
+      processed: 0,
+    });
+    expect(sendSms).not.toHaveBeenCalled();
+  });
+
   it('bloque une campagne VIP SMS déjà en file', async () => {
     const { db, deps, sendSms } = makeDependencies();
     vi.mocked(db.marketingCampaign.findFirst).mockResolvedValueOnce({
@@ -168,6 +196,30 @@ describe('marketing campaign worker', () => {
     expect((await processMarketingCampaignJob(makeJob(), deps)).processed).toBe(0);
     expect(sendSms).not.toHaveBeenCalled();
     expect(deps.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['à 23 h', '2026-09-13T21:00:00.000Z', undefined, 'CAMPAIGN_OUTSIDE_HOURS'],
+    ['essai d’un autre', undefined, 'autre', 'TARGET_SERVICE_SEND_INTERRUPTED'],
+    ['ligne d’essai effacée', undefined, null, 'TARGET_SERVICE_SEND_INTERRUPTED'],
+  ])('retient une relance VIP, prête à être relancée (%s)', async (_, at, pilot, code) => {
+    const { db, deps } = makeDependencies();
+    mockEmailCampaign(db, 'restaurant@example.test', {
+      legacyReactivation: { createdAt: deps.now() },
+    });
+    if (at) deps.now = () => new Date(at);
+    if (pilot === null) vi.stubEnv('MARKETING_SENDS_ALL_RESTAURANTS', 'false');
+    if (pilot) {
+      vi.stubEnv('MARKETING_SENDS_ALL_RESTAURANTS', 'false');
+      vi.stubEnv('MARKETING_PILOT_RESTAURANT_ID', pilot);
+    }
+    await expect(processMarketingCampaignJob(makeJob(), deps)).resolves.toMatchObject({
+      processed: 0,
+    });
+    expect(deps.sendEmail).not.toHaveBeenCalled();
+    expect(vi.mocked(db.marketingCampaign.updateMany).mock.calls).toEqual([
+      [expect.objectContaining({ data: { status: 'READY', lastErrorCode: code } })],
+    ]);
   });
 
   it.each([true, false])(
@@ -296,14 +348,14 @@ describe('marketing campaign worker', () => {
     const { db, deps, sendSms } = makeDependencies();
     vi.mocked(db.marketingPermission.findUnique).mockResolvedValue({ status: 'OPTED_IN' } as never);
 
-    await processMarketingCampaignJob(makeJob(), deps);
+    await expect(processMarketingCampaignJob(makeJob(), deps)).rejects.toThrow(
+      'OPT_OUT_REGISTER_UNAVAILABLE',
+    );
     expect(sendSms).not.toHaveBeenCalled();
-    expect(db.campaignMessage.updateMany).toHaveBeenCalledWith(
+    // Suspendu, pas écarté : le message reste à envoyer.
+    expect(db.campaignMessage.updateMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        data: {
-          status: MarketingMessageStatus.CANCELLED,
-          errorCode: 'OPT_OUT_REGISTER_UNAVAILABLE',
-        },
+        data: { status: MarketingMessageStatus.PENDING, errorCode: null },
       }),
     );
   });
@@ -393,10 +445,10 @@ describe('marketing campaign worker', () => {
       expect.objectContaining({
         to: 'alice@example.com',
         subject: 'Une table vous attend',
-        html:
-          `Bonjour Alice<br>Se désinscrire : <a href="${unsubscribeUrl}">Se désinscrire</a>` +
-          '<br><br>Chez Suppernote, 1 rue de Test, 75001 Paris<br>' +
-          'Vous recevez ce message car vous avez accepté de recevoir les actualités de ce restaurant par e-mail.',
+        // La composition partagée avec l'aperçu : fond et texte écrits, pied compris.
+        html: expect.stringMatching(
+          /bgcolor="#ffffff"[\s\S]*Bonjour Alice<br>Se désinscrire : <a href="[^"]+" style="color:#1f1f1f">Se désinscrire<\/a><br><br>Chez Suppernote, 1 rue de Test/,
+        ),
         headers: {
           'List-Unsubscribe': `<${unsubscribeUrl}>`,
           'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
@@ -436,7 +488,10 @@ describe('marketing campaign worker', () => {
 
   it('lit la liste blanche sans tenir compte de la casse ni des espaces', () => {
     expect(marketingRecipientAllowlist({})).toBeNull();
-    expect(marketingRecipientAllowlist({ MARKETING_RECIPIENT_ALLOWLIST: ' , ' })).toBeNull();
+    // Liste posée mais sans adresse lisible : personne, jamais tout le monde.
+    expect(marketingRecipientAllowlist({ MARKETING_RECIPIENT_ALLOWLIST: ' , ' })).toEqual(
+      new Set(),
+    );
     expect(
       marketingRecipientAllowlist({
         MARKETING_RECIPIENT_ALLOWLIST: ' Testeur@Example.com , +33600000000 ',
@@ -504,7 +559,7 @@ describe('marketing campaign worker', () => {
     await processMarketingCampaignJob(makeJob(), deps);
     expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
-        html: expect.stringMatching(/^<img src="cid:photo"/),
+        html: expect.stringContaining('<img src="cid:photo"'),
         attachments: [expect.objectContaining({ content: 'QUJD', contentId: 'photo' })],
       }),
     );
@@ -671,6 +726,25 @@ describe('marketing campaign worker', () => {
     );
     expect(db.marketingFrequencyWindow.updateMany).toHaveBeenCalledWith(
       expect.objectContaining(decrement),
+    );
+  });
+
+  it.each([
+    ['réponse perdue', null, 'PROVIDER_RESULT_UNKNOWN'],
+    ['panne de Resend', 500, 'PROVIDER_RESULT_UNKNOWN'],
+    ['refus de Resend', 422, 'RESEND_API_ERROR:_TEXTE_DU_FOURNISSEUR'],
+  ])('%s : le code dit si l’e-mail a pu partir', async (_, statusCode, errorCode) => {
+    const { db, deps } = makeDependencies();
+    mockEmailCampaign(db, 'manager@chez-suppernote.test');
+    const cause = { name: 'application_error', statusCode, message: 'texte du fournisseur' };
+    deps.sendEmail = vi
+      .fn()
+      .mockRejectedValue(new Error('Resend API error: texte du fournisseur', { cause })) as never;
+
+    await processMarketingCampaignJob(makeJob(), deps);
+
+    expect(db.campaignMessage.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ errorCode }) }),
     );
   });
 

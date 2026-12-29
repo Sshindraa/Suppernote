@@ -26,12 +26,14 @@ type Target = {
   channel: MarketingChannel;
   selectedId: string;
   active: boolean;
+  /** Seulement la liste des groupes : les destinataires sont comptés ailleurs. */
+  listOnly?: boolean;
 };
 type Result = { plan?: ServicePreview; group?: AudiencePreview; error?: unknown };
 
 const MESSAGE_NOUN = { EMAIL: 'e-mail', SMS: 'SMS', WHATSAPP: 'message WhatsApp' };
 
-export function useAudience({ goal, date, meal, channel, selectedId, active }: Target) {
+export function useAudience({ goal, date, meal, channel, selectedId, active, listOnly }: Target) {
   const { orgId, get, post } = useApi();
   const [attempt, retry] = useState(0);
   const [segments, setSegments] = useState<Segment[]>();
@@ -69,7 +71,7 @@ export function useAudience({ goal, date, meal, channel, selectedId, active }: T
       );
   const segmentId = segment?.id;
   const key = JSON.stringify([orgId, fill, date, meal, channel, segmentId, attempt]);
-  const ready = !!orgId && active && (fill ? !!date : !!segmentId);
+  const ready = !!orgId && active && !listOnly && (fill ? !!date : !!segmentId);
   useEffect(() => {
     if (!ready) return;
     let current = true;
@@ -124,7 +126,7 @@ export function useAudience({ goal, date, meal, channel, selectedId, active }: T
     group,
     problem,
     error,
-    loading: !problem && !plan && !group,
+    loading: !problem && (listOnly ? !segments : !plan && !group),
     retry: () => {
       setSegmentsError(undefined);
       retry((value) => value + 1);
@@ -134,18 +136,18 @@ export function useAudience({ goal, date, meal, channel, selectedId, active }: T
 
 const groups: Record<string, { title: string; detail: string }> = {
   dormant_90d: {
-    title: 'Pas revenus depuis plus de 90 jours',
+    title: 'Sans réservation depuis plus de 90 jours',
     detail: 'Aucune réservation à venir.',
   },
   cancelled_without_return: {
     title: 'Après une annulation',
     detail: 'Au moins une annulation en un an et aucune réservation à venir.',
   },
-  regulars_365d: { title: 'Habitués', detail: 'Au moins 3 visites en un an.' },
+  regulars_365d: { title: 'Habitués', detail: 'Au moins 3 réservations passées en un an.' },
   vip_manual: { title: 'Clients VIP', detail: 'Clients que votre équipe a marqués comme VIP.' },
   first_visit_30d: {
-    title: 'Visiteurs récents',
-    detail: 'Une seule visite ces 30 derniers jours.',
+    title: 'Clients récents',
+    detail: 'Une seule réservation passée ces 30 derniers jours.',
   },
   no_show_365d: { title: 'Réservation non honorée', detail: 'Au moins une absence en un an.' },
   real_spend: {

@@ -40,3 +40,4 @@ export * from './sentry-environment';
 
 export * from './connect-site';
 export * from './house-mail';
+export * from './stale-service';

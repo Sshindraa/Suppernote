@@ -14,9 +14,11 @@ import { getErrorMessage } from '@/types/api';
 import {
   channelUsageLabel,
   encodingLabel,
+  SERVICE_ENDED,
   type CampaignPreview,
   type SavedCampaign,
 } from './campaign';
+import { StaleInvitation } from './StaleInvitation';
 
 /** Les adresses d’exemple de l’aperçu n’apprennent rien au restaurateur. */
 const readableLinks = (text: string) =>
@@ -29,31 +31,57 @@ export function SavedDraft({
   campaign,
   editable = true,
   dirty = false,
-  sendsEnabled = true,
   refreshKey = 0,
   newDraft = true,
+  ended = false,
+  onChooseService,
+  onCorrect,
+  onMail,
 }: {
   id: string;
   campaign?: SavedCampaign | null;
   editable?: boolean;
   dirty?: boolean;
-  sendsEnabled?: boolean;
   refreshKey?: number;
   newDraft?: boolean;
+  /** Le service annoncé est passé : rien ne part tant qu'un autre n'est pas choisi. */
+  ended?: boolean;
+  onChooseService?: () => void;
+  onCorrect?: () => void;
+  /** Reçoit l'e-mail tel qu'il partira, dès qu'il est composé. */
+  onMail?: (mail: { subject: string; html: string } | null) => void;
 }) {
-  const { post } = useApi();
+  const { get, post } = useApi();
   const router = useRouter();
   const [preview, setPreview] = useState<CampaignPreview>();
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
   const [action, setAction] = useState<'test' | null>(null);
   const [launching, setLaunching] = useState(false);
+  /** Inconnu tant que la réponse manque : les boutons d'envoi attendent. */
+  const [sendsEnabled, setSendsEnabled] = useState<boolean>();
+  useEffect(() => {
+    let current = true;
+    get<{ data: { sendsEnabled: boolean } }>('marketing/providers/readiness')
+      .then(({ data }) => data.sendsEnabled !== false)
+      // Sans réponse, le serveur refuse lui-même l'envoi quand il est coupé.
+      .catch(() => true)
+      .then((enabled) => {
+        if (current) setSendsEnabled(enabled);
+      });
+    return () => {
+      current = false;
+    };
+  }, [get]);
   useEffect(() => {
     let current = true;
     setFailed(false);
     post<{ data: CampaignPreview }>('marketing/campaigns/' + id + '/preview')
       .then(({ data }) => {
-        if (current) setPreview(data);
+        if (!current) return;
+        setPreview(data);
+        const { subject, html } = data.render;
+        onMail?.(html ? { subject: subject ?? '', html } : null);
       })
       .catch(() => {
         if (current) setFailed(true);
@@ -61,7 +89,7 @@ export function SavedDraft({
     return () => {
       current = false;
     };
-  }, [post, id, attempt, refreshKey]);
+  }, [post, id, attempt, refreshKey, onMail]);
   async function sendTest() {
     if (!campaign) return;
     setAction('test');
@@ -76,6 +104,7 @@ export function SavedDraft({
       setAction(null);
     }
   }
+  const stale = (!ended && preview?.stale) || [];
   return (
     <section className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-border bg-card p-6">
       <h2 className="flex items-center gap-2 text-xl font-semibold" role="status">
@@ -106,11 +135,34 @@ export function SavedDraft({
           <p className="text-sm text-muted-foreground">
             Coût estimé · {formatEUR(preview.costEstimate.amount, 'Estimation indisponible')}
           </p>
-          <div className="space-y-3 rounded-xl bg-muted/50 p-5 [overflow-wrap:anywhere]">
-            {preview.render.subject && <p className="font-semibold">{preview.render.subject}</p>}
-            <p className="whitespace-pre-wrap">{readableLinks(preview.render.body)}</p>
-          </div>
-          {campaign && editable && campaign.channel === 'EMAIL' && (
+          {/* L'e-mail composé s'affiche à côté ; ce texte sert quand il manque, ou par SMS. */}
+          {!(onMail && preview.render.html) && (
+            <div className="space-y-3 rounded-xl bg-muted/50 p-5 [overflow-wrap:anywhere]">
+              {preview.render.subject && <p className="font-semibold">{preview.render.subject}</p>}
+              <p className="whitespace-pre-wrap">{readableLinks(preview.render.body)}</p>
+            </div>
+          )}
+          {ended && editable && (
+            <div className="space-y-2">
+              <p className="text-sm">{SERVICE_ENDED}</p>
+              {onChooseService && (
+                <Button type="button" size="sm" onClick={onChooseService}>
+                  Choisir un nouveau service
+                </Button>
+              )}
+            </div>
+          )}
+          {editable && !dirty && stale.length > 0 && (
+            <div className="space-y-2">
+              <StaleInvitation found={stale} />
+              {onCorrect && (
+                <Button type="button" size="sm" onClick={onCorrect}>
+                  Corriger le message
+                </Button>
+              )}
+            </div>
+          )}
+          {campaign && editable && !ended && campaign.channel === 'EMAIL' && (
             <div className="space-y-2">
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -118,7 +170,7 @@ export function SavedDraft({
                   variant="outline"
                   size="sm"
                   onClick={() => void sendTest()}
-                  disabled={action !== null || dirty}
+                  disabled={action !== null || dirty || !sendsEnabled}
                   className="transition-all duration-200"
                 >
                   {action === 'test' && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
@@ -129,14 +181,18 @@ export function SavedDraft({
                   size="sm"
                   onClick={() => setLaunching(true)}
                   disabled={
-                    action !== null || dirty || campaign.audienceCount === 0 || !sendsEnabled
+                    action !== null ||
+                    dirty ||
+                    stale.length > 0 ||
+                    campaign.audienceCount === 0 ||
+                    !sendsEnabled
                   }
                   className="transition-all duration-200"
                 >
                   Envoyer
                 </Button>
               </div>
-              {(dirty || !sendsEnabled) && (
+              {(dirty || sendsEnabled === false) && (
                 <p className="text-xs text-muted-foreground">
                   {dirty
                     ? 'Enregistrez vos modifications avant d’envoyer.'

@@ -58,6 +58,9 @@ const campaign = {
   updatedAt: new Date().toISOString(),
 };
 
+// L'ancienne page : l'établissement n'a pas la nouvelle.
+vi.mock('./studio-access', () => ({ useStudioAccess: () => false }));
+
 describe('MarketingPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -230,6 +233,30 @@ describe('MarketingPage', () => {
     await waitFor(() =>
       expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/campaign-1/cancel'),
     );
+  });
+
+  it('ancienne date : propose « Revoir le message » au lieu d’« Envoyer »', async () => {
+    const draft = { ...campaign, channel: 'EMAIL', status: 'DRAFT' };
+    apiMocks.get.mockImplementation((path: string) => {
+      if (path.startsWith('marketing/automations')) return Promise.resolve({ data: [automation] });
+      if (path.startsWith('marketing/providers/readiness')) return Promise.resolve({ data: null });
+      return Promise.resolve({
+        data: [
+          { ...draft, id: 'c-old', stale: [{ field: 'body', mentions: ['jeudi midi'] }] },
+          { ...draft, id: 'c-title', stale: [{ field: 'headline', mentions: ['jeudi midi'] }] },
+          { ...draft, id: 'c-ok', stale: [] },
+        ],
+      });
+    });
+    render(<MarketingPage />);
+
+    const links = await screen.findAllByRole('link', { name: 'Revoir le message' });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/dashboard/marketing/campaigns/new?id=c-old&step=message',
+      '/dashboard/marketing/campaigns/new?id=c-title',
+    ]);
+    expect(screen.getAllByText(/« jeudi midi » ne correspond pas/)).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Envoyer' })).toHaveLength(1);
   });
 
   it('ne propose pas d’envoyer un brouillon sans destinataire et traduit les incidents', async () => {
@@ -459,6 +486,20 @@ describe('MarketingPage', () => {
     expect(screen.queryByText(/complet|incident est survenu/)).toBeNull();
   });
 
+  it('heure d’envoi passée : dit pourquoi et propose la reprise', async () => {
+    await renderWith({
+      ...stopped,
+      lastErrorCode: 'CAMPAIGN_OUTSIDE_HOURS',
+      sendOutcome: { accepted: 11, toVerify: 1, notSent: 16 },
+    });
+
+    expect(
+      screen.getByText('Les campagnes partent entre 8 h et 20 h. Envoi interrompu.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/incident est survenu/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reprendre en brouillon' })).toBeInTheDocument();
+  });
+
   it('sans plan de salle : dit pourquoi l’invitation est retenue', async () => {
     await renderWith({
       ...stopped,
@@ -482,7 +523,8 @@ describe('MarketingPage', () => {
         failedCount: 0,
         subject: stopped.subject,
         bodyTemplate: stopped.bodyTemplate,
-        targetServiceStart: null,
+        targetServiceStart: '2026-01-08T00:00:00.000Z',
+        targetServiceEnd: '2026-01-08T15:00:00.000Z',
       },
     });
     await renderWith({ ...stopped, sendOutcome: { accepted: 11, toVerify: 1, notSent: 16 } });
@@ -499,8 +541,14 @@ describe('MarketingPage', () => {
     expect(apiMocks.post).toHaveBeenCalledTimes(1);
     expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/campaign-1/resume', {});
     expect(toast.success).toHaveBeenCalledWith(
-      expect.stringContaining('ce brouillon n’a plus d’échéance'),
+      expect.stringContaining('choisir un nouveau service'),
     );
+    // Le brouillon mène au choix du service, pas à un envoi que le serveur refuserait.
+    expect(screen.getByRole('link', { name: 'Choisir un nouveau service' })).toHaveAttribute(
+      'href',
+      '/dashboard/marketing/campaigns/new?id=campaign-2',
+    );
+    expect(screen.queryByRole('button', { name: 'Envoyer' })).toBeNull();
     expect(screen.getByText('Reprise')).toBeInTheDocument();
     expect(screen.queryByText('Arrêtée')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reprendre en brouillon' })).toBeNull();

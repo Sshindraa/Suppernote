@@ -19,6 +19,7 @@ import {
   prepareMarketingCampaign,
   previewMarketingAudience,
   previewMarketingCampaign,
+  previewMarketingCampaignHtml,
   scheduleMarketingCampaign,
   startMarketingCampaign,
   sendMarketingCampaignTest,
@@ -26,6 +27,7 @@ import {
   unscheduleMarketingCampaign,
   updateMarketingCampaign,
 } from './marketing-campaign.service';
+import { rescheduleMarketingCampaign } from './campaign-reschedule.service';
 import { resumeStoppedCampaign, resumeVisual } from './campaign-resume.service';
 import {
   listMarketingAutomations,
@@ -65,9 +67,12 @@ import {
 } from './marketing-unsubscribe.page';
 import {
   getMarketingCampaignReport,
+  getMarketingRevenueSummary,
   marketingCampaignReportToCsv,
 } from './marketing-report.service';
+import { houseSchema, photoDataUrl } from './marketing-email';
 import { getMarketingProviderReadiness } from './marketing-provider.service';
+import { marketingSendsOpen } from './marketing-pilot';
 import { serviceWindow } from './fill-forecast';
 import { createServiceFillDraft, previewServiceFill } from './fill-service.service';
 import {
@@ -124,11 +129,7 @@ const AudiencePreviewSchema = z
     path: ['segmentId'],
   });
 
-const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
-const photoDataUrl = z
-  .string()
-  .max(400_000)
-  .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/);
+const TargetServiceSchema = z.object({ date: z.iso.date(), service: z.enum(['midi', 'soir']) });
 const CampaignCreateSchema = z.object({
   name: z.string().trim().min(1).max(100),
   objective: z.string().trim().min(1).max(120),
@@ -139,25 +140,9 @@ const CampaignCreateSchema = z.object({
   scheduledAt: z.coerce.date().nullable().optional(),
   timezone: z.string().trim().min(1).max(80).optional(),
   /// Service annoncé : sa fenêtre arrête l'envoi une fois le service complet ou passé.
-  targetService: z.object({ date: z.iso.date(), service: z.enum(['midi', 'soir']) }).optional(),
+  targetService: TargetServiceSchema.optional(),
   photo: photoDataUrl.optional(),
-  /** Identité de la maison, telle que relue à l'écran. */
-  house: z
-    .object({
-      shape: z.enum(['feuille', 'enseigne']),
-      accent: hexColor,
-      paper: hexColor,
-      name: z.string().max(120),
-      signature: z.string().max(120),
-      headline: z.string().max(120),
-      day: z.string().max(10),
-      logo: z
-        .string()
-        .max(200_000)
-        .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/)
-        .optional(),
-    })
-    .optional(),
+  house: houseSchema.optional(),
 });
 const CampaignUpdateSchema = z
   .object({
@@ -169,6 +154,9 @@ const CampaignUpdateSchema = z
     bodyTemplate: z.string().trim().min(1).max(10_000).optional(),
     scheduledAt: z.coerce.date().nullable().optional(),
     timezone: z.string().trim().min(1).max(80).optional(),
+    /// Nouveau service annoncé : refusé sans `contentReviewed`, quand le gérant a relu le message.
+    targetService: TargetServiceSchema.optional(),
+    contentReviewed: z.boolean().optional(),
   })
   .refine((body) => Object.keys(body).length > 0, { message: 'at least one field is required' });
 
@@ -225,6 +213,8 @@ const CampaignIdParamsSchema = z.object({
 });
 const CampaignListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
+  scope: z.enum(['open', 'closed']).optional(),
+  cursor: z.string().min(1).max(128).optional(),
 });
 const AutomationTypeParamsSchema = z.object({
   type: z.enum(MARKETING_AUTOMATION_TYPES),
@@ -234,8 +224,14 @@ const AutomationUpsertSchema = z.object({
   channel: z.enum(CAMPAIGN_CHANNELS),
   config: z.record(z.string(), z.unknown()),
 });
+const CampaignPrepareBodySchema = z.object({ expectedUpdatedAt: z.coerce.date().optional() });
 const CampaignScheduleBodySchema = z.object({
   scheduledAt: z.coerce.date(),
+});
+const CampaignRescheduleBodySchema = z.object({
+  scheduledAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+  dryRun: z.boolean().optional(),
 });
 const AttributionLinkBodySchema = z.object({
   customerId: z.string().trim().min(1).max(128),
@@ -296,6 +292,7 @@ function statusForError(error: unknown): number {
 
 /** Messages français pour les refus d'état d'une campagne (le texte du service reste un code interne). */
 const CAMPAIGN_CONFLICT_MESSAGES: Record<string, string> = {
+  CAMPAIGN_CHANGED: 'Cette annonce a été modifiée sur un autre écran. Rien n’a été envoyé.',
   AUDIENCE_EMPTY: 'Aucun destinataire n’a donné son consentement : il n’y a rien à envoyer.',
   CAMPAIGN_NOT_DRAFT: 'Cette campagne n’est plus un brouillon.',
   CAMPAIGN_NOT_CANCELLABLE: 'Cette campagne ne peut plus être annulée.',
@@ -308,8 +305,13 @@ const CAMPAIGN_CONFLICT_MESSAGES: Record<string, string> = {
     'Les campagnes partent par e-mail pour le moment. Le SMS et WhatsApp ne sont pas encore ouverts.',
   CAMPAIGN_OUTSIDE_HOURS:
     'Les campagnes partent entre 8 h et 20 h. Programmez l’envoi dans ce créneau.',
+  CAMPAIGN_STALE_DATE:
+    'Le message cite une autre date que le service annoncé. Corrigez-le avant de l’envoyer.',
   CAMPAIGN_NOT_EDITABLE: 'Cette campagne ne peut plus être modifiée.',
   CAMPAIGN_AUDIENCE_FROZEN: 'Les destinataires de cette campagne ne peuvent plus changer.',
+  CAMPAIGN_REVIEW_REQUIRED: 'Relisez le message avant de choisir ce nouveau service.',
+  TARGET_SERVICE_ENDED:
+    'Le service annoncé est passé, ou le sera à l’heure d’envoi. Choisissez un service à venir et relisez le message.',
   CAMPAIGN_TEST_NO_RECIPIENT:
     'Aucune adresse e-mail valide n’est enregistrée pour votre restaurant.',
   CAMPAIGN_TEST_FAILED: 'Le message de test n’est pas parti. Réessayez dans quelques minutes.',
@@ -322,6 +324,16 @@ const SCHEDULE_CONFLICT_MESSAGES: Record<string, string> = {
   ...CAMPAIGN_CONFLICT_MESSAGES,
   MARKETING_DAILY_BUDGET_EXCEEDED:
     'Audience trop grande pour ce jour-là : le budget d’e-mails marketing de ce jour ne couvre pas cette campagne. Choisissez un autre jour ou un segment plus petit.',
+};
+
+const RESCHEDULE_CONFLICT_MESSAGES: Record<string, string> = {
+  ...SCHEDULE_CONFLICT_MESSAGES,
+  CAMPAIGN_NOT_SCHEDULED: 'Cette annonce n’est plus programmée : son envoi a peut-être commencé.',
+  CAMPAIGN_CHANGED: 'Cette annonce a changé entre-temps. Relisez-la avant de la reporter.',
+  CAMPAIGN_RESCHEDULE_EARLIER: 'Un report choisit une date plus tardive que celle prévue.',
+  AUDIENCE_EMPTY: 'À cette date, plus personne ne recevrait ce message. La date prévue est gardée.',
+  TARGET_SERVICE_CLOSED: 'Le restaurant est fermé pour ce service.',
+  TARGET_SERVICE_BOOKING_CLOSED: 'Les réservations pour ce service sont closes à cette date.',
 };
 
 /** Réponse 409 lisible pour un refus d'état connu ; `null` pour toute autre erreur. */
@@ -384,7 +396,8 @@ export async function marketingRoutes(app: FastifyInstance) {
   app.get(
     '/marketing/providers/readiness',
     { preHandler: requireMarketingCampaigns },
-    async (_request, reply) => reply.send({ data: getMarketingProviderReadiness() }),
+    async (request, reply) =>
+      reply.send({ data: getMarketingProviderReadiness(process.env, request.restaurantId!) }),
   );
 
   app.get(
@@ -694,6 +707,8 @@ export async function marketingRoutes(app: FastifyInstance) {
       const campaigns = await listMarketingCampaigns({
         restaurantId: request.restaurantId!,
         limit: query.limit,
+        scope: query.scope,
+        cursor: query.cursor,
       });
       return reply.send({ data: campaigns });
     },
@@ -723,7 +738,12 @@ export async function marketingRoutes(app: FastifyInstance) {
         const campaign = await updateMarketingCampaign({
           restaurantId: request.restaurantId!,
           campaignId: id,
-          changes: body,
+          changes: {
+            ...body,
+            targetService:
+              body.targetService &&
+              serviceWindow(body.targetService.date, body.targetService.service),
+          },
         });
         return reply.send({ data: campaign });
       } catch (error) {
@@ -749,7 +769,8 @@ export async function marketingRoutes(app: FastifyInstance) {
           restaurantId: request.restaurantId!,
           campaignId: id,
         });
-        return reply.send({ data: preview });
+        const html = await previewMarketingCampaignHtml(request.restaurantId!, preview);
+        return reply.send({ data: { ...preview, render: { ...preview.render, html } } });
       } catch (error) {
         if (error instanceof Error && error.message === 'CAMPAIGN_NOT_FOUND') {
           return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });
@@ -787,7 +808,7 @@ export async function marketingRoutes(app: FastifyInstance) {
     },
     async (request, reply) => {
       const { id } = CampaignIdParamsSchema.parse(request.params);
-      if (process.env.MARKETING_SENDS_ENABLED !== 'true') {
+      if (!marketingSendsOpen(request.restaurantId!)) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {
@@ -806,6 +827,11 @@ export async function marketingRoutes(app: FastifyInstance) {
       }
     },
   );
+
+  // Total de toutes les campagnes, sans double comptage.
+  app.get('/marketing/revenue', { preHandler: requireMarketingAttribution }, async (request) => ({
+    data: await getMarketingRevenueSummary({ restaurantId: request.restaurantId! }),
+  }));
 
   app.get(
     '/marketing/campaigns/:id/report',
@@ -855,10 +881,12 @@ export async function marketingRoutes(app: FastifyInstance) {
     { preHandler: requireMarketingCampaigns },
     async (request, reply) => {
       const { id } = CampaignIdParamsSchema.parse(request.params);
+      const { expectedUpdatedAt } = CampaignPrepareBodySchema.parse(request.body ?? {});
       try {
         const campaign = await prepareMarketingCampaign({
           restaurantId: request.restaurantId!,
           campaignId: id,
+          expectedUpdatedAt,
         });
         return reply.send({ data: campaign });
       } catch (error) {
@@ -952,7 +980,7 @@ export async function marketingRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const { id } = CampaignIdParamsSchema.parse(request.params);
       const body = CampaignScheduleBodySchema.parse(request.body);
-      if (process.env.MARKETING_SENDS_ENABLED !== 'true') {
+      if (!marketingSendsOpen(request.restaurantId!)) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {
@@ -982,6 +1010,41 @@ export async function marketingRoutes(app: FastifyInstance) {
         if (status === 503)
           return reply.status(status).send({ error: 'MARKETING_QUEUE_ENQUEUE_UNKNOWN' });
         const conflict = campaignConflict(error, SCHEDULE_CONFLICT_MESSAGES);
+        if (conflict) return reply.status(409).send(conflict);
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    '/marketing/campaigns/:id/reschedule',
+    { preHandler: requireMarketingCampaigns },
+    async (request, reply) => {
+      const { id } = CampaignIdParamsSchema.parse(request.params);
+      const body = CampaignRescheduleBodySchema.parse(request.body);
+      if (!marketingSendsOpen(request.restaurantId!)) {
+        return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
+      }
+      const delay = Math.max(body.scheduledAt.getTime() - Date.now(), 0);
+      try {
+        const result = await rescheduleMarketingCampaign({
+          restaurantId: request.restaurantId!,
+          campaignId: id,
+          ...body,
+          // La tâche en attente se redécale seule ; on n'en crée une que si elle manque.
+          ensureJob: async () => {
+            const job = await queues.marketingCampaign.getJob(`marketing-campaign-${id}`);
+            const state = await job?.getState();
+            if (state && state !== 'completed' && state !== 'failed') return;
+            await enqueueCampaign(id, request.restaurantId!, delay);
+          },
+        });
+        return reply.send({ data: result });
+      } catch (error) {
+        if (statusForError(error) === 404) {
+          return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });
+        }
+        const conflict = campaignConflict(error, RESCHEDULE_CONFLICT_MESSAGES);
         if (conflict) return reply.status(409).send(conflict);
         throw error;
       }
@@ -1025,7 +1088,7 @@ export async function marketingRoutes(app: FastifyInstance) {
     { preHandler: requireMarketingCampaigns },
     async (request, reply) => {
       const { id } = CampaignIdParamsSchema.parse(request.params);
-      if (process.env.MARKETING_SENDS_ENABLED !== 'true') {
+      if (!marketingSendsOpen(request.restaurantId!)) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {

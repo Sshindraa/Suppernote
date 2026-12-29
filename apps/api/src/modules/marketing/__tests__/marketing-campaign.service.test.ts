@@ -31,14 +31,21 @@ vi.mock('../../../shared/db/client', () => ({
     marketingOptOut: { findMany: vi.fn() },
     usageTariff: { findFirst: vi.fn() },
     marketingAttributionLink: { upsert: vi.fn().mockResolvedValue({}) },
+    marketingConversion: { groupBy: vi.fn().mockResolvedValue([]) },
     marketingCampaign: {
       findFirst: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
     },
-    campaignAudienceMember: { findMany: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn() },
+    campaignAudienceMember: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      createMany: vi.fn(),
+      deleteMany: vi.fn(),
+    },
     campaignMessage: { count: vi.fn(), createMany: vi.fn() },
+    marketingCampaignVisual: { findUnique: vi.fn(), update: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(0),
     $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(db)),
   },
@@ -58,6 +65,8 @@ type CampaignWhere = {
   scheduledAt?: Range;
   automationDispatches?: { some: object };
   legacyReactivation?: { isNot: null };
+  lastErrorCode?: null | { notIn: string[] };
+  restaurantId?: string;
 };
 type MessageWhere = {
   channel?: Filter;
@@ -74,6 +83,8 @@ type MessageRow = {
     scheduledAt: Date | null;
     isAutomation?: boolean;
     isVipList?: boolean;
+    lastErrorCode?: string;
+    restaurantId?: string;
   };
 };
 
@@ -94,8 +105,14 @@ function matchesRange(value: Date | null, range: Range | undefined): boolean {
 }
 
 function matchesCampaign(campaign: MessageRow['campaign'], where: CampaignWhere): boolean {
-  if (where.OR) return where.OR.some((clause) => matchesCampaign(campaign, clause));
+  const code = campaign.lastErrorCode ?? null;
   return (
+    (where.OR === undefined || where.OR.some((clause) => matchesCampaign(campaign, clause))) &&
+    (where.lastErrorCode === undefined ||
+      (where.lastErrorCode === null
+        ? code === null
+        : code !== null && !where.lastErrorCode.notIn.includes(code))) &&
+    (where.restaurantId === undefined || campaign.restaurantId === where.restaurantId) &&
     matchesFilter(campaign.status, where.status) &&
     matchesRange(campaign.scheduledAt, where.scheduledAt) &&
     (where.automationDispatches === undefined || campaign.isAutomation === true) &&
@@ -348,6 +365,27 @@ describe('marketing campaign control plane', () => {
     },
   );
 
+  it.each([
+    ['relance VIP retenue', { status: 'READY', isVipList: true }, undefined, 40],
+    ['essai, attente d’un autre', { status: 'SENDING', restaurantId: 'b' }, 'a', 40],
+    ['essai, sa propre attente', { status: 'SENDING', restaurantId: 'a' }, 'a', 10],
+    ['hors essai', { status: 'SENDING', restaurantId: 'b' }, undefined, 10],
+  ])('budget restant du jour : %s', async (_, campaign, pilot, left) => {
+    if (pilot) {
+      vi.stubEnv('MARKETING_SENDS_ALL_RESTAURANTS', 'false');
+      vi.stubEnv('MARKETING_PILOT_RESTAURANT_ID', pilot);
+      vi.stubEnv('MARKETING_RECIPIENT_ALLOWLIST', 'testeur@example.test');
+    }
+    mockMessages(
+      emailRows(30, {
+        status: 'PENDING',
+        acceptedAt: null,
+        campaign: { scheduledAt: null, lastErrorCode: 'CAMPAIGN_OUTSIDE_HOURS', ...campaign },
+      }),
+    );
+    await expect(readRemainingDailyEmailBudget(BUDGET_NOW)).resolves.toBe(left);
+  });
+
   it('refuse un envoi immédiat qui dépasse le reste du jour, sans rien lancer', async () => {
     mockCampaigns([{ id: 'campaign-b', status: MarketingCampaignStatus.READY, audienceCount: 20 }]);
     // 25 e-mails acceptés aujourd’hui : il reste 15, la campagne en demande 20.
@@ -575,6 +613,82 @@ describe('marketing campaign control plane', () => {
         data: expect.objectContaining({ audienceCount: 0, segmentId: 'segment-1' }),
       }),
     );
+  });
+
+  describe('brouillon repris après son service', () => {
+    const PAST = { start: new Date('2030-01-09T23:00:00Z'), end: new Date('2030-01-10T15:00:00Z') };
+    const NEXT = { start: new Date('2030-01-10T23:00:00Z'), end: new Date('2030-01-11T15:00:00Z') };
+    const args = { restaurantId: 'restaurant-1', campaignId: 'campaign-1' };
+    const update = (changes: Parameters<typeof updateMarketingCampaign>[0]['changes']) =>
+      updateMarketingCampaign({ ...args, changes });
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-10T16:00:00Z') });
+      vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+        id: 'campaign-1',
+        restaurantId: 'restaurant-1',
+        name: 'Nom',
+        objective: 'Objectif',
+        channel: 'EMAIL',
+        status: MarketingCampaignStatus.DRAFT,
+        subject: 'Objet',
+        bodyTemplate: 'Jeudi midi {{unsubscribeUrl}}',
+        timezone: 'Europe/Paris',
+        audienceCount: 3,
+        segmentId: 'segment-1',
+        targetServiceStart: PAST.start,
+        targetServiceEnd: PAST.end,
+      } as never);
+      vi.mocked(db.campaignAudienceMember.findFirst).mockResolvedValue({
+        snapshot: { resumedFromCampaignId: 'source' },
+      } as never);
+      vi.mocked(db.marketingCampaign.update).mockResolvedValue({} as never);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('retoucher le texte l’enregistre, sans rouvrir l’envoi', async () => {
+      await update({ bodyTemplate: 'Jeudi midi  {{unsubscribeUrl}}' });
+      const { data } = vi.mocked(db.marketingCampaign.update).mock.calls[0][0];
+      expect(data).not.toHaveProperty('targetServiceStart');
+      await expect(startMarketingCampaign(args)).rejects.toThrow('TARGET_SERVICE_ENDED');
+      await expect(
+        scheduleMarketingCampaign({ ...args, scheduledAt: new Date('2030-01-11T09:00:00Z') }),
+      ).rejects.toThrow('TARGET_SERVICE_ENDED');
+    });
+
+    it('prend un nouveau service à venir, une fois le message relu', async () => {
+      await expect(update({ targetService: NEXT })).rejects.toThrow('CAMPAIGN_REVIEW_REQUIRED');
+      await expect(update({ targetService: PAST, contentReviewed: true })).rejects.toThrow(
+        'TARGET_SERVICE_ENDED',
+      );
+      expect(db.marketingCampaign.update).not.toHaveBeenCalled();
+      vi.mocked(db.marketingCampaignVisual.findUnique).mockResolvedValue({
+        house: { name: 'La Cantine', headline: 'Joue de porc', day: 'ancien' },
+      } as never);
+      await update({ targetService: NEXT, contentReviewed: true });
+      const day = NEXT.start.toLocaleDateString('fr-FR', {
+        weekday: 'long',
+        timeZone: 'Europe/Paris',
+      });
+      expect(db.marketingCampaignVisual.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { house: { name: 'La Cantine', headline: 'Joue de porc', day } },
+        }),
+      );
+      expect(db.marketingCampaign.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            targetServiceStart: NEXT.start,
+            targetServiceEnd: NEXT.end,
+          }),
+        }),
+      );
+    });
+
+    it('ne refait pas la liste, qui ramènerait les personnes déjà jointes', async () => {
+      await expect(update({ segmentId: 'segment-2' })).rejects.toThrow('CAMPAIGN_AUDIENCE_FROZEN');
+      expect(db.campaignAudienceMember.deleteMany).not.toHaveBeenCalled();
+    });
   });
 
   it('renders a campaign from its immutable snapshot and reports billable units', async () => {

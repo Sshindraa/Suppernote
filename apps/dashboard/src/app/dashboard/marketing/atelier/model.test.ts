@@ -7,6 +7,7 @@ import {
   signal,
   when,
   type Campaign,
+  forecastOf,
 } from './model';
 import type { StudioReading } from './types';
 
@@ -101,5 +102,22 @@ describe('atelier', () => {
 
   it('écrit les heures comme en salle', () => {
     expect(when('2030-03-12T09:00:00.000Z', 'long')).toBe('mardi 12 mars à 10 h');
+  });
+});
+
+describe('forecastOf', () => {
+  const read = (audience: object) => forecastOf({ audience } as never);
+
+  it('distingue le public vide, écarté par les règles, réduit et non lu', () => {
+    expect(read({ captured: 0, reachable: 0, excluded: {} })?.reason).toMatch(/n’a été retenu/);
+    expect(read({ captured: 3, reachable: 0, excluded: { désinscrit: 3 } })?.reason).toMatch(
+      /règles d’envoi.*désinscrit \(3\)/,
+    );
+    const reduced = read({ captured: 8, reachable: 8, expected: 5, takenBy: ['A'], excluded: {} });
+    expect(reduced).toMatchObject({ reason: expect.stringContaining('5 destinataires prévus') });
+    expect(reduced?.title).toBeUndefined();
+    expect(read({ captured: 8, reachable: 8, excluded: {} })).toBeNull();
+    expect(forecastOf({ audience: null } as never)).toBeNull();
+    expect(forecastOf(undefined)).toBeNull();
   });
 });

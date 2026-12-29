@@ -67,6 +67,7 @@ export type Engagement = {
     captured: number;
     reachable: number;
     expected?: number;
+    takenBy?: string[];
     excluded: Record<string, number>;
   } | null;
   /** Envoi arrêté : ce que sont devenus ses messages. */
@@ -74,6 +75,7 @@ export type Engagement = {
   findings: Finding[];
   actions: Action[];
   kept?: Kept[];
+  limit?: Conflict;
 };
 
 export type ArbitrationOption = {

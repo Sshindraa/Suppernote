@@ -402,3 +402,67 @@ describe('« Garder », enregistré par le serveur', () => {
     expect(screen.queryByRole('button', { name: /Annuler ce choix/ })).toBeNull();
   });
 });
+
+describe('prévision : une décision prise garde sa conséquence', () => {
+  const at = '2030-03-20T09:00:00.000Z';
+  const limit = {
+    a: { id: 'autre', title: 'Blanquette', sendAt: '2030-03-11T09:00:00.000Z', alone: 2 },
+    b: { id: 'prevue', title: 'Carte', sendAt: '2030-03-12T09:00:00.000Z', alone: 0 },
+    shared: 8,
+    options: [{ code: 'REPORTER', at, reach: { a: 8, b: 8, people: 8 } }],
+  };
+  const upcoming = (audience: object | null, more: object = {}) => ({
+    data: {
+      ...reading,
+      upcoming: [{ id: 'prevue', actions: [], findings: [], audience, ...more }],
+    },
+  });
+  const none = { captured: 8, reachable: 8, expected: 0, takenBy: ['Blanquette'], excluded: {} };
+  const show = async (answered: object) => {
+    answers['marketing/campaigns?scope=open'] = { data: [campaign('prevue', 'SCHEDULED')] };
+    answers['marketing/studio'] = answered;
+    render(<Atelier />);
+    await openRow('Annonce prevue');
+  };
+
+  it('aucun destinataire prévu : le dit, avec la cause, sans reposer de question', async () => {
+    await show(upcoming(none, { limit }));
+
+    expect(await screen.findByText(/« Blanquette » part avant et touche/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Aucun destinataire prévu/).length).toBeGreaterThan(1);
+    expect(screen.getByText('Rien à régler')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Garder les dates' })).toBeNull();
+  });
+
+  it('propose de consulter un autre créneau, vérifié par le serveur avant confirmation', async () => {
+    await show(upcoming(none, { limit }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Voir un autre créneau' }));
+
+    expect(await screen.findByRole('button', { name: 'Confirmer le report' })).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith(
+      'marketing/campaigns/prevue/reschedule',
+      expect.objectContaining({ scheduledAt: at, dryRun: true }),
+    );
+  });
+
+  it('en lecture seule, la prévision se lit sans proposer d’action', async () => {
+    site.role = 'READ_ONLY';
+    await show(upcoming(none, { limit }));
+
+    expect(await screen.findByText(/part avant et touche/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Voir un autre créneau' })).toBeNull();
+  });
+
+  it('une vérification indisponible ne se lit jamais comme zéro client', async () => {
+    await show(
+      upcoming(null, {
+        findings: [
+          { code: 'PUBLIC_INVERIFIABLE', level: 'INVERIFIABLE', fact: 'Lecture impossible.' },
+        ],
+      }),
+    );
+
+    expect((await screen.findAllByText(/non vérifi/i)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Aucun destinataire prévu|Aucun client/)).toBeNull();
+  });
+});

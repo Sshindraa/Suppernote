@@ -50,7 +50,7 @@ const BLOCKERS: Record<string, string> = {
   CAMPAIGN_OUTSIDE_HOURS: 'Heure à changer',
   LIEN_HORS_LIGNE: 'Réservation en ligne coupée',
   PLAT_RETIRE: 'Plat retiré de la carte',
-  PLUS_PERSONNE: 'Aucun destinataire',
+  PLUS_PERSONNE: 'Aucun destinataire prévu',
 };
 
 export const proposalsOf = (reading: StudioReading) =>
@@ -174,6 +174,33 @@ export function reachOf(campaign: Campaign, engagement?: Engagement) {
 }
 
 export const clients = (n: number) => (n === 0 ? 'Aucun client' : `${n} client${n > 1 ? 's' : ''}`);
+
+/**
+ * Ce que la prévision dit de l'annonce, qu'une décision soit prise ou non. `null` : rien à signaler,
+ * ou rien de lu — une lecture manquante n'est jamais un zéro.
+ */
+export function forecastOf(engagement?: Engagement): { title?: string; reason: string } | null {
+  const audience = engagement?.audience;
+  if (!audience) return null;
+  const { captured, reachable, expected = reachable, takenBy = [], excluded } = audience;
+  const title = 'Aucun destinataire prévu';
+  if (!captured) return { title, reason: 'Aucun client n’a été retenu pour cette annonce.' };
+  if (!reachable) {
+    const why = Object.entries(excluded)
+      .map(([label, count]) => `${label} (${count})`)
+      .join(', ');
+    return {
+      title,
+      reason: `Les règles d’envoi écartent les ${captured} clients retenus : ${why}.`,
+    };
+  }
+  if (!takenBy.length || expected >= reachable) return null;
+  const others = `« ${takenBy.join(' » et « ')} » ${takenBy.length > 1 ? 'partent' : 'part'} avant`;
+  const rule = 'Un client reçoit au plus une invitation tous les 7 jours.';
+  return expected
+    ? { reason: `${others} : ${expected} destinataires prévus sur ${reachable}. ${rule}` }
+    : { title, reason: `${others} et touche les mêmes clients. ${rule}` };
+}
 
 export function when(iso: string, style: 'court' | 'long' = 'court') {
   const at = new Date(iso);

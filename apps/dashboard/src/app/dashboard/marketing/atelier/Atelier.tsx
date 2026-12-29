@@ -37,6 +37,7 @@ import { FillSuggestionLine } from './FillSuggestionLine';
 import {
   clients,
   decisionsOf,
+  forecastOf,
   engagementOf,
   nextDecision,
   priceChanges,
@@ -461,8 +462,26 @@ export function Atelier() {
     const extraLaunch =
       sendable(campaign) && question && ['oubli', 'prix', 'public'].includes(question.kind);
     const menu = [...(extraLaunch ? [launch] : []), ...view.menu, ...(csv ? [csv] : [])];
+    const engagement = reading && engagementOf(reading, campaign.id);
+    // La question sur le public ou le blocage le dit déjà ; une étape en cours ne parle que d'elle.
+    const forecast =
+      (launchable(campaign) || campaign.status === 'SCHEDULED') &&
+      !unread &&
+      !step &&
+      question?.kind !== 'public' &&
+      question?.kind !== 'blocage'
+        ? forecastOf(engagement)
+        : null;
+    const later = engagement?.limit?.options.find((o) => o.code === 'REPORTER')?.at;
+    const move: Move | undefined =
+      !engagement?.limit || readOnly
+        ? undefined
+        : later
+          ? { label: 'Voir un autre créneau', run: () => void review(campaign, later) }
+          : { label: 'Changer la date', run: () => go(composer(campaign.id)) };
     const full: View = {
       ...view,
+      forecast: forecast ? { ...forecast, move } : undefined,
       text: unread && !question ? `Non vérifié. ${unread.fact}` : view.text,
       quiet: view.quiet ?? results,
       menu,
@@ -515,11 +534,15 @@ export function Atelier() {
                   ? `Envoyée ${when(campaign.completedAt)}`
                   : 'Brouillon',
       count:
-        campaign.status === 'PAUSED' && engagement?.delivery
-          ? `${engagement.delivery.notSent} restants sur ${engagement.audience?.captured ?? campaign.audienceCount}`
-          : planned && reach !== engagement?.audience?.captured
-            ? `${clients(reach)} sur ${engagement?.audience?.captured ?? campaign.audienceCount}`
-            : clients(reach),
+        reading && unverifiedOf(reading, id)
+          ? 'Destinataires non vérifiés'
+          : campaign.status === 'PAUSED' && engagement?.delivery
+            ? `${engagement.delivery.notSent} restants sur ${engagement.audience?.captured ?? campaign.audienceCount}`
+            : planned && reach !== engagement?.audience?.captured
+              ? `${clients(reach)} sur ${engagement?.audience?.captured ?? campaign.audienceCount}`
+              : !reach && (planned || launchable(campaign))
+                ? 'Aucun destinataire prévu'
+                : clients(reach),
       menu: [],
       quiet: planned ? unschedule : undefined,
     };
@@ -531,6 +554,26 @@ export function Atelier() {
         text: 'Vérification des destinataires…',
         primary: launchable(campaign) ? edit('Modifier') : undefined,
         menu: launchable(campaign) || planned ? [abandon] : [],
+      };
+    }
+
+    // Le report se consulte depuis la question sur le public, ou après avoir gardé les dates.
+    const conflict = question?.kind === 'public' ? question.conflict : engagement?.limit;
+    const later = conflict?.options.find((o) => o.code === 'REPORTER');
+    const total = engagement?.audience?.captured ?? campaign.audienceCount;
+    if (step === 'report' && conflict && later?.at) {
+      const expected = forecast?.id === id ? forecast.expected : later.reach!.b;
+      return {
+        ...view,
+        heading: `Décaler au ${when(later.at, 'long').replace(/ à .*/, '')} ?`,
+        text: `Prévision : ${clients(expected).toLowerCase()} sur ${total}. Les destinataires sont revérifiés au départ.`,
+        rows: [
+          [`${conflict.a.title} · ${when(conflict.a.sendAt)}`, clients(later.reach!.a)],
+          [`${campaign.name} · ${when(later.at)}`, `${reach} → ${expected}`],
+        ],
+        primary: { label: 'Confirmer le report', run: () => postpone(campaign, later.at!) },
+        secondary: { label: 'Retour', run: () => setStep(null) },
+        quiet: undefined,
       };
     }
 
@@ -630,23 +673,6 @@ export function Atelier() {
 
     if (question?.kind === 'public') {
       const { conflict } = question;
-      const later = conflict.options.find((o) => o.code === 'REPORTER');
-      const total = engagement?.audience?.captured ?? campaign.audienceCount;
-      if (step === 'report' && later?.at) {
-        const expected = forecast?.id === id ? forecast.expected : later.reach!.b;
-        return {
-          ...view,
-          heading: `Décaler au ${when(later.at, 'long').replace(/ à .*/, '')} ?`,
-          text: `Prévision : ${clients(expected).toLowerCase()} sur ${total}. Les destinataires sont revérifiés au départ.`,
-          rows: [
-            [`${conflict.a.title} · ${when(conflict.a.sendAt)}`, clients(later.reach!.a)],
-            [`${campaign.name} · ${when(later.at)}`, `${reach} → ${expected}`],
-          ],
-          primary: { label: 'Confirmer le report', run: () => postpone(campaign, later.at!) },
-          secondary: { label: 'Retour', run: () => setStep(null) },
-          quiet: undefined,
-        };
-      }
       return {
         ...view,
         heading: `${conflict.shared} clients en commun`,
@@ -974,8 +1000,16 @@ export function Atelier() {
                             : sent
                               ? when(c.completedAt!)
                               : 'Sans date',
-                          c.status === 'CANCELLED' ? 'Annulée' : clients(reachOf(c, engagement)),
-                        ].join(' · ');
+                          c.status === 'CANCELLED'
+                            ? 'Annulée'
+                            : reading && unverifiedOf(reading, c.id)
+                              ? null
+                              : !sent && !reachOf(c, engagement)
+                                ? 'Aucun destinataire prévu'
+                                : clients(reachOf(c, engagement)),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ');
                   const Chevron = !wide && active ? ChevronDown : ChevronRight;
                   return (
                     <li

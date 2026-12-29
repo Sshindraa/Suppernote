@@ -28,6 +28,8 @@ export type View = {
   secondary?: Move;
   quiet?: Move;
   menu: Move[];
+  /** La prévision, quand elle mérite d'être dite. */
+  forecast?: { title?: string; reason: string; move?: Move };
   /** Les choix « Garder » retenus sur cette annonce. */
   kept?: Array<{ label: string; undo?: () => void }>;
 };
@@ -71,6 +73,22 @@ export function Sheet({
             <h2 className="text-balance text-xl font-semibold tracking-tight">{view.heading}</h2>
           )}
           {view.text && <p className="text-sm text-muted-foreground">{view.text}</p>}
+        </div>
+      )}
+      {view.forecast && (
+        <div className="space-y-1 rounded-lg border border-border p-3 text-sm">
+          {view.forecast.title && <p className="font-medium">{view.forecast.title}</p>}
+          <p className="text-muted-foreground">{view.forecast.reason}</p>
+          {view.forecast.move && (
+            <Button
+              variant="link"
+              disabled={busy}
+              onClick={view.forecast.move.run}
+              className="min-h-11 px-0"
+            >
+              {view.forecast.move.label}
+            </Button>
+          )}
         </div>
       )}
       {view.diff && (

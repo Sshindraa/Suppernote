@@ -5,6 +5,7 @@ import type { Conflict, DecisionRef, Engagement, Proposal, StudioReading } from 
 export type Campaign = {
   id: string;
   name: string;
+  objective?: string;
   status: string;
   subject: string | null;
   bodyTemplate: string;

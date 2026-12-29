@@ -51,6 +51,8 @@ type Work = {
   date: string;
   meal: Meal;
   groupId: string;
+  /** Chaîne vide : sans photo ; absente : celle de la carte. */
+  photo?: string;
   subject?: string;
   body?: string;
   draft?: Meta;
@@ -81,11 +83,17 @@ function readWork(orgId: string): Work | undefined {
 
 /** Sans stockage (navigation privée, quota), le travail vit le temps de la page. */
 function writeWork(orgId: string, work?: Work) {
+  const store = (value: Work) => window.localStorage.setItem(workKey(orgId), JSON.stringify(value));
   try {
-    if (work) window.localStorage.setItem(workKey(orgId), JSON.stringify(work));
+    if (work) store(work);
     else window.localStorage.removeItem(workKey(orgId));
   } catch {
-    // Rien à faire : l'enregistrement en brouillon reste possible.
+    try {
+      // Quota atteint : le texte et les choix valent mieux que rien, sans la photo.
+      if (work) store({ ...work, photo: undefined });
+    } catch {
+      // Rien à faire : l'enregistrement en brouillon reste possible.
+    }
   }
 }
 
@@ -179,6 +187,15 @@ function Announce() {
             setAttempt((value) => value + 1);
           }}
         />
+      ) : draft && draft.status !== 'DRAFT' ? (
+        <div className="space-y-3">
+          <p>Cette annonce n’est plus un brouillon : elle se suit depuis vos campagnes.</p>
+          <Button asChild>
+            <Link href={`/dashboard/marketing?campaign=${encodeURIComponent(draft.id)}`}>
+              Voir dans vos campagnes
+            </Link>
+          </Button>
+        </div>
       ) : design === undefined || draft === undefined ? (
         <Skeleton className="h-40 w-full" role="status" aria-label="Lecture de votre carte" />
       ) : !design || !dishes.length ? (
@@ -242,12 +259,13 @@ function Composer({
   });
   // Par plat : une chaîne vide dit « sans photo », l'absence laisse celle de la carte.
   const [photos, setPhotos] = useState<Record<string, string>>(
-    saved && !saved.photo && dish ? { [dish.name]: '' } : {},
+    (work ? work.photo === '' : saved && !saved.photo) && dish ? { [dish.name]: '' } : {},
   );
   // La photo du gérant passe devant celle de la carte et le suit d'un plat à l'autre.
-  const [shot, setShot] = useState<Shot | undefined>(
-    saved?.photo ? { original: saved.photo, advice: '' } : undefined,
-  );
+  const [shot, setShot] = useState<Shot | undefined>(() => {
+    const kept = work ? work.photo : saved?.photo;
+    return kept ? { original: kept, advice: '' } : undefined;
+  });
   const [original, setOriginal] = useState(false);
   const [reading, setReading] = useState(false);
   // `slot` : départ différé à 8 h, fixé au moment du toucher ; `null`, l'e-mail part maintenant.
@@ -332,10 +350,11 @@ function Composer({
       date,
       meal,
       groupId,
+      photo,
       ...own,
       ...(draftId && { draft: { id: draftId, updatedAt: draftVersion! } }),
     });
-  }, [orgId, dishName, date, meal, groupId, own, draftId, draftVersion, touched]);
+  }, [orgId, dishName, date, meal, groupId, photo, own, draftId, draftVersion, touched]);
 
   const cardImage = dish?.image;
   const dishKey = dish?.name;
@@ -396,7 +415,9 @@ function Composer({
     : dateProblem ||
       closed ||
       (groupId ? audience.problem : '') ||
-      (selection.data && !count ? 'Personne à inviter pour ce service.' : '');
+      (selection.data && !count
+        ? 'Personne à inviter pour ce service : changez la date ou le groupe, ou gardez le brouillon.'
+        : '');
   const price = dish?.price;
   const oldPrice =
     price &&

@@ -72,8 +72,11 @@ const REFUSALS: Record<string, string> = {
   CIRCONSTANCES_CHANGEES: 'La situation a changé : relisez avant de choisir.',
 };
 
-const composer = (id: string, step = '') =>
-  `/dashboard/marketing/campaigns/new?id=${encodeURIComponent(id)}${step}`;
+/** Une annonce de plat encore en brouillon se rouvre là où elle a été faite. */
+const composer = ({ id, status, objective }: Campaign, step = '') =>
+  status === 'DRAFT' && objective === 'Annoncer un plat'
+    ? `/dashboard/marketing/announce?id=${encodeURIComponent(id)}`
+    : `/dashboard/marketing/campaigns/new?id=${encodeURIComponent(id)}${step}`;
 
 function useWide() {
   const [wide, setWide] = useState(true);
@@ -502,7 +505,7 @@ export function Atelier() {
         ? undefined
         : later
           ? { label: 'Voir un autre créneau', run: () => void review(campaign, later) }
-          : { label: 'Changer la date', run: () => go(composer(campaign.id)) };
+          : { label: 'Changer la date', run: () => go(composer(campaign)) };
     const full: View = {
       ...view,
       forecast: forecast ? { ...forecast, move } : undefined,
@@ -533,7 +536,10 @@ export function Atelier() {
     const reach = reachOf(campaign, engagement);
     const planned = campaign.status === 'SCHEDULED' ? campaign.scheduledAt : null;
     const abandon: Move = { label: 'Abandonner', run: () => setAbandoning(campaign) };
-    const edit = (label: string, at = ''): Move => ({ label, run: () => go(composer(id, at)) });
+    const edit = (label: string, at = ''): Move => ({
+      label,
+      run: () => go(composer(campaign, at)),
+    });
     const unschedule: Move = {
       label: 'Déprogrammer',
       run: () =>

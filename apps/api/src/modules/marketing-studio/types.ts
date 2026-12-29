@@ -6,6 +6,14 @@
 /** Un obstacle certain, un changement à relire, une vérification impossible, ou un simple constat. */
 export type Level = 'OBSTACLE' | 'A_RELIRE' | 'INVERIFIABLE' | 'OBSERVATION';
 
+export type DecisionKind = 'PRIX' | 'DATES';
+
+/** Le point précis qu'un « Garder » réglerait, et l'empreinte de ce que le gérant a sous les yeux. */
+export type DecisionRef = { kind: DecisionKind; subject: string; circumstances: string };
+
+/** Un choix « Garder » encore valable, montré sur son annonce. */
+export type Kept = { kind: DecisionKind; subject: string; label: string; decidedAt: string };
+
 export type Finding = {
   code: string;
   level: Level;
@@ -14,6 +22,8 @@ export type Finding = {
   obsoleteWhen: string;
   /** `PRIX_DIFFERENT` : les montants écrits et celui de la carte en ligne. */
   price?: { dish: string; current: string; written: string[] };
+  /** Présent quand « Garder » est possible. */
+  decision?: DecisionRef;
 };
 
 export type EngagementState =
@@ -64,6 +74,7 @@ export type Engagement = {
   delivery?: { accepted: number; toVerify: number; notSent: number };
   findings: Finding[];
   actions: Action[];
+  kept?: Kept[];
 };
 
 export type ArbitrationOption = {
@@ -86,6 +97,8 @@ export type Conflict = {
   /** Ce qui se passe si personne ne choisit : la règle d'envoi existante. */
   withoutChoice: string;
   options: ArbitrationOption[];
+  /** Présent quand « Garder les dates » est possible. */
+  decision?: DecisionRef;
 };
 
 export type Proposal = {

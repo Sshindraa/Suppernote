@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { db } from '../../shared/db/client';
 import { requireCapability } from '../entitlements/entitlement.guard';
 import { requireOrg } from '../../plugins/clerk';
+import { DecisionOutdated, keepDecision, undoDecision } from './decisions';
 import { correctPrices, PriceCorrectionRefused } from './price-correction';
 import { readStudio } from './reading';
 
@@ -19,6 +20,15 @@ const PriceCorrectionSchema = z.object({
     .array(z.object({ id: z.string().min(1).max(128), updatedAt: z.string().datetime() }))
     .min(1)
     .max(20),
+});
+
+const DecisionKeySchema = z.object({
+  campaignId: z.string().min(1).max(128),
+  kind: z.enum(['PRIX', 'DATES']),
+  subject: z.string().min(1).max(160),
+});
+const DecisionSchema = DecisionKeySchema.extend({
+  circumstances: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
 /** shortcut: la photo entière, douze au plus ; une vraie vignette demande de la stocker. */
@@ -72,5 +82,28 @@ export async function studioReadingRoutes(app: FastifyInstance) {
       if (!(error instanceof PriceCorrectionRefused)) throw error;
       return reply.status(409).send({ error: error.code, campaignId: error.campaignId });
     }
+  });
+
+  // « Garder » : enregistré seulement si la situation lue est toujours la bonne.
+  app.post('/marketing/studio/decisions', guard, async (request, reply) => {
+    const { campaignId, ...decision } = DecisionSchema.parse(request.body);
+    try {
+      await keepDecision({
+        restaurantId: request.restaurantId!,
+        campaignId,
+        decision,
+        actor: request.userId ?? undefined,
+      });
+      return reply.send({ data: { kept: true } });
+    } catch (error) {
+      if (!(error instanceof DecisionOutdated)) throw error;
+      return reply.status(409).send({ error: 'CIRCONSTANCES_CHANGEES' });
+    }
+  });
+
+  app.delete('/marketing/studio/decisions', guard, async (request, reply) => {
+    const key = DecisionKeySchema.parse(request.query);
+    await undoDecision({ restaurantId: request.restaurantId!, ...key });
+    return reply.send({ data: { kept: false } });
   });
 }

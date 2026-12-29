@@ -20,9 +20,11 @@ import { hasServiceEnded } from '../marketing/service-send-window';
 import { PILOT_GAP_HOURS } from '../marketing-arbiter/pressure';
 import { arbitrate, type Planned } from './arbitration';
 import { checkCampaign, targetOf, type CheckedCampaign, type Site } from './checks';
+import { datesRef, priceRef } from './decisions';
 import type {
   Action,
   Conflict,
+  DecisionRef,
   Engagement,
   EngagementState,
   Finding,
@@ -198,7 +200,7 @@ const membersOf = (row: Row) =>
   row.audienceMembers.filter((m) => m.inclusionReason !== HOLDOUT_INCLUSION_REASON);
 
 export async function readStudio(restaurantId: string, now = new Date()): Promise<StudioReading> {
-  const [restaurant, open, closed, connect] = await Promise.all([
+  const [restaurant, open, closed, connect, stored] = await Promise.all([
     db.restaurant.findUniqueOrThrow({
       where: { id: restaurantId },
       select: {
@@ -240,7 +242,16 @@ export async function readStudio(restaurantId: string, now = new Date()): Promis
       where: { restaurantId },
       select: { published: true, history: true },
     }),
+    db.marketingStudioDecision.findMany({
+      where: { campaign: { restaurantId, status: { in: LIVE } } },
+    }),
   ]);
+  const choices = new Map(stored.map((d) => [`${d.campaignId}|${d.kind}|${d.subject}`, d]));
+  /** Le choix du gérant, seulement si les circonstances sont restées les mêmes. */
+  const remembered = (campaignId: string, ref: DecisionRef) => {
+    const choice = choices.get(`${campaignId}|${ref.kind}|${ref.subject}`);
+    return choice?.circumstances === ref.circumstances ? choice : undefined;
+  };
   const rows: Row[] = [
     ...(open as Row[]),
     ...closed.reverse().map((row) => ({ ...row, visual: null, audienceMembers: [] }) as Row),
@@ -348,7 +359,20 @@ export async function readStudio(restaurantId: string, now = new Date()): Promis
       live && row.status !== Status.SENDING
         ? await checkCampaign({ campaign: row, restaurant, site, now })
         : { findings: [], deadline: null };
-    const findings = checked.findings;
+    const kept: NonNullable<Engagement['kept']> = [];
+    const findings = checked.findings.flatMap((finding): Finding[] => {
+      if (!finding.price) return [finding];
+      const ref = priceRef(finding.price);
+      const choice = remembered(row.id, ref);
+      if (!choice) return [{ ...finding, decision: ref }];
+      kept.push({
+        kind: ref.kind,
+        subject: ref.subject,
+        label: `${finding.price.written.join(' et ')} € gardé, la carte indique ${finding.price.current} €.`,
+        decidedAt: choice.decidedAt.toISOString(),
+      });
+      return [];
+    });
     const state = stateOf(row, findings, ended, now);
 
     const messages = messagesOf.get(row.id) ?? [];
@@ -453,6 +477,7 @@ export async function readStudio(restaurantId: string, now = new Date()): Promis
       ...(row.status === Status.PAUSED && { delivery }),
       findings,
       actions: actionsFor(row, state, sendsOpen),
+      kept,
     });
 
     // Un conflit ne se juge qu'entre deux départs datés, et encore possibles.
@@ -499,7 +524,19 @@ export async function readStudio(restaurantId: string, now = new Date()): Promis
     if (engagement.source.status === Status.SCHEDULED) for (const id of free) invited.set(id, at);
   }
   // La seconde annonce porte le constat, que le recoupement demande un choix ou non.
+  const rowOf = new Map(rows.map((row) => [row.id, row]));
   for (const conflict of conflicts) {
+    // Un choix par paire : garder les dates face à une annonce ne dit rien des autres.
+    const ref = datesRef(rowOf.get(conflict.a.id)!, rowOf.get(conflict.b.id)!);
+    const choice = remembered(conflict.b.id, ref);
+    if (choice) {
+      byId.get(conflict.b.id)!.kept!.push({
+        kind: ref.kind,
+        subject: ref.subject,
+        label: `Dates gardées face à « ${conflict.a.title} » : ${conflict.shared} clients en commun.`,
+        decidedAt: choice.decidedAt.toISOString(),
+      });
+    } else conflict.decision = ref;
     byId.get(conflict.b.id)!.findings.push({
       code: 'PUBLIC_PARTAGE',
       level: 'OBSERVATION',
@@ -549,7 +586,7 @@ export async function readStudio(restaurantId: string, now = new Date()): Promis
       kind: kindOf(e, blocking),
     });
   }
-  for (const conflict of conflicts.filter((c) => c.significant)) {
+  for (const conflict of conflicts.filter((c) => c.significant && c.decision)) {
     decisions.push({
       id: conflict.id,
       title: `« ${conflict.a.title} » et « ${conflict.b.title} » visent les mêmes clients`,

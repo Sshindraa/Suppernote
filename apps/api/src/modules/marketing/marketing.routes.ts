@@ -27,6 +27,7 @@ import {
   unscheduleMarketingCampaign,
   updateMarketingCampaign,
 } from './marketing-campaign.service';
+import { rescheduleMarketingCampaign } from './campaign-reschedule.service';
 import { resumeStoppedCampaign, resumeVisual } from './campaign-resume.service';
 import {
   listMarketingAutomations,
@@ -224,6 +225,11 @@ const AutomationUpsertSchema = z.object({
 const CampaignScheduleBodySchema = z.object({
   scheduledAt: z.coerce.date(),
 });
+const CampaignRescheduleBodySchema = z.object({
+  scheduledAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+  dryRun: z.boolean().optional(),
+});
 const AttributionLinkBodySchema = z.object({
   customerId: z.string().trim().min(1).max(128),
   expiresAt: z.coerce.date().optional(),
@@ -314,6 +320,16 @@ const SCHEDULE_CONFLICT_MESSAGES: Record<string, string> = {
   ...CAMPAIGN_CONFLICT_MESSAGES,
   MARKETING_DAILY_BUDGET_EXCEEDED:
     'Audience trop grande pour ce jour-là : le budget d’e-mails marketing de ce jour ne couvre pas cette campagne. Choisissez un autre jour ou un segment plus petit.',
+};
+
+const RESCHEDULE_CONFLICT_MESSAGES: Record<string, string> = {
+  ...SCHEDULE_CONFLICT_MESSAGES,
+  CAMPAIGN_NOT_SCHEDULED: 'Cette annonce n’est plus programmée : son envoi a peut-être commencé.',
+  CAMPAIGN_CHANGED: 'Cette annonce a changé entre-temps. Relisez-la avant de la reporter.',
+  CAMPAIGN_RESCHEDULE_EARLIER: 'Un report choisit une date plus tardive que celle prévue.',
+  AUDIENCE_EMPTY: 'À cette date, plus personne ne recevrait ce message. La date prévue est gardée.',
+  TARGET_SERVICE_CLOSED: 'Le restaurant est fermé pour ce service.',
+  TARGET_SERVICE_BOOKING_CLOSED: 'Les réservations pour ce service sont closes à cette date.',
 };
 
 /** Réponse 409 lisible pour un refus d'état connu ; `null` pour toute autre erreur. */
@@ -986,6 +1002,41 @@ export async function marketingRoutes(app: FastifyInstance) {
         if (status === 503)
           return reply.status(status).send({ error: 'MARKETING_QUEUE_ENQUEUE_UNKNOWN' });
         const conflict = campaignConflict(error, SCHEDULE_CONFLICT_MESSAGES);
+        if (conflict) return reply.status(409).send(conflict);
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    '/marketing/campaigns/:id/reschedule',
+    { preHandler: requireMarketingCampaigns },
+    async (request, reply) => {
+      const { id } = CampaignIdParamsSchema.parse(request.params);
+      const body = CampaignRescheduleBodySchema.parse(request.body);
+      if (!marketingSendsOpen(request.restaurantId!)) {
+        return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
+      }
+      const delay = Math.max(body.scheduledAt.getTime() - Date.now(), 0);
+      try {
+        const result = await rescheduleMarketingCampaign({
+          restaurantId: request.restaurantId!,
+          campaignId: id,
+          ...body,
+          // La tâche en attente se redécale seule ; on n'en crée une que si elle manque.
+          ensureJob: async () => {
+            const job = await queues.marketingCampaign.getJob(`marketing-campaign-${id}`);
+            const state = await job?.getState();
+            if (state && state !== 'completed' && state !== 'failed') return;
+            await enqueueCampaign(id, request.restaurantId!, delay);
+          },
+        });
+        return reply.send({ data: result });
+      } catch (error) {
+        if (statusForError(error) === 404) {
+          return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });
+        }
+        const conflict = campaignConflict(error, RESCHEDULE_CONFLICT_MESSAGES);
         if (conflict) return reply.status(409).send(conflict);
         throw error;
       }

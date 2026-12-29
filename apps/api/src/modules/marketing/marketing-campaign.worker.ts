@@ -262,11 +262,14 @@ async function stopForService(
   deps: MarketingCampaignWorkerDependencies,
   campaign: { id: string; restaurantId: string },
   lastErrorCode: StoppedServiceCode,
-): Promise<void> {
-  await deps.db.marketingCampaign.updateMany({
+  /** Version lue, avant le départ : une campagne modifiée depuis n'est pas arrêtée à l'aveugle. */
+  updatedAt?: Date,
+): Promise<number> {
+  const stopped = await deps.db.marketingCampaign.updateMany({
     where: {
       id: campaign.id,
       restaurantId: campaign.restaurantId,
+      updatedAt,
       status: {
         in: [
           MarketingCampaignStatus.READY,
@@ -277,6 +280,27 @@ async function stopForService(
     },
     data: { status: MarketingCampaignStatus.PAUSED, lastErrorCode },
   });
+  return stopped.count;
+}
+
+/**
+ * Écriture refusée parce que la campagne a changé depuis sa lecture (prix corrigé, report). Encore en
+ * attente : la tâche est rejouée et relit tout. Sinon, un autre l'a prise en main.
+ */
+async function retryIfStillWaiting(
+  deps: MarketingCampaignWorkerDependencies,
+  campaign: { id: string; restaurantId: string },
+): Promise<void> {
+  const latest = await deps.db.marketingCampaign.findFirst({
+    where: { id: campaign.id, restaurantId: campaign.restaurantId },
+    select: { status: true },
+  });
+  if (
+    latest?.status === MarketingCampaignStatus.READY ||
+    latest?.status === MarketingCampaignStatus.SCHEDULED
+  ) {
+    throw new Error('CAMPAIGN_CHANGED');
+  }
 }
 
 /**
@@ -603,6 +627,9 @@ export async function processMarketingCampaignJob(
     return { processed: 0, accepted: 0, failed: 0 };
   }
 
+  // En cours d'envoi, `updatedAt` bouge à chaque message : la version ne protège que l'avant-départ.
+  const version =
+    campaign.status === MarketingCampaignStatus.SENDING ? undefined : campaign.updatedAt;
   const target =
     campaign.targetServiceStart && campaign.targetServiceEnd
       ? { start: campaign.targetServiceStart, end: campaign.targetServiceEnd }
@@ -612,7 +639,9 @@ export async function processMarketingCampaignJob(
   const stopped = service?.stop(now) ?? null;
   if (stopped) {
     const failed = await failStaleMessageClaims(dependencies, campaign, now);
-    await stopForService(dependencies, campaign, stopped);
+    if (!(await stopForService(dependencies, campaign, stopped, version))) {
+      await retryIfStillWaiting(dependencies, campaign);
+    }
     log.warn({ campaignId: campaign.id, reason: stopped }, 'marketing campaign stopped');
     return { processed: 0, accepted: 0, failed };
   }
@@ -640,23 +669,27 @@ export async function processMarketingCampaignJob(
       ? null
       : CAMPAIGN_OUTSIDE_HOURS;
   };
-  const hold = async (reason: StoppedServiceCode): Promise<void> => {
+  const hold = async (reason: StoppedServiceCode, readAt?: Date): Promise<void> => {
     if (vipList) {
       // Une relance VIP se relance depuis sa page, avec son accord explicite : elle redevient prête.
-      await dependencies.db.marketingCampaign.updateMany({
+      const { count } = await dependencies.db.marketingCampaign.updateMany({
         where: {
           id: campaign.id,
           restaurantId: campaign.restaurantId,
+          updatedAt: readAt,
           status: { in: [MarketingCampaignStatus.READY, MarketingCampaignStatus.SENDING] },
         },
         data: { status: MarketingCampaignStatus.READY, lastErrorCode: reason },
       });
-    } else await stopForService(dependencies, campaign, reason);
+      if (!count && readAt) await retryIfStillWaiting(dependencies, campaign);
+    } else if (!(await stopForService(dependencies, campaign, reason, readAt)) && readAt) {
+      await retryIfStillWaiting(dependencies, campaign);
+    }
     log.warn({ campaignId: campaign.id, reason }, 'marketing campaign stopped');
   };
   const held = stopReason();
   if (held) {
-    await hold(held);
+    await hold(held, version);
     return { processed: 0, accepted: 0, failed: 0 };
   }
 
@@ -692,6 +725,8 @@ export async function processMarketingCampaignJob(
         id: campaign.id,
         restaurantId: job.data.restaurantId,
         status: { in: [MarketingCampaignStatus.READY, MarketingCampaignStatus.SCHEDULED] },
+        // Réservée seulement si rien n'a changé depuis la lecture : c'est ce texte qui partira.
+        updatedAt: campaign.updatedAt,
       },
       data: { status: MarketingCampaignStatus.SENDING, startedAt: now, lastErrorCode: null },
     };
@@ -712,27 +747,35 @@ export async function processMarketingCampaignJob(
         return claimed.count === 1 ? 'CLAIMED' : 'LOST';
       });
       if (verdict === 'BUDGET_EXCEEDED') {
-        await dependencies.db.marketingCampaign.updateMany({
+        const refused = await dependencies.db.marketingCampaign.updateMany({
           where: {
             id: campaign.id,
             restaurantId: job.data.restaurantId,
             status: campaign.status,
+            updatedAt: campaign.updatedAt,
           },
           data: {
             status: MarketingCampaignStatus.READY,
             lastErrorCode: 'MARKETING_DAILY_BUDGET_EXCEEDED',
           },
         });
+        if (!refused.count) await retryIfStillWaiting(dependencies, campaign);
         // Sans relance : la campagne est redevenue prête, une relance l'enverrait sans ce contrôle.
         throw new UnrecoverableError('MARKETING_DAILY_BUDGET_EXCEEDED');
       }
-      if (verdict === 'LOST') return { processed: 0, accepted: 0, failed: 0 };
+      if (verdict === 'LOST') {
+        await retryIfStillWaiting(dependencies, campaign);
+        return { processed: 0, accepted: 0, failed: 0 };
+      }
     } else {
       const claimed = await dependencies.db.marketingCampaign.updateMany({
         ...claim,
         where: { ...claim.where, restaurantId: job.data.restaurantId },
       });
-      if (claimed.count !== 1) return { processed: 0, accepted: 0, failed: 0 };
+      if (claimed.count !== 1) {
+        await retryIfStillWaiting(dependencies, campaign);
+        return { processed: 0, accepted: 0, failed: 0 };
+      }
     }
   }
 

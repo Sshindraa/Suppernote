@@ -1338,7 +1338,10 @@ async function staleMentions(campaign: {
   );
 }
 
-async function assertCampaignCanLaunch(campaign: MarketingCampaign, sendAt: Date): Promise<void> {
+export async function assertCampaignCanLaunch(
+  campaign: MarketingCampaign,
+  sendAt: Date,
+): Promise<void> {
   if (campaign.status === MarketingCampaignStatus.DRAFT && campaign.audienceCount < 1) {
     throw new Error('AUDIENCE_EMPTY');
   }

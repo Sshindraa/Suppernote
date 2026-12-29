@@ -162,6 +162,28 @@ describe('marketing campaign worker', () => {
     vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'k'.repeat(40));
   });
 
+  it('rejoue la tâche quand la campagne a changé entre sa lecture et la réservation', async () => {
+    const { db, deps, sendSms } = makeDependencies();
+    vi.mocked(db.marketingCampaign.updateMany).mockResolvedValue({ count: 0 });
+
+    await expect(processMarketingCampaignJob(makeJob(), deps)).rejects.toThrow('CAMPAIGN_CHANGED');
+    expect(sendSms).not.toHaveBeenCalled();
+  });
+
+  it('ne rejoue pas quand un autre envoi a déjà réservé la campagne', async () => {
+    const { db, deps, sendSms } = makeDependencies();
+    vi.mocked(db.marketingCampaign.updateMany).mockResolvedValue({ count: 0 });
+    const read = await db.marketingCampaign.findFirst();
+    vi.mocked(db.marketingCampaign.findFirst)
+      .mockResolvedValueOnce(read)
+      .mockResolvedValue({ status: MarketingCampaignStatus.SENDING } as never);
+
+    await expect(processMarketingCampaignJob(makeJob(), deps)).resolves.toMatchObject({
+      processed: 0,
+    });
+    expect(sendSms).not.toHaveBeenCalled();
+  });
+
   it('bloque une campagne VIP SMS déjà en file', async () => {
     const { db, deps, sendSms } = makeDependencies();
     vi.mocked(db.marketingCampaign.findFirst).mockResolvedValueOnce({

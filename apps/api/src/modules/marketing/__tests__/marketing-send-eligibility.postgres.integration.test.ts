@@ -6,6 +6,8 @@ import {
   type MarketingCampaignWorkerDependencies,
 } from '../marketing-campaign.worker';
 import { getMarketingCampaignReport } from '../marketing-report.service';
+import { loadMarketingContacts } from '../../marketing-arbiter/readers';
+import { registerMarketingOptOut } from '../marketing-opt-out.service';
 
 vi.unmock('@prisma/client');
 
@@ -163,6 +165,75 @@ describe.skipIf(!run)('Règles d’éligibilité au départ, sur PostgreSQL', ()
     const rows = await prisma.campaignMessage.findMany({ where: { campaignId } });
     return new Map(rows.map((row) => [row.customerId, row.errorCode ?? row.status]));
   };
+
+  it('à l’envoi, seuls les messages partis, en départ ou peut-être reçus protègent', async () => {
+    const [aucun, attente, parti, enDepart, incertain, refuse, garde] = await clients(7);
+    const id = await campaign([aucun!, attente!, parti!, enDepart!, incertain!, refuse!, garde!], {
+      status: 'SENDING',
+    });
+    const members = await prisma.campaignAudienceMember.findMany({ where: { campaignId: id } });
+    const message = async (
+      person: { id: string },
+      data: { status: 'PENDING' | 'ACCEPTED' | 'SENDING' | 'FAILED'; errorCode?: string },
+    ) =>
+      prisma.campaignMessage.create({
+        data: {
+          campaignId: id,
+          audienceMemberId: members.find((m) => m.customerId === person.id)!.id,
+          customerId: person.id,
+          channel: 'EMAIL',
+          idempotencyKey: randomUUID(),
+          updatedAt: new Date(), // l'horloge simulée, pas celle de la base
+          ...(data.status === 'ACCEPTED' && { sentAt: new Date() }),
+          ...data,
+        },
+      });
+    await message(attente!, { status: 'PENDING' });
+    await message(parti!, { status: 'ACCEPTED' });
+    await message(enDepart!, { status: 'SENDING' });
+    await message(incertain!, { status: 'FAILED', errorCode: 'TIMEOUT' });
+    await message(refuse!, { status: 'FAILED', errorCode: 'PROVIDER_REFUSED' });
+    await prisma.campaignAudienceMember.updateMany({
+      where: { campaignId: id, customerId: garde!.id },
+      data: { inclusionReason: 'HOLDOUT' },
+    });
+
+    const contacts = await loadMarketingContacts(restaurantId, new Date(Date.now() - DAY), {
+      sentOnly: true,
+    });
+
+    expect(contacts.map((c) => [c.customerId, c.kind]).sort()).toEqual(
+      [
+        [parti!.id, 'ENVOYE'],
+        [enDepart!.id, 'PROGRAMME'],
+        [incertain!.id, 'PROGRAMME'],
+      ].sort(),
+    );
+  });
+
+  it('désinscription, retrait d’accord ou archivage après la préparation : écarté au départ', async () => {
+    const [unsubscribed, withdrawn, archived, kept] = await clients(4);
+    const id = await campaign([unsubscribed!, withdrawn!, archived!, kept!]);
+    await registerMarketingOptOut({
+      restaurantId,
+      channel: 'EMAIL',
+      address: unsubscribed!.email,
+      reason: 'UNSUBSCRIBE',
+      source: 'INTEGRATION_TEST',
+    });
+    await prisma.marketingPermission.updateMany({
+      where: { restaurantId, customerId: withdrawn!.id },
+      data: { status: 'OPTED_OUT' },
+    });
+    await prisma.customer.update({
+      where: { id: archived!.id },
+      data: { archivedAt: new Date() },
+    });
+
+    await send(id);
+
+    expect(sent).toEqual([kept!.email]);
+  });
 
   it('deux campagnes simultanées : une seule invitation par contact, rapport cohérent', async () => {
     const people = await clients(30); // plus d'un lot

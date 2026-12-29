@@ -213,6 +213,8 @@ const CampaignIdParamsSchema = z.object({
 });
 const CampaignListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
+  scope: z.enum(['open', 'closed']).optional(),
+  cursor: z.string().min(1).max(128).optional(),
 });
 const AutomationTypeParamsSchema = z.object({
   type: z.enum(MARKETING_AUTOMATION_TYPES),
@@ -703,6 +705,8 @@ export async function marketingRoutes(app: FastifyInstance) {
       const campaigns = await listMarketingCampaigns({
         restaurantId: request.restaurantId!,
         limit: query.limit,
+        scope: query.scope,
+        cursor: query.cursor,
       });
       return reply.send({ data: campaigns });
     },

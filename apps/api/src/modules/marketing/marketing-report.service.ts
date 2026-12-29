@@ -353,6 +353,36 @@ function isPricedUsage(metadata: unknown, estimatedCost: Prisma.Decimal): boolea
  * conversion rows. The result contains counters only; no contact data leaves
  * this service.
  */
+/** Réservations et couverts associés, pour plusieurs campagnes en une lecture. Même règle que le rapport. */
+export async function getCampaignReservationTotals(
+  restaurantId: string,
+  campaignIds: string[],
+): Promise<Map<string, { reservations: number; covers: number }>> {
+  const conversions = await db.marketingConversion.findMany({
+    where: {
+      campaignId: { in: campaignIds },
+      active: true,
+      conversionType: MarketingConversionType.RESERVATION_CREATED,
+      OR: [{ reservationId: null }, { reservation: { is: { restaurantId } } }],
+    },
+    select: { campaignId: true, reservationId: true, reservation: { select: { partySize: true } } },
+  });
+  const totals = new Map<string, { reservations: number; covers: number }>();
+  const counted = new Set<string>();
+  for (const conversion of conversions) {
+    if (!conversion.campaignId) continue;
+    const total = totals.get(conversion.campaignId) ?? { reservations: 0, covers: 0 };
+    total.reservations++;
+    const key = `${conversion.campaignId}:${conversion.reservationId}`;
+    if (conversion.reservationId && !counted.has(key)) {
+      counted.add(key);
+      total.covers += conversion.reservation?.partySize ?? 0;
+    }
+    totals.set(conversion.campaignId, total);
+  }
+  return totals;
+}
+
 export async function getMarketingCampaignReport(args: {
   restaurantId: string;
   campaignId: string;

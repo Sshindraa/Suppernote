@@ -644,9 +644,22 @@ async function sendOutcome(campaignId: string): Promise<SendOutcome> {
   return outcome;
 }
 
+/** Tant que l'annonce demande encore quelque chose. */
+const OPEN_STATUSES: MarketingCampaignStatus[] = [
+  MarketingCampaignStatus.DRAFT,
+  MarketingCampaignStatus.READY,
+  MarketingCampaignStatus.SCHEDULED,
+  MarketingCampaignStatus.SENDING,
+  MarketingCampaignStatus.PAUSED,
+];
+
 export async function listMarketingCampaigns(args: {
   restaurantId: string;
   limit?: number;
+  /** `open` : toutes les annonces en cours, sans limite utile ; `closed` : l'historique, par pages. */
+  scope?: 'open' | 'closed';
+  /** Dernière annonce de la page précédente. */
+  cursor?: string;
 }): Promise<
   Array<
     MarketingCampaign & {
@@ -657,9 +670,17 @@ export async function listMarketingCampaigns(args: {
 > {
   const limit = Math.min(Math.max(args.limit ?? 50, 1), 100);
   const campaigns = await db.marketingCampaign.findMany({
-    where: { restaurantId: args.restaurantId },
-    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-    take: limit,
+    where: {
+      restaurantId: args.restaurantId,
+      ...(args.scope && {
+        status: args.scope === 'open' ? { in: OPEN_STATUSES } : { notIn: OPEN_STATUSES },
+      }),
+    },
+    // L'historique se pagine sur une date qui ne change pas : une réservation tardive modifie
+    // `updatedAt` et ferait sauter ou répéter des lignes d'une page à l'autre.
+    orderBy: [{ [args.scope ? 'createdAt' : 'updatedAt']: 'desc' }, { id: 'desc' }],
+    take: args.scope === 'open' ? 500 : limit,
+    ...(args.cursor && { cursor: { id: args.cursor }, skip: 1 }),
   });
   // La colonne `conversionCount` ajoute les visites honorées aux réservations et ne retire pas
   // les annulées : la liste compte comme le rapport, les réservations encore actives.

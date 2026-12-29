@@ -219,7 +219,16 @@ export async function loadMarketingContacts(
       automationDispatches: { select: { id: true }, take: 1 },
       legacyReactivation: { select: { id: true } },
       audienceMembers: {
-        ...(options.customerIds && { where: { customerId: { in: options.customerIds } } }),
+        where: {
+          ...(options.customerIds && { customerId: { in: options.customerIds } }),
+          // En `sentOnly`, seul un message parti, en départ ou en échec peut compter : inutile de
+          // relire les milliers de destinataires encore en attente.
+          ...(options.sentOnly && {
+            message: {
+              is: { OR: [{ sentAt: { not: null } }, { status: { in: ['SENDING', 'FAILED'] } }] },
+            },
+          }),
+        },
         select: {
           customerId: true,
           inclusionReason: true,

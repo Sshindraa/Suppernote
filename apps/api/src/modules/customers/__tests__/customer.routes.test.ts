@@ -139,6 +139,7 @@ describe('customer.routes', () => {
         id: 'c1',
         email: 'alice@example.com',
         visitCount: 5,
+        pastBookings: 5,
         lastVisitAt: expect.any(String),
       });
       expect(data[0].badges.map((badge: { kind: string }) => badge.kind)).toEqual(

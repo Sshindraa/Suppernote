@@ -26,4 +26,6 @@ jobs:
         with:
           node-version: 20
       - name: Parcours de bout en bout
+        env:
+          STAGING_BASIC_PASSWORD: ${{ secrets.STAGING_BASIC_PASSWORD }}
         run: node scripts/quality/staging-journey.mjs

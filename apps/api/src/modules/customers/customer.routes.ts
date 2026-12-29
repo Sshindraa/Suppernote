@@ -168,6 +168,7 @@ export async function customerRoutes(app: FastifyInstance) {
             specialRequests: null,
             customer: { id: customer.id, birthMonth: null, birthDay: null, specialOccasion: null },
             visitDates: visits?.visitDates ?? [],
+            provenDates: visits?.provenDates,
             noShows365d: visits?.noShows365d ?? 0,
             preferences: preferences
               .filter((preference) => preference.customerId === customer.id)
@@ -180,7 +181,9 @@ export async function customerRoutes(app: FastifyInstance) {
             name: customer.name,
             phone: customer.phone,
             email: customer.emailNormalized,
-            visitCount: isPro ? (visits?.visitDates.length ?? 0) : null,
+            visitCount: isPro ? (visits?.countedDates.length ?? 0) : null,
+            // Réservations passées honorées ou restées sans réponse : ne prouve pas une venue.
+            pastBookings: isPro ? (visits?.visitDates.length ?? 0) : null,
             lastVisitAt: isPro ? (visits?.visitDates.at(-1) ?? null) : null,
             badges: card.badges,
           };

@@ -72,9 +72,9 @@ const REFUSALS: Record<string, string> = {
   CIRCONSTANCES_CHANGEES: 'La situation a changé : relisez avant de choisir.',
 };
 
-/** Une annonce de plat encore en brouillon se rouvre là où elle a été faite. */
+/** Une annonce de plat jamais partie, même déprogrammée, se rouvre là où elle a été faite. */
 const composer = ({ id, status, objective }: Campaign, step = '') =>
-  status === 'DRAFT' && objective === 'Annoncer un plat'
+  (status === 'DRAFT' || status === 'READY') && objective === 'Annoncer un plat'
     ? `/dashboard/marketing/announce?id=${encodeURIComponent(id)}`
     : `/dashboard/marketing/campaigns/new?id=${encodeURIComponent(id)}${step}`;
 
@@ -914,13 +914,14 @@ export function Atelier() {
 
   return (
     <div className="space-y-5 p-4 pb-32 md:p-8 lg:pb-4 lg:pt-4">
-      <header className="flex items-center justify-between gap-3">
+      {/* À 375 px, titre et actions tiennent sur une ligne ; avec de grands caractères ils passent à deux. */}
+      <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Marketing</h1>
         <div className="flex gap-2">
           {!readOnly && (
-            <Button asChild variant="outline" className="min-h-11 gap-2">
+            <Button asChild variant="outline" className="min-h-11 gap-2 px-3 sm:px-4">
               <Link href="/dashboard/marketing/announce" onClick={leave}>
-                <Plus aria-hidden className="h-4 w-4" />
+                <Plus aria-hidden className="hidden h-4 w-4 sm:block" />
                 Nouvelle annonce
               </Link>
             </Button>
@@ -990,7 +991,9 @@ export function Atelier() {
       {!readOnly && <FillSuggestionLine onLeave={leave} />}
       {!all.length && (
         <p className="text-sm text-muted-foreground">
-          Aucune annonce pour l’instant. Commencez par « Nouvelle annonce ».
+          {readOnly
+            ? 'Aucune annonce pour l’instant.'
+            : 'Aucune annonce pour l’instant. Avec « Nouvelle annonce », présentez un plat de votre carte par e-mail aux clients qui ont donné leur accord. Rien ne part sans votre confirmation.'}
         </p>
       )}
       {notice && !all.some((c) => c.id === notice.id) && (
@@ -999,7 +1002,13 @@ export function Atelier() {
         </p>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      {/* Sans aucune annonce, trois rubriques vides n'apprennent rien. */}
+      <div
+        className={cn(
+          'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
+          !all.length && 'hidden',
+        )}
+      >
         <div className="space-y-5 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto">
           {sections.map(([title, rows], index) => (
             <section key={title} aria-label={title}>

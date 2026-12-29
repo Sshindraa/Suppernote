@@ -53,6 +53,9 @@ import { useSender } from './useSender';
 
 type Meta = { id: string; updatedAt: string };
 
+/** Une annonce préparée puis déprogrammée (READY) n'est pas partie : elle se modifie encore. */
+const editable = ({ status }: Saved) => status === 'DRAFT' || status === 'READY';
+
 const workKey = (orgId: string) => `suppernote.annonce.${orgId}`;
 
 /** La saisie mise de côté pour regarder l'autre version. */
@@ -161,6 +164,13 @@ function Announce() {
     get<{ data: Saved }>(`marketing/recipients/draft/${encodeURIComponent(id)}`)
       .then(({ data }) => {
         if (!current) return;
+        // Une reprise se modifie dans le composeur : ici, rien ne pourrait être enregistré.
+        if (data.elsewhere) {
+          window.location.replace(
+            `/dashboard/marketing/campaigns/new?id=${encodeURIComponent(data.id)}`,
+          );
+          return;
+        }
         // Des retouches faites ici et pas encore enregistrées valent sur la version lue.
         const mine = kept?.draft?.id === id ? kept : undefined;
         setDraft(data);
@@ -222,7 +232,7 @@ function Announce() {
             setAttempt((value) => value + 1);
           }}
         />
-      ) : conflict && conflict.theirs.status === 'DRAFT' ? (
+      ) : conflict && editable(conflict.theirs) ? (
         <Conflict
           differences={differences(conflict.mine, conflict.theirs)}
           onMine={() => {
@@ -235,7 +245,7 @@ function Announce() {
             restart(theirs);
           }}
         />
-      ) : draft && draft.status !== 'DRAFT' ? (
+      ) : draft && !editable(draft) ? (
         <div className="space-y-3">
           <p>Cette annonce n’est plus un brouillon : elle se suit depuis vos campagnes.</p>
           <Button asChild>

@@ -54,6 +54,8 @@ export async function semer() {
   }
 
   const carte = (prix: string) => ({
+    // Sans la liste des rubriques masquées, la carte est tenue pour masquée.
+    hidden: [],
     menu: [
       {
         name: 'Plats',

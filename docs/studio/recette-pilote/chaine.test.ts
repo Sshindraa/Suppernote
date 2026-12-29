@@ -74,7 +74,8 @@ it('annonce du jeudi midi à 17 €, du brouillon à la visite honorée', async 
   constat(
     'E-mail reçu : prix, lien daté, désinscription en un clic',
     {
-      prix: appels[0].html.includes('17 €'),
+      // L'envoi rend le montant insécable.
+      prix: appels[0].html.includes('17&nbsp;€'),
       lien: `${reserver?.searchParams.get('date')} ${reserver?.searchParams.get('service')}`,
       unClic:
         appels[0].headers['List-Unsubscribe'] === `<${desinscrire?.href}>` &&

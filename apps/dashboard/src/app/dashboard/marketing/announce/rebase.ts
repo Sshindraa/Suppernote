@@ -35,6 +35,8 @@ export type Work = {
 export type Saved = {
   id: string;
   status: string;
+  /** Ne se réenregistre pas depuis « Annoncer un plat » (reprise). */
+  elsewhere?: boolean;
   subject: string | null;
   bodyTemplate: string;
   targetServiceStart: string | null;

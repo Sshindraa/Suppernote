@@ -40,7 +40,7 @@ describe('sélection des destinataires', () => {
       expect(pickOf(twice, jeudiSoir)).toMatchObject({
         group: 'CRENEAU',
         recommended: true,
-        fact: '2 visites le jeudi soir en un an, la dernière il y a 3 jours',
+        fact: '2 réservations le jeudi soir en un an, la dernière il y a 3 jours',
       });
     });
 
@@ -76,7 +76,7 @@ describe('sélection des destinataires', () => {
       expect(picks.every((pick) => pick.recommended && pick.group === 'SANS_HISTORIQUE')).toBe(
         true,
       );
-      expect(picks[0]!.fact).toBe('Accepte vos messages, aucune visite connue');
+      expect(picks[0]!.fact).toBe('Accepte vos messages, aucune réservation connue');
     });
 
     it('un nouveau contact reste invité même quand la maison a un historique riche', () => {
@@ -115,7 +115,7 @@ describe('sélection des destinataires', () => {
       expect(pickOf(every(14, 60), comeBack)).toMatchObject({
         group: 'RYTHME_ROMPU',
         recommended: true,
-        fact: '4 visites, 2 semaines entre deux en général, la dernière il y a 8 semaines',
+        fact: '4 réservations, 2 semaines entre deux en général, la dernière il y a 8 semaines',
       });
       // Tous les six mois : pas « perdu » à sept mois, bien que le CRM le dise endormi.
       expect(pickOf(every(182, 210), comeBack).group).toBe('A_LEUR_RYTHME');
@@ -132,5 +132,52 @@ describe('sélection des destinataires', () => {
         recommended: true,
       });
     });
+  });
+});
+
+describe('annonce datée plafonnée : l’habitude du repas départage', () => {
+  const now = new Date('2030-03-11T09:00:00Z');
+  const profile = (id: string, dates: string[]) => ({
+    id,
+    name: id,
+    visitDates: dates.map((at) => new Date(at)),
+    event: null,
+    invitedBookingAt: null,
+    consentedAt: null,
+  });
+  const profiles = [
+    profile('soir', ['2030-02-01T19:00:00Z', '2030-03-08T19:00:00Z']),
+    profile('midi', ['2030-01-11T11:30:00Z', '2030-02-08T11:30:00Z']),
+  ];
+  const occasion = {
+    goal: 'occasion' as const,
+    now,
+    target: { date: '2030-03-15', service: 'midi' as const },
+  };
+
+  it('passe devant dans son groupe quand tous ne peuvent pas être invités', () => {
+    const { picks } = selectRecipients(profiles, occasion, 1);
+    expect(picks.map((p) => [p.id, p.recommended])).toEqual([
+      ['midi', true],
+      ['soir', false],
+    ]);
+    expect(picks[0]!.fact).toBe('A réservé 2 fois le vendredi midi en 6 mois');
+  });
+
+  it('ne change rien quand tous les clients peuvent être invités', () => {
+    const { picks } = selectRecipients(profiles, occasion, 2);
+    expect(picks.map((p) => p.id)).toEqual(['soir', 'midi']);
+    expect(picks.every((p) => p.recommended && !p.fact.startsWith('A réservé'))).toBe(true);
+  });
+
+  it('ne touche ni une liste choisie à la main, ni l’ordre des groupes', () => {
+    const manual = selectRecipients(profiles, { ...occasion, goal: 'group' }, 1);
+    expect(manual.picks.map((p) => p.id)).toEqual(['soir', 'midi']);
+    const invited = { ...profiles[0]!, invitedBookingAt: new Date('2030-02-01T19:00:00Z') };
+    const { picks } = selectRecipients([invited, profiles[1]!], occasion, 1);
+    expect(picks.map((p) => [p.id, p.recommended])).toEqual([
+      ['soir', true],
+      ['midi', false],
+    ]);
   });
 });

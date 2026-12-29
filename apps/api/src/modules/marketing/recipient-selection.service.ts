@@ -146,9 +146,9 @@ const ADVICE: Record<Exclude<AdviceCode, 'OK'>, string> = {
   NO_CONTACT: 'Aucun client n’a encore accepté de recevoir vos messages.',
   ALL_SOLICITED: 'Tous vos clients joignables ont été invités récemment. Mieux vaut patienter.',
   NOT_ENOUGH_HISTORY:
-    'Vos visites enregistrées sont trop récentes ou trop peu nombreuses pour dire qui ne revient plus.',
+    'Vos réservations sont trop récentes ou trop peu nombreuses pour dire qui ne réserve plus.',
   NOBODY_LATE:
-    'Vos clients joignables viennent à leur rythme habituel : personne à relancer aujourd’hui.',
+    'Vos clients joignables réservent à leur rythme habituel : personne à relancer aujourd’hui.',
   NOBODY_LEFT: 'Il ne reste aucun client à inviter une fois ces exclusions faites.',
 };
 /** Rien ne sert d'insister : le client ne pourrait pas réserver, ou une protection manque. */
@@ -510,11 +510,11 @@ export async function previewRecipientSelection(
   const limits: string[] = [];
   if (knowledge === 'AUCUNE' && chosen > 0) {
     limits.push(
-      'Suppernote ne connaît encore aucune visite de ces clients : la sélection ne dit rien de leurs habitudes.',
+      'Suppernote ne connaît encore aucune réservation de ces clients : la sélection ne dit rien de leurs habitudes.',
     );
   } else if (knowledge === 'PARTIELLE' && chosen > 0) {
     limits.push(
-      'Peu de visites sont enregistrées pour l’instant : la sélection s’affinera avec vos prochains services.',
+      'Peu de réservations sont enregistrées pour l’instant : la sélection s’affinera avec vos prochains services.',
     );
   }
   if (input.goal === 'occasion' && !picks.some((pick) => INTEREST[pick.group] === 'OBSERVE')) {
@@ -672,6 +672,8 @@ export async function readRecipientSelectionDraft(restaurantId: string, id: stri
   return {
     id: campaign.id,
     status: campaign.status,
+    /** La liste d'une reprise ne se refait pas dans « Annoncer un plat ». */
+    elsewhere: !rewritable(chosen),
     subject: campaign.subject,
     bodyTemplate: campaign.bodyTemplate,
     targetServiceStart: campaign.targetServiceStart,
@@ -681,6 +683,11 @@ export async function readRecipientSelectionDraft(restaurantId: string, id: stri
     segmentId: (chosen?.selectionSegmentId as string | undefined) ?? null,
     recipients: campaign.audienceMembers.map((member) => member.customerId),
   };
+}
+
+// La liste d'une reprise écarte les personnes peut-être déjà jointes : elle ne se refait pas.
+function rewritable(first: Prisma.JsonObject | undefined) {
+  return !first?.[RESUMED_FROM];
 }
 
 export class DraftConflictError extends Error {
@@ -701,22 +708,19 @@ export async function updateRecipientSelectionDraft(
     select: {
       status: true,
       audienceMembers: { select: { snapshot: true }, take: 1 },
-      _count: { select: { messages: true } },
+      // Préparés mais jamais pris en charge : ils se refont. Le reste interdit la réécriture.
+      _count: { select: { messages: { where: { status: { not: 'PENDING' } } } } },
       visual: { select: { house: true } },
     },
   });
   if (!existing) throw new DraftConflictError('CAMPAIGN_NOT_FOUND');
   const first = existing.audienceMembers[0]?.snapshot as Prisma.JsonObject | undefined;
-  // La liste d'une reprise écarte les personnes peut-être déjà jointes : elle ne se refait pas.
-  // Un habillage versionné porte des champs qu'un ancien écran ne sait pas reconstruire.
-  // Seul un habillage recomposé peut remplacer un habillage versionné.
-  const versioned =
-    !hasMailVersion(input.house) && hasMailVersion(existing.visual?.house) ? true : undefined;
   if (
-    existing.status !== 'DRAFT' ||
+    !['DRAFT', 'READY'].includes(existing.status) ||
     existing._count.messages > 0 ||
-    first?.[RESUMED_FROM] ||
-    versioned !== undefined
+    !rewritable(first) ||
+    // Seul un habillage recomposé peut remplacer un habillage versionné.
+    (hasMailVersion(existing.visual?.house) && !hasMailVersion(input.house))
   ) {
     throw new DraftConflictError('CAMPAIGN_NOT_EDITABLE');
   }
@@ -731,10 +735,12 @@ export async function updateRecipientSelectionDraft(
       where: {
         id: input.id,
         restaurantId: input.restaurantId,
-        status: 'DRAFT',
+        status: { in: ['DRAFT', 'READY'] },
         updatedAt: input.expectedUpdatedAt,
       },
       data: {
+        // Une annonce déprogrammée redevient un brouillon : elle sera préparée à nouveau.
+        status: 'DRAFT',
         name: input.name,
         subject: content.subject,
         bodyTemplate: content.bodyTemplate,

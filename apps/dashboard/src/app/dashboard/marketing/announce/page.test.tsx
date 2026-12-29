@@ -432,6 +432,24 @@ describe('annoncer un plat', () => {
     expect(calls('marketing/recipients/draft')).toHaveLength(0);
   });
 
+  it('une reprise s’ouvre dans le composeur, où elle peut être enregistrée', async () => {
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/recipients/draft/campaign-9'
+        ? { data: { id: 'campaign-9', status: 'DRAFT', elsewhere: true } }
+        : answer(path),
+    );
+    const replace = vi.fn();
+    vi.stubGlobal('location', { search: '?id=campaign-9', replace });
+    render(<AnnounceDishPage />);
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith('/dashboard/marketing/campaigns/new?id=campaign-9'),
+    );
+    vi.unstubAllGlobals();
+  });
+
   it('en conflit, garde la saisie et ne la repose qu’à la demande', async () => {
     mockApi();
     const answer = api.get.getMockImplementation()!;

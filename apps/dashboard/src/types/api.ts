@@ -275,6 +275,15 @@ export interface Customer {
   visitSummary?: CustomerVisitSummary | null;
 }
 
+/** Ce qu'on peut affirmer d'un client, et ce qu'on ignore (fiche détaillée seulement). */
+export interface CustomerKnowledge {
+  provenVisits: number;
+  lastProvenVisitAt: string | null;
+  unknownBookings: number;
+  usualWeekdays: number[];
+  usualServices: Array<'midi' | 'soir'>;
+}
+
 /**
  * The one visit count shown on every customer screen. `lastSeenAt` moves with every call:
  * never display it as the last visit.

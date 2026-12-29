@@ -11,12 +11,12 @@ import {
   normalizeRestaurantTimeZone,
   startOfRestaurantDay,
 } from '../../shared/timezone/restaurant-day';
+import { isProvenRegular, loadCustomerVisitStats } from '../customers/customer-lifecycle';
 import { clockPartsInTimeZone } from './query-data';
 
 // Avant 16 h (heure locale du restaurant) : service de midi. À partir de 16 h : service du soir.
 export const SERVICE_SPLIT_HOUR = 16;
 const LARGE_PARTY_SIZE = 6;
-const REGULAR_MIN_HONORED = 3;
 const USUAL_WEEKS = 4;
 const SERVICE_STATES = ['PENDING', 'CONFIRMED', 'SEATED'] as const;
 const UNCONFIRMED_STATUSES: string[] = ['PENDING', 'NO_REPLY'];
@@ -133,9 +133,9 @@ export async function computeTonight(restaurantId: string, now: Date): Promise<T
 
   const customerIds = [...new Set(rows.flatMap((row) => (row.customerId ? [row.customerId] : [])))];
   const pastNoShowIds = new Set<string>();
-  const honoredCounts = new Map<string, number>();
+  const regularIds = new Set<string>();
   if (customerIds.length > 0) {
-    const [noShows, honored] = await Promise.all([
+    const [noShows, stats] = await Promise.all([
       db.reservation.findMany({
         where: {
           restaurantId,
@@ -148,24 +148,14 @@ export async function computeTonight(restaurantId: string, now: Date): Promise<T
         select: { customerId: true },
         distinct: ['customerId'],
       }),
-      db.reservation.groupBy({
-        by: ['customerId'],
-        where: {
-          restaurantId,
-          // Réservations de test du dashboard : jamais lues par le Companion.
-          isTest: false,
-          customerId: { in: customerIds },
-          state: 'HONORED',
-          reservedAt: { lt: dayStart },
-        },
-        _count: { _all: true },
-      }),
+      // « Habitué » a la même définition que sur la fiche client.
+      loadCustomerVisitStats(restaurantId, customerIds, dayStart),
     ]);
     for (const row of noShows) {
       if (row.customerId) pastNoShowIds.add(row.customerId);
     }
-    for (const group of honored) {
-      if (group.customerId) honoredCounts.set(group.customerId, group._count._all);
+    for (const [customerId, { provenDates }] of stats) {
+      if (isProvenRegular(provenDates, dayStart)) regularIds.add(customerId);
     }
   }
 
@@ -181,7 +171,7 @@ export async function computeTonight(restaurantId: string, now: Date): Promise<T
 
     const attentionReasons: string[] = [];
     if (row.customer?.isVip) attentionReasons.push('vip');
-    if (row.customerId && (honoredCounts.get(row.customerId) ?? 0) >= REGULAR_MIN_HONORED) {
+    if (row.customerId && regularIds.has(row.customerId)) {
       attentionReasons.push('regular');
     }
 

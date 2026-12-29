@@ -6,6 +6,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { ATTENDANCE_EVENT } from '../../shared/reservations/attendance';
+import { restaurantClockParts } from '../../shared/timezone/restaurant-day';
 
 export type Presence =
   /** Installée ou partie. */
@@ -71,12 +72,14 @@ export type CustomerPresence = {
   certainVisits: Date[];
   /** Réservations passées jamais renseignées : une estimation, pas une preuve. */
   estimatedVisits: Date[];
+  /** « Je ne sais pas » : ni visite, ni absence, mais la réservation a bien existé. */
+  unknownAnswers: Date[];
   noShows: Date[];
 };
 
 /**
- * Lecture commune pour les usages à venir (marketing) : une réservation compte une fois, dans une
- * seule liste. Annulations, « Je ne sais pas » et réservations à venir n'apparaissent nulle part.
+ * Lecture commune : une réservation compte une fois, dans une seule liste. Annulations et
+ * réservations à venir n'apparaissent nulle part.
  */
 export async function loadCustomerPresence(
   restaurantId: string,
@@ -85,7 +88,10 @@ export async function loadCustomerPresence(
   reader: Pick<PrismaClient, 'reservation'> = db,
 ): Promise<Map<string, CustomerPresence>> {
   const result = new Map<string, CustomerPresence>(
-    customerIds.map((id) => [id, { certainVisits: [], estimatedVisits: [], noShows: [] }]),
+    customerIds.map((id) => [
+      id,
+      { certainVisits: [], estimatedVisits: [], unknownAnswers: [], noShows: [] },
+    ]),
   );
   const rows = await reader.reservation.findMany({
     where: { restaurantId, isTest: false, customerId: { in: customerIds } },
@@ -110,7 +116,56 @@ export async function loadCustomerPresence(
     const date = row.startsAt ?? row.reservedAt;
     if (isCertainPresence(presence)) customer.certainVisits.push(date);
     else if (presence === 'unrecorded') customer.estimatedVisits.push(date);
+    else if (presence === 'unknown') customer.unknownAnswers.push(date);
     else if (presence === 'no_show') customer.noShows.push(date);
   }
   return result;
+}
+
+/** Deux réservations à la même heure (doublon, fiches regroupées) ne font qu'une présence. */
+export function distinctTimes(dates: Date[]): Date[] {
+  return [...new Map(dates.map((date) => [date.getTime(), date])).values()];
+}
+
+const USUAL_MIN_VISITS = 3;
+
+export type CustomerKnowledge = {
+  provenVisits: number;
+  lastProvenVisitAt: Date | null;
+  /** Réservations passées dont on ignore si le client est venu. */
+  unknownBookings: number;
+  noShows: number;
+  lastBookingAt: Date | null;
+  /** 0 = dimanche. Établi : 3 visites prouvées ce jour-là, et au moins la moitié du total. */
+  usualWeekdays: number[];
+  usualServices: Array<'midi' | 'soir'>;
+  completeness: 'complete' | 'partial' | 'none';
+};
+
+/** Ce qu'on peut affirmer d'un client, et ce qu'on ignore, à partir de ses réservations passées. */
+export function describeCustomer(presence: CustomerPresence, timeZone: string): CustomerKnowledge {
+  const proven = distinctTimes(presence.certainVisits).sort((a, b) => a.getTime() - b.getTime());
+  const provenTimes = new Set(proven.map((date) => date.getTime()));
+  const unknown = distinctTimes([...presence.estimatedVisits, ...presence.unknownAnswers]).filter(
+    (date) => !provenTimes.has(date.getTime()),
+  );
+  const last = (dates: Date[]) =>
+    dates.length ? new Date(Math.max(...dates.map((date) => date.getTime()))) : null;
+  const usual = <T>(values: T[]) =>
+    [...new Set(values)].filter((value) => {
+      const count = values.filter((other) => other === value).length;
+      return count >= USUAL_MIN_VISITS && count * 2 >= values.length;
+    });
+  const local = proven.map((date) => restaurantClockParts(date, timeZone));
+  const known = proven.length + presence.noShows.length;
+  return {
+    provenVisits: proven.length,
+    lastProvenVisitAt: last(proven),
+    unknownBookings: unknown.length,
+    noShows: presence.noShows.length,
+    lastBookingAt: last([...proven, ...unknown]),
+    usualWeekdays: usual(local.map((part) => new Date(`${part.dayKey}T12:00:00Z`).getUTCDay())),
+    usualServices: usual(local.map((part) => (part.hour < 16 ? 'midi' : 'soir'))),
+    completeness: unknown.length === 0 ? 'complete' : known === 0 ? 'none' : 'partial',
+  };
 }

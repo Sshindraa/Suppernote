@@ -3,7 +3,13 @@ import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
 import { redisCache } from '../../shared/redis/client';
 import { isCountedVisit, isHistoricalVisit } from './customer-visit-rule';
-import { attendanceSelect, isCertainPresence, presenceOf, type PresenceRow } from './presence';
+import {
+  attendanceSelect,
+  distinctTimes,
+  isCertainPresence,
+  presenceOf,
+  type PresenceRow,
+} from './presence';
 
 /**
  * Lifecycle status of a customer, computed from the real visits (the same
@@ -135,7 +141,15 @@ export function summarizeLifecycleReservations(
   for (const dates of [visitDates, countedDates, provenDates]) {
     dates.sort((a, b) => a.getTime() - b.getTime());
   }
-  return { visitDates, countedDates, provenDates, noShows365d };
+  // Une présence prouvée ne se compte qu'une fois ; les comptes historiques restent inchangés.
+  return { visitDates, countedDates, provenDates: distinctTimes(provenDates), noShows365d };
+}
+
+/** La seule règle « Habitué » : trois présences prouvées dans la fenêtre. */
+export function isProvenRegular(provenDates: Date[], now: Date): boolean {
+  const since = now.getTime() - LIFECYCLE_THRESHOLDS.regularWindowDays * DAY_MS;
+  const recent = provenDates.filter((d) => d.getTime() >= since && d.getTime() < now.getTime());
+  return recent.length >= LIFECYCLE_THRESHOLDS.regularMinVisits;
 }
 
 export function computeCustomerLifecycle(
@@ -180,7 +194,7 @@ export function computeCustomerLifecycle(
   }
   const windowStart = now.getTime() - t.regularWindowDays * DAY_MS;
   const recent = (dates: Date[]) => dates.filter((date) => date.getTime() >= windowStart).length;
-  if (recent(proven) >= t.regularMinVisits) {
+  if (isProvenRegular(proven, now)) {
     return {
       status: 'regular',
       reason: `${recent(proven)} visites en ${t.regularWindowDays} jours`,

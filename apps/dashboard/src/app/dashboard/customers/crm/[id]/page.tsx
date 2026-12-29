@@ -56,7 +56,7 @@ import { MarketingConsentCard } from '@/components/crm/marketing-consent-card';
 import { CustomerRealSpendCard, type CustomerRealSpend } from '@/components/pos/real-spend';
 import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError, type FeatureLock } from '@/lib/api-error';
-import { getErrorMessage, type CustomerVisitSummary } from '@/types/api';
+import { getErrorMessage, type CustomerKnowledge, type CustomerVisitSummary } from '@/types/api';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
 import { cn, formatPhone } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -113,6 +113,7 @@ type CrmCustomerDetail = EditableCustomer & {
   reservations?: Meal[];
   isVip: boolean;
   visitSummary?: CustomerVisitSummary | null;
+  knowledge?: CustomerKnowledge | null;
   // Absent sans ticket de caisse rapproché ou sans droit pos.connect.
   realSpend?: CustomerRealSpend | null;
   identities: CustomerIdentity[];
@@ -285,6 +286,29 @@ function initials(name: string | null): string {
       .slice(0, 2)
       .toUpperCase() || '?'
   );
+}
+
+const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+
+/** Une phrase : ce qui est prouvé, ce qu'on ignore, l'habitude établie. */
+function knowledgeSentence(known: CustomerKnowledge, timeZone?: string): string {
+  const { provenVisits: proven, unknownBookings: unknown } = known;
+  const parts = [
+    proven
+      ? `Présence prouvée : ${proven} visite${proven > 1 ? 's' : ''}, la dernière le ${formatDay(known.lastProvenVisitAt, timeZone)}.`
+      : 'Aucune visite prouvée.',
+  ];
+  if (unknown) {
+    parts.push(
+      `Présence inconnue pour ${unknown} réservation${unknown > 1 ? 's' : ''} passée${unknown > 1 ? 's' : ''}.`,
+    );
+  }
+  const habits = [
+    ...known.usualWeekdays.map((day) => `le ${WEEKDAYS[day]}`),
+    ...known.usualServices.map((service) => (service === 'midi' ? 'au déjeuner' : 'au dîner')),
+  ];
+  if (habits.length) parts.push(`Vient surtout ${habits.join(', ')}.`);
+  return parts.join(' ');
 }
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
@@ -893,6 +917,12 @@ export default function CrmCustomerPage() {
           )}
         />
       </dl>
+
+      {customer.knowledge ? (
+        <p className="text-sm text-muted-foreground">
+          {knowledgeSentence(customer.knowledge, customer.timezone)}
+        </p>
+      ) : null}
 
       <CustomerRealSpendCard spend={customer.realSpend} />
 

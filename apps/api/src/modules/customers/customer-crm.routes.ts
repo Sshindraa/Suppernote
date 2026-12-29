@@ -49,6 +49,7 @@ import {
   withCustomerLifecycles,
 } from './customer-lifecycle';
 import { buildCustomerSearchFilter } from './customer.routes';
+import { describeCustomer, loadCustomerPresence } from './presence';
 import { getCustomerRealSpend } from '../pos/pos-check-spend';
 
 /**
@@ -615,6 +616,11 @@ export async function customerCrmRoutes(app: FastifyInstance) {
         db,
       );
     const lifecycle = computeCustomerLifecycle(visitDates, now, provenDates);
+    const presence = await loadCustomerPresence(request.restaurantId!, [customer.id], now, db);
+    const knowledge = describeCustomer(
+      presence.get(customer.id)!,
+      customer.restaurant?.timezone ?? 'Europe/Paris',
+    );
     const visitSummary = {
       visits: countedVisits,
       visits365d: values.honored365d,
@@ -654,6 +660,7 @@ export async function customerCrmRoutes(app: FastifyInstance) {
           ...basicProfile,
           crmAccess: 'basic',
           visitSummary,
+          knowledge,
           preferences: customer.preferences,
           timeline,
           ...(realSpend ? { realSpend } : {}),
@@ -665,6 +672,7 @@ export async function customerCrmRoutes(app: FastifyInstance) {
         ...(canViewNotes ? profile : redactSensitiveCustomerFields(profile)),
         crmAccess: 'pro',
         lifecycle,
+        knowledge,
         visitSummary: {
           ...visitSummary,
           covers365d: values.covers365d,

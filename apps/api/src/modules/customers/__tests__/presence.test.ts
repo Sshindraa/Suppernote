@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeCustomerLifecycle, summarizeLifecycleReservations } from '../customer-lifecycle';
-import { loadCustomerPresence, presenceOf, type PresenceRow } from '../presence';
+import { describeCustomer, loadCustomerPresence, presenceOf, type PresenceRow } from '../presence';
 
 const NOW = new Date('2026-12-28T12:00:00.000Z');
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
@@ -116,5 +116,43 @@ describe('contrat de lecture', () => {
     };
     const found = await loadCustomerPresence('r1', ['c1'], NOW, reader as never);
     expect(found.get('c1')!.certainVisits).toEqual([daysAgo(10), daysAgo(2)]);
+  });
+});
+
+describe('ce qu’on peut affirmer d’un client', () => {
+  const at = (day: string) => new Date(`${day}T19:30:00Z`);
+  // Quatre samedis soir.
+  const saturdays = ['2026-11-07', '2026-11-14', '2026-11-21', '2026-11-28'].map(at);
+  const empty = { certainVisits: [], estimatedVisits: [], unknownAnswers: [], noShows: [] };
+
+  it('une présence comptée une fois, l’inconnu à part, l’habitude seulement sur des preuves', () => {
+    const known = describeCustomer(
+      {
+        ...empty,
+        certainVisits: [...saturdays.slice(0, 3), saturdays[0]],
+        estimatedVisits: [saturdays[1], saturdays[3]],
+        unknownAnswers: [at('2026-12-02')],
+      },
+      'Europe/Paris',
+    );
+    expect(known).toMatchObject({
+      provenVisits: 3,
+      unknownBookings: 2,
+      usualWeekdays: [6],
+      usualServices: ['soir'],
+      completeness: 'partial',
+      lastProvenVisitAt: saturdays[2],
+      lastBookingAt: at('2026-12-02'),
+    });
+  });
+
+  it('sans preuve, aucune habitude ni visite', () => {
+    const known = describeCustomer({ ...empty, estimatedVisits: saturdays }, 'Europe/Paris');
+    expect(known).toMatchObject({
+      provenVisits: 0,
+      lastProvenVisitAt: null,
+      usualWeekdays: [],
+      completeness: 'none',
+    });
   });
 });

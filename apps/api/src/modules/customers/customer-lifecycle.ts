@@ -257,10 +257,12 @@ export async function loadCustomerVisitStats(
   const stats = new Map<string, CustomerVisitStats>();
   if (ids.length === 0) return stats;
   // Whole history: a window made a regular from three years ago look like a new customer.
-  const reservations = await findByCustomerChunks(ids, (chunk) =>
+  const reservations = await findByCustomerChunks(ids, (chunk, page) =>
     reader.reservation.findMany({
+      ...page,
       where: { restaurantId, isTest: false, customerId: { in: chunk } },
       select: {
+        id: true,
         customerId: true,
         state: true,
         status: true,
@@ -343,17 +345,21 @@ export async function loadComputedCustomerVisits(
 
   const missing = ids.filter((id) => !results.has(id));
   if (!missing.length) return results;
-  const reservations = await db.reservation.findMany({
-    where: { restaurantId, isTest: false, customerId: { in: missing } },
-    select: {
-      customerId: true,
-      state: true,
-      status: true,
-      startsAt: true,
-      reservedAt: true,
-      auditLog: attendanceSelect,
-    },
-  });
+  const reservations = await findByCustomerChunks(missing, (chunk, page) =>
+    db.reservation.findMany({
+      ...page,
+      where: { restaurantId, isTest: false, customerId: { in: chunk } },
+      select: {
+        id: true,
+        customerId: true,
+        state: true,
+        status: true,
+        startsAt: true,
+        reservedAt: true,
+        auditLog: attendanceSelect,
+      },
+    }),
+  );
   const byCustomer = new Map<string, LifecycleReservation[]>();
   for (const reservation of reservations) {
     if (!reservation.customerId) continue;

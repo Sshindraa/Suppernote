@@ -66,17 +66,38 @@ export function isCertainPresence(presence: Presence): boolean {
   return presence === 'recorded' || presence === 'attested' || presence === 'walk_in_counted';
 }
 
+const PAGE = 10_000;
+type Page = { orderBy: { id: 'asc' }; take: number; cursor?: { id: string }; skip?: number };
+
 /**
- * Prisma ne découpe pas une lecture avec une relation triée (le journal) : au-delà de 32 767
- * réservations, la base refuse. On lit donc les clients par lots.
+ * Prisma ne découpe pas la lecture d'une relation triée (le journal) : au-delà de 32 767
+ * réservations à la fois, la base refuse. On lit donc par pages, à partir du dernier identifiant.
  */
-export async function findByCustomerChunks<T>(
-  customerIds: string[],
-  find: (chunk: string[]) => PromiseLike<T[]>,
+export async function findAllByPages<T extends { id: string }>(
+  find: (page: Page) => PromiseLike<T[]>,
 ): Promise<T[]> {
   const rows: T[] = [];
-  for (let start = 0; start < customerIds.length; start += 500) {
-    for (const row of await find(customerIds.slice(start, start + 500))) rows.push(row);
+  for (;;) {
+    const after = rows.at(-1)?.id;
+    const page = await find({
+      orderBy: { id: 'asc' },
+      take: PAGE,
+      ...(after && { cursor: { id: after }, skip: 1 }),
+    });
+    for (const row of page) rows.push(row);
+    if (page.length < PAGE) return rows;
+  }
+}
+
+/** La même lecture pour une liste de clients, elle aussi trop longue pour un seul appel. */
+export async function findByCustomerChunks<T extends { id: string }>(
+  customerIds: string[],
+  find: (chunk: string[], page: Page) => PromiseLike<T[]>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let start = 0; start < customerIds.length; start += PAGE) {
+    const chunk = customerIds.slice(start, start + PAGE);
+    for (const row of await findAllByPages((page) => find(chunk, page))) rows.push(row);
   }
   return rows;
 }
@@ -117,8 +138,9 @@ export async function loadCustomerPresence(
       },
     ]),
   );
-  const rows = await findByCustomerChunks(customerIds, (chunk) =>
+  const rows = await findByCustomerChunks(customerIds, (chunk, page) =>
     reader.reservation.findMany({
+      ...page,
       where: { restaurantId, isTest: false, customerId: { in: chunk } },
       select: {
         id: true,

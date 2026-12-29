@@ -62,22 +62,27 @@ describe('customer visit cache', () => {
     const ids = Array.from({ length: 5_000 }, (_, index) => `customer-${index}`);
     const date = new Date(now.getTime() - 86_400_000);
     mocks.revisionFind.mockResolvedValue([]);
-    mocks.reservationFind.mockResolvedValue(
-      ids.flatMap((customerId) =>
-        Array.from({ length: 20 }, () => ({
-          customerId,
-          state: 'HONORED',
-          status: 'CONFIRMED',
-          startsAt: date,
-          reservedAt: date,
-        })),
-      ),
+    const rows = ids.flatMap((customerId) =>
+      Array.from({ length: 20 }, (_, index) => ({
+        id: `${customerId}-${index}`,
+        customerId,
+        state: 'HONORED',
+        status: 'CONFIRMED',
+        startsAt: date,
+        reservedAt: date,
+      })),
     );
+    const position = new Map(rows.map((row, index) => [row.id, index]));
+    mocks.reservationFind.mockImplementation(async ({ cursor, take }) => {
+      const start = cursor ? position.get(cursor.id)! + 1 : 0;
+      return rows.slice(start, start + take);
+    });
     const first = await loadComputedCustomerVisits('r1', ids, now);
     const second = await loadComputedCustomerVisits('r1', ids, new Date(now.getTime() + 1000));
     expect(first.size).toBe(5_000);
     expect(second.get('customer-4999')?.summary.visits).toBe(20);
-    expect(mocks.reservationFind).toHaveBeenCalledTimes(1);
+    // 100 000 réservations en pages de 10 000, puis une page vide ; rien au second passage.
+    expect(mocks.reservationFind).toHaveBeenCalledTimes(11);
   });
 
   it('recalculates when a future reservation becomes a past visit', async () => {

@@ -35,6 +35,8 @@ import { ChannelPicker, MessageEditor, MessagePreview } from './Message';
 import { SavedDraft } from './SavedDraft';
 import { ServicePicker } from './ServicePicker';
 import { useServiceCheck } from './useServiceCheck';
+import { useFreeHouse } from './useFreeHouse';
+import { useSender } from '../../announce/useSender';
 import { MailPreview } from '../../announce/MailPreview';
 import { Selection, SelectionNotices, useSelection } from './Selection';
 import { channelChoices } from '../../offered-channels';
@@ -102,6 +104,8 @@ function Composer() {
   const [date, setDate] = useState(parisToday);
   const [eventDate, setEventDate] = useState('');
   const [manual, setManual] = useState(false);
+  /** « Écrire un message libre » choisi par le gérant : jamais déduit du texte ou du public. */
+  const [libre, setLibre] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [edits, setEdits] = useState<
     Partial<Record<Goal, { body?: string; subject?: string; name?: string; objective?: string }>>
@@ -212,6 +216,7 @@ function Composer() {
         },
       });
       setGoal('custom');
+      setLibre(draft.kind === 'libre');
       setChannel(draft.channel);
       setStep(2);
     });
@@ -376,7 +381,16 @@ function Composer() {
   const currentKey = keyOf(keyParts);
   const dirty = savedKey !== null && (savedKey !== currentKey || !!moved);
   const audienceOk = campaign ? true : selection.ready;
+  const mine = useFreeHouse({
+    libre: libre && goal === 'custom' && channel === 'EMAIL' && !campaign && step > 0,
+    saved: channel === 'EMAIL' ? campaign?.house : null,
+    subject,
+    body,
+  });
+  // Le pied de l'e-mail habillé porte l'adresse : elle se lit seulement quand il y en a un.
+  const sender = useSender(activeSite?.name, !!mine.snapshot);
   const canSave =
+    !mine.pending &&
     editable &&
     !dateProblem &&
     !movedProblem &&
@@ -412,6 +426,7 @@ function Composer() {
           segmentId: undefined,
           ...selection.request,
           recipients: selection.ids,
+          ...mine.request,
         });
         if (!data?.id) throw new Error();
         if (data.dropped) {
@@ -435,6 +450,7 @@ function Composer() {
           audienceCount: data.audienceCount ?? selection.count,
           targetServiceStart: data.targetServiceStart,
           targetServiceEnd: data.targetServiceEnd,
+          house: mine.snapshot,
         };
       } else {
         const { channel: _channel, segmentId: _segmentId, ...withoutAudience } = content;
@@ -458,6 +474,7 @@ function Composer() {
           segmentId: content.segmentId,
           status: data?.status ?? campaign.status,
           audienceCount: data?.audienceCount ?? campaign.audienceCount,
+          house: mine.snapshot,
         };
       }
       setCampaign(next);
@@ -473,6 +490,8 @@ function Composer() {
       }
       setSaveCount((count) => count + 1);
     } catch (err) {
+      // La saisie reste ; l'aperçu reprend la présentation du moment, à relire avant d'enregistrer.
+      if (err instanceof ApiError && err.code === 'HOUSE_CHANGED') mine.reload();
       setError(err);
     } finally {
       setSaving(false);
@@ -610,6 +629,7 @@ function Composer() {
                       onClick={() => {
                         if (goal !== id) {
                           setGoal(id);
+                          setLibre(id === 'custom');
                           setManual(false);
                           setSelectedId('');
                           setSchedule('');
@@ -717,6 +737,16 @@ function Composer() {
               <StaleInvitation found={contradictions} />
               <StaleDates found={stale} />
             </>
+          )}
+          {step >= 2 && mine.snapshot && !mine.snapshot.headline && subject && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Objet long ou personnalisé : il part en entier, sans grand titre dans l’e-mail.
+            </p>
+          )}
+          {step >= 2 && mine.offline && body.includes('«Lien de réservation»') && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Votre page de réservation n’est pas en ligne : l’e-mail ne propose pas de réserver.
+            </p>
           )}
           {step === 3 && (
             <fieldset disabled={saving || !editable} className="min-w-0 space-y-4">
@@ -879,7 +909,8 @@ function Composer() {
               ) : (
                 !!error && (
                   <p role="alert" className="text-sm text-destructive">
-                    {error instanceof ApiError && error.code?.startsWith('SELECTION_')
+                    {error instanceof ApiError &&
+                    (error.code?.startsWith('SELECTION_') || error.code === 'HOUSE_CHANGED')
                       ? error.message
                       : error instanceof ApiError && error.code === 'TARGET_SERVICE_ENDED'
                         ? 'Ce service est passé. Choisissez-en un autre.'
@@ -967,7 +998,7 @@ function Composer() {
           {step === 3 && !dirty && mail ? (
             <MailPreview {...mail} composed />
           ) : (
-            <MessagePreview {...messageProps} restaurant={activeSite?.name || 'Votre restaurant'} />
+            <MessagePreview {...messageProps} sender={sender} house={mine.snapshot} />
           )}
         </div>
       </div>

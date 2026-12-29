@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import type { HouseSnapshot } from '@suppernote/shared';
 import { Mail, MessageCircle, MessageSquare, Plus } from 'lucide-react';
 import { previewHtml } from '../../announce/announce';
 import { MailPreview } from '../../announce/MailPreview';
@@ -130,8 +131,14 @@ export function MessagePreview({
   channel,
   body,
   subject,
-  restaurant,
-}: MessageProps & { restaurant: string }) {
+  sender,
+  house,
+}: MessageProps & {
+  sender: { name: string; formattedAddress?: string | null };
+  /** La présentation de la maison, quand l'e-mail en aura une. */
+  house?: HouseSnapshot | null;
+}) {
+  const restaurant = sender.name;
   const sample = (text: string) =>
     text
       .replaceAll('«Prénom»', 'Camille')
@@ -141,9 +148,9 @@ export function MessagePreview({
   if (channel === 'EMAIL') {
     return (
       <MailPreview
-        house={false}
+        house={!!house}
         subject={sample(subject)}
-        html={previewHtml(null, body || 'Votre message apparaîtra ici.', { name: restaurant }, {})}
+        html={previewHtml(house ?? null, body || 'Votre message apparaîtra ici.', sender, {})}
       />
     );
   }

@@ -123,9 +123,11 @@ export function Programme({
       </div>
       <div ref={rail} className="flex gap-4 overflow-x-auto pb-2">
         {group('Envoyées', older ? [older, ...sent] : sent)}
+        {group('À venir', upcoming)}
+        {/* Sans date ni enregistrement, la proposition n'est pas un envoi à venir. */}
         {group(
-          'À venir',
-          upcoming,
+          'À préparer',
+          [],
           proposal ? (
             <li className="shrink-0">
               <button

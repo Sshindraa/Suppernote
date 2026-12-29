@@ -38,6 +38,8 @@ export interface SendEmailOptions {
   to: string;
   subject: string;
   html: string;
+  /** Version texte, pour les messageries qui n'affichent pas le HTML. */
+  text?: string;
   /** Expéditeur explicite (marketing) ; absent = `EMAIL_FROM`. */
   from?: string;
   /** Adresse de réponse explicite ; `null` = aucun `Reply-To`, absent = `EMAIL_REPLY_TO`. */
@@ -184,6 +186,7 @@ export async function sendEmail(opts: SendEmailOptions): Promise<void | Notifica
       to: opts.to,
       subject: opts.subject,
       html: opts.html,
+      ...(opts.text ? { text: opts.text } : {}),
       ...(opts.headers ? { headers: opts.headers } : {}),
       ...(opts.attachments ? { attachments: opts.attachments } : {}),
     }),

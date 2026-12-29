@@ -1,3 +1,4 @@
+import { createHouseProfile } from '@suppernote/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toApiError } from '@/lib/api-error';
@@ -89,6 +90,7 @@ beforeEach(() => {
   site.role = 'OWNER';
   window.history.replaceState(null, '', '/dashboard/marketing');
   window.sessionStorage.clear();
+  window.localStorage.clear();
   window.matchMedia = vi.fn().mockReturnValue({
     matches: true,
     addEventListener: vi.fn(),
@@ -208,7 +210,15 @@ describe('nouvelle page Marketing', () => {
       published: {
         title: 'Maison d’essai',
         hidden: [],
-        menu: [{ name: 'Plats', dishes: [{ name: 'Gratin', price: '17', description: '' }] }],
+        menu: [
+          {
+            name: 'Plats',
+            dishes: [
+              { name: 'Gratin', price: '17', description: '' },
+              { name: 'Tarte aux poires', price: '9', description: '' },
+            ],
+          },
+        ],
       },
     };
     answers['restaurants/resto-1'] = {
@@ -218,12 +228,88 @@ describe('nouvelle page Marketing', () => {
       agenticOptIn: true,
       exposureSettings: { connectPublished: true },
     };
+    answers['marketing/house'] = {
+      data: {
+        profile: createHouseProfile({
+          houseId: 'house-1',
+          timezone: 'Europe/Paris',
+          info: {
+            name: { value: 'Maison d’essai', source: 'account', observedAt: '2027-01-01' },
+          },
+          look: {},
+        }),
+        knowledge: [],
+        fingerprint: 'f1',
+      },
+    };
     render(<Atelier />);
 
     expect(await screen.findByText('Quand servez-vous ce plat ?')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Relire l’annonce' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Soir' })).toHaveAttribute('aria-pressed', 'false');
     expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('retrouve le plat, le jour et le service choisis, sans rien enregistrer', async () => {
+    answers['marketing/campaigns?scope=open'] = { data: [] };
+    answers['marketing/campaigns?scope=closed'] = { data: [] };
+    const card = (price: string) => ({
+      published: {
+        title: 'Maison d’essai',
+        hidden: [],
+        menu: [
+          {
+            name: 'Plats',
+            dishes: [
+              { name: 'Gratin', price: '17', description: '' },
+              { name: 'Tarte aux poires', price, description: '' },
+            ],
+          },
+        ],
+      },
+    });
+    answers['restaurants/resto-1/connect/site'] = card('9');
+    answers['restaurants/resto-1'] = { name: 'Maison d’essai', slug: 'maison' };
+    answers['marketing/house'] = {
+      data: {
+        profile: createHouseProfile({
+          houseId: 'house-1',
+          timezone: 'Europe/Paris',
+          info: {
+            name: { value: 'Maison d’essai', source: 'account', observedAt: '2027-01-01' },
+          },
+          look: {},
+        }),
+        knowledge: [],
+        fingerprint: 'f1',
+      },
+    };
+    const first = render(<Atelier />);
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'Changer de plat' }), {
+      key: 'Enter',
+    });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Tarte aux poires' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Midi' }));
+    first.unmount();
+
+    // Une sélection incomplète revient telle quelle : aucun jour n'est inventé.
+    const second = render(<Atelier />);
+    expect(await screen.findByRole('heading', { name: 'Tarte aux poires' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Midi' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Date')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-01-09' } });
+    second.unmount();
+
+    answers['restaurants/resto-1/connect/site'] = card('10');
+    render(<Atelier />);
+    expect(await screen.findByLabelText('Date')).toHaveValue('2027-01-09');
+    expect(screen.getByText(/Le prix de ce plat a changé/)).toHaveTextContent('9');
+    fireEvent.click(screen.getByRole('button', { name: 'Relire l’annonce' }));
+    expect(push).toHaveBeenLastCalledWith(
+      '/dashboard/marketing/announce?plat=Tarte+aux+poires&date=2027-01-09&service=midi',
+    );
+    // Le service est seulement vérifié : aucun brouillon n'est créé.
+    expect(api.post.mock.calls.map(([path]) => path)).not.toContain('marketing/recipients/draft');
   });
 
   it('propose l’envoi d’un brouillon, avec confirmation du nombre de destinataires', async () => {

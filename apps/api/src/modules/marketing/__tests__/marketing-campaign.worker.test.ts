@@ -447,7 +447,7 @@ describe('marketing campaign worker', () => {
         subject: 'Une table vous attend',
         // La composition partagée avec l'aperçu : fond et texte écrits, pied compris.
         html: expect.stringMatching(
-          /bgcolor="#ffffff"[\s\S]*Bonjour Alice<br>Se désinscrire : <a href="[^"]+" style="color:#1f1f1f">Se désinscrire<\/a><br><br>Chez Suppernote, 1 rue de Test/,
+          /bgcolor="#ffffff"[\s\S]*Bonjour Alice<br><a href="[^"]+" style="color:#1f1f1f">Se désinscrire<\/a><br><br>Chez Suppernote, 1 rue de Test/,
         ),
         headers: {
           'List-Unsubscribe': `<${unsubscribeUrl}>`,

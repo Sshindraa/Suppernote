@@ -23,9 +23,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useSiteSelection } from '@/features/sites/site-context';
 import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError } from '@/lib/api-error';
+import { parisToday } from '@/lib/paris-date';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/types/api';
-import { readWork } from '../announce/announce';
+import { readChoice, readWork, writeChoice } from '../announce/announce';
+import { useWorkOwner } from '../announce/useWorkOwner';
 import { campaignErrorLabel } from '../campaign-labels';
 import { CampaignResults, revenueLabel, type CampaignReport } from '../CampaignResults';
 import { serviceEnded, type CampaignPreview } from '../campaigns/new/campaign';
@@ -113,6 +115,7 @@ const LIMITED =
 export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
   const scene = version === 'v2';
   const { get, post, del, orgId } = useApi();
+  const owner = useWorkOwner();
   const router = useRouter();
   const wide = useWide();
   const readOnly = useSiteSelection().activeSite?.role === 'READ_ONLY';
@@ -339,7 +342,7 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
     latest?.completedAt && Date.now() - Date.parse(latest.completedAt) < FRESH_MS
       ? latest
       : undefined;
-  const hasWork = () => Boolean(orgId && readWork(orgId));
+  const hasWork = () => Boolean(owner && (readWork(owner) || readChoice(owner, parisToday())));
   const byDefault = checking
     ? undefined
     : scene
@@ -1065,7 +1068,14 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
         <div className="flex gap-2">
           {!readOnly && (
             <Button asChild variant="outline" className="min-h-11 gap-2 px-3 sm:px-4">
-              <Link href="/dashboard/marketing/announce" onClick={leave}>
+              <Link
+                href="/dashboard/marketing/announce"
+                onClick={() => {
+                  // Une autre annonce, voulue : le choix de l’accueil ne reviendra pas.
+                  if (owner) writeChoice(owner);
+                  leave();
+                }}
+              >
                 <Plus aria-hidden className="hidden h-4 w-4 sm:block" />
                 Nouvelle annonce
               </Link>

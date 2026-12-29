@@ -40,9 +40,10 @@ export function useApi(options: { requireSession?: boolean } = {}) {
       : {
           isSignedIn: Boolean(demoOrgId),
           sessionId: undefined,
+          userId: undefined,
           organization: null as ReturnType<typeof useOrganization>['organization'],
         };
-  const { isSignedIn, organization, sessionId } = clerk;
+  const { isSignedIn, organization, sessionId, userId } = clerk;
   const organizationId = organization?.id ?? demoOrgId ?? undefined;
   // Les routes historiques attendent un ID d'établissement dans leurs
   // paramètres. Tant que les sites chargent, ne pas exposer l'ID du compte comme ID de site.
@@ -151,6 +152,7 @@ export function useApi(options: { requireSession?: boolean } = {}) {
   return {
     orgId: siteScopedId,
     organizationId,
+    userId,
     siteId: siteScopedId,
     isSignedIn,
     get,
@@ -162,8 +164,8 @@ export function useApi(options: { requireSession?: boolean } = {}) {
 }
 
 function useClerkContext() {
-  const { isSignedIn, sessionId } = useAuth();
+  const { isSignedIn, sessionId, userId } = useAuth();
   const { organization } = useOrganization();
 
-  return { isSignedIn, organization, sessionId };
+  return { isSignedIn, organization, sessionId, userId };
 }

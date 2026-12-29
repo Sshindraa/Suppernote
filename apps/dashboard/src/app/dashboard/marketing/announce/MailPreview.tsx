@@ -30,6 +30,8 @@ export function MailPreview({
         {subject || 'Objet de votre e-mail'}
       </p>
       <iframe
+        // Neuf à chaque version, pour ne rien ajouter à l'historique du navigateur.
+        key={html}
         title="Aperçu de l’e-mail"
         sandbox="allow-same-origin"
         srcDoc={`<style>body{margin:0}</style>${html}`}

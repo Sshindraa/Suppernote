@@ -20,17 +20,17 @@ const online = (r: Sender) =>
   !['ARCHIVED', 'SUSPENDED'].includes(r.siteStatus ?? '');
 
 /** Le nom et l'adresse du pied de l'e-mail, tels que l'API les écrira. */
-export function useSender(fallback?: string) {
+export function useSender(fallback?: string, active = true) {
   const { get, orgId } = useApi();
   const { activeSite } = useSiteSelection();
   const [record, setRecord] = useState<Sender>();
   useEffect(() => {
-    if (!orgId) return;
+    if (!orgId || !active) return;
     get<Sender>(`restaurants/${orgId}`)
       .then(setRecord)
       // Sans réponse, l'aperçu garde le nom de l'établissement, sans adresse.
       .catch(() => {});
-  }, [get, orgId]);
+  }, [get, orgId, active]);
 
   return {
     name: record?.name || activeSite?.name || fallback || 'Votre restaurant',

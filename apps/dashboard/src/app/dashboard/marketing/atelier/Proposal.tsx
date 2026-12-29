@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { houseMail, readConnectDesign, type ConnectDesign } from '@suppernote/shared';
+import { composeAnnouncement, readConnectDesign, type ConnectDesign } from '@suppernote/shared';
 import { DataFetchError } from '@/components/DataFetchError';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
@@ -24,15 +24,19 @@ import { useApi } from '@/lib/api';
 import { parisToday } from '@/lib/paris-date';
 import { cn } from '@/lib/utils';
 import {
-  dayLabel,
-  invitation,
+  announcementFacts,
   previewHtml,
   publishedDishes,
+  readChoice,
   readWork,
   toEmailImage,
+  writeChoice,
+  type Choice,
   type Dish,
 } from '../announce/announce';
+import type { House } from '../announce/AdjustPresentation';
 import { useSender } from '../announce/useSender';
+import { useWorkOwner } from '../announce/useWorkOwner';
 import type { Meal } from '../campaigns/new/campaign';
 import { useServiceCheck } from '../campaigns/new/useServiceCheck';
 import { EmailPreview } from './Creation';
@@ -71,7 +75,9 @@ export function Proposal({
 }) {
   const { get, orgId } = useApi();
   const [design, setDesign] = useState<ConnectDesign | null>();
+  const [house, setHouse] = useState<House>();
   const [failed, setFailed] = useState(false);
+  const [houseFailed, setHouseFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!orgId) return;
@@ -83,23 +89,37 @@ export function Proposal({
       current = false;
     };
   }, [get, orgId, attempt]);
+  useEffect(() => {
+    if (!orgId) return;
+    let current = true;
+    get<{ data: House }>('marketing/house')
+      .then(({ data }) => current && setHouse(data))
+      .catch(() => current && setHouseFailed(true));
+    return () => {
+      current = false;
+    };
+  }, [get, orgId, attempt]);
 
-  if (failed) {
+  const dishes = publishedDishes(design);
+  if (failed || (houseFailed && dishes.length)) {
     return (
       <DataFetchError
         message="Impossible de lire votre carte."
         onRetry={() => {
           setFailed(false);
+          setHouseFailed(false);
           setAttempt((n) => n + 1);
         }}
       />
     );
   }
-  if (design === undefined) return <Skeleton className="h-96 rounded-2xl" />;
-  const dishes = publishedDishes(design);
-  return design && dishes.length ? (
+  if (design === undefined || (dishes.length && !house)) {
+    return <Skeleton className="h-96 rounded-2xl" />;
+  }
+  return design && house && dishes.length ? (
     <DishPiece
       design={design}
+      house={house}
       dishes={dishes}
       announced={announced}
       restriction={restriction}
@@ -112,39 +132,47 @@ export function Proposal({
 
 function DishPiece({
   design,
+  house,
   dishes,
   announced,
   restriction,
   onLeave,
 }: {
   design: ConnectDesign;
+  house: House;
   dishes: Dish[];
   announced: string[];
   restriction?: string;
   onLeave: () => void;
 }) {
-  const { orgId } = useApi();
+  const owner = useWorkOwner();
   const router = useRouter();
   const restaurant = useSender(design.title);
   // Une saisie en cours sur cet appareil passe devant : la proposer à nouveau l'écraserait.
-  const [work] = useState(() => (orgId ? readWork(orgId) : undefined));
-  const [picked, setPicked] = useState('');
-  const [date, setDate] = useState('');
-  const [meal, setMeal] = useState<Meal | ''>('');
+  const [work] = useState(() => (owner ? readWork(owner) : undefined));
+  // Le choix fait ici se retrouve après avoir consulté le programme ou relu sans rien écrire.
+  const [choice, setChoice] = useState(() => (owner ? readChoice(owner, parisToday()) : undefined));
+  const date = choice?.date ?? '';
+  const meal = choice?.meal ?? '';
 
   const proposed =
-    dishes.find((item) => item.key === picked) ??
-    dishes.find((item) => !announced.includes(item.name.slice(0, 120))) ??
-    dishes[0]!;
-  const dish = work?.dish
-    ? (dishes.find((item) => item.name.slice(0, 120) === work.dish) ?? {
-        ...proposed,
-        name: work.dish,
-        description: '',
-        price: null,
-        image: '',
-      })
+    dishes.find((item) => !announced.includes(item.name.slice(0, 120))) ?? dishes[0]!;
+  const wanted = work?.dish || choice?.dish;
+  const found = dishes.find((item) => item.name.slice(0, 120) === wanted);
+  const dish = wanted
+    ? (found ?? { ...proposed, name: wanted, description: '', price: null, image: '' })
     : proposed;
+  const choose = (patch: Partial<Choice>) => {
+    const next = { dish: dish.name.slice(0, 120), price: dish.price, date, meal, ...patch };
+    setChoice(next);
+    if (owner) writeChoice(owner, next);
+  };
+  const gap =
+    wanted && !found
+      ? 'Ce plat n’est plus à votre carte. Vérifiez le message ou choisissez-en un autre.'
+      : !work && choice?.price && found && found.price !== choice.price
+        ? `Le prix de ce plat a changé sur votre carte depuis votre choix (${choice.price} alors).`
+        : '';
   const when = work ? (work.date ?? '') : date;
   const service: Meal = work?.meal ?? (meal || 'soir');
   const chosen = work ? !!work.date : !!date && !!meal;
@@ -153,18 +181,14 @@ function DishPiece({
   const image = useEmailImage(dish.image || undefined, 'jpeg');
   const logo = useEmailImage(design.logo || undefined, 'png');
   const photo = work?.photo ?? image;
-  const body =
-    work?.body ?? invitation(dish, chosen ? when : '', service, restaurant.bookable === true).body;
-  const html = previewHtml(
-    houseMail(
-      design,
-      dish.name.slice(0, 120),
-      chosen ? dayLabel(when).split(' ')[0]!.toLowerCase() : '',
-    ),
-    body,
-    restaurant,
-    { photoSrc: photo || undefined, logoSrc: logo || undefined },
-  );
+  // La composition de la maison, telle que la relecture et l'enregistrement la reprendront.
+  const composed = composeAnnouncement(house.profile, {
+    ...announcementFacts(dish, chosen ? when : '', service, logo, work?.taste ?? {}),
+    photo: !!photo,
+  });
+  const snapshot = composed.ok ? composed.snapshot : null;
+  const body = work?.body ?? (composed.ok ? composed.suggestedMessage : '');
+  const html = previewHtml(snapshot, body, restaurant, { photoSrc: photo || undefined });
 
   const compose = () => {
     onLeave();
@@ -190,7 +214,7 @@ function DishPiece({
       <div className="min-w-0 space-y-2 lg:col-start-1 lg:row-span-2 lg:row-start-1">
         <EmailPreview
           html={html}
-          paper={undefined}
+          paper={snapshot?.paper}
           name={dish.name}
           recipient={SAMPLE}
           className={PREVIEW}
@@ -206,7 +230,7 @@ function DishPiece({
               <DateField
                 min={parisToday()}
                 value={date}
-                onChange={setDate}
+                onChange={(value) => choose({ date: value })}
                 className="mt-1 h-11 min-w-0 dark:[color-scheme:dark]"
               />
             </label>
@@ -216,7 +240,7 @@ function DishPiece({
                   key={value}
                   type="button"
                   aria-pressed={meal === value}
-                  onClick={() => setMeal(value)}
+                  onClick={() => choose({ meal: value })}
                   className={cn(
                     'flex-1 rounded-md text-sm font-medium transition-all duration-200',
                     meal === value
@@ -229,6 +253,11 @@ function DishPiece({
               ))}
             </div>
           </fieldset>
+        )}
+        {gap && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {gap}
+          </p>
         )}
         {closed && <p className="text-sm text-destructive">{closed}</p>}
         {restaurant.bookable === false && (
@@ -260,7 +289,7 @@ function DishPiece({
                 {dishes.map((item) => (
                   <DropdownMenuItem
                     key={item.key}
-                    onSelect={() => setPicked(item.key)}
+                    onSelect={() => choose({ dish: item.name.slice(0, 120), price: item.price })}
                     className="min-h-11"
                   >
                     {item.name}
@@ -291,6 +320,7 @@ function Sentence({ restriction, onLeave }: { restriction?: string; onLeave: () 
           const text = phrase.trim();
           if (!text) return;
           storeCampaignDraft({
+            kind: 'libre',
             channel: 'EMAIL',
             name: text.slice(0, 80),
             objective: 'Annoncer une nouvelle',

@@ -2,9 +2,10 @@
  * Corriger le prix d'un plat dans une ou plusieurs annonces, tout ou rien. Une annonce programmée le
  * reste : le worker lit le texte au moment de l'envoi.
  */
-import type { ConnectDesign } from '@suppernote/shared';
+import { reviseSnapshot, type ConnectDesign } from '@suppernote/shared';
 import { MarketingCampaignStatus as Status } from '@prisma/client';
 import { db } from '../../shared/db/client';
+import { versionedHouse } from '../marketing/house/house-mail-state';
 import { dishIn } from './checks';
 
 /**
@@ -66,6 +67,8 @@ export async function correctPrices(args: {
   to: string;
   /** `updatedAt` : la version que le gérant a sous les yeux. */
   campaigns: Array<{ id: string; updatedAt: string }>;
+  /** Auteur de la correction, haché. */
+  by: string;
   now?: Date;
 }) {
   const now = args.now ?? new Date();
@@ -94,9 +97,23 @@ export async function correctPrices(args: {
       if (!headline || dishIn(site!.published as ConnectDesign, headline) !== onMenu) {
         throw refuse('ANNONCE_AUTRE_PLAT');
       }
+      let house;
+      try {
+        house = versionedHouse(row.visual?.house);
+      } catch {
+        throw refuse('ANNONCE_NON_MODIFIABLE');
+      }
+      // Le prix écrit à part par l'habillage, à côté de celui que le gérant a pu taper.
+      const shown = house?.facts.price;
       // Déjà au bon prix : la même demande rejouée réussit sans rien écrire.
       const written = `${row.subject ?? ''} ${row.bodyTemplate}`.match(AMOUNT) ?? [];
-      if (written.length && written.every((amount) => euros(amount) === euros(args.to))) continue;
+      if (
+        (written.length || shown !== undefined) &&
+        written.every((amount) => euros(amount) === euros(args.to)) &&
+        (shown === undefined || shown === euros(args.to))
+      ) {
+        continue;
+      }
       const editable: Status[] = [Status.DRAFT, Status.READY, Status.SCHEDULED];
       // Un envoi commencé puis revenu en « prête » ne se réécrit pas non plus.
       if (!editable.includes(row.status) || row.messages.length) {
@@ -106,7 +123,14 @@ export async function correctPrices(args: {
       if (row.scheduledAt && row.scheduledAt.getTime() - now.getTime() < CLOSE_TO_SEND_MS) {
         throw refuse('DEPART_TROP_PROCHE');
       }
-      const content = correctedContent(row, args.from, args.to);
+      if (shown !== undefined && shown !== euros(args.from) && shown !== euros(args.to)) {
+        throw refuse('PRIX_AMBIGU');
+      }
+      // Sans montant dans ses mots, le texte du gérant reste tel quel : seuls les faits changent.
+      const content =
+        !written.length && shown !== undefined
+          ? { subject: row.subject, bodyTemplate: row.bodyTemplate }
+          : correctedContent(row, args.from, args.to);
       if (!content) throw refuse('PRIX_AMBIGU');
       const { count } = await tx.marketingCampaign.updateMany({
         where: {
@@ -118,6 +142,18 @@ export async function correctPrices(args: {
         data: content,
       });
       if (count !== 1) throw refuse('ANNONCE_MODIFIEE');
+      if (house) {
+        const revised = reviseSnapshot(house, shown === undefined ? {} : { price: euros(args.to) });
+        // Corriger le prix est un geste relu : il ne vaut que si le reste l'était déjà.
+        const review =
+          house.review?.message === row.bodyTemplate
+            ? { by: args.by, at: now.toISOString(), message: content.bodyTemplate }
+            : undefined;
+        await tx.marketingCampaignVisual.update({
+          where: { campaignId: row.id },
+          data: { house: { ...revised, ...(review && { review }) } },
+        });
+      }
     }
   });
 }

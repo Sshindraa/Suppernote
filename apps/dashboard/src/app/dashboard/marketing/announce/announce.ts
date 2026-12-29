@@ -1,9 +1,14 @@
 import {
+  composeHouseMail,
+  hasMailVersion,
   houseMailHtml,
   marketingEmailFooter,
   plainMailHtml,
+  withPhoto,
   type ConnectDesign,
   type HouseMail,
+  type HouseSnapshot,
+  type Preferences,
 } from '@suppernote/shared';
 import { fromZonedInput, toZonedInput } from '@/lib/zoned-time';
 import type { Meal } from '../campaigns/new/campaign';
@@ -26,6 +31,8 @@ export type Dish = {
   name: string;
   description: string;
   price: string | null;
+  /** Le même prix en euros, pour les faits de l'annonce. */
+  amount?: number;
   image: string;
 };
 
@@ -52,6 +59,7 @@ export function publishedDishes(design: ConnectDesign | null | undefined): Dish[
           name,
           description: dish.description.trim(),
           price: !ambiguous && cents > 0 ? formatPrice(cents) : null,
+          ...(!ambiguous && cents > 0 && { amount: cents / 100 }),
           image: dish.image,
         },
       ];
@@ -100,25 +108,53 @@ export function readWork(orgId: string): Work | undefined {
   }
 }
 
-/**
- * `date` vide : le service n'est pas encore choisi, le texte n'en affirme aucun. `bookable` faux :
- * la page de réservation n'est pas en ligne, l'e-mail ne porte aucun lien.
- */
-export function invitation(dish: Dish, date: string, meal: Meal, bookable = true) {
-  const day = date ? dayLabel(date) : '';
-  const description = plain(dish.description);
-  const served = day ? `${day}, au ${meal === 'midi' ? 'déjeuner' : 'dîner'}, nous` : 'Nous';
+/** Ce qui a été choisi sur l'accueil, même à moitié. Ce n'est ni un texte ni un brouillon. */
+export type Choice = { dish: string; price: string | null; date: string; meal: Meal | '' };
+
+const choiceKey = (owner: string) => `${workKey(owner)}.choix`;
+
+/** `today` : un choix dont le jour est passé n'a plus cours. */
+export function readChoice(owner: string, today: string): Choice | undefined {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(choiceKey(owner)) ?? 'null') as Choice;
+    return kept && (!kept.date || kept.date >= today) ? kept : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeChoice(owner: string, choice?: Choice) {
+  try {
+    if (choice) window.localStorage.setItem(choiceKey(owner), JSON.stringify(choice));
+    else window.localStorage.removeItem(choiceKey(owner));
+  } catch {
+    // Sans stockage, le choix vit le temps de la page.
+  }
+}
+
+/** Les faits de l'annonce, les mêmes sur l'accueil, à la relecture et à l'enregistrement. */
+export function announcementFacts(
+  dish: Dish | undefined,
+  date: string,
+  meal: Meal,
+  logo: string,
+  taste: Preferences,
+) {
   return {
-    subject: day ? `${day.split(' ')[0]} ${meal} : ${plain(dish.name)}` : plain(dish.name),
-    body: [
-      'Bonjour «Prénom»,',
-      // Le nom du plat est déjà le titre de l'e-mail et son objet : le texte ne le répète pas.
-      `${served} servons ce plat${dish.price ? ` à ${dish.price}` : ''}.` +
-        (description ? `\n${description}` : ''),
-      ...(bookable ? ['«Lien de réservation»'] : []),
-      'À bientôt,\n«Restaurant»',
-    ].join('\n\n'),
+    dish: dish?.name.slice(0, 120) ?? 'Votre plat',
+    description: dish?.description.slice(0, 1_000),
+    // Sans service choisi, aucun jour n'est annoncé.
+    date: date || undefined,
+    meal,
+    ...(dish?.amount !== undefined && { price: dish.amount }),
+    ...(logo && { logo }),
+    ...(Object.keys(taste).length && { once: taste }),
   };
+}
+
+/** `date` vide : le service n'est pas encore choisi, l'objet n'en affirme aucun. */
+export function subjectFor(dish: Dish, date: string, meal: Meal) {
+  return date ? `${dayLabel(date).split(' ')[0]} ${meal} : ${plain(dish.name)}` : plain(dish.name);
 }
 
 async function load(src: string) {
@@ -193,7 +229,7 @@ export async function readShot(src: string): Promise<Shot> {
 /** L'aperçu passe par la même composition que l'envoi, avec un client d'exemple. */
 export function previewHtml(
   /** Absent : l'e-mail sans habillage, le même que celui que le serveur compose. */
-  mail: HouseMail | null,
+  mail: HouseMail | HouseSnapshot | null,
   body: string,
   restaurant: { name: string; formattedAddress?: string | null },
   images: { photoSrc?: string; logoSrc?: string },
@@ -206,6 +242,23 @@ export function previewHtml(
     .replaceAll('«Restaurant»', () => restaurant.name)
     .replaceAll('«Lien de réservation»', reservationUrl)
     .trim();
+  if (mail && hasMailVersion(mail)) {
+    let snapshot = mail as HouseSnapshot;
+    // Photo retirée ou ajoutée depuis : la composition suit, comme le fera le serveur.
+    if (!!images.photoSrc !== !!snapshot.source.photoId)
+      snapshot = withPhoto(snapshot, !!images.photoSrc);
+    const { html } = composeHouseMail({
+      house: snapshot,
+      body: `${text}\n\n${unsubscribeUrl}`,
+      photoDataUrl: images.photoSrc,
+      restaurant,
+      reservationUrl,
+      unsubscribeUrl,
+      purpose: 'preview',
+      images: 'inline',
+    });
+    return `<base target="_blank"><body style="margin:0">${html}</body>`;
+  }
   const content = {
     // Même ordre qu'à l'envoi : message, désinscription, puis le pied de l'e-mail.
     text: `${text}\n\n${unsubscribeUrl}\n\n${marketingEmailFooter(restaurant)}`,
@@ -214,7 +267,7 @@ export function previewHtml(
     ...images,
   };
   const html = mail
-    ? houseMailHtml(mail, content)
+    ? houseMailHtml(mail as HouseMail, content)
     : plainMailHtml({ ...content, name: restaurant.name });
   // `sandbox` sans fenêtres surgissantes : les liens de l'aperçu ne mènent nulle part.
   return `<base target="_blank"><body style="margin:0">${html}</body>`;

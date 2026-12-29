@@ -375,4 +375,62 @@ describe.skipIf(!run)('Choix « Garder », sur PostgreSQL', () => {
     expect(await prisma.marketingCampaign.findMany({ where: { restaurantId } })).toEqual(before);
     expect(await rows()).toHaveLength(1);
   });
+
+  it('dates gardées : plus de question, mais « aucun destinataire prévu » reste, avec sa cause', async () => {
+    const { a, b, c } = await three();
+    for (const conflict of conflictsOn(await read(), c)) await keep(c, conflict.decision!);
+
+    const reading = await read();
+    expect(conflictsOn(reading, c)).toEqual([]);
+    const audience = engagement(reading, c).audience!;
+    expect(audience).toMatchObject({ reachable: 4, expected: 0, takenBy: ['A'] });
+    expect(engagement(reading, c).limit!.options.find((o) => o.code === 'REPORTER')!.at).toEqual(
+      expect.any(String),
+    );
+    expect(engagement(reading, b).audience).toMatchObject({ expected: 0, takenBy: ['A'] });
+    expect(engagement(reading, a).audience).toMatchObject({ expected: 4 });
+    expect(engagement(reading, a).audience!.takenBy).toBeUndefined();
+  });
+
+  it.each([
+    ['annulée', { status: 'CANCELLED' as const }],
+    ['déplacée', { scheduledAt: at(20) }],
+  ])('la première annonce %s : la prévision est recalculée', async (_, change) => {
+    const people = await clients(3);
+    const first = await campaign('Première', people, 1);
+    const second = await campaign('Seconde', people, 2);
+    expect(engagement(await read(), second).audience).toMatchObject({ expected: 0 });
+
+    await prisma.marketingCampaign.update({ where: { id: first }, data: change });
+
+    const audience = engagement(await read(), second).audience!;
+    expect(audience).toMatchObject({ reachable: 3, expected: 3 });
+    expect(audience.takenBy).toBeUndefined();
+  });
+
+  it('public écarté par les règles : chaque motif est compté, ce n’est pas un public vide', async () => {
+    const [left, excluded] = await clients(2);
+    const id = await campaign('Personne', [left!, excluded!], 2);
+    await prisma.marketingPermission.updateMany({
+      where: { customerId: left! },
+      data: { status: 'OPTED_OUT' },
+    });
+    await prisma.marketingSuppression.create({
+      data: { restaurantId, customerId: excluded!, reason: 'MANUAL', source: 'INTEGRATION_TEST' },
+    });
+    const empty = await campaign('Vide', [], 3);
+
+    const reading = await read();
+    expect(engagement(reading, id).audience).toMatchObject({
+      captured: 2,
+      reachable: 0,
+      excluded: { désinscrit: 1, 'exclu des envois': 1 },
+    });
+    expect(engagement(reading, id).findings.map((f) => f.code)).toContain('PLUS_PERSONNE');
+    expect(engagement(reading, empty).audience).toEqual({
+      captured: 0,
+      reachable: 0,
+      excluded: {},
+    });
+  });
 });

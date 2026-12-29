@@ -3,7 +3,7 @@
  * Lecture seule. Les automatisations n'en font pas partie : le gérant ne les a pas demandées une à une.
  */
 import type { ConnectVersion, ConnectDesign } from '@suppernote/shared';
-import { MarketingCampaignStatus as Status } from '@prisma/client';
+import { MarketingCampaignStatus as Status, type MarketingChannel } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { marketingSendsOpen } from '../marketing/marketing-pilot';
 import {
@@ -20,6 +20,7 @@ import { hasServiceEnded } from '../marketing/service-send-window';
 import { PILOT_GAP_HOURS } from '../marketing-arbiter/pressure';
 import { arbitrate, type Planned } from './arbitration';
 import { checkCampaign, targetOf, type CheckedCampaign, type Site } from './checks';
+import { loadConsentRefusals } from './consent';
 import { datesRef, priceRef } from './decisions';
 import type {
   Action,
@@ -290,6 +291,18 @@ export async function readStudio(restaurantId: string, now = new Date()): Promis
   // La règle d'envoi, lue annonce par annonce : quatre à la fois, c'est le plus long de la lecture.
   const eligibilities = new Map<string, ReturnType<typeof checkRecipientEligibility>>();
   const dated = rows.filter((r) => (LIVE as string[]).includes(r.status) && membersOf(r).length);
+  const consents = new Map<MarketingChannel, Promise<Map<string, string>>>();
+  for (const channel of new Set(dated.map((row) => row.channel))) {
+    const ids = dated.filter((row) => row.channel === channel).flatMap((row) => membersOf(row));
+    const loaded = loadConsentRefusals(
+      restaurantId,
+      channel,
+      [...new Set(ids.map((m) => m.customerId))],
+      now,
+    );
+    loaded.catch(() => undefined); // relu plus bas, annonce par annonce
+    consents.set(channel, loaded);
+  }
   for (let i = 0; i < dated.length; i += PARALLEL_READS) {
     await Promise.allSettled(
       dated.slice(i, i + PARALLEL_READS).map((row) => {
@@ -388,22 +401,31 @@ export async function readStudio(restaurantId: string, now = new Date()): Promis
     let audience: Engagement['audience'] = null;
     let recipientIds: string[] = [];
     const members = membersOf(row);
+    // Aucun client retenu : c'est un fait enregistré, pas une lecture manquante.
+    if (live && !members.length) audience = { captured: 0, reachable: 0, excluded: {} };
     const upcomingSend = row.scheduledAt && row.scheduledAt > now ? row.scheduledAt : null;
     if (live && state !== 'OBSOLETE' && members.length) {
       try {
         const eligibility = await eligibilities.get(row.id)!;
-        recipientIds = [...eligibility.eligible].sort();
+        const withdrawn = await consents.get(row.channel)!;
+        recipientIds = eligibility.eligible.filter((id) => !withdrawn.has(id)).sort();
         const excluded: Record<string, number> = {};
-        for (const reason of eligibility.refused.values()) {
-          const label = EXCLUSIONS[reason]!;
-          excluded[label] = (excluded[label] ?? 0) + 1;
+        for (const { customerId } of members) {
+          if (reached.has(customerId)) continue;
+          const reason = eligibility.refused.get(customerId);
+          const label = withdrawn.get(customerId) ?? (reason && EXCLUSIONS[reason]);
+          if (label) excluded[label] = (excluded[label] ?? 0) + 1;
         }
         audience = { captured: members.length, reachable: recipientIds.length, excluded };
         if (!recipientIds.length) {
           findings.push({
             code: 'PLUS_PERSONNE',
             level: 'OBSTACLE',
-            fact: 'Plus aucun destinataire ne pourrait recevoir ce message à cette date.',
+            fact: `Aucun des ${members.length} destinataires ne recevrait ce message à cette date : ${Object.entries(
+              excluded,
+            )
+              .map(([label, count]) => `${label} (${count})`)
+              .join(', ')}.`,
             obsoleteWhen: 'la date ou les destinataires changent',
           });
         } else if (recipientIds.length < members.length - reached.size) {
@@ -512,16 +534,24 @@ export async function readStudio(restaurantId: string, now = new Date()): Promis
 
   const byId = new Map(engagements.map((e) => [e.id, e]));
   // Au départ, la règle des 7 jours écarte qui vient d'être invité : l'annoncer avant.
-  const invited = new Map<string, number>();
+  const invited = new Map<string, Planned>();
   for (const send of [...planned].sort((a, b) => a.sendAt.getTime() - b.sendAt.getTime())) {
     const engagement = byId.get(send.id)!;
-    const at = send.sendAt.getTime();
-    const free = send.recipientIds.filter(
-      (id) => at - (invited.get(id) ?? -Infinity) >= PILOT_GAP_HOURS * 3_600_000,
-    );
+    const takers = new Map<string, string>();
+    const free = send.recipientIds.filter((id) => {
+      const earlier = invited.get(id);
+      const gap = earlier ? send.sendAt.getTime() - earlier.sendAt.getTime() : Infinity;
+      if (gap >= PILOT_GAP_HOURS * 3_600_000) return true;
+      takers.set(earlier!.id, earlier!.title);
+      return false;
+    });
     if (engagement.audience) engagement.audience.expected = free.length;
+    if (takers.size) {
+      if (engagement.audience) engagement.audience.takenBy = [...takers.values()];
+      engagement.limit = conflicts.find((c) => c.b.id === send.id && takers.has(c.a.id));
+    }
     // Seul un envoi programmé est acquis : un brouillon daté ne prend la place de personne.
-    if (engagement.source.status === Status.SCHEDULED) for (const id of free) invited.set(id, at);
+    if (engagement.source.status === Status.SCHEDULED) for (const id of free) invited.set(id, send);
   }
   // La seconde annonce porte le constat, que le recoupement demande un choix ou non.
   const rowOf = new Map(rows.map((row) => [row.id, row]));

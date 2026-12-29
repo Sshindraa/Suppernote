@@ -114,9 +114,11 @@ export function EmailPreview({
   useEffect(() => {
     const element = box.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() =>
-      setSize({ width: element.clientWidth, height: element.clientHeight }),
-    );
+    const observer = new ResizeObserver(() => {
+      // Aperçu masqué : une taille nulle donnerait une échelle impossible.
+      if (element.clientWidth && element.clientHeight)
+        setSize({ width: element.clientWidth, height: element.clientHeight });
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);

@@ -629,7 +629,11 @@ async function draftMembers(input: DraftInput) {
       },
     };
   });
-  return { members, dropped: asked.size - selected.length };
+  return {
+    members,
+    dropped: asked.size - selected.length,
+    blocked: BLOCKING_ADVICE.has(advice.code),
+  };
 }
 
 /** Brouillon pour les clients que le gérant a vus et gardés. */
@@ -716,7 +720,9 @@ export async function updateRecipientSelectionDraft(
     throw new DraftConflictError('CAMPAIGN_NOT_EDITABLE');
   }
   const content = validateMarketingTemplate(input);
-  const { members, dropped } = await draftMembers(input);
+  const { members, dropped, blocked } = await draftMembers(input);
+  // Envoi momentanément impossible : on garde le texte sans effacer les personnes déjà choisies.
+  const keepList = blocked && input.recipients.length === 0;
   const window = input.target && serviceWindow(input.target.date, input.target.service);
   const now = new Date();
   const campaign = await db.$transaction(async (tx) => {
@@ -728,15 +734,19 @@ export async function updateRecipientSelectionDraft(
         bodyTemplate: content.bodyTemplate,
         targetServiceStart: window?.start ?? null,
         targetServiceEnd: window?.end ?? null,
-        audienceCount: members.filter(
-          (member) => member.inclusionReason !== HOLDOUT_INCLUSION_REASON,
-        ).length,
+        ...(!keepList && {
+          audienceCount: members.filter(
+            (member) => member.inclusionReason !== HOLDOUT_INCLUSION_REASON,
+          ).length,
+        }),
         lastErrorCode: null,
         updatedAt: now,
       },
     });
     if (!count) throw new DraftConflictError('CAMPAIGN_CHANGED');
-    await tx.campaignAudienceMember.deleteMany({ where: { campaignId: input.id } });
+    if (!keepList) {
+      await tx.campaignAudienceMember.deleteMany({ where: { campaignId: input.id } });
+    }
     if (members.length) {
       await tx.campaignAudienceMember.createMany({
         data: members.map((member) => ({

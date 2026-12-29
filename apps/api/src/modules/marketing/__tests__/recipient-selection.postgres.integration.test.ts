@@ -614,4 +614,33 @@ describe.skipIf(!run)('Sélection des destinataires sur PostgreSQL', () => {
       }),
     ).rejects.toMatchObject({ code: 'CAMPAIGN_NOT_FOUND' });
   });
+
+  it('enregistre le texte d’une annonce dont l’envoi est devenu impossible sans effacer sa liste', async () => {
+    const one = await client({ consentedAt: now });
+    const input = {
+      restaurantId,
+      channel: 'EMAIL' as const,
+      goal: 'occasion' as const,
+      now,
+      target: jeudi,
+      name: 'Annonce · Tarte',
+      objective: 'Annoncer un plat',
+      subject: 'Jeudi soir',
+      bodyTemplate: 'Bonjour {{unsubscribeUrl}}',
+    };
+    const { campaign } = await createRecipientSelectionDraft({ ...input, recipients: [one.id] });
+    await updateRecipientSelectionDraft({
+      ...input,
+      id: campaign.id,
+      recipients: [],
+      subject: 'Plus tard',
+      target: { date: '2030-03-11', service: 'midi' },
+      now: new Date('2030-03-12T09:00:00Z'),
+      expectedUpdatedAt: campaign.updatedAt,
+    });
+    await expect(readRecipientSelectionDraft(restaurantId, campaign.id)).resolves.toMatchObject({
+      subject: 'Plus tard',
+      recipients: [one.id],
+    });
+  });
 });

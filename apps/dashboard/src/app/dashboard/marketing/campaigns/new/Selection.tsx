@@ -384,7 +384,10 @@ export function Selection({
   selection,
   chooseLabel,
   onChooseGroup,
+  bare,
 }: {
+  /** Le nombre est déjà dit par l'écran qui l'accueille : pas de second compteur ni de cadre. */
+  bare?: boolean;
   selection: State;
   chooseLabel?: string;
   onChooseGroup?: () => void;
@@ -462,12 +465,19 @@ export function Selection({
         </div>
       )}
       {!advice.blocking && (
-        <div className="space-y-2 rounded-xl bg-muted/50 p-4" aria-live="polite">
-          <p className="text-sm font-medium">
-            <span className="mr-1 text-2xl font-semibold">{count}</span>{' '}
-            {count > 1 ? 'clients sélectionnés' : 'client sélectionné'}
-          </p>
-          {main && count > 0 && <p className="text-sm">Groupe principal : {main.label}.</p>}
+        <div
+          className={bare ? 'space-y-2' : 'space-y-2 rounded-xl bg-muted/50 p-4'}
+          aria-live="polite"
+        >
+          {!bare && (
+            <p className="text-sm font-medium">
+              <span className="mr-1 text-2xl font-semibold">{count}</span>{' '}
+              {count > 1 ? 'clients sélectionnés' : 'client sélectionné'}
+            </p>
+          )}
+          {!bare && main && count > 0 && (
+            <p className="text-sm">Groupe principal : {main.label}.</p>
+          )}
           {solicited > 0 && (
             <p className="text-sm text-muted-foreground">
               {clients(solicited)} déjà invités récemment : laissés tranquilles.

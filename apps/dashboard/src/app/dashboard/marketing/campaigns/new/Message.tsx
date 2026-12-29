@@ -106,7 +106,13 @@ export function MessageEditor({
         />
         <div className="mt-2 flex flex-wrap gap-2">
           {Object.keys(FIELDS).map((label) => (
-            <Button key={label} size="sm" variant="outline" onClick={() => insert(label)}>
+            <Button
+              key={label}
+              size="sm"
+              variant="outline"
+              className="min-h-11 sm:min-h-9"
+              onClick={() => insert(label)}
+            >
               <Plus className="mr-1 size-3.5" />
               {label.slice(1, -1)}
             </Button>

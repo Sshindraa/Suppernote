@@ -415,6 +415,7 @@ function Composer({
     : dateProblem ||
       closed ||
       (groupId ? audience.problem : '') ||
+      (selection.data?.advice.blocking ? selection.data.advice.message : '') ||
       (selection.data && !count
         ? 'Personne à inviter pour ce service : changez la date ou le groupe, ou gardez le brouillon.'
         : '');
@@ -432,7 +433,8 @@ function Composer({
     if (created?.prepared) return created;
     const content = {
       ...selection.request,
-      recipients: selection.ids,
+      // Envoi impossible pour le moment : le serveur garde le texte et la liste déjà enregistrée.
+      recipients: selection.data?.advice.blocking ? [] : selection.ids,
       name: `Annonce · ${item.name}`.slice(0, 100),
       objective: 'Annoncer un plat',
       subject: serialize(subject),
@@ -559,12 +561,18 @@ function Composer({
     ? selection.failed
       ? 'Destinataires non vérifiés'
       : 'Recherche des destinataires…'
-    : `${count} ${count > 1 ? 'clients' : 'client'}`;
+    : selection.data.advice.blocking
+      ? 'Envoi impossible pour le moment'
+      : count > 1
+        ? `${count} clients peuvent la recevoir`
+        : count
+          ? '1 client peut la recevoir'
+          : 'Personne ne peut la recevoir';
   const groups = selection.data?.groups.filter(selection.isOn).filter((group) => group.ids.length);
   const solicited = selection.data?.excluded.find((item) => item.key === 'SOLICITED')?.count ?? 0;
   const audienceDetail = !selection.data
     ? ''
-    : count
+    : count && !selection.data.advice.blocking
       ? [
           groups?.map((group) => group.label).join(', '),
           solicited ? `${solicited} déjà invités récemment` : '',
@@ -616,27 +624,25 @@ function Composer({
     </div>
   );
 
-  const photoSection = (
-    <Section title="Photo" value={photo ? 'Photo ajoutée' : 'Facultative'}>
-      <DishPhoto
-        photo={photo || undefined}
-        shot={shot}
-        original={original}
-        reading={reading}
-        onReading={setReading}
-        onShot={(next) => {
-          setTouched(true);
-          setShot(next);
-          setOriginal(false);
-        }}
-        onOriginal={setOriginal}
-        onRemove={() => {
-          setTouched(true);
-          setShot(undefined);
-          if (dish) setPhotos((all) => ({ ...all, [dish.name]: '' }));
-        }}
-      />
-    </Section>
+  const photoPicker = (
+    <DishPhoto
+      photo={photo || undefined}
+      shot={shot}
+      original={original}
+      reading={reading}
+      onReading={setReading}
+      onShot={(next) => {
+        setTouched(true);
+        setShot(next);
+        setOriginal(false);
+      }}
+      onOriginal={setOriginal}
+      onRemove={() => {
+        setTouched(true);
+        setShot(undefined);
+        if (dish) setPhotos((all) => ({ ...all, [dish.name]: '' }));
+      }}
+    />
   );
 
   const preview = (
@@ -674,7 +680,11 @@ function Composer({
           <>
             {picker}
             {/* On peut aussi partir de l'assiette qu'on a devant soi. */}
-            {!dish && photoSection}
+            {!dish && (
+              <Section title="Photo" value="Partir d’une photo">
+                {photoPicker}
+              </Section>
+            )}
           </>
         ) : (
           <button
@@ -740,7 +750,7 @@ function Composer({
           disabled={sending || !!created?.prepared}
           className="order-3 min-w-0 space-y-3 lg:col-start-1"
         >
-          <Section title="Message" value="Modifier le texte" open={!!contentProblem}>
+          <Section title="Message" value="Modifier le message et la photo" open={!!contentProblem}>
             {!dish.price && dish.key !== 'saved' && (
               <p className="text-sm text-muted-foreground">
                 La carte ne dit pas ce que couvre le prix : ajoutez-le au message si vous le
@@ -759,10 +769,10 @@ function Composer({
               setSubject={(value) => update({ subject: value })}
               setBody={(value) => update({ body: value })}
             />
+            {photoPicker}
           </Section>
-          {photoSection}
           <Section title="Destinataires" value={audienceLabel} detail={audienceDetail}>
-            <Selection selection={selection} />
+            <Selection selection={selection} bare />
             {selection.newcomers > 0 && (
               <p role="status" className="text-sm text-muted-foreground">
                 {selection.newcomers > 1
@@ -813,11 +823,6 @@ function Composer({
 
       {dish && (
         <div className="order-4 min-w-0 space-y-3 lg:col-start-1">
-          {(saveProblem || (sendProblem && sendProblem !== dateProblem)) && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {saveProblem || sendProblem}
-            </p>
-          )}
           {lock ? (
             <FeatureLockCard feature="Campagnes" lock={lock} />
           ) : (
@@ -867,6 +872,11 @@ function Composer({
               </Button>
             )}
           </div>
+          {(saveProblem || (sendProblem && sendProblem !== dateProblem)) && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {saveProblem || sendProblem}
+            </p>
+          )}
         </div>
       )}
 
@@ -909,9 +919,9 @@ function Section({
 }) {
   return (
     <details open={open || undefined} className="group rounded-xl border border-border bg-card">
-      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-xl p-3 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-2 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-          <span className="block text-xs text-muted-foreground">{title}</span>
+          <span className="sr-only">{title} : </span>
           <span className="block font-semibold">{value}</span>
           {detail && <span className="block text-sm text-muted-foreground">{detail}</span>}
         </span>

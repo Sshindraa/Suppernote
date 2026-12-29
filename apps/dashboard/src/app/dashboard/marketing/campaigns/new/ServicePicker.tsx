@@ -30,7 +30,7 @@ export function ServicePicker({
       </label>
       <fieldset className="min-w-0">
         <legend className="mb-2 text-sm font-medium">Service</legend>
-        <div className="flex h-11 rounded-lg border border-border bg-muted/60 p-1">
+        <div className="flex h-11 rounded-lg border border-border bg-muted/60 px-1">
           {(['midi', 'soir'] as const).map((meal: Meal) => (
             <button
               key={meal}

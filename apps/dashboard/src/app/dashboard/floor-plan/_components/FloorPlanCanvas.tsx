@@ -18,6 +18,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
+import { offerPresenceCorrection } from '@/features/service-close/presence-conflict';
 import { useApi } from '@/lib/api';
 import {
   getErrorMessage,
@@ -120,6 +121,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ServiceClose } from '@/features/service-close/service-close';
 import { DataFetchError } from '@/components/DataFetchError';
 import {
   Dialog,
@@ -4455,21 +4457,27 @@ export function FloorPlanCanvas({
   }, []);
 
   const sendNoShow = useCallback(
-    async (reservation: PlanningReservation) => {
+    async function send(reservation: PlanningReservation, contradictsPresence?: true) {
       try {
         // Le serveur compare l'état et l'heure affichés : jamais d'absence sur une fiche périmée.
         await postRef.current(`reservations/${reservation.id}/no-show`, {
           expected: { state: 'CONFIRMED', startsAt: reservation.startsAt },
+          ...(contradictsPresence && { contradictsPresence }),
         });
         setReservations((prev) =>
           prev.map((r) => (r.id === reservation.id ? { ...r, state: 'NO_SHOW' } : r)),
         );
         await loadReservations({ force: true });
       } catch (err) {
+        const who = reservation.customerName || 'Client';
+        if (offerPresenceCorrection(err, who, activeSite?.role, () => send(reservation, true))) {
+          await loadReservations({ force: true });
+          return;
+        }
         toast.error(getErrorMessage(err, 'L’absence n’a pas été enregistrée'));
       }
     },
-    [loadReservations],
+    [activeSite?.role, loadReservations],
   );
 
   // Même fenêtre « Annuler » que la libération : une absence ne se corrige pas depuis la salle.
@@ -11087,6 +11095,13 @@ export function FloorPlanCanvas({
                     </Button>
                   ) : null}
                   <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+                    {serviceTab === 'plan' && serviceIsToday ? (
+                      <ServiceClose
+                        variant="salle"
+                        refreshKey={reservations.map((r) => `${r.id}:${r.state}`).join()}
+                        onChanged={() => void loadReservations({ force: true })}
+                      />
+                    ) : null}
                     {copilotAllowed && serviceTab === 'plan' ? (
                       <ServiceCopilotSimulator orgId={orgId} selectedFloorPlanId={floorPlanId} />
                     ) : null}

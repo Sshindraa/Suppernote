@@ -248,6 +248,30 @@ function planEntityExists(plan: FloorPlan, path: string): boolean | null {
 /** L'installation d'un groupe tant que le serveur ne l'a pas confirmée. */
 type WalkInIntent = { key: string; doubt: boolean; tables: string[]; notFound?: boolean };
 type WalkInRefusal = { taken?: boolean; intent?: WalkInIntent };
+/**
+ * Envoi resté sans réponse : retenu après la fermeture du panneau et le rechargement, car il peut
+ * encore arriver. shortcut: un seul à la fois, le dernier ; une liste si deux coupures se chevauchent.
+ */
+type LostWalkIn = { key: string; partySize: number; tableName: string; at: number };
+/** Au-delà, un envoi n'arrive plus : la question ne se pose plus. */
+const LOST_WALK_IN_TTL_MS = 10 * 60_000;
+const lostWalkInKey = (orgId: string) => `suppernote.walk-in-lost.${orgId}`;
+function readLostWalkIn(orgId: string): LostWalkIn | null {
+  try {
+    const lost = JSON.parse(sessionStorage.getItem(lostWalkInKey(orgId)) ?? 'null');
+    return lost && Date.now() - lost.at < LOST_WALK_IN_TTL_MS ? (lost as LostWalkIn) : null;
+  } catch {
+    return null;
+  }
+}
+function writeLostWalkIn(orgId: string, lost: LostWalkIn | null) {
+  try {
+    if (lost) sessionStorage.setItem(lostWalkInKey(orgId), JSON.stringify(lost));
+    else sessionStorage.removeItem(lostWalkInKey(orgId));
+  } catch {
+    // Stockage indisponible : la question ne survivra pas, le reste fonctionne.
+  }
+}
 /** Garde la trace de chaque table vers laquelle un envoi est resté sans réponse. */
 const withSend = (known: WalkInIntent | null, sent: WalkInIntent): WalkInIntent =>
   known?.key === sent.key ? { ...sent, tables: [...known.tables, ...sent.tables] } : sent;
@@ -3635,6 +3659,10 @@ export function FloorPlanCanvas({
     /** Refusée par le serveur : à ne plus proposer à ce groupe. */
     refused?: boolean;
   } | null>(null);
+  const [lostQuestion, setLostQuestion] = useState<{
+    lost: LostWalkIn;
+    answer: (same: boolean | null) => void;
+  } | null>(null);
   // Nom déjà saisi quand la table a été refusée : il suit le groupe à la table suivante.
   const [walkInGuest, setWalkInGuest] = useState<string>();
   // Durée d'un repas appliquée par le serveur au walk-in : elle décide si la table peut le recevoir.
@@ -4594,7 +4622,38 @@ export function FloorPlanCanvas({
       if (!orgId) return;
       const table = floorPlan?.tables?.find((t) => t.id === tableId);
       const resolvedCustomerName = customerName?.trim() || WALK_IN_DEFAULT_NAME;
-      const idempotencyKey = intentKey ?? crypto.randomUUID();
+      // Un envoi sans réponse d'un panneau fermé : seul le restaurateur sait s'il s'agit du même
+      // groupe. Même groupe, même clé : le serveur ne l'installera qu'une fois.
+      let reusedKey: string | undefined;
+      const lost = readLostWalkIn(orgId);
+      if (lost && lost.key !== intentKey && !intentKey) {
+        let found: { status: string; tableName?: string | null } = { status: 'not_found' };
+        try {
+          found = await getRef.current(
+            `restaurants/${orgId}/floor-plan/walk-ins/by-key/${encodeURIComponent(lost.key)}`,
+          );
+        } catch {
+          // Vérification impossible : la question reste posée.
+        }
+        if (found.status !== 'not_found') {
+          writeLostWalkIn(orgId, null);
+          await loadReservations({ force: true });
+          if (found.status === 'seated') {
+            const message = `Les ${lost.partySize} personnes sans réponse sont installées${found.tableName ? ` à ${found.tableName}` : ''}.`;
+            toast(message);
+            // Peut-être ce groupe même : rien n'est envoyé, un second geste l'installe.
+            throw new Error(`${message} Rien de nouveau n’a été installé.`);
+          }
+        } else {
+          const same = await new Promise<boolean | null>((answer) =>
+            setLostQuestion({ lost, answer }),
+          );
+          setLostQuestion(null);
+          if (same === null) throw new Error('Rien n’a été installé.');
+          if (same) reusedKey = lost.key;
+        }
+      }
+      const idempotencyKey = intentKey ?? reusedKey ?? crypto.randomUUID();
       let created: { id: string };
       await flushReleases(tableId);
       try {
@@ -4610,6 +4669,14 @@ export function FloorPlanCanvas({
       } catch (err) {
         const { status, code } = (err ?? {}) as { status?: number; code?: string | null };
         const unanswered = !status || status >= 500;
+        if (unanswered) {
+          writeLostWalkIn(orgId, {
+            key: idempotencyKey,
+            partySize,
+            tableName: table?.name ?? 'une table',
+            at: Date.now(),
+          });
+        }
         // Le plan se remet à jour tout de suite : la table refusée ne doit plus être proposée.
         await loadReservations({ force: true });
         // Le serveur a retrouvé notre groupe, installé ailleurs, autrement ou reparti : rien à refaire.
@@ -4618,6 +4685,7 @@ export function FloorPlanCanvas({
           code === 'WALK_IN_NOT_ACTIVE' ||
           code === 'IDEMPOTENCY_CONFLICT'
         ) {
+          if (readLostWalkIn(orgId)?.key === idempotencyKey) writeLostWalkIn(orgId, null);
           toast(getErrorMessage(err, 'Ce groupe a déjà été installé.'));
           return;
         }
@@ -4635,6 +4703,7 @@ export function FloorPlanCanvas({
               : undefined,
         });
       }
+      if (readLostWalkIn(orgId)?.key === idempotencyKey) writeLostWalkIn(orgId, null);
       const now = new Date().toISOString();
       setReservations((prev) => [
         ...prev,
@@ -8746,6 +8815,7 @@ export function FloorPlanCanvas({
       setWalkInIntent({ key, tables, doubt: false, notFound: true });
       return;
     }
+    if (readLostWalkIn(orgId)?.key === key) writeLostWalkIn(orgId, null);
     setWalkInPartySize(null);
     const seatedId = found.id;
     if (!seatedId) {
@@ -12471,6 +12541,34 @@ export function FloorPlanCanvas({
       {delayRecoveryRevertConfirm}
       {multiDeleteConfirm}
       {releaseAllConfirm}
+      <Dialog open={lostQuestion !== null} onOpenChange={(o) => !o && lostQuestion?.answer(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Est-ce le même groupe ?</DialogTitle>
+            <DialogDescription>
+              L’installation de {lostQuestion?.lost.partySize} personnes à{' '}
+              {lostQuestion?.lost.tableName} n’a pas reçu de réponse. Elle peut encore arriver.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 transition-all duration-200"
+              onClick={() => lostQuestion?.answer(false)}
+            >
+              Non, un autre groupe
+            </Button>
+            <Button
+              type="button"
+              className="h-11 transition-all duration-200"
+              onClick={() => lostQuestion?.answer(true)}
+            >
+              Oui, le même groupe
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {settingsDialog}
       {bulkCreateDialog}
       {duplicateDialog}

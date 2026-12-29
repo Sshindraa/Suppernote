@@ -33,6 +33,7 @@ export * from './pricing-catalog.cjs';
 export * from './connect-demo';
 export * from './privacy';
 export * from './marketing-consent';
+export * from './house-studio';
 export * from './card-guarantee';
 export * from './gift-card-redaction';
 export * from './sentry-request-data';

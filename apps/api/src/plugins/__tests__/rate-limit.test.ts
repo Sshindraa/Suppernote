@@ -15,6 +15,7 @@ import {
   shouldReportErrorToSentry,
 } from '../rate-limit';
 import {
+  RATE_LIMIT_DEMO_STAGING_MAX,
   RATE_LIMIT_GLOBAL_MAX,
   RATE_LIMIT_USER_READ_MAX,
   RATE_LIMIT_USER_WRITE_MAX,
@@ -96,6 +97,18 @@ describe('rate-limit global — budgets par utilisateur', () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('DEMO_RESTAURANT_ID', '');
     expect(rateLimitBucket(request('127.0.0.1', 'GET')).max).toBe(RATE_LIMIT_GLOBAL_MAX);
+  });
+
+  it('relève le plafond du seul site de démonstration', () => {
+    const request = { ip: '192.0.2.1', method: 'POST', headers: {} } as FastifyRequest;
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('DEMO_RESTAURANT_ID', 'demo');
+    vi.stubEnv('DEMO_STAGING', '');
+    expect(rateLimitBucket(request).max).toBe(RATE_LIMIT_GLOBAL_MAX);
+    vi.stubEnv('DEMO_STAGING', '1');
+    expect(rateLimitBucket(request).max).toBe(RATE_LIMIT_DEMO_STAGING_MAX);
+    vi.stubEnv('DEMO_RESTAURANT_ID', '');
+    expect(rateLimitBucket(request).max).toBe(RATE_LIMIT_GLOBAL_MAX);
   });
 });
 

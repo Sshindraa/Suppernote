@@ -3,6 +3,7 @@ import rateLimitPlugin from '@fastify/rate-limit';
 import { getAuth } from '@clerk/fastify';
 import { redisCache } from '../shared/redis/client';
 import {
+  RATE_LIMIT_DEMO_STAGING_MAX,
   RATE_LIMIT_GLOBAL_MAX,
   RATE_LIMIT_INTERNAL_READ_MAX,
   RATE_LIMIT_USER_READ_MAX,
@@ -37,6 +38,11 @@ export function rateLimitBucket(req: FastifyRequest): { key: string; max: number
       ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.ip)
     ) {
       return { key: `ip:${req.ip}:preview-read`, max: RATE_LIMIT_USER_READ_MAX };
+    }
+    // Site de démonstration (staging) : personne n'a de session, et un seul écran fait une quinzaine
+    // d'appels. Mêmes conditions que le mode démo de clerk.ts, jamais posées en production.
+    if (process.env.DEMO_STAGING === '1' && process.env.DEMO_RESTAURANT_ID) {
+      return { key: `ip:${req.ip}:demo`, max: RATE_LIMIT_DEMO_STAGING_MAX };
     }
     return { key: `ip:${req.ip}`, max: RATE_LIMIT_GLOBAL_MAX };
   }

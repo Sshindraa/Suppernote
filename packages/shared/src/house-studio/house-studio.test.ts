@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  adaptComposition,
   approveIdentity,
   changeIdentity,
   changeLogo,
@@ -9,6 +10,8 @@ import {
   composeDraft,
   composeHouseMail,
   createHouseProfile,
+  DIRECTION_IDS,
+  nextDirection,
   forget,
   hasMailVersion,
   parseDraftSnapshot,
@@ -21,6 +24,7 @@ import {
   sendProblems,
   suggestCorrections,
   whenLabel,
+  withPhoto,
   type Communication,
   type HouseProfile,
   type HouseSnapshot,
@@ -189,18 +193,61 @@ describe('mémoire', () => {
 describe('corrections', () => {
   it('« trop chargé » retire les motifs, une fois ou toujours, et se reprend', () => {
     const base = approveIdentity(fictive('h', 'H', '#7a2e1d'), at);
-    const busy: HouseProfile = {
-      ...base,
-      composition: [{ t: 'checker', colors: ['accent', 'paper'] }, ...base.composition],
-    };
+    // L'affiche sans photo porte des rayures et un disque de prix.
+    const busy = remember(base, { direction: 'affiche' }, { id: 'a', at, by: 'g' });
     expect(suggestCorrections(draft(busy).snapshot).map((c) => c.say)).toContain(
       'C’est trop chargé',
     );
-    expect(uses(draft(busy, { ...dish, once: { lighter: true } }).snapshot, 'checker')).toBe(false);
-    expect(uses(draft(busy).snapshot, 'checker')).toBe(true);
+    expect(uses(draft(busy, { ...dish, once: { lighter: true } }).snapshot, 'stripes')).toBe(false);
+    expect(uses(draft(busy).snapshot, 'stripes')).toBe(true);
     const kept = reload(remember(busy, { lighter: true }, { id: 'd', at, by: 'g' }));
-    expect(uses(draft(kept).snapshot, 'checker')).toBe(false);
-    expect(uses(draft(forget(kept, 'd', at)).snapshot, 'checker')).toBe(true);
+    expect(uses(draft(kept).snapshot, 'stripes')).toBe(false);
+    expect(uses(draft(forget(kept, 'd', at)).snapshot, 'stripes')).toBe(true);
+  });
+});
+
+describe('compositions', () => {
+  const recipe = (snapshot: HouseSnapshot) => JSON.stringify(snapshot.recipe);
+
+  it('chaque direction a sa composition, avec et sans photo', () => {
+    for (const has of [true, false]) {
+      const all = DIRECTION_IDS.map((id) =>
+        JSON.stringify(adaptComposition(id, { photo: has, lines: false })),
+      );
+      expect(new Set(all).size).toBe(DIRECTION_IDS.length);
+    }
+  });
+
+  it('« ça ne nous ressemble pas » propose une autre composition, retenue ou non', () => {
+    const base = fictive('h', 'H', '#7a2e1d');
+    const first = draft(base).snapshot;
+    const direction = nextDirection(base, first.source.direction);
+    const once = draft(base, { ...dish, once: { direction } }).snapshot;
+    expect(once.source.taste).toEqual({ direction });
+    expect(recipe(once)).not.toBe(recipe(first));
+    expect(draft(base).snapshot.recipe).toEqual(first.recipe);
+    const kept = remember(base, { direction }, { id: 'd', at, by: 'g' });
+    expect(draft(kept).snapshot.source.direction).toBe(direction);
+    expect(parseDraftSnapshot(reload(once))).toEqual(once);
+    expect(() => parsePreferences({ direction: 'inconnue' })).toThrow();
+  });
+
+  it('retirer la photo recompose sans trou et redemande une relecture', () => {
+    const base = fictive('h', 'H', '#7a2e1d');
+    const made = draft({ ...base, photos: [photo(base, 'risotto')] }).snapshot;
+    const bare = withPhoto(made, false);
+    expect(uses(made, 'photo')).toBe(true);
+    expect(uses(bare, 'photo')).toBe(false);
+    expect(bare.source.photoId).toBeUndefined();
+    expect(bare.source.direction).toBe(made.source.direction);
+    expect(withPhoto(bare, true).recipe).toEqual(made.recipe);
+  });
+
+  it('propose un message sans répéter le titre, la date ni le prix', () => {
+    const made = draft(fictive('h', 'H', '#7a2e1d'), { ...dish, description: 'Riz {arborio}' });
+    expect(made.suggestedMessage).toContain('Riz arborio');
+    expect(made.suggestedMessage).not.toMatch(/Risotto|janvier|19/);
+    expect(made.suggestedMessage).toContain('«Lien de réservation»');
   });
 });
 
@@ -352,6 +399,6 @@ describe('contrat', () => {
       .update(html + text)
       .digest('hex')
       .slice(0, 16);
-    expect(print).toMatchInlineSnapshot(`"a9cbb6e44673a8f4"`);
+    expect(print).toMatchInlineSnapshot(`"ba4e10497c69a8f0"`);
   });
 });

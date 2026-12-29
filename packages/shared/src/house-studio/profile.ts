@@ -3,9 +3,11 @@
  * Fonctions pures : chaque changement rend un nouveau profil, à enregistrer par l'appelant.
  */
 import { siteContrast } from '../connect-site';
-import type { MailBlock, MailFont, MailIdentity, MailLine } from './mail';
+import { DIRECTION_IDS, rankDirections, type DirectionId, type Signals } from './directions';
+import type { MailFont, MailIdentity, MailLine } from './mail';
 
-export type Source = 'restaurateur' | 'account' | 'site' | 'menu';
+/** `sent` : repris des annonces que la maison a réellement envoyées. */
+export type Source = 'restaurateur' | 'account' | 'site' | 'menu' | 'sent';
 export type Known<T = string> = {
   value: T;
   source: Source;
@@ -50,7 +52,15 @@ export type HouseLook = {
   headingFont?: Known<{ name: string; kind?: 'serif' | 'sans' }>;
   logo?: ImageResource;
   ornament?: ImageResource;
+  /** La phrase que la maison écrit sous son nom, telle quelle. */
+  signature?: Known;
+  /** Son récit et les textes de sa carte : lus pour le ton, jamais recopiés. */
+  story?: Known;
+  dishTexts?: string[];
 };
+
+/** Comment la maison ouvre et ferme un message. */
+export type Voice = { warm: boolean; greeting: string; closing: string };
 
 /** Des goûts seulement. Aucun champ ne peut retenir un prix, une date, un plat ou une place libre. */
 export type Preferences = {
@@ -61,14 +71,20 @@ export type Preferences = {
   /** « On ne parle pas comme ça » : sans les mots de la maison. */
   reserved?: boolean;
   noPhoto?: boolean;
+  /** « Ça ne nous ressemble pas » : la composition retenue à la place. */
+  direction?: DirectionId;
 };
 const PREFERENCE_KEYS = ['lighter', 'plainer', 'reserved', 'noPhoto'];
 
 export function parsePreferences(input: unknown): Preferences {
   if (!input || typeof input !== 'object') throw new Error('Préférence illisible');
-  for (const [key, value] of Object.entries(input))
-    if (!PREFERENCE_KEYS.includes(key) || typeof value !== 'boolean')
-      throw new Error(`Préférence refusée : ${key}`);
+  for (const [key, value] of Object.entries(input)) {
+    const ok =
+      key === 'direction'
+        ? (DIRECTION_IDS as readonly unknown[]).includes(value)
+        : PREFERENCE_KEYS.includes(key) && typeof value === 'boolean';
+    if (!ok) throw new Error(`Préférence refusée : ${key}`);
+  }
   return { ...(input as Preferences) };
 }
 
@@ -91,7 +107,9 @@ export type HouseProfile = {
   timezone: string;
   info: HouseInfo;
   identity: MailIdentity;
-  composition: MailBlock[];
+  /** Toutes les compositions, la plus fidèle d'abord. */
+  directions: DirectionId[];
+  voice: Voice;
   words: StyleWord[];
   logo?: ImageResource;
   ornament?: ImageResource;
@@ -106,7 +124,7 @@ export type HouseProfile = {
 const HEX = /^#[0-9a-f]{6}$/i;
 const color = (known: Known | undefined) =>
   known && HEX.test(known.value) ? known.value.toLowerCase() : undefined;
-const isGrey = (hex: string) => {
+export const isGrey = (hex: string) => {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   return Math.max(...c) - Math.min(...c) < 40;
 };
@@ -120,40 +138,6 @@ function fontFor(font: HouseLook['headingFont']): MailFont {
   if (/hand|script|brush|marker/i.test(name)) return 'feutre';
   return kind === 'serif' ? 'classique' : 'neutre';
 }
-
-/** Trois ossatures de départ. Une direction faite à la main remplace `composition`. */
-const SKELETONS: Record<'carte' | 'enseigne' | 'affiche', MailBlock[]> = {
-  carte: [
-    { t: 'logo', w: 180, pad: '34px 0 14px' },
-    { t: 'rule', color: 'accent', w: 56, pad: '0 0 14px' },
-    { t: 'text', v: 'kicker', size: 17, italic: true, color: 'accent', align: 'center' },
-    { t: 'photo', w: 440, pad: '18px 20px 0' },
-    { t: 'text', v: 'headline', font: 'title', size: 36, align: 'center', pad: '14px 32px 0' },
-    { t: 'text', v: 'when', size: 15, upper: true, align: 'center', pad: '12px 32px 0' },
-    { t: 'text', v: 'price', size: 22, font: 'title', align: 'center', pad: '8px 32px 0' },
-    { t: 'message', pad: '18px 40px 34px', align: 'center' },
-  ],
-  // Le logo reste toujours sur le papier : sur un bandeau de sa propre couleur, il disparaîtrait.
-  enseigne: [
-    { t: 'logo', w: 180, pad: '24px 0' },
-    { t: 'photo' },
-    { t: 'text', v: 'kicker', size: 14, upper: true, color: 'accent', pad: '24px 32px 0' },
-    { t: 'text', v: 'headline', font: 'title', size: 40, pad: '6px 32px 0' },
-    { t: 'text', v: 'when', size: 18, pad: '10px 32px 0' },
-    { t: 'text', v: 'price', size: 26, font: 'title', color: 'accent', pad: '8px 32px 0' },
-    { t: 'message', pad: '16px 32px 30px' },
-  ],
-  affiche: [
-    { t: 'logo', w: 180, align: 'left', pad: '26px 32px 0' },
-    { t: 'text', v: 'kicker', font: 'title', size: 24, italic: true, color: 'accent' },
-    { t: 'photo', pad: '18px 0 0' },
-    { t: 'text', v: 'headline', font: 'title', size: 52, upper: true, pad: '18px 32px 0' },
-    { t: 'text', v: 'when', font: 'title', size: 24, italic: true, color: 'accent' },
-    { t: 'text', v: 'price', size: 20, pad: '6px 32px 0' },
-    { t: 'message', pad: '16px 32px 24px' },
-    { t: 'rule', color: 'accent', w: 536, h: 8, pad: '0 32px 24px' },
-  ],
-};
 
 function identityFrom(name: string, look: HouseLook) {
   const paper = color(look.paper) ?? '#ffffff';
@@ -176,14 +160,38 @@ function identityFrom(name: string, look: HouseLook) {
         : 'neutre';
   const identity: MailIdentity = {
     name: name.slice(0, 120),
-    signature: '',
+    signature: (look.signature?.value ?? '').trim().slice(0, 120),
     colors: { paper, ink, accent, panel, onPanel },
     fonts: { title, body },
   };
-  const composition =
-    SKELETONS[title === 'condensee' ? 'affiche' : title === 'classique' ? 'carte' : 'enseigne'];
-  return { identity, composition };
+  return { identity, signals: signalsFrom(title, paper, look) };
 }
+
+/** Mots qui disent qu'une maison parle d'elle avec chaleur. */
+const WARM = /!|famille|chez nous|notre maison|ensemble|plaisir|partag|passion|amour/i;
+const WRITING: Partial<Record<MailFont, Signals['writing']>> = {
+  classique: 'serif',
+  condensee: 'condensed',
+  feutre: 'hand',
+  ronde: 'round',
+};
+
+function signalsFrom(title: MailFont, paper: string, look: HouseLook): Signals {
+  const texts = look.dishTexts ?? [];
+  const words = texts.join(' ').split(/\s+/).filter(Boolean).length;
+  return {
+    writing: WRITING[title] ?? 'sans',
+    night: siteContrast(paper, '#ffffff') >= 4.5,
+    warm: WARM.test(`${look.signature?.value ?? ''} ${look.story?.value ?? ''}`),
+    wordy: texts.length > 0 && words / texts.length >= 10,
+  };
+}
+
+const defaultVoice = (warm: boolean): Voice => ({
+  warm,
+  greeting: 'Bonjour «Prénom»,',
+  closing: warm ? 'Au plaisir de vous recevoir,' : 'À bientôt,',
+});
 
 export function createHouseProfile(input: {
   houseId: string;
@@ -191,13 +199,18 @@ export function createHouseProfile(input: {
   info: HouseInfo;
   look?: HouseLook;
   words?: StyleWord[];
+  /** Formules reprises des annonces envoyées. */
+  habits?: Partial<Pick<Voice, 'greeting' | 'closing'>>;
 }): HouseProfile {
-  const { houseId, timezone, info, look = {}, words = [] } = input;
+  const { houseId, timezone, info, look = {}, words = [], habits } = input;
+  const { identity, signals } = identityFrom(info.name.value, look);
   return {
     houseId,
     timezone,
     info,
-    ...identityFrom(info.name.value, look),
+    identity,
+    directions: rankDirections(signals, houseId),
+    voice: { ...defaultVoice(signals.warm), ...habits },
     words,
     logo: look.logo,
     ornament: look.ornament,
@@ -234,9 +247,11 @@ export const changeMenu = (profile: HouseProfile): HouseProfile => ({
 
 /** « Ce n'est plus nous » : nouvelle apparence à approuver ; les anciens goûts sont levés. */
 export function changeIdentity(profile: HouseProfile, look: HouseLook, at: string): HouseProfile {
+  const { identity, signals } = identityFrom(profile.info.name.value, look);
   return {
     ...profile,
-    ...identityFrom(profile.info.name.value, look),
+    identity,
+    directions: rankDirections(signals, profile.houseId),
     words: [],
     logo: look.logo,
     ornament: look.ornament,

@@ -6,6 +6,7 @@
  */
 import { marketingEmailFooter } from '../house-mail';
 import {
+  adaptComposition,
   factProblems,
   isOver,
   KICKERS,
@@ -15,6 +16,7 @@ import {
   type CommunicationFacts,
   type Occasion,
 } from './compose';
+import { DIRECTION_IDS, type DirectionId } from './directions';
 import {
   MAIL_FONTS,
   renderMailHtml,
@@ -23,7 +25,7 @@ import {
   type MailFont,
   type MailIdentity,
 } from './mail';
-import type { HouseProfile } from './profile';
+import type { HouseProfile, Preferences } from './profile';
 
 export type HouseSnapshot = {
   v: 2;
@@ -51,6 +53,8 @@ export type HouseSnapshot = {
     identityVersion: number;
     menuVersion: number;
     decisions: string[];
+    direction: DirectionId;
+    taste?: Preferences;
     photoId?: string;
   };
   /** Relecture du message par son auteur. Écrite par le serveur, jamais reçue du navigateur. */
@@ -243,8 +247,21 @@ export function parseHouseSnapshot(input: unknown): HouseSnapshot {
           identityVersion: num(1, 1e9),
           menuVersion: num(1, 1e9),
           decisions: list(text(80), 200),
+          direction: oneOf(...DIRECTION_IDS),
         },
-        { photoId: text(80) },
+        {
+          photoId: text(80),
+          taste: shape(
+            {},
+            {
+              lighter: bool,
+              plainer: bool,
+              reserved: bool,
+              noPhoto: bool,
+              direction: oneOf(...DIRECTION_IDS),
+            },
+          ),
+        },
       ),
     },
     {
@@ -281,6 +298,26 @@ export function reviewSnapshot(
   if (photoId && !(photo && (photo.kind === 'place' || photo.menuVersion === profile.menuVersion)))
     throw new Error('La photo n’est plus autorisée ou la carte a changé : refaites ce brouillon');
   return parseHouseSnapshot({ ...snapshot, review });
+}
+
+/**
+ * La photo est retirée, ajoutée ou remplacée : la composition suit, avec les mêmes choix. La
+ * relecture ne vaut plus.
+ */
+export function withPhoto(snapshot: HouseSnapshot, photo: boolean): HouseSnapshot {
+  const { review: _review, ...rest } = snapshot;
+  const { photoId: _photoId, ...source } = snapshot.source;
+  const { direction, taste } = snapshot.source;
+  const { lines, commitments } = snapshot.facts;
+  return parseHouseSnapshot({
+    ...rest,
+    recipe: adaptComposition(
+      direction,
+      { photo, lines: !!(lines?.length || commitments?.length) },
+      taste,
+    ),
+    source: { ...source, ...(photo && { photoId: 'campaign' }) },
+  });
 }
 
 /**

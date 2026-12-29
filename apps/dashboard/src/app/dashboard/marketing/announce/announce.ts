@@ -1,9 +1,13 @@
 import {
+  composeHouseMail,
+  hasMailVersion,
   houseMailHtml,
   marketingEmailFooter,
   plainMailHtml,
+  withPhoto,
   type ConnectDesign,
   type HouseMail,
+  type HouseSnapshot,
 } from '@suppernote/shared';
 import { fromZonedInput, toZonedInput } from '@/lib/zoned-time';
 import type { Meal } from '../campaigns/new/campaign';
@@ -25,6 +29,8 @@ export type Dish = {
   name: string;
   description: string;
   price: string | null;
+  /** Le même prix en euros, pour les faits de l'annonce. */
+  amount?: number;
   image: string;
 };
 
@@ -51,6 +57,7 @@ export function publishedDishes(design: ConnectDesign | null | undefined): Dish[
           name,
           description: dish.description.trim(),
           price: !ambiguous && cents > 0 ? formatPrice(cents) : null,
+          ...(!ambiguous && cents > 0 && { amount: cents / 100 }),
           image: dish.image,
         },
       ];
@@ -88,21 +95,8 @@ export function nextSendSlot(now = new Date()) {
 // Ces signes désignent les champs de personnalisation : ils ne doivent pas venir de la carte.
 const plain = (text: string) => text.replace(/[«»{}[\]]/g, '').trim();
 
-export function invitation(dish: Dish, date: string, meal: Meal) {
-  const day = dayLabel(date);
-  const description = plain(dish.description);
-  return {
-    subject: `${day.split(' ')[0]} ${meal} : ${plain(dish.name)}`,
-    body: [
-      'Bonjour «Prénom»,',
-      // Le nom du plat est déjà le titre de l'e-mail et son objet : le texte ne le répète pas.
-      `${day}, au ${meal === 'midi' ? 'déjeuner' : 'dîner'}, nous servons ce plat` +
-        `${dish.price ? ` à ${dish.price}` : ''}.` +
-        (description ? `\n${description}` : ''),
-      '«Lien de réservation»',
-      'À bientôt,\n«Restaurant»',
-    ].join('\n\n'),
-  };
+export function subjectFor(dish: Dish, date: string, meal: Meal) {
+  return `${dayLabel(date).split(' ')[0]} ${meal} : ${plain(dish.name)}`;
 }
 
 async function load(src: string) {
@@ -177,7 +171,7 @@ export async function readShot(src: string): Promise<Shot> {
 /** L'aperçu passe par la même composition que l'envoi, avec un client d'exemple. */
 export function previewHtml(
   /** Absent : l'e-mail sans habillage, le même que celui que le serveur compose. */
-  mail: HouseMail | null,
+  mail: HouseMail | HouseSnapshot | null,
   body: string,
   restaurant: { name: string; formattedAddress?: string | null },
   images: { photoSrc?: string; logoSrc?: string },
@@ -190,6 +184,23 @@ export function previewHtml(
     .replaceAll('«Restaurant»', () => restaurant.name)
     .replaceAll('«Lien de réservation»', reservationUrl)
     .trim();
+  if (mail && hasMailVersion(mail)) {
+    let snapshot = mail as HouseSnapshot;
+    // Photo retirée ou ajoutée depuis : la composition suit, comme le fera le serveur.
+    if (!!images.photoSrc !== !!snapshot.source.photoId)
+      snapshot = withPhoto(snapshot, !!images.photoSrc);
+    const { html } = composeHouseMail({
+      house: snapshot,
+      body: `${text}\n\n${unsubscribeUrl}`,
+      photoDataUrl: images.photoSrc,
+      restaurant,
+      reservationUrl,
+      unsubscribeUrl,
+      purpose: 'preview',
+      images: 'inline',
+    });
+    return `<base target="_blank"><body style="margin:0">${html}</body>`;
+  }
   const content = {
     // Même ordre qu'à l'envoi : message, désinscription, puis le pied de l'e-mail.
     text: `${text}\n\n${unsubscribeUrl}\n\n${marketingEmailFooter(restaurant)}`,
@@ -198,7 +209,7 @@ export function previewHtml(
     ...images,
   };
   const html = mail
-    ? houseMailHtml(mail, content)
+    ? houseMailHtml(mail as HouseMail, content)
     : plainMailHtml({ ...content, name: restaurant.name });
   // `sandbox` sans fenêtres surgissantes : les liens de l'aperçu ne mènent nulle part.
   return `<base target="_blank"><body style="margin:0">${html}</body>`;

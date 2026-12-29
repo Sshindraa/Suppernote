@@ -1,10 +1,17 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHouseProfile } from '@suppernote/shared';
 import { toApiError } from '@/lib/api-error';
 import { nextSendSlot, previewHtml, publishedDishes } from './announce';
 import AnnounceDishPage from './page';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), orgId: 'org_1' }));
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  del: vi.fn(),
+  orgId: 'org_1',
+}));
 vi.mock('@/lib/api', () => ({ useApi: () => api }));
 // Le navigateur de test ne sait pas décoder une image : seule la lecture de la photo est simulée.
 const readShot = vi.hoisted(() => vi.fn());
@@ -40,13 +47,32 @@ const design = {
   ],
 };
 
+const account = { source: 'account', observedAt: '2027-01-01T00:00:00Z' } as const;
+const house = {
+  profile: createHouseProfile({
+    houseId: 'house-1',
+    timezone: 'Europe/Paris',
+    info: {
+      name: { value: 'La Cantine', ...account },
+      bookingUrl: { value: 'https://suppernote.com/r/demo', ...account },
+    },
+    look: { accent: { value: '#be3d28', ...account } },
+  }),
+  knowledge: [],
+  fingerprint: 'f1',
+};
+
 function mockApi(send: () => Promise<unknown> = async () => ({ data: {} })) {
   api.get.mockImplementation(async (path: string) =>
-    path === 'marketing/segments'
-      ? {
-          data: [{ id: 'segment-1', name: 'Habitués', systemKey: 'regulars_365d', isSystem: true }], // gitleaks:allow (nom de segment)
-        }
-      : { published: design },
+    path === 'marketing/house'
+      ? { data: house }
+      : path === 'marketing/segments'
+        ? {
+            data: [
+              { id: 'segment-1', name: 'Habitués', systemKey: 'regulars_365d', isSystem: true },
+            ], // gitleaks:allow (nom de segment)
+          }
+        : { published: design },
   );
   api.post.mockImplementation(async (path: string) => {
     if (path === 'marketing/recipients/preview')
@@ -70,6 +96,7 @@ function mockApi(send: () => Promise<unknown> = async () => ({ data: {} })) {
       };
     if (path === 'marketing/fill-service/preview') return { data: { status: 'PLANNED' } };
     if (path === 'marketing/recipients/draft') return { data: { id: 'campaign-1' } };
+    if (path.startsWith('marketing/house')) return { data: house };
     if (path.endsWith('/send')) return send();
     return { data: {} };
   });
@@ -220,14 +247,18 @@ describe('annoncer un plat', () => {
       goal: 'occasion',
       target: { service: 'soir' },
     });
-    expect(body.bodyTemplate).toMatch(/nous servons ce plat à 17\s€\./);
+    // Le titre, la date et le prix sont déjà dans l'habillage : le message ne les répète pas.
+    expect(body.bodyTemplate).toContain('Voici le plat prévu.');
+    expect(body.bodyTemplate).not.toContain('17');
     expect(body.bodyTemplate).toContain('{{reservationLink}}');
     expect(body.bodyTemplate).toContain('{{unsubscribeUrl}}');
-    expect(body.house).toMatchObject({
-      shape: 'enseigne',
-      accent: '#be3d28',
-      name: 'La Cantine',
-      headline: 'Joue de porc',
+    // L'habillage est composé par le serveur : seuls les faits et la version vue partent.
+    expect(body.house).toBeUndefined();
+    expect(body.houseDraft).toMatchObject({
+      fingerprint: 'f1',
+      dish: 'Joue de porc',
+      meal: 'soir',
+      price: 17,
     });
     expect(calls('marketing/campaigns/campaign-1/prepare')).toHaveLength(1);
     expect(calls('marketing/campaigns/campaign-1/send')).toHaveLength(1);
@@ -467,5 +498,30 @@ describe('annoncer un plat', () => {
     expect(screen.queryByRole('button', { name: /Enregistrer|Envoyer/ })).toBeNull();
     expect(screen.queryByText(/Recherche des destinataires/)).toBeNull();
     expect(calls('marketing/recipients/preview')).toHaveLength(0);
+  });
+
+  it('retient « C’est nous » pour la maison, sur la version affichée', async () => {
+    mockApi();
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'C’est nous' }));
+    await waitFor(() =>
+      expect(calls('marketing/house/approval')[0]?.[1]).toEqual({ fingerprint: 'f1', once: {} }),
+    );
+  });
+
+  it('corrige une seule annonce, puis retient la retouche à la demande', async () => {
+    mockApi();
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Presque' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nous ne parlons pas comme ça' }));
+    expect(calls('marketing/house/preferences')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Retenir pour les prochaines' }));
+    await waitFor(() =>
+      expect(calls('marketing/house/preferences')[0]?.[1]).toEqual({
+        change: { reserved: true },
+      }),
+    );
   });
 });

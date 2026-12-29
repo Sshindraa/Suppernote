@@ -11,7 +11,8 @@ export const MAIL_FONTS = {
   classique: "Georgia,'Times New Roman',serif",
   humaniste: "Optima,Candara,'Segoe UI',Arial,sans-serif",
   ronde: "'Fredoka One','Arial Rounded MT Bold','Trebuchet MS',Arial,sans-serif",
-  feutre: "'Marker Felt','Comic Sans MS','Trebuchet MS',sans-serif",
+  // Sans Comic Sans : en repli, une écriture à empattements reste tenue.
+  feutre: "'Bradley Hand','Segoe Print',Georgia,serif",
   nette: 'Poppins,Helvetica,Arial,sans-serif',
   neutre: 'Helvetica,Arial,sans-serif',
 } as const;

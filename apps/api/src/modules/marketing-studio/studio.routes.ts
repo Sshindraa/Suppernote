@@ -8,6 +8,7 @@ import { db } from '../../shared/db/client';
 import { requireCapability } from '../entitlements/entitlement.guard';
 import { requireOrg } from '../../plugins/clerk';
 import { DecisionOutdated, keepDecision, undoDecision } from './decisions';
+import { hashActor } from '../marketing/marketing-campaign.service';
 import { correctPrices, PriceCorrectionRefused } from './price-correction';
 import { readStudio } from './reading';
 
@@ -76,7 +77,11 @@ export async function studioReadingRoutes(app: FastifyInstance) {
   app.post('/marketing/studio/price-correction', guard, async (request, reply) => {
     const body = PriceCorrectionSchema.parse(request.body);
     try {
-      await correctPrices({ restaurantId: request.restaurantId!, ...body });
+      await correctPrices({
+        restaurantId: request.restaurantId!,
+        by: hashActor(request.userId ?? undefined),
+        ...body,
+      });
       return reply.send({ data: { corrected: body.campaigns.length } });
     } catch (error) {
       if (!(error instanceof PriceCorrectionRefused)) throw error;

@@ -16,6 +16,7 @@ import {
   createMarketingCampaign,
   getMarketingCampaign,
   listMarketingCampaigns,
+  hashActor,
   prepareMarketingCampaign,
   previewMarketingAudience,
   previewMarketingCampaign,
@@ -28,6 +29,7 @@ import {
   updateMarketingCampaign,
 } from './marketing-campaign.service';
 import { rescheduleMarketingCampaign } from './campaign-reschedule.service';
+import { reviewHouseMail } from './house/house-mail-state';
 import { resumeStoppedCampaign, resumeVisual } from './campaign-resume.service';
 import {
   listMarketingAutomations,
@@ -307,6 +309,8 @@ const CAMPAIGN_CONFLICT_MESSAGES: Record<string, string> = {
     'Les campagnes partent entre 8 h et 20 h. Programmez l’envoi dans ce créneau.',
   CAMPAIGN_STALE_DATE:
     'Le message cite une autre date que le service annoncé. Corrigez-le avant de l’envoyer.',
+  HOUSE_MAIL_OUTDATED:
+    'La date ou le service annoncé est passé. Rouvrez l’annonce et relisez-la avant de l’envoyer.',
   CAMPAIGN_NOT_EDITABLE: 'Cette campagne ne peut plus être modifiée.',
   CAMPAIGN_AUDIENCE_FROZEN: 'Les destinataires de cette campagne ne peuvent plus changer.',
   CAMPAIGN_REVIEW_REQUIRED: 'Relisez le message avant de choisir ce nouveau service.',
@@ -984,6 +988,12 @@ export async function marketingRoutes(app: FastifyInstance) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {
+        await reviewHouseMail({
+          restaurantId: request.restaurantId!,
+          campaignId: id,
+          by: hashActor(request.userId ?? undefined),
+          sendAt: body.scheduledAt,
+        });
         const campaign = await scheduleMarketingCampaign({
           restaurantId: request.restaurantId!,
           campaignId: id,
@@ -1092,6 +1102,12 @@ export async function marketingRoutes(app: FastifyInstance) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {
+        await reviewHouseMail({
+          restaurantId: request.restaurantId!,
+          campaignId: id,
+          by: hashActor(request.userId ?? undefined),
+          sendAt: new Date(),
+        });
         const campaign = await startMarketingCampaign({
           restaurantId: request.restaurantId!,
           campaignId: id,

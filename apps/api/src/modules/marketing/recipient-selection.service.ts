@@ -3,7 +3,7 @@
  * (`buildAudience`), le plafond de 7 jours et la vérification de réservation de l'arbitre, la capacité
  * et la prévision du remplissage. N'envoie rien et ne remplace aucun contrôle fait à l'envoi.
  */
-import type { HouseMail } from '@suppernote/shared';
+import { hasMailVersion, type HouseMail, type HouseSnapshot } from '@suppernote/shared';
 import { randomInt } from 'node:crypto';
 import { Prisma, type MarketingCampaign } from '@prisma/client';
 import { db } from '../../shared/db/client';
@@ -585,7 +585,7 @@ type DraftInput = SelectionInput & {
   scheduledAt?: Date | null;
   timezone?: string;
   photo?: string;
-  house?: HouseMail & { logo?: string };
+  house?: (HouseMail & { logo?: string }) | HouseSnapshot;
   createdBy?: string;
 };
 
@@ -708,8 +708,10 @@ export async function updateRecipientSelectionDraft(
   if (!existing) throw new DraftConflictError('CAMPAIGN_NOT_FOUND');
   const first = existing.audienceMembers[0]?.snapshot as Prisma.JsonObject | undefined;
   // La liste d'une reprise écarte les personnes peut-être déjà jointes : elle ne se refait pas.
-  // Un habillage versionné porte des champs que cet écran ne sait pas reconstruire.
-  const versioned = (existing.visual?.house as Prisma.JsonObject | null | undefined)?.v;
+  // Un habillage versionné porte des champs qu'un ancien écran ne sait pas reconstruire.
+  // Seul un habillage recomposé peut remplacer un habillage versionné.
+  const versioned =
+    !hasMailVersion(input.house) && hasMailVersion(existing.visual?.house) ? true : undefined;
   if (
     existing.status !== 'DRAFT' ||
     existing._count.messages > 0 ||

@@ -3,8 +3,8 @@
  * Suppernote n'écrit que ce que les faits disent : aucun avantage, place libre ni promesse.
  * Le texte libre n'est pas analysé : son auteur le relit avant envoi (voir contract.ts).
  */
-import { siteContrast } from '../connect-site';
 import type { HouseSnapshot } from './contract';
+import { DIRECTIONS, type DirectionId } from './directions';
 import type { MailBlock, MailIdentity, MailLine, MailText } from './mail';
 import {
   activeDecisions,
@@ -45,6 +45,8 @@ export type Communication = {
   facts: CommunicationFacts;
   /** Ce qu'une photo doit montrer pour accompagner ce message. */
   subjectKey?: string;
+  /** La description du plat, telle que la carte l'écrit. */
+  description?: string;
   /** « Pour ce message » seulement. */
   once?: Preferences;
 };
@@ -160,12 +162,15 @@ export const KICKERS: Record<Occasion, string> = {
 function kickerFor(
   profile: HouseProfile,
   { occasion, facts }: Communication,
-  sendAt: Date,
+  sendAt: Date | undefined,
   preferences: Preferences,
 ): { text: string; when?: 'same-day-evening' } {
   if (occasion === 'presentation') return { text: usable(profile.info.cuisine) ?? '' };
-  const today = localDateTime(sendAt, profile.timezone).date;
-  const evening = facts.date === today && facts.meal !== 'midi' && (facts.time ?? '') >= '18:00';
+  const evening =
+    !!sendAt &&
+    facts.date === localDateTime(sendAt, profile.timezone).date &&
+    facts.meal !== 'midi' &&
+    (facts.time ?? '') >= '18:00';
   const word = profile.words.find(
     (w) => w.occasion === occasion && (w.when === 'always' || evening),
   );
@@ -173,8 +178,27 @@ function kickerFor(
   return { text: word.text, ...(word.when === 'same-day-evening' && { when: word.when }) };
 }
 
-/** Proposition de message, à relire et modifier. Elle ne dit que ce que la fiche établit. */
-export function suggestedMessage(profile: HouseProfile, occasion: Occasion): string {
+/**
+ * Proposition de message, à relire et modifier. Elle ne dit que ce que la fiche établit. Le titre,
+ * la date et le prix sont déjà écrits par l'e-mail : le message ne les répète pas.
+ */
+export function suggestedMessage(
+  profile: HouseProfile,
+  { occasion, description }: Pick<Communication, 'occasion' | 'description'>,
+  preferences: Preferences = {},
+): string {
+  if (occasion === 'plat') {
+    const warm = profile.voice.warm && !preferences.reserved;
+    const lead = warm ? 'Nous avions envie de vous le faire découvrir.' : 'Voici le plat prévu.';
+    const { greeting, closing } = profile.voice;
+    return [
+      greeting,
+      // La description vient de la carte : ces signes désigneraient des champs à remplacer.
+      [lead, description?.replace(/[«»{}[\]]/g, '').trim()].filter(Boolean).join('\n'),
+      '«Lien de réservation»',
+      `${closing}\n«Restaurant»`,
+    ].join('\n\n');
+  }
   if (occasion === 'horaires') return 'Voici nos nouveaux horaires.';
   if (occasion !== 'presentation') return '';
   if (usable(profile.info.bookingUrl)) return 'Vous pouvez réserver votre table en ligne.';
@@ -201,56 +225,13 @@ const walk = (blocks: MailBlock[], f: (b: MailBlock) => MailBlock[]): MailBlock[
     }
     return f(b);
   });
-const isTitle = (b: MailBlock) => b.t === 'text' && (b.v === 'kicker' || b.v === 'headline');
-
-/** La composition de la maison, pliée à ce qu'on a : mêmes règles pour toutes. */
+/** La composition choisie, pliée à ce qu'on a : mêmes règles pour toutes les maisons. */
 export function adaptComposition(
-  composition: MailBlock[],
+  direction: DirectionId,
   has: { photo: boolean; lines: boolean },
-  identity: MailIdentity,
   preferences: Preferences = {},
 ): MailBlock[] {
-  let blocks = composition;
-
-  if (!has.photo) {
-    // Sans photo, le titre devient l'image, dans le bandeau de couleur forte de la maison.
-    const readable = siteContrast(identity.colors.panel, identity.colors.onPanel) >= 3;
-    // La marge est à l'intérieur du bandeau : autour, elle laisserait une bande de papier.
-    const titles = flat(blocks)
-      .filter(isTitle)
-      .map(
-        (b, i) =>
-          ({
-            ...b,
-            align: 'center',
-            color: undefined,
-            pad: `${i ? 8 : 24}px 24px 0`,
-          }) as MailBlock,
-      );
-    const hero: MailBlock = {
-      t: 'panel',
-      bg: readable ? 'panel' : 'paper',
-      pad: '0',
-      blocks: [
-        ...titles,
-        { t: 'rule', color: readable ? 'onPanel' : 'accent', w: 56, pad: '22px 0' },
-      ],
-    };
-    let placed = false;
-    const swap = (list: MailBlock[]): MailBlock[] =>
-      list.flatMap((b): MailBlock[] => {
-        const holdsPhoto = flat([b]).some((x) => x.t === 'photo');
-        if (!holdsPhoto) return walk([b], (x) => (isTitle(x) ? [] : [x]));
-        // Un cadre qui contient aussi le message reste en place : on descend dedans.
-        if (b.t === 'panel' && flat(b.blocks).some((x) => x.t === 'message'))
-          return [{ ...b, blocks: swap(b.blocks) }];
-        placed = true;
-        const rest = walk([b], (x) => (x.t === 'photo' || isTitle(x) ? [] : [x]));
-        return [hero, ...(b.t === 'row' || b.t === 'panel' ? flat(rest) : [])];
-      });
-    blocks = swap(blocks);
-    if (!placed) blocks = [hero, ...blocks];
-  }
+  let blocks: MailBlock[] = DIRECTIONS[direction][has.photo ? 'photo' : 'bare'];
 
   if (has.lines && !flat(blocks).some((b) => b.t === 'list')) {
     const list: MailBlock = { t: 'list', pad: '12px 32px 4px' };
@@ -320,17 +301,20 @@ export type Draft =
   | { ok: false; problems: string[] }
   | { ok: true; snapshot: HouseSnapshot; photo?: Photo; suggestedMessage: string };
 
-/** Le brouillon d'une communication. La photo choisie reste à part, comme aujourd'hui. */
+/**
+ * Le brouillon d'une communication. La photo choisie reste à part, comme aujourd'hui. Sans `sendAt`,
+ * rien n'est dit périmé : un brouillon se garde, le départ est contrôlé à l'envoi.
+ */
 export function composeDraft(
   profile: HouseProfile,
   communication: Communication,
-  { sendAt }: { sendAt: Date },
+  { sendAt }: { sendAt?: Date } = {},
 ): Draft {
   const { occasion, subjectKey, once } = communication;
   const hours = occasion === 'presentation' ? usable(profile.info.hours) : undefined;
   const facts = { ...communication.facts, ...(hours && { lines: hours }) };
   const problems = factProblems(occasion, facts);
-  if (isOver(occasion, facts, sendAt, profile.timezone))
+  if (sendAt && isOver(occasion, facts, sendAt, profile.timezone))
     problems.push('ce qui est annoncé est déjà passé');
   if (problems.length) return { ok: false, problems };
 
@@ -346,6 +330,7 @@ export function composeDraft(
     formule: 'Notre formule',
     habitues: `Des nouvelles de ${identity.name}`.slice(0, 120),
   };
+  const direction = preferences.direction ?? profile.directions[0]!;
   const shown = (r: HouseProfile['logo']) => (r && r.rights !== 'refused' ? r.dataUrl : undefined);
   const logo = shown(profile.logo);
   const ornament = preferences.lighter ? undefined : shown(profile.ornament);
@@ -364,9 +349,8 @@ export function composeDraft(
     ...(facts.date && { day: weekday(facts.date) }),
     identity,
     recipe: adaptComposition(
-      profile.composition,
+      direction,
       { photo: !!photo, lines: !!(facts.lines?.length || facts.commitments?.length) },
-      identity,
       preferences,
     ),
     facts,
@@ -379,10 +363,63 @@ export function composeDraft(
       identityVersion: profile.identityVersion,
       menuVersion: profile.menuVersion,
       decisions: activeDecisions(profile).map((d) => d.id),
+      direction,
+      // Gardé pour rouvrir le brouillon, ou changer sa photo, avec les mêmes choix.
+      ...(Object.keys(preferences).length && { taste: preferences }),
       ...(photo && { photoId: photo.id }),
     },
   };
-  return { ok: true, snapshot, photo, suggestedMessage: suggestedMessage(profile, occasion) };
+  return {
+    ok: true,
+    snapshot,
+    photo,
+    suggestedMessage: suggestedMessage(profile, communication, preferences),
+  };
+}
+
+export type Announcement = {
+  dish: string;
+  description?: string;
+  date: string;
+  meal: 'midi' | 'soir';
+  price?: number;
+  /** Une photo de ce plat accompagne l'annonce. */
+  photo: boolean;
+  /** Le logo en PNG `data:`, préparé par le navigateur. */
+  logo?: string;
+  once?: Preferences;
+};
+
+/** « Annoncer un plat » : le même brouillon à l'écran et sur le serveur. */
+export function composeAnnouncement(profile: HouseProfile, input: Announcement): Draft {
+  const { dish, description, date, meal, price, photo, logo, once } = input;
+  const subject = dish.slice(0, 120);
+  return composeDraft(
+    {
+      ...profile,
+      logo: logo ? { dataUrl: logo, source: 'restaurateur', rights: 'approved' } : undefined,
+      photos: photo
+        ? [
+            {
+              id: 'campaign',
+              houseId: profile.houseId,
+              kind: 'dish',
+              subjects: [subject],
+              rights: 'approved',
+              width: 1200,
+              menuVersion: profile.menuVersion,
+            },
+          ]
+        : [],
+    },
+    {
+      occasion: 'plat',
+      subjectKey: subject,
+      description,
+      facts: { subject, date, meal, ...(price !== undefined && { price }) },
+      once,
+    },
+  );
 }
 
 export type Correction = {
@@ -390,6 +427,12 @@ export type Correction = {
   /** Une préférence applicable tout de suite, ou une ressource à demander au restaurateur. */
   apply: Preferences | 'photo' | 'menu' | 'identity';
 };
+
+/** « Ça ne nous ressemble pas » : la composition qui suit celle affichée. */
+export function nextDirection(profile: HouseProfile, shown: DirectionId): DirectionId {
+  const { directions } = profile;
+  return directions[(directions.indexOf(shown) + 1) % directions.length]!;
+}
 
 /** Les réponses à proposer, la plus probable d'abord, d'après ce qui est affiché. */
 export function suggestCorrections(snapshot: HouseSnapshot): Correction[] {

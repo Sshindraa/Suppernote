@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FeatureLockCard } from '@/components/FeatureLockCard';
 import { useApi } from '@/lib/api';
-import { featureLockFromError } from '@/lib/api-error';
+import { ApiError, featureLockFromError } from '@/lib/api-error';
 import type { MarketingChannel, Meal } from './campaign';
 
 type Group = {
@@ -31,6 +31,8 @@ type Decisions = {
   org?: string;
   choices: Record<string, { on: boolean; label: string }>;
   removed: Record<string, string>;
+  /** Public d'un brouillon repris : un client devenu éligible depuis ne s'ajoute pas tout seul. */
+  only?: Set<string>;
 };
 
 const NONE: Decisions = { choices: {}, removed: {} };
@@ -71,7 +73,8 @@ export function useSelection({ goal, target, segmentId, channel, sendAt, active 
   }>();
   const [decisions, setDecisions] = useState<Decisions>(NONE);
   // Les noms retirés d'un établissement ne s'affichent jamais dans un autre.
-  const { choices, removed } = decisions.org === orgId ? decisions : NONE;
+  const { choices, removed, only } = decisions.org === orgId ? decisions : NONE;
+  const isOut = (id: string) => id in removed || (!!only && !only.has(id));
   const decide = (change: (old: Decisions) => Partial<Decisions>) =>
     setDecisions((old) => {
       const mine = old.org === orgId ? old : NONE;
@@ -116,7 +119,7 @@ export function useSelection({ goal, target, segmentId, channel, sendAt, active 
     preview?.groups
       .filter(isOn)
       .flatMap((group) => group.ids)
-      .filter((id) => !(id in removed)) ?? [];
+      .filter((id) => !isOut(id)) ?? [];
   const ids = idsOf(data);
   const previous = result?.before && data ? new Set(idsOf(result.before)) : null;
   const now = new Set(ids);
@@ -139,6 +142,16 @@ export function useSelection({ goal, target, segmentId, channel, sendAt, active 
     lapsed,
     removed,
     isOn,
+    isOut,
+    /** Clients proposés que le brouillon repris ne contenait pas. */
+    newcomers:
+      only && data
+        ? data.groups
+            .filter(isOn)
+            .flatMap((group) => group.ids)
+            .filter((id) => !only.has(id)).length
+        : 0,
+    keepOnly: (ids?: string[]) => decide(() => ({ only: ids && new Set(ids) })),
     edited: Object.keys(choices).length > 0 || Object.keys(removed).length > 0,
     error: result?.error,
     failed: !!result?.error,
@@ -159,9 +172,11 @@ export function useSelection({ goal, target, segmentId, channel, sendAt, active 
     togglePerson: (person: Person) =>
       decide((old) => {
         const next = { ...old.removed };
-        if (person.id in next) delete next[person.id];
+        const out = person.id in next || (!!old.only && !old.only.has(person.id));
+        if (out) delete next[person.id];
         else next[person.id] = person.name || 'Sans nom';
-        return { removed: next };
+        const kept = out && old.only ? new Set(old.only).add(person.id) : old.only;
+        return { removed: next, only: kept };
       }),
     retry: () => setAttempt((value) => value + 1),
   };
@@ -198,7 +213,7 @@ export function SelectionNotices({ selection }: { selection: State }) {
 }
 
 function Row({ person, selection }: { person: Person; selection: State }) {
-  const removed = person.id in selection.removed;
+  const removed = selection.isOut(person.id);
   const name = person.name || 'Sans nom';
   return (
     <li className="flex items-center gap-2 py-2">
@@ -312,7 +327,7 @@ function Lists({ selection }: { selection: State }) {
         <People key={search} selection={selection} search={search} />
       ) : (
         data.groups.map((group) => {
-          const out = group.ids.filter((id) => id in removed).length;
+          const out = group.ids.filter(selection.isOut).length;
           return (
             <div key={group.key} className="rounded-xl border border-border p-3">
               <label className="flex min-h-11 cursor-pointer items-center gap-3">
@@ -398,7 +413,11 @@ export function Selection({
     return (
       <div role="alert" className="space-y-2">
         <p className="text-sm text-muted-foreground">
-          Impossible de préparer les destinataires pour le moment.
+          {error instanceof ApiError && error.status === 429
+            ? 'Trop de demandes en peu de temps. Patientez une minute, puis réessayez.'
+            : error instanceof ApiError && error.status === 403
+              ? 'Votre accès ne permet pas de préparer des invitations.'
+              : 'Impossible de préparer les destinataires pour le moment.'}
           {selection.edited && ' Vos choix sont conservés.'}
         </p>
         <Button variant="outline" onClick={selection.retry}>

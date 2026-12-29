@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataFetchError } from '@/components/DataFetchError';
@@ -13,12 +13,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError } from '@/lib/api-error';
 import { parisToday } from '@/lib/paris-date';
+import { toZonedInput } from '@/lib/zoned-time';
 import { cn } from '@/lib/utils';
 import { houseMail, type ConnectDesign } from '@suppernote/shared';
 import { Recipients, useAudience } from '../campaigns/new/Audience';
 import {
   messageProblem,
   NO_FLOOR_PLAN,
+  readable,
   serialize,
   withOptOut,
   type Meal,
@@ -37,9 +39,63 @@ import {
   type Dish,
   type Shot,
 } from './announce';
-import { MailPreview } from './MailPreview';
+import { EmailPreview } from '../atelier/Creation';
 import { DishPhoto } from './DishPhoto';
 import { useSender } from './useSender';
+
+type Meta = { id: string; updatedAt: string };
+
+/** Ce qui se reprend après une fermeture : des choix et du texte, jamais la liste des clients. */
+type Work = {
+  dish: string;
+  date: string;
+  meal: Meal;
+  groupId: string;
+  subject?: string;
+  body?: string;
+  draft?: Meta;
+};
+
+type Saved = {
+  id: string;
+  status: string;
+  subject: string | null;
+  bodyTemplate: string;
+  targetServiceStart: string | null;
+  updatedAt: string;
+  photo: string | null;
+  house: { headline?: string } | null;
+  segmentId: string | null;
+  recipients: string[];
+};
+
+const workKey = (orgId: string) => `suppernote.annonce.${orgId}`;
+
+function readWork(orgId: string): Work | undefined {
+  try {
+    return JSON.parse(window.localStorage.getItem(workKey(orgId)) ?? 'null') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Sans stockage (navigation privée, quota), le travail vit le temps de la page. */
+function writeWork(orgId: string, work?: Work) {
+  try {
+    if (work) window.localStorage.setItem(workKey(orgId), JSON.stringify(work));
+    else window.localStorage.removeItem(workKey(orgId));
+  } catch {
+    // Rien à faire : l'enregistrement en brouillon reste possible.
+  }
+}
+
+const parisParts = (at: string) => {
+  const local = toZonedInput(new Date(at), 'Europe/Paris');
+  return {
+    date: local.slice(0, 10),
+    meal: (Number(local.slice(11, 13)) < 16 ? 'midi' : 'soir') as Meal,
+  };
+};
 
 const TOO_LATE =
   'Les e-mails partent entre 8 h et 20 h : au prochain départ, ce service sera passé. Choisissez une autre date.';
@@ -55,6 +111,34 @@ function Announce() {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState('');
+  // `null` : annonce neuve. `undefined` : le brouillon demandé n'est pas encore lu.
+  const [draft, setDraft] = useState<Saved | null>();
+  const [work, setWork] = useState<Work>();
+
+  useEffect(() => {
+    if (!orgId) return;
+    let current = true;
+    const kept = readWork(orgId);
+    const id = new URLSearchParams(window.location.search).get('id');
+    if (!id) {
+      setDraft(null);
+      setWork(kept);
+      return;
+    }
+    get<{ data: Saved }>(`marketing/recipients/draft/${encodeURIComponent(id)}`)
+      .then(({ data }) => {
+        if (!current) return;
+        // Des retouches faites ici et pas encore enregistrées valent sur la version lue.
+        setWork(
+          kept?.draft?.id === id && kept.draft.updatedAt === data.updatedAt ? kept : undefined,
+        );
+        setDraft(data);
+      })
+      .catch(() => current && setFailed(true));
+    return () => {
+      current = false;
+    };
+  }, [get, orgId, attempt]);
 
   useEffect(() => {
     if (!orgId) return;
@@ -68,7 +152,14 @@ function Announce() {
   }, [get, orgId, attempt]);
 
   const dishes = useMemo(() => publishedDishes(design), [design]);
-  const dish = dishes.find((item) => item.key === selected);
+  const wanted = work?.dish ?? draft?.house?.headline;
+  const found = dishes.find((item) => item.name.slice(0, 120) === wanted);
+  // Le plat d'un brouillon peut avoir quitté la carte : son texte et son titre restent.
+  const removedDish: Dish | undefined =
+    wanted && !found
+      ? { key: 'saved', category: '', name: wanted, description: '', price: null, image: '' }
+      : undefined;
+  const dish = dishes.find((item) => item.key === selected) ?? found ?? removedDish;
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 pb-8">
@@ -88,7 +179,7 @@ function Announce() {
             setAttempt((value) => value + 1);
           }}
         />
-      ) : design === undefined ? (
+      ) : design === undefined || draft === undefined ? (
         <Skeleton className="h-40 w-full" role="status" aria-label="Lecture de votre carte" />
       ) : !design || !dishes.length ? (
         <div className="space-y-3">
@@ -98,7 +189,18 @@ function Announce() {
           </Button>
         </div>
       ) : (
-        <Composer design={design} dishes={dishes} dish={dish} onSelect={setSelected} />
+        <Composer
+          design={design}
+          dishes={dishes}
+          dish={dish}
+          saved={draft ?? undefined}
+          work={work}
+          onSelect={setSelected}
+          onReset={() => {
+            writeWork(orgId!);
+            window.location.assign('/dashboard/marketing/announce');
+          }}
+        />
       )}
     </div>
   );
@@ -110,31 +212,55 @@ function Composer({
   design,
   dishes,
   dish,
+  saved,
+  work,
   onSelect,
+  onReset,
 }: {
   design: ConnectDesign;
   dishes: Dish[];
   dish?: Dish;
+  saved?: Saved;
+  work?: Work;
   onSelect: (key: string) => void;
+  onReset: () => void;
 }) {
-  const { get, post } = useApi();
+  const { get, post, put, orgId } = useApi();
+  const stored = saved?.targetServiceStart ? parisParts(saved.targetServiceStart) : undefined;
   // Le premier service encore annonçable : après 20 h, les e-mails ne partent que demain.
-  const [date, setDate] = useState(() => nextSendSlot()?.date ?? parisToday());
-  const [meal, setMeal] = useState<Meal>('soir');
-  const [groupId, setGroupId] = useState('');
-  const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>({});
+  const [date, setDate] = useState(
+    () => work?.date ?? stored?.date ?? nextSendSlot()?.date ?? parisToday(),
+  );
+  const [meal, setMeal] = useState<Meal>(work?.meal ?? stored?.meal ?? 'soir');
+  const [groupId, setGroupId] = useState(work?.groupId ?? saved?.segmentId ?? '');
+  const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>(() => {
+    const subject = work?.subject ?? (saved?.subject ? readable(saved.subject) : undefined);
+    const body = work?.body ?? (saved ? readable(saved.bodyTemplate).trim() : undefined);
+    return dish && (subject !== undefined || body !== undefined)
+      ? { [`${dish.name}|${date}|${meal}`]: { subject, body } }
+      : {};
+  });
   // Par plat : une chaîne vide dit « sans photo », l'absence laisse celle de la carte.
-  const [photos, setPhotos] = useState<Record<string, string>>({});
+  const [photos, setPhotos] = useState<Record<string, string>>(
+    saved && !saved.photo && dish ? { [dish.name]: '' } : {},
+  );
   // La photo du gérant passe devant celle de la carte et le suit d'un plat à l'autre.
-  const [shot, setShot] = useState<Shot>();
+  const [shot, setShot] = useState<Shot | undefined>(
+    saved?.photo ? { original: saved.photo, advice: '' } : undefined,
+  );
   const [original, setOriginal] = useState(false);
   const [reading, setReading] = useState(false);
   // `slot` : départ différé à 8 h, fixé au moment du toucher ; `null`, l'e-mail part maintenant.
   const [confirming, setConfirming] = useState<{ slot: SendSlot }>();
   const [sending, setSending] = useState(false);
-  const [created, setCreated] = useState<{ id: string; prepared: boolean }>();
+  const [created, setCreated] = useState<(Meta & { prepared: boolean }) | undefined>(() => {
+    const meta = saved ? { id: saved.id, updatedAt: saved.updatedAt } : work?.draft;
+    return meta && { ...meta, prepared: false };
+  });
   const [sent, setSent] = useState<{ slot: SendSlot }>();
   const [draftSaved, setDraftSaved] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState<unknown>();
   const [sendsOff, setSendsOff] = useState(false);
   useEffect(() => {
@@ -145,7 +271,8 @@ function Composer({
   }, [get]);
 
   const audience = useAudience({
-    goal: 'menu',
+    // Aucun groupe présélectionné : la proposition vient du moteur, pas d'un groupe par défaut.
+    goal: 'custom',
     date,
     meal,
     channel: 'EMAIL',
@@ -156,34 +283,62 @@ function Composer({
 
   const validDate = !!date && date >= parisToday();
   const slot = nextSendSlot();
-  // Les mêmes règles et le même tri que « Nouvelle campagne », jugés à l'heure du départ.
+  // Sans choix du gérant, Suppernote propose le public ; un groupe choisi n'est jamais élargi.
   const selection = useSelection({
-    goal: 'group',
+    goal: groupId ? 'group' : 'occasion',
     target: validDate ? { date, service: meal } : null,
-    segmentId: audience.segment?.id,
+    segmentId: groupId || undefined,
     channel: 'EMAIL',
     sendAt: slot?.at.toISOString() ?? null,
     active: !!dish && validDate,
   });
+  const restored = useRef(false);
+  const { keepOnly, data: proposed } = selection;
+  useEffect(() => {
+    if (restored.current || !proposed || !saved?.recipients.length) return;
+    restored.current = true;
+    keepOnly(saved.recipients);
+  }, [proposed, saved, keepOnly]);
   // Le texte suit le plat et le service : une retouche ne vaut que pour ceux qu'elle cite.
-  const draftKey = `${dish?.key}|${date}|${meal}`;
+  const draftKey = `${dish?.name}|${date}|${meal}`;
   const proposal = dish && validDate ? invitation(dish, date, meal) : { subject: '', body: '' };
   const subject = edits[draftKey]?.subject ?? proposal.subject;
   const body = edits[draftKey]?.body ?? proposal.body;
+  const earlier = edits[draftKey]
+    ? undefined
+    : Object.entries(edits).find(([key]) => key.startsWith(`${dish?.name}|`))?.[1];
   const photo = shot
     ? (!original && shot.corrected) || shot.original
     : dish
-      ? photos[dish.key]
+      ? photos[dish.name]
       : undefined;
   const state = useServiceCheck(date, meal, validDate);
   // Sans plan de salle, le serveur retient une invitation qui porte un lien de réservation.
   const closed =
     state !== NO_FLOOR_PLAN || serialize(body).includes('{{reservationLink}}') ? state : '';
-  const update = (patch: { subject?: string; body?: string }) =>
+  const update = (patch: { subject?: string; body?: string }) => {
+    setTouched(true);
     setEdits((all) => ({ ...all, [draftKey]: { ...all[draftKey], ...patch } }));
+  };
+
+  const dishName = dish?.name.slice(0, 120);
+  const own = edits[draftKey];
+  const draftId = created?.id;
+  const draftVersion = created?.updatedAt;
+  useEffect(() => {
+    if (!orgId || !dishName || !touched) return;
+    writeWork(orgId, {
+      dish: dishName,
+      date,
+      meal,
+      groupId,
+      ...own,
+      ...(draftId && { draft: { id: draftId, updatedAt: draftVersion! } }),
+    });
+  }, [orgId, dishName, date, meal, groupId, own, draftId, draftVersion, touched]);
 
   const cardImage = dish?.image;
-  const dishKey = dish?.key;
+  const dishKey = dish?.name;
   useEffect(() => {
     if (!dishKey || !cardImage) return;
     let current = true;
@@ -212,10 +367,15 @@ function Composer({
   }, [design.logo]);
 
   const restaurant = useSender(design.title);
-  const house =
-    dish && validDate
-      ? houseMail(design, dish.name.slice(0, 120), dayLabel(date).split(' ')[0].toLowerCase())
-      : undefined;
+  const house = houseMail(
+    design,
+    dish ? dish.name.slice(0, 120) : 'Votre plat',
+    validDate ? dayLabel(date).split(' ')[0].toLowerCase() : '',
+  );
+  const mail = previewHtml(house, body, restaurant, {
+    photoSrc: photo || undefined,
+    logoSrc: logo || undefined,
+  });
 
   const { count } = selection;
   // Au départ différé, le service annoncé doit être encore à venir.
@@ -227,23 +387,29 @@ function Composer({
       ? 'Choisissez une date à partir d’aujourd’hui.'
       : (closed !== NO_FLOOR_PLAN && closed) || (tooLate(slot) ? TOO_LATE : '');
   const contentProblem = dish && validDate ? messageProblem(body, serialize(subject), 'EMAIL') : '';
-  const problem = !dish
-    ? ''
-    : sendsOff
-      ? 'Envois désactivés : aucun message ne part pour l’instant.'
-      : dateProblem ||
-        closed ||
-        contentProblem ||
-        audience.problem ||
-        (selection.data && !count ? 'Aucun client à inviter dans ce groupe.' : '');
+  // Ce qui empêche de garder le travail, puis ce qui empêche seulement de l'envoyer.
+  const saveProblem = !dish
+    ? 'Choisissez un plat.'
+    : contentProblem || (!validDate ? 'Choisissez une date.' : '');
+  const sendProblem = sendsOff
+    ? 'Envois désactivés : aucun message ne part pour l’instant.'
+    : dateProblem ||
+      closed ||
+      (groupId ? audience.problem : '') ||
+      (selection.data && !count ? 'Personne à inviter pour ce service.' : '');
+  const price = dish?.price;
+  const oldPrice =
+    price &&
+    /\d[\d\u00a0 ,]*€/.test(body) &&
+    !body
+      .replaceAll('\u00a0', ' ')
+      .includes(price.replaceAll('\u00a0', ' ').replaceAll('\u202f', ' '));
   const lock = featureLockFromError(error);
 
   /** Enregistre l'annonce une seule fois ; rien ne part. */
   async function save(item: Dish) {
-    if (created) return created;
-    const { data } = await post<{
-      data: { id: string; dropped?: number };
-    }>('marketing/recipients/draft', {
+    if (created?.prepared) return created;
+    const content = {
       ...selection.request,
       recipients: selection.ids,
       name: `Annonce · ${item.name}`.slice(0, 100),
@@ -252,7 +418,14 @@ function Composer({
       bodyTemplate: withOptOut(body, 'EMAIL'),
       ...(photo ? { photo } : {}),
       house: { ...house, ...(logo ? { logo } : {}) },
-    });
+    };
+    type Answer = { data: { id: string; updatedAt: string; dropped?: number } };
+    const { data } = created
+      ? await put<Answer>(`marketing/recipients/draft/${encodeURIComponent(created.id)}`, {
+          ...content,
+          expectedUpdatedAt: created.updatedAt,
+        })
+      : await post<Answer>('marketing/recipients/draft', content);
     if (data.dropped) {
       toast.info(
         data.dropped > 1
@@ -260,8 +433,11 @@ function Composer({
           : 'Un client a été écarté depuis l’aperçu (réservation ou invitation).',
       );
     }
-    const campaign = { id: data.id, prepared: false };
+    const campaign = { id: data.id, updatedAt: data.updatedAt, prepared: false };
     setCreated(campaign);
+    setTouched(false);
+    writeWork(orgId!);
+    window.history.replaceState(null, '', `?id=${encodeURIComponent(data.id)}`);
     return campaign;
   }
 
@@ -296,6 +472,7 @@ function Composer({
       } else {
         await post(`marketing/campaigns/${campaign.id}/send`);
       }
+      writeWork(orgId!);
       setSent({ slot: at });
     } catch (err) {
       // Déjà parti : la réponse précédente s'était perdue.
@@ -316,11 +493,16 @@ function Composer({
           Brouillon enregistré
         </h2>
         <p>Rien n’a été envoyé. Vous le retrouvez dans vos campagnes.</p>
-        <Button asChild>
-          <Link href={`/dashboard/marketing?campaign=${encodeURIComponent(created.id)}`}>
-            Voir dans vos campagnes
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button asChild>
+            <Link href={`/dashboard/marketing?campaign=${encodeURIComponent(created.id)}`}>
+              Voir dans vos campagnes
+            </Link>
+          </Button>
+          <Button variant="ghost" onClick={() => setDraftSaved(false)}>
+            Continuer à modifier
+          </Button>
+        </div>
       </section>
     );
   }
@@ -349,127 +531,270 @@ function Composer({
   }
 
   const categories = [...new Set(dishes.map((item) => item.category))];
-  return (
-    // Sur téléphone l'aperçu précède le bouton d'envoi ; sur grand écran il reste à droite.
-    <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr]">
-      <div className="min-w-0">
-        {/* Une annonce enregistrée ne change plus : on la renvoie telle quelle. */}
-        <fieldset disabled={sending || !!created} className="min-w-0 space-y-8">
-          {/* La photo d'abord : sur téléphone, on part de l'assiette qu'on a devant soi. */}
-          <DishPhoto
-            photo={photo || undefined}
-            shot={shot}
-            original={original}
-            reading={reading}
-            onReading={setReading}
-            onShot={(next) => {
-              setShot(next);
-              setOriginal(false);
-            }}
-            onOriginal={setOriginal}
-            onRemove={() => {
-              setShot(undefined);
-              if (dish) setPhotos((all) => ({ ...all, [dish.key]: '' }));
-            }}
-          />
+  const serviceLabel = validDate
+    ? `${dayLabel(date)} · ${meal === 'midi' ? 'Midi' : 'Soir'}`
+    : 'Choisir le service';
+  const audienceLabel = !selection.data
+    ? selection.failed
+      ? 'Destinataires non vérifiés'
+      : 'Recherche des destinataires…'
+    : `${count} ${count > 1 ? 'clients' : 'client'}`;
+  const groups = selection.data?.groups.filter(selection.isOn).filter((group) => group.ids.length);
+  const solicited = selection.data?.excluded.find((item) => item.key === 'SOLICITED')?.count ?? 0;
+  const audienceDetail = !selection.data
+    ? ''
+    : count
+      ? [
+          groups?.map((group) => group.label).join(', '),
+          solicited ? `${solicited} déjà invités récemment` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : selection.data.advice.message;
+  const canSend = !!dish && !sendProblem && !saveProblem && selection.ready && !reading && !lock;
+  // Un brouillon garde aussi un travail sans public ; il lui faut seulement l'avoir vérifié.
+  const canSave = !saveProblem && !!selection.data && !reading && !sending && !lock;
 
-          <div className="space-y-3">
-            <h2 className="text-lg font-semibold">Quel plat ?</h2>
-            {categories.map((category) => (
-              <div key={category} className="space-y-2">
-                <h3 className="text-sm font-medium text-muted-foreground">{category}</h3>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {dishes
-                    .filter((item) => item.category === category)
-                    .map((item) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        aria-pressed={dish?.key === item.key}
-                        onClick={() => onSelect(item.key)}
-                        className={cn(
-                          'flex min-h-12 items-center justify-between gap-3 rounded-xl border p-3 text-left text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          dish?.key === item.key
-                            ? 'border-foreground bg-muted/60'
-                            : 'border-border bg-card hover:border-foreground/50',
-                        )}
-                      >
-                        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
-                          {item.name}
-                        </span>
-                        {item.price && (
-                          <span className="shrink-0 tabular-nums text-muted-foreground">
-                            {item.price}
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                </div>
-              </div>
-            ))}
+  const picker = (
+    <div className="space-y-3">
+      <h2 className="text-lg font-semibold">Quel plat ?</h2>
+      {categories.map((category) => (
+        <div key={category} className="space-y-2">
+          <h3 className="text-sm font-medium text-muted-foreground">{category}</h3>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {dishes
+              .filter((item) => item.category === category)
+              .map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  aria-pressed={dish?.key === item.key}
+                  onClick={() => {
+                    setTouched(true);
+                    setPicking(false);
+                    onSelect(item.key);
+                  }}
+                  className={cn(
+                    'flex min-h-12 items-center justify-between gap-3 rounded-xl border p-3 text-left text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    dish?.key === item.key
+                      ? 'border-foreground bg-muted/60'
+                      : 'border-border bg-card hover:border-foreground/50',
+                  )}
+                >
+                  <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{item.name}</span>
+                  {item.price && (
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                      {item.price}
+                    </span>
+                  )}
+                </button>
+              ))}
           </div>
+        </div>
+      ))}
+    </div>
+  );
 
-          <ServicePicker
-            min={parisToday()}
-            value={{ date, service: meal }}
-            onChange={(next) => {
-              setDate(next.date);
-              setMeal(next.service);
-            }}
-          />
+  const photoSection = (
+    <Section title="Photo" value={photo ? 'Photo ajoutée' : 'Facultative'}>
+      <DishPhoto
+        photo={photo || undefined}
+        shot={shot}
+        original={original}
+        reading={reading}
+        onReading={setReading}
+        onShot={(next) => {
+          setTouched(true);
+          setShot(next);
+          setOriginal(false);
+        }}
+        onOriginal={setOriginal}
+        onRemove={() => {
+          setTouched(true);
+          setShot(undefined);
+          if (dish) setPhotos((all) => ({ ...all, [dish.name]: '' }));
+        }}
+      />
+    </Section>
+  );
 
-          {dateProblem && (
-            <p role="status" className="!mt-3 text-sm font-medium text-destructive">
-              {dateProblem}
-            </p>
-          )}
+  const preview = (
+    <aside aria-label="Exemple de message" className="min-w-0 space-y-2">
+      {dish && (
+        <p className="text-sm font-semibold [overflow-wrap:anywhere]">
+          {subject || 'Objet de votre e-mail'}
+        </p>
+      )}
+      <EmailPreview
+        html={mail}
+        paper={house.paper}
+        name={dish?.name ?? 'Votre annonce'}
+        recipient={null}
+        className="h-52 sm:h-72 lg:h-[clamp(24rem,calc(100vh-18rem),44rem)]"
+      />
+    </aside>
+  );
 
-          {dish && validDate && (
-            <>
-              <div className="space-y-3">
-                <h2 className="text-lg font-semibold">Votre annonce</h2>
-                {!dish.price && (
-                  <p className="text-sm text-muted-foreground">
-                    La carte ne dit pas ce que couvre le prix : ajoutez-le au message si vous le
-                    souhaitez.
-                  </p>
-                )}
-                <MessageEditor
-                  channel="EMAIL"
-                  subject={subject}
-                  body={body}
-                  setSubject={(value) => update({ subject: value })}
-                  setBody={(value) => update({ body: value })}
-                />
-              </div>
+  return (
+    <div className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <fieldset
+        disabled={sending || !!created?.prepared}
+        className="order-1 min-w-0 space-y-3 lg:col-start-1"
+      >
+        {work && !saved && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Votre annonce en cours est reprise.{' '}
+            <Button type="button" variant="link" className="h-auto min-h-11 px-0" onClick={onReset}>
+              Recommencer
+            </Button>
+          </p>
+        )}
+        {!dish || picking ? (
+          <>
+            {picker}
+            {/* On peut aussi partir de l'assiette qu'on a devant soi. */}
+            {!dish && photoSection}
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 text-left transition-all duration-200 hover:border-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
+              {dish.name}
+              {dish.price && (
+                <span className="ml-2 whitespace-nowrap font-normal text-muted-foreground">
+                  {dish.price}
+                </span>
+              )}
+            </span>
+            <span className="shrink-0 text-sm text-muted-foreground">Changer</span>
+          </button>
+        )}
+        {dish?.key === 'saved' && (
+          <p role="status" className="text-sm font-medium">
+            Ce plat n’est plus à votre carte. Vérifiez le message ou choisissez-en un autre.
+          </p>
+        )}
+        {oldPrice && (
+          <p role="status" className="text-sm font-medium">
+            Votre carte indique maintenant {price}. Vérifiez le montant dans le message.
+          </p>
+        )}
+        {dish && (
+          <>
+            <Section title="Service" value={serviceLabel} open={!validDate || !!dateProblem}>
+              <ServicePicker
+                min={parisToday()}
+                value={{ date, service: meal }}
+                onChange={(next) => {
+                  setTouched(true);
+                  setDate(next.date);
+                  setMeal(next.service);
+                }}
+              />
+            </Section>
+            {dateProblem && (
+              <p role="status" className="text-sm font-medium text-destructive">
+                {dateProblem}
+              </p>
+            )}
+          </>
+        )}
+      </fieldset>
 
-              <div className="space-y-3">
-                <h2 className="text-lg font-semibold">À qui ?</h2>
-                <Recipients audience={audience} fill={false} onSelect={setGroupId} />
-                <Selection selection={selection} />
-              </div>
-            </>
-          )}
-        </fieldset>
+      {/* Sur téléphone l'aperçu suit le plat et le service ; sur grand écran il reste à droite. */}
+      <div
+        className={cn(
+          'order-2 min-w-0 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-3 lg:row-start-1',
+          !dish && 'hidden lg:block',
+        )}
+      >
+        {preview}
       </div>
 
-      {house && (
-        <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-          <MailPreview
-            subject={subject}
-            html={previewHtml(house, body, restaurant, {
-              photoSrc: photo || undefined,
-              logoSrc: logo || undefined,
-            })}
-          />
-        </div>
+      {dish && validDate && (
+        <fieldset
+          disabled={sending || !!created?.prepared}
+          className="order-3 min-w-0 space-y-3 lg:col-start-1"
+        >
+          <Section title="Message" value="Modifier le texte" open={!!contentProblem}>
+            {!dish.price && dish.key !== 'saved' && (
+              <p className="text-sm text-muted-foreground">
+                La carte ne dit pas ce que couvre le prix : ajoutez-le au message si vous le
+                souhaitez.
+              </p>
+            )}
+            {earlier && (
+              <Button type="button" variant="outline" onClick={() => update(earlier)}>
+                Reprendre mon texte précédent
+              </Button>
+            )}
+            <MessageEditor
+              channel="EMAIL"
+              subject={subject}
+              body={body}
+              setSubject={(value) => update({ subject: value })}
+              setBody={(value) => update({ body: value })}
+            />
+          </Section>
+          {photoSection}
+          <Section title="Destinataires" value={audienceLabel} detail={audienceDetail}>
+            <Selection selection={selection} />
+            {selection.newcomers > 0 && (
+              <p role="status" className="text-sm text-muted-foreground">
+                {selection.newcomers > 1
+                  ? `${selection.newcomers} autres clients peuvent maintenant la recevoir.`
+                  : 'Un autre client peut maintenant la recevoir.'}{' '}
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto min-h-11 px-0"
+                  onClick={() => selection.keepOnly()}
+                >
+                  Les ajouter
+                </Button>
+              </p>
+            )}
+            <details className="text-sm">
+              <summary className="min-h-11 cursor-pointer py-3 font-medium">
+                Choisir un groupe moi-même
+              </summary>
+              <div className="space-y-2">
+                {groupId && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setTouched(true);
+                      selection.keepOnly();
+                      setGroupId('');
+                    }}
+                  >
+                    Revenir à la proposition de Suppernote
+                  </Button>
+                )}
+                <Recipients
+                  audience={audience}
+                  fill={false}
+                  onSelect={(id) => {
+                    setTouched(true);
+                    selection.keepOnly();
+                    setGroupId(id);
+                  }}
+                />
+              </div>
+            </details>
+          </Section>
+        </fieldset>
       )}
 
       {dish && (
-        <div className="min-w-0 space-y-3 border-t border-border pt-4 xl:col-start-1">
-          {problem && problem !== audience.problem && problem !== dateProblem && (
+        <div className="order-4 min-w-0 space-y-3 lg:col-start-1">
+          {(saveProblem || (sendProblem && sendProblem !== dateProblem)) && (
             <p role="status" className="text-sm text-muted-foreground">
-              {problem}
+              {saveProblem || sendProblem}
             </p>
           )}
           {lock ? (
@@ -483,31 +808,33 @@ function Composer({
               </p>
             )
           )}
-          {slot && !problem && (
+          {slot && !sendProblem && !saveProblem && (
             <p role="status" className="text-sm text-muted-foreground">
               Les e-mails partent entre 8 h et 20 h. Cette annonce partira {slot.label}.
             </p>
           )}
+          {/* Une seule action principale : envoyer quand c'est possible, sinon garder. */}
           <div className="flex flex-wrap items-center gap-3">
-            <Button
-              size="lg"
-              className="rounded-full px-5"
-              disabled={!!problem || !selection.ready || reading || sending || !!lock}
-              onClick={() => setConfirming({ slot: nextSendSlot() })}
-            >
-              {sending && <Loader2 className="animate-spin" />}
-              {slot ? `Programmer ${slot.label}` : 'Envoyer l’annonce'}
-            </Button>
-            {!created && (
+            {canSend && (
               <Button
                 size="lg"
-                variant="outline"
                 className="rounded-full px-5"
-                disabled={
-                  !validDate || !!contentProblem || !selection.ready || reading || sending || !!lock
-                }
+                disabled={sending}
+                onClick={() => setConfirming({ slot: nextSendSlot() })}
+              >
+                {sending && <Loader2 className="animate-spin" />}
+                {slot ? `Programmer ${slot.label}` : 'Envoyer l’annonce'}
+              </Button>
+            )}
+            {!created?.prepared && (
+              <Button
+                size="lg"
+                variant={canSend ? 'outline' : 'default'}
+                className="rounded-full px-5"
+                disabled={!canSave}
                 onClick={() => void saveDraft()}
               >
+                {sending && !canSend && <Loader2 className="animate-spin" />}
                 Enregistrer en brouillon
               </Button>
             )}
@@ -542,5 +869,34 @@ function Composer({
         onConfirm={() => confirming && void send(confirming.slot)}
       />
     </div>
+  );
+}
+
+/** Un réglage replié : ce qu'il vaut se lit sans l'ouvrir. */
+function Section({
+  title,
+  value,
+  detail,
+  open,
+  children,
+}: {
+  title: string;
+  value: string;
+  detail?: string;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details open={open || undefined} className="group rounded-xl border border-border bg-card">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-xl p-3 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <span className="block text-xs text-muted-foreground">{title}</span>
+          <span className="block font-semibold">{value}</span>
+          {detail && <span className="block text-sm text-muted-foreground">{detail}</span>}
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-all duration-200 group-open:rotate-90" />
+      </summary>
+      <div className="space-y-3 border-t border-border p-3">{children}</div>
+    </details>
   );
 }

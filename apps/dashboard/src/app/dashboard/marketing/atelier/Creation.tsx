@@ -100,7 +100,9 @@ export function EmailPreview({
   paper,
   name,
   recipient,
+  className = 'h-48 sm:h-64 lg:h-[clamp(15rem,calc(100vh-36rem),24rem)]',
 }: {
+  className?: string;
   html: string;
   paper?: string;
   name: string;
@@ -125,7 +127,7 @@ export function EmailPreview({
       <div className="flex flex-col gap-2">
         <div
           ref={box}
-          className="relative h-48 overflow-hidden rounded-lg border border-border sm:h-64 lg:h-[clamp(15rem,calc(100vh-36rem),24rem)]"
+          className={`relative overflow-hidden rounded-lg border border-border ${className}`}
           style={{ background: paper }}
         >
           <iframe

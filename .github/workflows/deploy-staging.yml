@@ -303,6 +303,8 @@ jobs:
     steps:
       - name: Curl health endpoints
         id: health
+        env:
+          STAGING_BASIC_PASSWORD: ${{ secrets.STAGING_BASIC_PASSWORD }}
         run: |
           set -euo pipefail
 
@@ -344,10 +346,16 @@ jobs:
           echo "api-staging.suppernote.com/reservations sans jeton → $LEGACY_RESERVATION_STATUS"
           [ "$LEGACY_RESERVATION_STATUS" = "401" ] || exit 1
 
-          # /dashboard — peut rediriger vers Clerk (302) ou répondre 200.
-          # On accepte 200 et 302 comme valides.
-          DASH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            --max-time 10 -L "$STAGING_URL/dashboard" || echo "FAIL")
+          # Staging est protégé : sans mot de passe, rien de privé ne doit répondre.
+          for PRIVATE_URL in "$STAGING_URL/dashboard" "$STAGING_URL/api/proxy/customers" "$API_STAGING_URL/customers"; do
+            ANON_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$PRIVATE_URL" || echo "FAIL")
+            echo "$PRIVATE_URL sans mot de passe → $ANON_STATUS"
+            [ "$ANON_STATUS" = "401" ] || exit 1
+          done
+
+          # /dashboard avec le mot de passe (passé par un fichier de configuration curl, pas en argument)
+          DASH_STATUS=$(printf 'user = "suppernote:%s"\n' "$STAGING_BASIC_PASSWORD" \
+            | curl -s -K - -o /dev/null -w "%{http_code}" --max-time 10 -L "$STAGING_URL/dashboard" || echo "FAIL")
           echo "staging.suppernote.com/dashboard → $DASH_STATUS"
           [ "$DASH_STATUS" = "200" ] || [ "$DASH_STATUS" = "302" ] || exit 1
 
@@ -471,6 +479,7 @@ jobs:
 
       - name: Run E2E against staging
         env:
+          STAGING_BASIC_PASSWORD: ${{ secrets.STAGING_BASIC_PASSWORD }}
           PLAYWRIGHT_BASE_URL: https://staging.suppernote.com
         run: |
           cd apps/dashboard
@@ -486,6 +495,7 @@ jobs:
 
       - name: Run Connect E2E smoke against staging
         env:
+          STAGING_BASIC_PASSWORD: ${{ secrets.STAGING_BASIC_PASSWORD }}
           PLAYWRIGHT_BASE_URL: https://staging.suppernote.com
           API_URL: https://api-staging.suppernote.com
         run: |

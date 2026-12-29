@@ -6,6 +6,22 @@
 > et les variables présentes sans afficher leur valeur avant un test voice. Voir
 > [`../DOCUMENTATION_STATUS.md`](../DOCUMENTATION_STATUS.md).
 
+## Accès protégé
+
+Staging demande un mot de passe (nginx, identifiant `suppernote`). Restent ouverts : les pages grand
+public, `/health`, `/livez` et les routes que le serveur authentifie lui-même (webhooks). La liste est
+dans `infra/nginx/suppernote-staging.conf` ; une nouvelle route de ce type doit y être ajoutée.
+
+Lire le mot de passe sur votre poste, sans l'afficher :
+
+```bash
+ssh suppernote cat .staging-access | pbcopy
+```
+
+Le serveur garde son empreinte dans `/opt/suppernote-staging/.staging-htpasswd` et la CI le lit dans le
+secret `STAGING_BASIC_PASSWORD`. Pour le changer : supprimer `/home/deploy/.staging-access`, en générer
+un nouveau, refaire l'empreinte (`openssl passwd -6`) et mettre à jour le secret.
+
 ## URLs
 
 - Dashboard: `https://staging.suppernote.com`

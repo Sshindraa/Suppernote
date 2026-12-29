@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -15,7 +15,12 @@ import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError } from '@/lib/api-error';
 import { parisToday } from '@/lib/paris-date';
 import { cn } from '@/lib/utils';
-import { houseMail, readConnectDesign, type ConnectDesign } from '@suppernote/shared';
+import {
+  composeAnnouncement,
+  readConnectDesign,
+  type ConnectDesign,
+  type Preferences,
+} from '@suppernote/shared';
 import { Recipients, useAudience } from '../campaigns/new/Audience';
 import {
   messageProblem,
@@ -31,10 +36,10 @@ import { ServicePicker } from '../campaigns/new/ServicePicker';
 import { useServiceCheck } from '../campaigns/new/useServiceCheck';
 import {
   dayLabel,
-  invitation,
   nextSendSlot,
   previewHtml,
   publishedDishes,
+  subjectFor,
   toEmailImage,
   type Dish,
   type Shot,
@@ -43,6 +48,7 @@ import { EmailPreview } from '../atelier/Creation';
 import { Conflict } from './Conflict';
 import { differences, parisParts, rebase, type Field, type Saved, type Work } from './rebase';
 import { DishPhoto } from './DishPhoto';
+import { AdjustPresentation, type House } from './AdjustPresentation';
 import { useSender } from './useSender';
 
 type Meta = { id: string; updatedAt: string };
@@ -108,6 +114,7 @@ export default function AnnounceDishPage() {
 function Announce() {
   const { get, orgId } = useApi();
   const [design, setDesign] = useState<ConnectDesign | null>();
+  const [house, setHouse] = useState<House>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState('');
@@ -189,6 +196,14 @@ function Announce() {
     };
   }, [get, orgId, attempt]);
 
+  const readHouse = useCallback(
+    () => get<{ data: House }>('marketing/house').then(({ data }) => setHouse(data)),
+    [get],
+  );
+  useEffect(() => {
+    if (orgId) readHouse().catch(() => setFailed(true));
+  }, [readHouse, orgId, attempt]);
+
   const dishes = useMemo(() => publishedDishes(design), [design]);
   const wanted = work?.dish ?? draft?.house?.headline;
   const found = dishes.find((item) => item.name.slice(0, 120) === wanted);
@@ -239,9 +254,9 @@ function Announce() {
             </Link>
           </Button>
         </div>
-      ) : design === undefined || draft === undefined ? (
+      ) : design === undefined || draft === undefined || (design && !house) ? (
         <Skeleton className="h-40 w-full" role="status" aria-label="Lecture de votre carte" />
-      ) : !design || !dishes.length ? (
+      ) : !design || !house || !dishes.length ? (
         <div className="space-y-3">
           <p>Publiez votre carte dans Connect pour annoncer un plat.</p>
           <Button asChild>
@@ -252,6 +267,9 @@ function Announce() {
         <Composer
           key={round}
           design={design}
+          house={house}
+          onHouse={setHouse}
+          onHouseChanged={() => void readHouse().catch(() => setFailed(true))}
           dishes={dishes}
           dish={dish}
           saved={draft ?? undefined}
@@ -275,6 +293,9 @@ type SendSlot = ReturnType<typeof nextSendSlot>;
 
 function Composer({
   design,
+  house,
+  onHouse,
+  onHouseChanged,
   dishes,
   dish,
   saved,
@@ -287,6 +308,10 @@ function Composer({
   onCompare,
 }: {
   design: ConnectDesign;
+  house: House;
+  onHouse: (house: House) => void;
+  /** La proposition a changé ailleurs : la relire. */
+  onHouseChanged: () => void;
   dishes: Dish[];
   dish?: Dish;
   saved?: Saved;
@@ -317,11 +342,17 @@ function Composer({
   const [photos, setPhotos] = useState<Record<string, string>>(
     (work ? work.photo === '' : saved && !saved.photo) && dish ? { [dish.name]: '' } : {},
   );
-  // La photo du gérant passe devant celle de la carte et le suit d'un plat à l'autre.
-  const [shot, setShot] = useState<Shot | undefined>(() => {
+  // La photo du gérant passe devant celle de la carte, pour le plat qu'elle montre seulement.
+  const [ownShot, setShot] = useState<(Shot & { dish?: string }) | undefined>(() => {
     const kept = work ? work.photo : saved?.photo;
-    return kept ? { original: kept, advice: '' } : undefined;
+    const of = work?.dish ?? saved?.house?.headline;
+    return kept ? { original: kept, advice: '', dish: of } : undefined;
   });
+  const shot =
+    ownShot && (!ownShot.dish || ownShot.dish === dish?.name.slice(0, 120)) ? ownShot : undefined;
+  const [taste, setTaste] = useState<Preferences>(
+    () => work?.taste ?? saved?.house?.source?.taste ?? {},
+  );
   const [original, setOriginal] = useState(false);
   const [reading, setReading] = useState(false);
   // `slot` : départ différé à 8 h, fixé au moment du toucher ; `null`, l'e-mail part maintenant.
@@ -382,17 +413,31 @@ function Composer({
   }, [proposed, saved, work, keepOnly]);
   // Le texte suit le plat et le service : une retouche ne vaut que pour ceux qu'elle cite.
   const draftKey = `${dish?.name}|${date}|${meal}`;
-  const proposal = dish && validDate ? invitation(dish, date, meal) : { subject: '', body: '' };
+  const photoOf = (own: Shot | undefined) =>
+    own ? (!original && own.corrected) || own.original : dish ? photos[dish.name] : undefined;
+  const photo = photoOf(shot);
+  const [logo, setLogo] = useState('');
+  // Le même habillage que celui que le serveur enregistrera avec ces faits.
+  const facts = {
+    dish: dish?.name.slice(0, 120) ?? 'Votre plat',
+    description: dish?.description.slice(0, 1_000),
+    date: validDate ? date : parisToday(),
+    meal,
+    ...(dish?.amount !== undefined && { price: dish.amount }),
+    ...(logo && { logo }),
+    ...(Object.keys(taste).length && { once: taste }),
+  };
+  const composed = composeAnnouncement(house.profile, { ...facts, photo: !!photo });
+  const snapshot = composed.ok ? composed.snapshot : null;
+  const proposal =
+    dish && validDate && composed.ok
+      ? { subject: subjectFor(dish, date, meal), body: composed.suggestedMessage }
+      : { subject: '', body: '' };
   const subject = edits[draftKey]?.subject ?? proposal.subject;
   const body = edits[draftKey]?.body ?? proposal.body;
   const earlier = edits[draftKey]
     ? undefined
     : Object.entries(edits).find(([key]) => key.startsWith(`${dish?.name}|`))?.[1];
-  const photo = shot
-    ? (!original && shot.corrected) || shot.original
-    : dish
-      ? photos[dish.name]
-      : undefined;
   const state = useServiceCheck(date, meal, validDate);
   // Sans plan de salle, le serveur retient une invitation qui porte un lien de réservation.
   const closed =
@@ -415,11 +460,25 @@ function Composer({
       meal,
       groupId,
       photo,
+      taste,
       ...own,
       changed,
       ...(draftId && { draft: { id: draftId, updatedAt: draftVersion! } }),
     });
-  }, [orgId, dishName, date, meal, groupId, photo, own, changed, draftId, draftVersion, touched]);
+  }, [
+    orgId,
+    dishName,
+    date,
+    meal,
+    groupId,
+    photo,
+    taste,
+    own,
+    changed,
+    draftId,
+    draftVersion,
+    touched,
+  ]);
 
   const cardImage = dish?.image;
   const dishKey = dish?.name;
@@ -437,7 +496,6 @@ function Composer({
     };
   }, [dishKey, cardImage]);
 
-  const [logo, setLogo] = useState('');
   useEffect(() => {
     if (!design.logo) return;
     let current = true;
@@ -451,15 +509,11 @@ function Composer({
   }, [design.logo]);
 
   const restaurant = useSender(design.title);
-  const house = houseMail(
-    design,
-    dish ? dish.name.slice(0, 120) : 'Votre plat',
-    validDate ? dayLabel(date).split(' ')[0].toLowerCase() : '',
-  );
-  const mail = previewHtml(house, body, restaurant, {
-    photoSrc: photo || undefined,
-    logoSrc: logo || undefined,
-  });
+  const mail = previewHtml(snapshot, body, restaurant, { photoSrc: photo || undefined });
+  const changeTaste = (next: Preferences) => {
+    if (JSON.stringify(next) !== JSON.stringify(taste)) touch('look');
+    setTaste(next);
+  };
 
   const { count } = selection;
   // Au départ différé, le service annoncé doit être encore à venir.
@@ -505,7 +559,7 @@ function Composer({
       subject: serialize(subject),
       bodyTemplate: withOptOut(body, 'EMAIL'),
       ...(photo ? { photo } : {}),
-      house: { ...house, ...(logo ? { logo } : {}) },
+      houseDraft: { ...facts, dish: item.name.slice(0, 120), fingerprint: house.fingerprint },
     };
     type Answer = { data: { id: string; updatedAt: string; dropped?: number } };
     const { data } = created
@@ -539,6 +593,7 @@ function Composer({
       meal,
       groupId,
       photo,
+      taste,
       subject,
       body,
       // La sélection ne compte que si le gérant y a touché.
@@ -558,7 +613,10 @@ function Composer({
       setDraftSaved(true);
     } catch (err) {
       // Sans la version récente (réseau), le refus reste affiché et la saisie en place.
-      if (!(await stale(err).catch(() => false))) setError(err);
+      if (!(await stale(err).catch(() => false))) {
+        if (err instanceof ApiError && err.code === 'HOUSE_CHANGED') onHouseChanged();
+        setError(err);
+      }
     } finally {
       setSending(false);
     }
@@ -592,7 +650,10 @@ function Composer({
       // Déjà parti : la réponse précédente s'était perdue.
       if (err instanceof ApiError && err.code === 'CAMPAIGN_ALREADY_RUNNING')
         setSent({ slot: null });
-      else if (!(await stale(err, version).catch(() => false))) setError(err);
+      else if (!(await stale(err, version).catch(() => false))) {
+        if (err instanceof ApiError && err.code === 'HOUSE_CHANGED') onHouseChanged();
+        setError(err);
+      }
     } finally {
       setSending(false);
       setConfirming(undefined);
@@ -693,6 +754,8 @@ function Composer({
                   aria-pressed={dish?.key === item.key}
                   onClick={() => {
                     touch('dish');
+                    // Une photo prise avant d'avoir choisi le plat est celle de ce plat.
+                    setShot((own) => own && { ...own, dish: own.dish ?? item.name.slice(0, 120) });
                     setPicking(false);
                     onSelect(item.key);
                   }}
@@ -726,7 +789,7 @@ function Composer({
       onReading={setReading}
       onShot={(next) => {
         touch('photo');
-        setShot(next);
+        setShot({ ...next, dish: dish?.name.slice(0, 120) });
         setOriginal(false);
       }}
       onOriginal={(value) => {
@@ -746,13 +809,35 @@ function Composer({
       <EmailPreview
         title={
           dish && (
-            <p className="line-clamp-2 min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
-              {subject || 'Objet de votre e-mail'}
-            </p>
+            <div className="flex min-w-0 flex-col items-start">
+              <p className="line-clamp-2 text-sm font-semibold [overflow-wrap:anywhere]">
+                {subject || 'Objet de votre e-mail'}
+              </p>
+              {snapshot && !readOnly && !created?.prepared && (
+                <AdjustPresentation
+                  house={house}
+                  input={{ ...facts, photo: !!photo }}
+                  // Le même rendu que la page : le texte du gérant reste, la proposition suit.
+                  render={(draft) =>
+                    previewHtml(
+                      draft.snapshot,
+                      edits[draftKey]?.body ?? draft.suggestedMessage,
+                      restaurant,
+                      { photoSrc: photo || undefined },
+                    )
+                  }
+                  html={mail}
+                  paper={snapshot.paper}
+                  onTaste={changeTaste}
+                  onHouse={onHouse}
+                  onStale={onHouseChanged}
+                />
+              )}
+            </div>
           )
         }
         html={mail}
-        paper={house.paper}
+        paper={snapshot?.paper}
         name={dish?.name ?? 'Votre annonce'}
         recipient={null}
         className="h-[clamp(8.5rem,calc(100svh-34rem),34rem)] lg:h-[clamp(24rem,calc(100vh-18rem),44rem)]"

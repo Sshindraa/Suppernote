@@ -88,7 +88,7 @@ export function Thumbnail({
 }
 
 /** Présentation seulement : la marge du navigateur est retirée, le message n'est pas touché. */
-const page = (html: string, scroll: boolean) =>
+export const page = (html: string, scroll: boolean) =>
   `<!doctype html><meta charset="utf-8"><style>body{margin:0;${scroll ? '' : 'overflow:hidden'}}</style>${html}`;
 
 const MAIL_WIDTH = 600;

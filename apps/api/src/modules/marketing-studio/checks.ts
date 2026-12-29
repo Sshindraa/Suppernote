@@ -101,6 +101,9 @@ export function menuFindings(campaign: CheckedCampaign, site: Site): Finding[] {
       /(\d{1,4}(?:[.,]\d{1,2})?)\s*€/g,
     ),
   ].map((match) => match[1]!);
+  // Le prix que l'habillage écrit à part compte comme celui du texte.
+  const shown = (campaign.visual?.house as { facts?: { price?: number } } | null)?.facts?.price;
+  if (shown !== undefined) written.push(String(shown).replace('.', ','));
   if (!written.length || written.some((price) => euros(price) === euros(now.price))) return [];
   return [
     {

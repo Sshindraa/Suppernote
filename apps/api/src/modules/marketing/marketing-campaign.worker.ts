@@ -35,6 +35,7 @@ import {
   withinSendHours,
 } from './marketing-campaign.service';
 import { composeMarketingEmail } from './marketing-email';
+import { HOUSE_MAIL_OUTDATED, houseMailOutdated } from './house/house-mail-state';
 import { outsideMarketingPilot } from './marketing-pilot';
 import { selectVipReactivation } from './vip-reactivation';
 import { targetServiceTableStop } from './fill-service.service';
@@ -665,6 +666,10 @@ export async function processMarketingCampaignJob(
     }
     const ended = service?.stop(at);
     if (ended) return ended;
+    // Avant le premier message, pas message par message : la campagne s'arrête entière.
+    if (houseMailOutdated(campaign.visual?.house, campaign.bodyTemplate, at)) {
+      return HOUSE_MAIL_OUTDATED;
+    }
     return withinSendHours(campaign.timezone, campaign.restaurant.timezone, at)
       ? null
       : CAMPAIGN_OUTSIDE_HOURS;

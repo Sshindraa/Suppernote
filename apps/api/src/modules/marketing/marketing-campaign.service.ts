@@ -1,4 +1,10 @@
-import { type HouseMail, staleInvitation } from '@suppernote/shared';
+import {
+  type HouseMail,
+  type HouseSnapshot,
+  reviseSnapshot,
+  staleInvitation,
+} from '@suppernote/shared';
+import { HOUSE_MAIL_OUTDATED, versionedHouse } from './house/house-mail-state';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   MarketingCampaignStatus,
@@ -518,7 +524,7 @@ export async function createMarketingCampaign(args: {
   targetServiceStart?: Date | null;
   targetServiceEnd?: Date | null;
   photo?: string;
-  house?: HouseMail & { logo?: string };
+  house?: (HouseMail & { logo?: string }) | HouseSnapshot;
   subject?: string | null;
   bodyTemplate: string;
   scheduledAt?: Date | null;
@@ -1114,7 +1120,17 @@ export async function updateMarketingCampaign(args: {
         where: { campaignId: campaign.id },
         select: { house: true },
       });
-      if (visual?.house) {
+      const versioned = versionedHouse(visual?.house);
+      if (versioned) {
+        // Les faits affichés suivent le service ; la relecture ne vaut plus.
+        const { date, time } = utcToZonedParts(targetService.start, 'Europe/Paris');
+        await tx.marketingCampaignVisual.update({
+          where: { campaignId: campaign.id },
+          data: {
+            house: reviseSnapshot(versioned, { date, meal: time === '00:00' ? 'midi' : 'soir' }),
+          },
+        });
+      } else if (visual?.house) {
         const day = targetService.start.toLocaleDateString('fr-FR', {
           weekday: 'long',
           timeZone: 'Europe/Paris',
@@ -1191,6 +1207,7 @@ export const STOPPED_SERVICE_CODES = [
   TARGET_SERVICE_NO_FLOOR_PLAN,
   TARGET_SERVICE_RESUMED,
   CAMPAIGN_OUTSIDE_HOURS,
+  HOUSE_MAIL_OUTDATED,
 ] as const;
 export type StoppedServiceCode = (typeof STOPPED_SERVICE_CODES)[number];
 

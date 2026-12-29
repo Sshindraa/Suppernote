@@ -696,9 +696,8 @@ export class DraftConflictError extends Error {
 export async function updateRecipientSelectionDraft(
   input: DraftInput & { id: string; expectedUpdatedAt: Date },
 ): Promise<{ campaign: MarketingCampaign; dropped: number }> {
-  const owned = { id: input.id, restaurantId: input.restaurantId };
   const existing = await db.marketingCampaign.findFirst({
-    where: owned,
+    where: { id: input.id, restaurantId: input.restaurantId },
     select: {
       status: true,
       audienceMembers: { select: { snapshot: true }, take: 1 },
@@ -727,7 +726,12 @@ export async function updateRecipientSelectionDraft(
   const now = new Date();
   const campaign = await db.$transaction(async (tx) => {
     const { count } = await tx.marketingCampaign.updateMany({
-      where: { ...owned, status: 'DRAFT', updatedAt: input.expectedUpdatedAt },
+      where: {
+        id: input.id,
+        restaurantId: input.restaurantId,
+        status: 'DRAFT',
+        updatedAt: input.expectedUpdatedAt,
+      },
       data: {
         name: input.name,
         subject: content.subject,
@@ -765,7 +769,9 @@ export async function updateRecipientSelectionDraft(
       create: { campaignId: input.id, ...visual },
       update: visual,
     });
-    return tx.marketingCampaign.findUniqueOrThrow({ where: { id: input.id } });
+    return tx.marketingCampaign.findUniqueOrThrow({
+      where: { id: input.id, restaurantId: input.restaurantId },
+    });
   });
   return { campaign, dropped };
 }

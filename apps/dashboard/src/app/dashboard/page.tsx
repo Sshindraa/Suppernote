@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { useApi } from '../../lib/api';
 import { useSiteSelection } from '@/features/sites/site-context';
 import { ServiceOverview } from './_pilotage/ServiceOverview';
+import { ServiceClose } from '@/features/service-close/service-close';
 import { DecisionFocus } from './_pilotage/DecisionFocus';
 import { SuppernoteActivity } from './_pilotage/SuppernoteActivity';
 import { HealthSection } from './_pilotage/HealthSection';
@@ -138,6 +139,9 @@ export default function DashboardPage() {
           </Button>
         </div>
       </header>
+
+      {/* Fin de service : bilan et situations à vérifier, seulement quand il y a matière. */}
+      <ServiceClose variant="pilotage" onChanged={serviceContext.retry} />
 
       {/* Dimension 1 — Mon restaurant aujourd'hui (source unique : GET /dashboard/service-context) */}
       <ServiceOverview

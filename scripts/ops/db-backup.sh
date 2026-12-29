@@ -103,7 +103,10 @@ restore_db() {
   fi
 
   echo "   → Restore DB depuis $backup_file"
-  if psql --set ON_ERROR_STOP=1 "$DATABASE_URL" -f "$backup_file"; then
+  # Le rôle applicatif ne possède pas les extensions : on les laisse en place.
+  # Transaction unique : un échec ne laisse pas la base à moitié supprimée.
+  if sed -E '/^(DROP|CREATE|COMMENT ON) EXTENSION /d' "$backup_file" \
+    | psql --single-transaction --set ON_ERROR_STOP=1 "$DATABASE_URL"; then
     echo "   ✅ DB restore OK"
   else
     echo "   ❌ psql restore a échoué" >&2

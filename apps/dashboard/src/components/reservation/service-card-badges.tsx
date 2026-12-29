@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Cake, HeartPulse, Leaf, Star, UserX } from 'lucide-react';
+import { AlertTriangle, Cake, CalendarDays, HeartPulse, Leaf, Star, UserX } from 'lucide-react';
 import { useApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -89,6 +89,7 @@ export function useServiceCards(reservationIds: string[], revision = 0): Service
 
 const BADGE_STYLES: Record<ServiceCardBadge['kind'], string> = {
   regular: 'border-brand/30 bg-brand/10 text-foreground',
+  books_often: 'border-border bg-muted text-foreground',
   allergy: 'border-destructive/40 bg-destructive/10 text-destructive',
   diet: 'border-success/40 bg-success/10 text-foreground',
   accessibility: 'border-border bg-muted text-foreground',
@@ -98,6 +99,7 @@ const BADGE_STYLES: Record<ServiceCardBadge['kind'], string> = {
 
 const BADGE_ICONS: Record<ServiceCardBadge['kind'], typeof Star> = {
   regular: Star,
+  books_often: CalendarDays,
   allergy: AlertTriangle,
   diet: Leaf,
   accessibility: HeartPulse,

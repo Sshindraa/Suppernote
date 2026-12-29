@@ -1658,7 +1658,7 @@ export async function listCustomerDuplicates(args: {
   );
   const withVisits = (summary: DuplicateCustomerSummary): DuplicateCustomerSummary => ({
     ...summary,
-    visits: stats.get(summary.id)?.visitDates.length ?? 0,
+    visits: stats.get(summary.id)?.countedDates.length ?? 0,
   });
   return {
     data: page.map((candidate) => ({

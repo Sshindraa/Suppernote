@@ -74,7 +74,7 @@ const CrmListQuerySchema = z.object({
     .transform((value) => value === 'true')
     .optional(),
   minHonored365d: z.coerce.number().int().min(0).max(10_000).optional(),
-  lifecycle: z.enum(['new', 'active', 'regular', 'at_risk', 'dormant']).optional(),
+  lifecycle: z.enum(['new', 'active', 'regular', 'books_often', 'at_risk', 'dormant']).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: z.string().trim().min(1).max(128).optional(),
 });
@@ -609,13 +609,14 @@ export async function customerCrmRoutes(app: FastifyInstance) {
     );
     // La fiche lit toutes les dates, indépendamment des 50 repas affichés ou de la dernière tâche.
     const now = new Date();
-    const { values, visitDates } = await calculateCustomerMetricSnapshot(
-      { restaurantId: request.restaurantId!, customerId: customer.id, now },
-      db,
-    );
-    const lifecycle = computeCustomerLifecycle(visitDates, now);
+    const { values, visitDates, provenDates, countedVisits } =
+      await calculateCustomerMetricSnapshot(
+        { restaurantId: request.restaurantId!, customerId: customer.id, now },
+        db,
+      );
+    const lifecycle = computeCustomerLifecycle(visitDates, now, provenDates);
     const visitSummary = {
-      visits: visitDates.length,
+      visits: countedVisits,
       visits365d: values.honored365d,
       noShows365d: values.noShow365d,
       firstVisitAt: visitDates.sort((a, b) => a.getTime() - b.getTime())[0] ?? null,

@@ -232,16 +232,27 @@ export async function loadRecordingRate(
 ): Promise<number | null> {
   // shortcut: charge les réservations de la période, passer à des comptes SQL au-delà de
   // quelques dizaines de milliers de lignes par établissement.
-  const rows = await reader.reservation.findMany({
-    where: { restaurantId, isTest: false, reservedAt: { gte: since, lt: now } },
-    select: {
-      state: true,
-      status: true,
-      startsAt: true,
-      reservedAt: true,
-      auditLog: attendanceSelect,
-    },
-  });
+  const page = (skip: number) =>
+    reader.reservation.findMany({
+      where: { restaurantId, isTest: false, reservedAt: { gte: since, lt: now } },
+      select: {
+        state: true,
+        status: true,
+        startsAt: true,
+        reservedAt: true,
+        auditLog: attendanceSelect,
+      },
+      orderBy: { id: 'asc' },
+      skip,
+      take: 10_000,
+    });
+  // Par pages, pour la même limite que `findByCustomerChunks`.
+  const rows = await page(0);
+  for (let last = rows.length; last === 10_000; ) {
+    const next = await page(rows.length);
+    for (const row of next) rows.push(row);
+    last = next.length;
+  }
   let known = 0;
   let all = 0;
   for (const row of rows) {

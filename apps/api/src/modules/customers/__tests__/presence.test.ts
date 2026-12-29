@@ -118,3 +118,21 @@ describe('contrat de lecture', () => {
     expect(found.get('c1')!.certainVisits).toEqual([daysAgo(10), daysAgo(2)]);
   });
 });
+
+describe('grands volumes', () => {
+  it('lit les clients par lots : la base refuse au-delà de 32 767 réservations à la fois', async () => {
+    const chunks: number[] = [];
+    const reader = {
+      reservation: {
+        findMany: async (args: { where: { customerId: { in: string[] } } }) => {
+          chunks.push(args.where.customerId.in.length);
+          return [];
+        },
+      },
+    };
+    const ids = Array.from({ length: 1_200 }, (_, i) => `c${i}`);
+    const found = await loadCustomerPresence('r1', ids, new Date(), reader as never);
+    expect(chunks).toEqual([500, 500, 200]);
+    expect(found.size).toBe(1_200);
+  });
+});

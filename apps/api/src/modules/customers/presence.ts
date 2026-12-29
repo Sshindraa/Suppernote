@@ -66,6 +66,21 @@ export function isCertainPresence(presence: Presence): boolean {
   return presence === 'recorded' || presence === 'attested' || presence === 'walk_in_counted';
 }
 
+/**
+ * Prisma ne découpe pas une lecture avec une relation triée (le journal) : au-delà de 32 767
+ * réservations, la base refuse. On lit donc les clients par lots.
+ */
+export async function findByCustomerChunks<T>(
+  customerIds: string[],
+  find: (chunk: string[]) => PromiseLike<T[]>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let start = 0; start < customerIds.length; start += 500) {
+    for (const row of await find(customerIds.slice(start, start + 500))) rows.push(row);
+  }
+  return rows;
+}
+
 export type CustomerPresence = {
   /** Visites prouvées, de la plus ancienne à la plus récente. */
   certainVisits: Date[];
@@ -102,19 +117,21 @@ export async function loadCustomerPresence(
       },
     ]),
   );
-  const rows = await reader.reservation.findMany({
-    where: { restaurantId, isTest: false, customerId: { in: customerIds } },
-    select: {
-      id: true,
-      customerId: true,
-      state: true,
-      status: true,
-      startsAt: true,
-      reservedAt: true,
-      partySize: true,
-      auditLog: attendanceSelect,
-    },
-  });
+  const rows = await findByCustomerChunks(customerIds, (chunk) =>
+    reader.reservation.findMany({
+      where: { restaurantId, isTest: false, customerId: { in: chunk } },
+      select: {
+        id: true,
+        customerId: true,
+        state: true,
+        status: true,
+        startsAt: true,
+        reservedAt: true,
+        partySize: true,
+        auditLog: attendanceSelect,
+      },
+    }),
+  );
   // Heure effective (après un déplacement aussi), l'identifiant départage.
   const at = (row: { startsAt: Date | null; reservedAt: Date }) =>
     (row.startsAt ?? row.reservedAt).getTime();

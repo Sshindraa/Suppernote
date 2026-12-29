@@ -6,6 +6,7 @@ import { isCountedVisit, isHistoricalVisit } from './customer-visit-rule';
 import {
   attendanceSelect,
   distinctTimes,
+  findByCustomerChunks,
   isCertainPresence,
   presenceOf,
   type PresenceRow,
@@ -256,21 +257,19 @@ export async function loadCustomerVisitStats(
   const stats = new Map<string, CustomerVisitStats>();
   if (ids.length === 0) return stats;
   // Whole history: a window made a regular from three years ago look like a new customer.
-  const reservations = await reader.reservation.findMany({
-    where: {
-      restaurantId,
-      isTest: false,
-      customerId: { in: ids },
-    },
-    select: {
-      customerId: true,
-      state: true,
-      status: true,
-      startsAt: true,
-      reservedAt: true,
-      auditLog: attendanceSelect,
-    },
-  });
+  const reservations = await findByCustomerChunks(ids, (chunk) =>
+    reader.reservation.findMany({
+      where: { restaurantId, isTest: false, customerId: { in: chunk } },
+      select: {
+        customerId: true,
+        state: true,
+        status: true,
+        startsAt: true,
+        reservedAt: true,
+        auditLog: attendanceSelect,
+      },
+    }),
+  );
   const byCustomer = new Map<string, LifecycleReservation[]>();
   for (const reservation of reservations) {
     if (!reservation.customerId) continue;

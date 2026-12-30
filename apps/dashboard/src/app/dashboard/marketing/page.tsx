@@ -21,7 +21,7 @@ import { ResumeDialog, type ResumeChanges } from './ResumeDialog';
 import { ServiceFillReport } from './ServiceFillReport';
 import { Atelier } from './atelier/Atelier';
 import { useStudioAccess } from './studio-access';
-import { campaignErrorLabel, uncertainSendLabel } from './campaign-labels';
+import { campaignErrorLabel } from './campaign-labels';
 import { AutomationRules, channelLabel, formatDate, type Automation } from './Automations';
 import { CampaignResults, type CampaignReport } from './CampaignResults';
 import { SERVICE_ENDED, serviceEnded } from './campaigns/new/campaign';
@@ -448,7 +448,9 @@ function ClassicMarketing() {
                           : ''}
                       </p>
                       {toVerify > 0 && (
-                        <p className="mt-2 text-sm">{uncertainSendLabel(toVerify)}</p>
+                        <p className="mt-2 text-sm">
+                          {campaignErrorLabel(campaign.lastErrorCode, toVerify)}
+                        </p>
                       )}
                       {stop && (
                         <div className="mt-2 text-sm">

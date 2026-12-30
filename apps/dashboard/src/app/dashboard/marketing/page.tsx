@@ -118,6 +118,9 @@ function campaignState(campaign: Campaign): { label: string; level: StatusLevel 
   if (campaign.status === 'FAILED' && campaign.acceptedCount > 0) {
     return { label: 'Envoyée en partie', level: 'action' };
   }
+  if (campaign.status === 'FAILED' && campaign.sendOutcome?.toVerify) {
+    return { label: 'Envoi à vérifier', level: 'action' };
+  }
   return { label: statusLabel(campaign.status), level: campaignStatusLevel(campaign.status) };
 }
 
@@ -403,6 +406,8 @@ function ClassicMarketing() {
             {campaigns.map((campaign) => {
               const report = reports[campaign.id];
               const stop = serviceStop(campaign);
+              const toVerify = stop ? 0 : (campaign.sendOutcome?.toVerify ?? 0);
+              const failures = campaign.failedCount - toVerify;
               const ended = launchable(campaign) && serviceEnded(campaign.targetServiceEnd);
               const stale = (launchable(campaign) && !ended && campaign.stale) || [];
               const composer = `/dashboard/marketing/campaigns/new?id=${encodeURIComponent(campaign.id)}`;
@@ -438,10 +443,15 @@ function ClassicMarketing() {
                         {campaign.status === 'SCHEDULED' && campaign.scheduledAt
                           ? `Départ le ${formatDate(campaign.scheduledAt, campaign.timezone)}`
                           : `Mise à jour ${formatDate(campaign.updatedAt)}`}
-                        {campaign.lastErrorCode && !stop
+                        {campaign.lastErrorCode && !stop && !toVerify
                           ? ` · ${campaignErrorLabel(campaign.lastErrorCode)}`
                           : ''}
                       </p>
+                      {toVerify > 0 && (
+                        <p className="mt-2 text-sm">
+                          {campaignErrorLabel(campaign.lastErrorCode, toVerify)}
+                        </p>
+                      )}
                       {stop && (
                         <div className="mt-2 text-sm">
                           <p className="text-foreground">{stop.message}</p>
@@ -467,10 +477,12 @@ function ClassicMarketing() {
                           ) : (
                             campaign.acceptedCount > 0 && <span>Livraison non confirmée</span>
                           )}
-                          <span>
-                            <strong className="text-foreground">{campaign.failedCount}</strong>{' '}
-                            {campaign.failedCount > 1 ? 'échecs' : 'échec'}
-                          </span>
+                          {(!toVerify || failures > 0) && (
+                            <span>
+                              <strong className="text-foreground">{failures}</strong>{' '}
+                              {failures > 1 ? 'échecs' : 'échec'}
+                            </span>
+                          )}
                           <span>
                             <strong className="text-foreground">{campaign.conversionCount}</strong>{' '}
                             {campaign.conversionCount > 1

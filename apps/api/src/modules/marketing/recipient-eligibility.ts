@@ -13,6 +13,7 @@ import {
   restaurantDayRange,
 } from '../../shared/timezone/restaurant-day';
 import { DEFAULT_NOSHOW_WARNING_THRESHOLD } from '../agentic-reservations/core/policies.service';
+import { attendanceSelect } from '../customers/presence';
 import {
   customerPhoneLookupValues,
   normalizeCustomerEmail,
@@ -23,6 +24,12 @@ import {
 } from '../customers/customer-lifecycle';
 import { PILOT_GAP_HOURS, contactPressure } from '../marketing-arbiter/pressure';
 import { loadMarketingContacts } from '../marketing-arbiter/readers';
+import {
+  RELANCE_MESSAGE_SELECT,
+  RELANCE_SEGMENTS,
+  relanceMessagesWhere,
+  relancedSince,
+} from './absence-relance';
 import type { CampaignChannelCode } from './marketing-campaign.service';
 
 /** Un client attendu dans les 7 jours autour du service visé est laissé tranquille. */
@@ -48,8 +55,7 @@ export function avoidRuleFor(campaign: {
     vipReactivation ||
     objective === 'LEGACY_REACTIVATION' ||
     objective === 'AUTOMATION_DORMANT' ||
-    segmentKey === 'dormant_90d' ||
-    segmentKey === 'cancelled_without_return'
+    RELANCE_SEGMENTS.includes(segmentKey ?? '')
   ) {
     return 'UPCOMING';
   }
@@ -78,6 +84,8 @@ async function loadRecipientData(
     status: true,
     startsAt: true,
     reservedAt: true,
+    // Les réponses de clôture : sans elles, une présence attestée se lirait « non renseignée ».
+    auditLog: attendanceSelect,
   } as const;
   const reservations = { isTest: false, NOT: { state: 'CANCELLED' as const } };
   if (customerIds.length > SCOPED_UP_TO) {
@@ -139,6 +147,7 @@ export type RefusalReason =
   | 'ALREADY_BOOKED'
   | 'SOLICITED'
   | 'BOOKED_NEARBY'
+  | 'ALREADY_RELAUNCHED'
   | 'BOOKING_BLOCKED';
 
 export type EligibilityArgs = {
@@ -161,7 +170,10 @@ export type EligibilityArgs = {
   campaignId?: string;
   /** La valeur enregistrée sur la campagne ; la journée visée est lue à l'heure du restaurant. */
   targetServiceStart?: Date | null;
-  /** Écarte aussi les clients attendus à quelques jours près, ou déjà attendus un autre jour. */
+  /**
+   * Écarte aussi les clients attendus à quelques jours près, ou déjà attendus un autre jour.
+   * `UPCOMING` marque une relance : une seule par période d'absence.
+   */
   avoid?: AvoidRule;
   now?: Date;
 };
@@ -170,6 +182,8 @@ export type Eligibility = {
   eligible: string[];
   refused: Map<string, RefusalReason>;
   visits: Map<string, { visitDates: Date[]; noShows365d: number }>;
+  /** Pour une relance : la dernière présence prouvée de chaque adresse, qui ouvre l'absence. */
+  provenVisit: Map<string, Date>;
   timeZone: string;
   /** Les fiches qui partagent l'adresse de chaque destinataire : une seule invitation pour elles. */
   sameAddress: Map<string, string[]>;
@@ -276,6 +290,37 @@ export async function checkRecipientEligibility(args: EligibilityArgs): Promise<
     if (better) kept.set(key, id);
   }
 
+  // Une relance par absence : lue pour toutes les fiches qui partagent l'adresse.
+  const provenVisit = new Map<string, Date>();
+  const relaunched = new Set<string>();
+  if (avoid === 'UPCOMING') {
+    const provenByOwner = new Map<string, Date>();
+    for (const [id, owner] of ownerOf) {
+      const last = summarizeLifecycleReservations(history.get(id) ?? [], now).provenDates.at(-1);
+      const known = provenByOwner.get(owner);
+      if (last && (!known || last > known)) provenByOwner.set(owner, last);
+    }
+    const messages = await db.campaignMessage.findMany({
+      where: {
+        ...relanceMessagesWhere(restaurantId, campaignId),
+        ...(args.customerIds.length <= SCOPED_UP_TO && {
+          customerId: { in: customers.map(({ id }) => id) },
+        }),
+      },
+      select: RELANCE_MESSAGE_SELECT,
+    });
+    for (const message of messages) {
+      const owner = ownerOf.get(message.customerId);
+      if (!owner) continue;
+      const pending = moment === 'DRAFT';
+      if (relancedSince(message, provenByOwner.get(owner), { pending })) relaunched.add(owner);
+    }
+    for (const [id, owner] of ownerOf) {
+      const last = provenByOwner.get(owner);
+      if (last) provenVisit.set(id, last);
+    }
+  }
+
   const pressure = contactPressure({
     eligibleIds: [...new Set([...kept.values()].map((id) => ownerOf.get(id)!))],
     contacts: contacts.map((contact) => ({
@@ -292,7 +337,8 @@ export async function checkRecipientEligibility(args: EligibilityArgs): Promise<
     else if (!free.has(owner)) refused.set(id, 'SOLICITED');
     else if (nearby.has(owner)) {
       refused.set(id, avoid === 'UPCOMING' ? 'ALREADY_BOOKED' : 'BOOKED_NEARBY');
-    } else if (
+    } else if (relaunched.has(owner)) refused.set(id, 'ALREADY_RELAUNCHED');
+    else if (
       settings?.noShowPolicy === 'block' &&
       visits.get(id)!.noShows365d > DEFAULT_NOSHOW_WARNING_THRESHOLD
     ) {
@@ -308,6 +354,7 @@ export async function checkRecipientEligibility(args: EligibilityArgs): Promise<
     eligible,
     refused,
     visits,
+    provenVisit,
     timeZone,
     sameAddress,
     unsolicited: free.size,

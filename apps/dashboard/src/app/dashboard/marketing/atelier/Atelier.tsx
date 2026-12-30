@@ -559,7 +559,9 @@ export function Atelier() {
               : campaign.status === 'FAILED'
                 ? campaign.acceptedCount
                   ? 'Envoyée en partie'
-                  : 'Échec'
+                  : campaign.sendOutcome?.toVerify
+                    ? 'Envoi à vérifier'
+                    : 'Échec'
                 : campaign.completedAt
                   ? `Envoyée ${when(campaign.completedAt)}`
                   : 'Brouillon',
@@ -774,9 +776,10 @@ export function Atelier() {
 
     if (hasResults(campaign)) {
       const made = report?.attribution.reservationsCreated;
+      const toVerify = campaign.sendOutcome?.toVerify;
       const incident =
-        campaign.status !== 'CANCELLED' && campaign.lastErrorCode
-          ? campaignErrorLabel(campaign.lastErrorCode)
+        campaign.status !== 'CANCELLED' && (toVerify || campaign.lastErrorCode)
+          ? campaignErrorLabel(campaign.lastErrorCode, toVerify)
           : undefined;
       return {
         ...view,

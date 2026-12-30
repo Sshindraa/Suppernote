@@ -1,8 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { loadCustomerVisitStats, vipReactivationWindow } from '../customers/customer-lifecycle';
+import { relaunchedCards } from './absence-relance';
 
-type VipReader = Pick<Prisma.TransactionClient, 'customer' | 'reservation'>;
+type VipReader = Pick<Prisma.TransactionClient, 'customer' | 'reservation' | 'campaignMessage'>;
 
 // The last visit defines the absence. A new Monday, a new campaign or a
 // provider retry must never reset it. Read in the migration transaction too.
@@ -49,29 +50,6 @@ export async function selectVipReactivation(
         },
         select: { id: true },
       },
-      campaignMessages: {
-        where: {
-          channel: 'EMAIL',
-          ...(currentCampaignId && { campaignId: { not: currentCampaignId } }),
-          campaign: {
-            restaurantId,
-            objective: { in: ['LEGACY_REACTIVATION', 'AUTOMATION_DORMANT'] },
-          },
-          OR: [
-            { acceptedAt: { not: null } },
-            { sentAt: { not: null } },
-            {
-              status: { in: ['SENDING', 'ACCEPTED', 'SENT', 'DELIVERED', 'BOUNCED', 'COMPLAINED'] },
-            },
-            {
-              status: 'PENDING',
-              campaign: { status: { in: ['READY', 'SCHEDULED', 'SENDING', 'PAUSED'] } },
-            },
-            { errorCode: { in: ['PROVIDER_RESULT_UNKNOWN', 'STALE_CLAIM_MANUAL_REVIEW'] } },
-          ],
-        },
-        select: { createdAt: true, acceptedAt: true, sentAt: true },
-      },
     },
   });
   const visits = await loadCustomerVisitStats(
@@ -81,14 +59,21 @@ export async function selectVipReactivation(
     reader,
   );
   const { minDate, maxDate } = vipReactivationWindow(now);
+  const lastVisit = (id: string) => visits.get(id)?.visitDates.at(-1);
+  const relaunched = await relaunchedCards(
+    restaurantId,
+    vips.map((v) => v.id).filter((id) => lastVisit(id)! >= minDate && lastVisit(id)! <= maxDate),
+    now,
+    { excludeCampaignId: currentCampaignId, reader },
+  );
   for (const vip of vips) {
-    const visit = visits.get(vip.id)?.visitDates.at(-1);
+    const visit = lastVisit(vip.id);
     if (!visit) counts.never++;
     else if (visit > maxDate) counts.recent++;
     else if (visit < minDate) counts.older++;
     else {
       counts.dormant++;
-      if (vip.campaignMessages.some((m) => (m.sentAt ?? m.acceptedAt ?? m.createdAt) >= visit)) {
+      if (relaunched.has(vip.id)) {
         alreadyContacted++;
         continue;
       }

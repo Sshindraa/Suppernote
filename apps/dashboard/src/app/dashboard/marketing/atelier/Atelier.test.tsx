@@ -160,6 +160,28 @@ describe('nouvelle page Marketing', () => {
     expect(screen.queryByText('Rien à régler')).toBeNull();
   });
 
+  it('un envoi sans confirmation se lit « à vérifier », sans renvoi proposé', async () => {
+    answers['marketing/campaigns?scope=closed'] = {
+      data: [
+        campaign('incertaine', 'FAILED', {
+          lastErrorCode: 'PROVIDER_RESULT_UNKNOWN',
+          sendOutcome: { accepted: 0, toVerify: 2, notSent: 0 },
+        }),
+      ],
+    };
+    render(<Atelier />);
+    await openRow('Annonce incertaine');
+
+    expect(
+      screen.getByText(
+        '2 messages sont peut-être partis : sans confirmation, ils ne seront pas renvoyés automatiquement.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/Envoi à vérifier/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Échec|incident/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Envoyer ou programmer' })).toBeNull();
+  });
+
   it('une annonce de plat déprogrammée se rouvre dans l’éditeur du plat', async () => {
     answers['marketing/campaigns?scope=open'] = {
       data: [campaign('reprise', 'READY', { objective: 'Annoncer un plat' })],

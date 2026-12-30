@@ -20,6 +20,7 @@ export type Campaign = {
   stale?: ReturnType<typeof staleInvitation>;
   acceptedCount?: number;
   lastErrorCode?: string | null;
+  sendOutcome?: NonNullable<Engagement['delivery']>;
 };
 
 export type Question =

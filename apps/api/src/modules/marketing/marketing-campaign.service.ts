@@ -706,8 +706,10 @@ export async function listMarketingCampaigns(args: {
         campaign.status === MarketingCampaignStatus.READY
       )
         return { ...campaign, stale: await staleMentions(campaign) };
+      // Un échec peut cacher un message parti : le détail dit lequel.
       return (campaign.status === MarketingCampaignStatus.PAUSED &&
         (STOPPED_SERVICE_CODES as readonly (string | null)[]).includes(campaign.lastErrorCode)) ||
+        campaign.status === MarketingCampaignStatus.FAILED ||
         campaign.lastErrorCode === TARGET_SERVICE_RESUMED
         ? { ...campaign, sendOutcome: await sendOutcome(campaign.id) }
         : campaign;

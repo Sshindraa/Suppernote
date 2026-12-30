@@ -61,21 +61,22 @@ describe('GET /dashboard/reactivation', () => {
     } as never);
     vi.mocked(db.marketingAutomation.findFirst).mockResolvedValueOnce(null);
     const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-    vi.mocked(db.customer.findMany).mockResolvedValueOnce(
-      ids.map((id) => ({
-        id,
-        emailNormalized: 'vip@example.test',
-        marketingPermissions: [{}],
-        marketingSuppressions: [],
-        campaignMessages: id === 'c' ? [{ acceptedAt: new Date() }] : [],
-      })) as never,
-    );
+    const cards = ids.map((id) => ({
+      id,
+      emailNormalized: `${id}@example.test`,
+      marketingPermissions: [{}],
+      marketingSuppressions: [],
+    }));
+    vi.mocked(db.customer.findMany).mockResolvedValue(cards as never);
+    vi.mocked(db.campaignMessage.findMany).mockResolvedValue([
+      { customerId: 'c', acceptedAt: new Date() },
+    ] as never);
     function reservation(customerId: string, days: number, state = 'HONORED') {
       const date = new Date();
       date.setDate(date.getDate() - days);
       return { customerId, state, status: 'CONFIRMED', startsAt: date, reservedAt: date };
     }
-    vi.mocked(db.reservation.findMany).mockResolvedValueOnce([
+    vi.mocked(db.reservation.findMany).mockResolvedValue([
       reservation('a', 100),
       reservation('a', 2),
       reservation('b', 95),
@@ -324,11 +325,11 @@ describe('POST /dashboard/reactivation/:id/send', () => {
         emailNormalized: 'vip@example.test',
         marketingPermissions: [{}],
         marketingSuppressions: [],
-        campaignMessages: [],
       },
     ] as never);
+    vi.mocked(db.campaignMessage.findMany).mockResolvedValue([]);
     const date = new Date(Date.now() - 105 * 86400000);
-    vi.mocked(db.reservation.findMany).mockResolvedValueOnce([
+    vi.mocked(db.reservation.findMany).mockResolvedValue([
       {
         customerId: 'cust-1',
         state: 'HONORED',

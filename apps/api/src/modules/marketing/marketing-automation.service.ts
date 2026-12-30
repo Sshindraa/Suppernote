@@ -18,6 +18,7 @@ import {
   validateMarketingTemplate,
 } from './marketing-campaign.service';
 import { loadOptedOutCustomerIds } from './marketing-opt-out.service';
+import { relaunchedCards } from './absence-relance';
 import {
   loadLegacyMarketingOptIns,
   resolveMarketingPermission,
@@ -599,10 +600,19 @@ export async function evaluateMarketingAutomation(args: {
 }> {
   const now = validDate(args.now, 'now');
   const candidates = await findMarketingAutomationCandidates({ automation: args.automation, now });
+  // Une relance manuelle, ou une automatique à un autre seuil, a déjà servi cette absence.
+  const relaunched =
+    args.automation.type === 'DORMANT'
+      ? await relaunchedCards(
+          args.automation.restaurantId,
+          candidates.map((candidate) => candidate.customerId),
+          now,
+        )
+      : new Set<string>();
   const eligible = await filterEligibleCandidates({
     restaurantId: args.automation.restaurantId,
     channel: String(args.automation.channel) as MarketingChannelCode,
-    candidates,
+    candidates: candidates.filter((candidate) => !relaunched.has(candidate.customerId)),
     now,
   });
   const created = await createMarketingAutomationCampaign({

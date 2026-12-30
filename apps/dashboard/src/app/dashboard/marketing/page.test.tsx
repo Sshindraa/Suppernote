@@ -471,6 +471,28 @@ describe('MarketingPage', () => {
     expect(screen.queryByText(/Aucun e-mail/)).toBeNull();
   });
 
+  it('envoi sans confirmation : à vérifier, jamais un échec ni un renvoi', async () => {
+    await renderWith({
+      ...stopped,
+      status: 'FAILED',
+      acceptedCount: 0,
+      failedCount: 1,
+      lastErrorCode: 'PROVIDER_RESULT_UNKNOWN',
+      sendOutcome: { accepted: 0, toVerify: 1, notSent: 0 },
+    });
+
+    expect(screen.getByText('Envoi à vérifier')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '1 message est peut-être parti : sans confirmation, il ne sera pas renvoyé automatiquement.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('échec')).toBeNull();
+    expect(screen.queryByText('1', { selector: 'strong' })).toBeNull();
+    expect(screen.queryByText(/Échec|incident|PROVIDER/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /envoyer|relancer|préparer/i })).toBeNull();
+  });
+
   it.each([
     ['TARGET_SERVICE_CLOSED', 'Le restaurant est fermé pour ce service.'],
     ['TARGET_SERVICE_SEND_INTERRUPTED', 'L’envoi n’a pas pu se terminer après plusieurs essais.'],

@@ -53,6 +53,7 @@ const EXCLUSIONS: Record<string, string> = {
   ALREADY_BOOKED: 'a déjà réservé',
   SOLICITED: 'invité à moins de 7 jours',
   BOOKED_NEARBY: 'attendu à quelques jours près',
+  ALREADY_RELAUNCHED: 'déjà relancé, sans retour prouvé depuis',
   BOOKING_BLOCKED: 'doit appeler pour réserver',
 };
 

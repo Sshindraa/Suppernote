@@ -25,7 +25,11 @@ vi.mock('../../../shared/db/client', () => {
       findMany: vi.fn(),
       createMany: vi.fn(),
     },
-    campaignMessage: { createMany: vi.fn(), count: vi.fn().mockResolvedValue(0) },
+    campaignMessage: {
+      findMany: vi.fn(),
+      createMany: vi.fn(),
+      count: vi.fn().mockResolvedValue(0),
+    },
     $transaction: vi.fn(),
   };
   db.$transaction.mockImplementation(async (callback: (tx: typeof db) => unknown) => callback(db));
@@ -40,8 +44,13 @@ const vip = {
   emailNormalized: 'vip@example.test',
   marketingPermissions: [{ id: 'permission' }],
   marketingSuppressions: [],
-  campaignMessages: [],
 };
+/** Une relance déjà enregistrée pour ce client. */
+function relanced(message: Record<string, unknown>) {
+  vi.mocked(db.campaignMessage.findMany).mockResolvedValue([
+    { customerId: vip.id, ...message },
+  ] as never);
+}
 function visit(date: Date) {
   return {
     customerId: vip.id,
@@ -85,6 +94,7 @@ describe('legacy reactivation migration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(db.reservation.findMany).mockResolvedValue([lastVisit] as never);
+    vi.mocked(db.campaignMessage.findMany).mockResolvedValue([] as never);
     vi.mocked(db.campaignAudienceMember.findMany).mockResolvedValue([
       { id: 'audience-1', customerId: 'customer-1' },
     ] as never);
@@ -96,9 +106,7 @@ describe('legacy reactivation migration', () => {
     const select = (now: Date) => selectVipReactivation({ restaurantId: RESTAURANT_ID, now });
     vi.mocked(db.customer.findMany).mockResolvedValue([vip] as never);
     expect((await select(NOW)).customers).toHaveLength(1);
-    vi.mocked(db.customer.findMany).mockResolvedValue([
-      { ...vip, campaignMessages: [{ createdAt: NOW, acceptedAt: NOW }] },
-    ] as never);
+    relanced({ createdAt: NOW, acceptedAt: NOW });
     expect(await select(new Date('2026-09-21T10:00:00Z'))).toMatchObject({
       alreadyContacted: 1,
       customers: [],
@@ -113,9 +121,10 @@ describe('legacy reactivation migration', () => {
     { marketingPermissions: [] },
     { marketingSuppressions: [{}] },
     { emailNormalized: null },
-    { campaignMessages: [{ createdAt: NOW }] },
+    { queued: { createdAt: NOW, status: 'PENDING', campaign: { status: 'READY' } } },
   ])('écarte les VIP sans accord, exclus, sans e-mail ou déjà en file (%#)', async (change) => {
     vi.mocked(db.customer.findMany).mockResolvedValue([{ ...vip, ...change }] as never);
+    if ('queued' in change) relanced(change.queued!);
     expect(
       (await selectVipReactivation({ restaurantId: RESTAURANT_ID, now: NOW })).customers,
     ).toEqual([]);
@@ -123,9 +132,8 @@ describe('legacy reactivation migration', () => {
 
   it('retire aussi un VIP relancé après la création de la liste à valider', async () => {
     vi.mocked(db.reactivationCampaign.findFirst).mockResolvedValue(pendingLegacy() as never);
-    vi.mocked(db.customer.findMany).mockResolvedValue([
-      { ...vip, campaignMessages: [{ sentAt: NOW }] },
-    ] as never);
+    vi.mocked(db.customer.findMany).mockResolvedValue([vip] as never);
+    relanced({ sentAt: NOW });
     vi.mocked(db.marketingCampaign.create).mockImplementation(
       ({ data }) => Promise.resolve(data) as never,
     );

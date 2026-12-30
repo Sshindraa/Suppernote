@@ -157,6 +157,7 @@ const EXCLUSION_LABELS: Record<string, string> = {
   FREQUENCY_CAP: 'Déjà contactés récemment',
   ALREADY_BOOKED: 'Déjà attendus',
   BOOKED_NEARBY: 'Attendus à quelques jours près',
+  ALREADY_RELAUNCHED: 'Déjà relancés depuis leur dernière visite',
   DUPLICATE: 'Même adresse qu’un autre destinataire',
   BOOKING_BLOCKED: 'Réservation en ligne bloquée',
   CUSTOMER_INACTIVE: 'Fiche supprimée ou modifiée',

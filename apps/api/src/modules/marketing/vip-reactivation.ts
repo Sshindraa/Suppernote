@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { loadCustomerVisitStats, vipReactivationWindow } from '../customers/customer-lifecycle';
+import { RELANCE_MESSAGE_SELECT, relanceMessagesWhere, relancedSince } from './absence-relance';
 
 type VipReader = Pick<Prisma.TransactionClient, 'customer' | 'reservation'>;
 
@@ -50,27 +51,8 @@ export async function selectVipReactivation(
         select: { id: true },
       },
       campaignMessages: {
-        where: {
-          channel: 'EMAIL',
-          ...(currentCampaignId && { campaignId: { not: currentCampaignId } }),
-          campaign: {
-            restaurantId,
-            objective: { in: ['LEGACY_REACTIVATION', 'AUTOMATION_DORMANT'] },
-          },
-          OR: [
-            { acceptedAt: { not: null } },
-            { sentAt: { not: null } },
-            {
-              status: { in: ['SENDING', 'ACCEPTED', 'SENT', 'DELIVERED', 'BOUNCED', 'COMPLAINED'] },
-            },
-            {
-              status: 'PENDING',
-              campaign: { status: { in: ['READY', 'SCHEDULED', 'SENDING', 'PAUSED'] } },
-            },
-            { errorCode: { in: ['PROVIDER_RESULT_UNKNOWN', 'STALE_CLAIM_MANUAL_REVIEW'] } },
-          ],
-        },
-        select: { createdAt: true, acceptedAt: true, sentAt: true },
+        where: relanceMessagesWhere(restaurantId, currentCampaignId),
+        select: RELANCE_MESSAGE_SELECT,
       },
     },
   });
@@ -88,7 +70,8 @@ export async function selectVipReactivation(
     else if (visit < minDate) counts.older++;
     else {
       counts.dormant++;
-      if (vip.campaignMessages.some((m) => (m.sentAt ?? m.acceptedAt ?? m.createdAt) >= visit)) {
+      const established = visits.get(vip.id)!.countedDates.at(-1);
+      if (vip.campaignMessages.some((m) => relancedSince(m, established, { pending: true }))) {
         alreadyContacted++;
         continue;
       }

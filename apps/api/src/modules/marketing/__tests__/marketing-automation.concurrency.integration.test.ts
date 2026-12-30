@@ -5,7 +5,8 @@
  * Requires a disposable database with the migrations applied. No provider is contacted.
  */
 
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { env } from '../../../env';
 
 vi.unmock('@prisma/client');
 
@@ -112,6 +113,11 @@ async function createAutomation(restaurantId: string) {
 }
 
 describeIntegration('Marketing automations — PostgreSQL dedupe and batch split', () => {
+  // Le quota d'e-mails du jour est commun à tous les restaurants : les autres suites le consomment.
+  beforeAll(() => {
+    env.MARKETING_EMAIL_DAILY_BUDGET = 1_000_000;
+  });
+
   afterAll(async () => {
     if (!runIntegration) return;
     const where = { restaurantId: { in: restaurantIds } };

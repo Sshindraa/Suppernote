@@ -119,6 +119,7 @@ const EXCLUSION_LABELS: Record<ExclusionKey, string> = {
   ALREADY_BOOKED: 'Ont déjà réservé',
   SOLICITED: 'Déjà invités, ou sur le point de l’être, à moins de 7 jours d’écart',
   BOOKED_NEARBY: 'Attendus chez vous à quelques jours près',
+  ALREADY_RELAUNCHED: 'Déjà relancés depuis leur dernière visite, ou relance déjà prévue',
   FREQUENCY_CAP: 'Trop de messages reçus récemment',
   OPPOSED: 'Ne veulent plus recevoir vos messages',
   NO_CONSENT: 'N’ont pas donné leur accord',

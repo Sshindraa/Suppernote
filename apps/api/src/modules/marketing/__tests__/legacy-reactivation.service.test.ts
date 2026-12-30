@@ -113,7 +113,7 @@ describe('legacy reactivation migration', () => {
     { marketingPermissions: [] },
     { marketingSuppressions: [{}] },
     { emailNormalized: null },
-    { campaignMessages: [{ createdAt: NOW }] },
+    { campaignMessages: [{ createdAt: NOW, status: 'PENDING', campaign: { status: 'READY' } }] },
   ])('écarte les VIP sans accord, exclus, sans e-mail ou déjà en file (%#)', async (change) => {
     vi.mocked(db.customer.findMany).mockResolvedValue([{ ...vip, ...change }] as never);
     expect(

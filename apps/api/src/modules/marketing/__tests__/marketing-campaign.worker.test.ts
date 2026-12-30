@@ -13,7 +13,11 @@ import {
 vi.mock('../recipient-eligibility', async (original) => ({
   ...(await original<typeof import('../recipient-eligibility')>()),
   // La relecture au départ est couverte sur PostgreSQL (marketing-send-eligibility).
-  checkRecipientEligibility: vi.fn(async () => ({ refused: new Map(), sameAddress: new Map() })),
+  checkRecipientEligibility: vi.fn(async () => ({
+    refused: new Map(),
+    sameAddress: new Map(),
+    lastVisit: new Map(),
+  })),
   solicitedSinceCheck: vi.fn(async () => false),
 }));
 vi.mock('../fill-service.service', () => ({

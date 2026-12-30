@@ -39,6 +39,7 @@ import { outsideMarketingPilot } from './marketing-pilot';
 import { selectVipReactivation } from './vip-reactivation';
 import { targetServiceTableStop } from './fill-service.service';
 import { targetServiceCheck } from './service-send-window';
+import { RELANCE_MESSAGE_SELECT, relanceMessagesWhere, relancedSince } from './absence-relance';
 import {
   avoidRuleFor,
   checkRecipientEligibility,
@@ -536,8 +537,9 @@ async function sendOne(
 }
 
 /**
- * Réserve un message. Le verrou du restaurant rend la règle des sept jours sûre entre deux campagnes
- * qui partent en même temps : la seconde voit le message réservé par la première.
+ * Réserve un message. Le verrou du restaurant rend les règles des sept jours et d'une relance par
+ * absence sûres entre deux campagnes qui partent en même temps : la seconde voit le message réservé
+ * par la première.
  */
 async function claimUnlessSolicited(
   deps: MarketingCampaignWorkerDependencies,
@@ -546,20 +548,36 @@ async function claimUnlessSolicited(
     campaignId: string;
     messageId: string;
     customerIds: string[];
+    /** Présent pour une relance ; `lastVisit` absent : toute relance antérieure compte. */
+    relance?: { lastVisit?: Date };
   },
-): Promise<'CLAIMED' | 'SOLICITED' | 'LOST'> {
+): Promise<'CLAIMED' | 'REFUSED' | 'LOST'> {
   return deps.db.$transaction(async (tx) => {
     const key = `marketing-send:${args.restaurantId}`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
     const solicited = await solicitedSinceCheck(tx, { ...args, sendAt: validNow(deps.now()) });
+    let refusal = solicited ? 'SOLICITED' : null;
+    if (!refusal && args.relance) {
+      const messages = await tx.campaignMessage.findMany({
+        where: {
+          ...relanceMessagesWhere(args.restaurantId, args.campaignId),
+          customerId: { in: args.customerIds },
+        },
+        select: RELANCE_MESSAGE_SELECT,
+      });
+      const { lastVisit } = args.relance;
+      if (messages.some((message) => relancedSince(message, lastVisit, { pending: false }))) {
+        refusal = 'ALREADY_RELAUNCHED';
+      }
+    }
     const claimed = await tx.campaignMessage.updateMany({
       where: { id: args.messageId, status: MarketingMessageStatus.PENDING },
-      data: solicited
-        ? { status: MarketingMessageStatus.CANCELLED, errorCode: 'SOLICITED' }
+      data: refusal
+        ? { status: MarketingMessageStatus.CANCELLED, errorCode: refusal }
         : { status: MarketingMessageStatus.SENDING },
     });
     if (claimed.count !== 1) return 'LOST';
-    return solicited ? 'SOLICITED' : 'CLAIMED';
+    return refusal ? 'REFUSED' : 'CLAIMED';
   });
 }
 
@@ -908,10 +926,13 @@ export async function processMarketingCampaignJob(
         campaignId: campaign.id,
         messageId: message.id,
         customerIds: verdict.sameAddress.get(currentCustomer.id) ?? [currentCustomer.id],
+        ...(avoid === 'UPCOMING' && {
+          relance: { lastVisit: latestCheck.lastVisit.get(currentCustomer.id) },
+        }),
       });
       if (claim === 'LOST') continue;
       processed++;
-      if (claim === 'SOLICITED') continue;
+      if (claim === 'REFUSED') continue;
       // Le créneau de pression commerciale n'est consommé que par un message qui part.
       const releaseSlot = () =>
         releaseMarketingFrequencySlot(

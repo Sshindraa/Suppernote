@@ -42,6 +42,12 @@ import { utcToZonedParts } from '../../shared/timezone/restaurant-time';
 import { resolveUsageTariff } from '../usage/usage-tariff.service';
 import { sendEmail } from '../../shared/email';
 import { normalizeCustomerEmail } from '../customers/customer-crm.service';
+import {
+  assertReplyAddressReady,
+  REPLY_ADDRESS_UNVERIFIED,
+  REPLY_ADDRESS_USAGE_SOURCE,
+  verifiedReplyAddress,
+} from './reply-address';
 
 export const CAMPAIGN_CHANNELS = ['SMS', 'EMAIL', 'WHATSAPP'] as const;
 export const MAX_CAMPAIGN_AUDIENCE = 10_000;
@@ -1010,12 +1016,14 @@ export async function sendMarketingCampaignTest(args: {
   if ((await readRemainingDailyEmailBudget(new Date())) < 1) {
     throw new Error('CAMPAIGN_TEST_BUDGET_EXCEEDED');
   }
+  // Le test montre ce que le client recevra, réponse comprise ; avant confirmation, celle du gérant.
+  const replyTo = (await verifiedReplyAddress(args.restaurantId)) ?? to;
   const result = await sendEmail({
     to,
     subject: `[Test] ${render.subject ?? restaurant.name}`,
     ...mail!,
     from: marketingFromHeader(restaurant.name, from),
-    replyTo: to,
+    replyTo,
     usage: {
       restaurantId: args.restaurantId,
       sourceType: TEST_SEND_SOURCE,
@@ -1234,8 +1242,6 @@ export const TARGET_SERVICE_RESUMED = 'TARGET_SERVICE_RESUMED';
 /** L'heure d'envoi est passée avant ou pendant le départ : le reste attend le gérant, jamais le lendemain. */
 export const CAMPAIGN_OUTSIDE_HOURS = 'CAMPAIGN_OUTSIDE_HOURS';
 export const CAMPAIGN_STALE_DATE = 'CAMPAIGN_STALE_DATE';
-/** Les réponses des clients n'arriveraient nulle part : rien ne part vers un client réel. */
-export const REPLY_ADDRESS_UNUSABLE = 'REPLY_ADDRESS_UNUSABLE';
 export const STOPPED_SERVICE_CODES = [
   TARGET_SERVICE_FULL,
   TARGET_SERVICE_ENDED,
@@ -1247,7 +1253,7 @@ export const STOPPED_SERVICE_CODES = [
   CAMPAIGN_OUTSIDE_HOURS,
   HOUSE_MAIL_OUTDATED,
   BOOKING_LINK_OFFLINE,
-  REPLY_ADDRESS_UNUSABLE,
+  REPLY_ADDRESS_UNVERIFIED,
 ] as const;
 export type StoppedServiceCode = (typeof STOPPED_SERVICE_CODES)[number];
 
@@ -1302,11 +1308,15 @@ async function countRemainingDailyEmailBudget(
     tx.campaignMessage.count({
       where: { channel: MarketingChannel.EMAIL, acceptedAt: { gte: start, lt: end } },
     }),
-    // Les tests envoyés au gérant puisent dans le même quota. shortcut: le registre d'usage est écrit
-    // en différé et sans index sur `sourceType` ; compteur dédié quand il grossit.
+    // Les tests au gérant et les liens de confirmation d'adresse puisent dans le même quota.
+    // shortcut: le registre d'usage est écrit en différé et sans index sur `sourceType` ; compteur
+    // dédié quand il grossit.
     // tenant-scoping: global — le budget est celui de la plateforme.
     tx.usageEvent.count({
-      where: { sourceType: TEST_SEND_SOURCE, occurredAt: { gte: start, lt: end } },
+      where: {
+        sourceType: { in: [TEST_SEND_SOURCE, REPLY_ADDRESS_USAGE_SOURCE] },
+        occurredAt: { gte: start, lt: end },
+      },
     }),
     tx.campaignMessage.count({
       where: {
@@ -1463,6 +1473,8 @@ export async function assertCampaignCanLaunch(
   if (!withinSendHours(campaign.timezone, timezone, sendAt)) {
     throw new Error(CAMPAIGN_OUTSIDE_HOURS);
   }
+  // En dernier : on ne demande de confirmer une adresse que pour un envoi qui partirait.
+  await assertReplyAddressReady(campaign);
 }
 
 export async function scheduleMarketingCampaign(args: {

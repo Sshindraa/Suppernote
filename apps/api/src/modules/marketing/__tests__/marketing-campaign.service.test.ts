@@ -45,6 +45,9 @@ vi.mock('../../../shared/db/client', () => ({
       deleteMany: vi.fn(),
     },
     usageEvent: { count: vi.fn().mockResolvedValue(0) },
+    restaurantReplyAddress: {
+      findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),
+    },
     campaignMessage: { count: vi.fn(), createMany: vi.fn() },
     marketingCampaignVisual: { findUnique: vi.fn(), update: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(0),

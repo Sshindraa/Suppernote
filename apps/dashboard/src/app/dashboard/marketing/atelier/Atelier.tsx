@@ -683,7 +683,7 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
         heading: `${notSent} envois restants`,
         text:
           campaign.lastErrorCode === 'LIEN_HORS_LIGNE' ||
-          campaign.lastErrorCode === 'REPLY_ADDRESS_UNUSABLE'
+          campaign.lastErrorCode === 'REPLY_ADDRESS_UNVERIFIED'
             ? `${campaignErrorLabel(campaign.lastErrorCode)}, puis préparez les envois restants. Rien ne repart sans votre accord.`
             : scene && toVerify
               ? `L’envoi s’est arrêté en cours. Les ${toVerify} incertains ne sont pas renvoyés ; rien ne repart sans votre accord.`

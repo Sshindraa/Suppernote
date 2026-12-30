@@ -57,6 +57,7 @@ import { DishPhoto } from './DishPhoto';
 import { AdjustPresentation, type House } from './AdjustPresentation';
 import { useSender } from './useSender';
 import { useWorkOwner } from './useWorkOwner';
+import { ReplyAddress } from '../ReplyAddress';
 
 type Meta = { id: string; updatedAt: string };
 
@@ -776,6 +777,8 @@ function Composer({
   const sendable =
     !readOnly && !!dish && !sendProblem && !saveProblem && selection.ready && !reading && !lock;
   const canSend = sendable && sends === 'open';
+  // Le serveur a refusé l'envoi : on confirme l'adresse de réponse avant de réessayer.
+  const needsAddress = error instanceof ApiError && error.code === 'REPLY_ADDRESS_UNVERIFIED';
   // Un brouillon garde aussi un travail sans public ; il lui faut seulement l'avoir vérifié.
   const canSave = !saveProblem && !!selection.data && !reading && !sending && !lock;
 
@@ -1080,13 +1083,16 @@ function Composer({
               </p>
             )
           )}
+          {needsAddress && (
+            <ReplyAddress variant="needed" onConfirmed={() => setError(undefined)} />
+          )}
           {/* Une seule action principale : envoyer quand c'est possible, sinon garder. */}
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             {canSend && (
               <Button
                 size="lg"
                 className="rounded-full px-5"
-                disabled={sending}
+                disabled={sending || needsAddress}
                 onClick={() => setConfirming({ slot: nextSendSlot() })}
               >
                 {sending && <Loader2 className="animate-spin" />}

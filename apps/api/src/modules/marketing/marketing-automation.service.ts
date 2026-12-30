@@ -23,6 +23,7 @@ import {
   resolveMarketingPermission,
   type MarketingChannelCode,
 } from './marketing-permission.service';
+import { isRealRecipient, verifiedReplyAddress } from './reply-address';
 
 export const MARKETING_AUTOMATION_TYPES = [
   'AFTER_FIRST_HONORED',
@@ -599,12 +600,21 @@ export async function evaluateMarketingAutomation(args: {
 }> {
   const now = validDate(args.now, 'now');
   const candidates = await findMarketingAutomationCandidates({ automation: args.automation, now });
-  const eligible = await filterEligibleCandidates({
+  let eligible = await filterEligibleCandidates({
     restaurantId: args.automation.restaurantId,
     channel: String(args.automation.channel) as MarketingChannelCode,
     candidates,
     now,
   });
+  // Sans adresse de réponse confirmée, aucun client réel n'est pris : son occasion reste entière
+  // pour la passe qui suivra la confirmation, au lieu d'être consommée par une campagne en pause.
+  if (
+    String(args.automation.channel) === 'EMAIL' &&
+    eligible.length > 0 &&
+    !(await verifiedReplyAddress(args.automation.restaurantId))
+  ) {
+    eligible = eligible.filter((candidate) => !isRealRecipient(candidate.emailNormalized));
+  }
   const created = await createMarketingAutomationCampaign({
     automation: args.automation,
     candidates: eligible,

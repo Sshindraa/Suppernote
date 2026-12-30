@@ -13,8 +13,7 @@ export function campaignErrorLabel(code: string): string {
     MARKETING_EMAIL_FROM_MISSING: 'L’envoi d’e-mails n’est pas encore ouvert sur votre compte',
     MARKETING_DAILY_BUDGET_EXCEEDED: 'Budget d’e-mails du jour atteint : reprogrammez l’envoi',
     LIEN_HORS_LIGNE: 'Votre page de réservation n’est pas en ligne : remettez-la en ligne',
-    REPLY_ADDRESS_UNUSABLE:
-      'Vos clients ne pourraient pas vous répondre : corrigez l’e-mail du gérant dans les réglages',
+    REPLY_ADDRESS_UNVERIFIED: 'Confirmez l’adresse de réponse de vos annonces dans les réglages',
   };
   return labels[code] ?? 'Un incident est survenu';
 }

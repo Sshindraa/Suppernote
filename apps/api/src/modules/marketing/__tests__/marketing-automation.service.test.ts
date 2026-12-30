@@ -34,6 +34,9 @@ vi.mock('../../../shared/db/client', () => ({
     marketingCampaign: { create: vi.fn(), update: vi.fn() },
     campaignAudienceMember: { findMany: vi.fn(), createMany: vi.fn() },
     usageEvent: { count: vi.fn().mockResolvedValue(0) },
+    restaurantReplyAddress: {
+      findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),
+    },
     campaignMessage: { count: vi.fn(), createMany: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(0),
     $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(db)),
@@ -486,6 +489,33 @@ describe('marketing automation engine', () => {
     expect(db.marketingAutomation.update).toHaveBeenCalledWith({
       where: { id: 'automation-1' },
       data: { lastEvaluatedAt: NOW },
+    });
+  });
+
+  it('sans adresse de réponse confirmée, l’occasion d’un client réel reste à servir', async () => {
+    vi.mocked(db.restaurantReplyAddress.findUnique).mockResolvedValueOnce(null);
+    vi.mocked(db.customer.findMany).mockResolvedValue([
+      {
+        id: 'customer-1',
+        name: 'Alice',
+        phone: '',
+        emailNormalized: 'alice@cliente-essai.fr',
+        timelineEvents: [
+          {
+            id: 'event-1',
+            sourceId: 'reservation-1',
+            occurredAt: new Date(NOW.getTime() - 90_000_000),
+          },
+        ],
+      },
+    ] as never);
+    vi.mocked(db.marketingAutomation.update).mockResolvedValue({} as never);
+    await expect(
+      evaluateMarketingAutomation({ automation: EMAIL_AUTOMATION, now: NOW }),
+    ).resolves.toMatchObject({ candidateCount: 1, eligibleCount: 0, campaignId: null });
+    expect(db.marketingAutomationDispatch.createMany).not.toHaveBeenCalled();
+    expect(db.restaurantReplyAddress.findUnique).toHaveBeenCalledWith({
+      where: { restaurantId: 'restaurant-1' },
     });
   });
 });

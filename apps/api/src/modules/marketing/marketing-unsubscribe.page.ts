@@ -16,7 +16,7 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-function page(title: string, body: string): string {
+function page(title: string, body: string, extraStyle = ''): string {
   return `<!doctype html>
 <html lang="fr">
 <head>
@@ -26,11 +26,11 @@ function page(title: string, body: string): string {
 <title>${escapeHtml(title)}</title>
 <style>
 body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:48px 16px;background:#f5f7fa;color:#1c2733}
-main{max-width:480px;margin:0 auto;background:#fff;border-radius:12px;padding:32px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+main{overflow-wrap:anywhere;max-width:480px;margin:0 auto;background:#fff;border-radius:12px;padding:32px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 h1{font-size:20px;margin:0 0 16px}
 p{line-height:1.5;margin:0 0 16px}
 button{font:inherit;background:#1c2733;color:#fff;border:0;border-radius:8px;padding:12px 20px;cursor:pointer}
-</style>
+${extraStyle}</style>
 </head>
 <body>
 <main>
@@ -111,4 +111,43 @@ export function renderConsentDonePage(
     `<h1>${outcome === 'RECORDED' ? 'Merci' : 'Vous êtes déjà inscrit'}</h1>
 <p>Vous recevrez les offres et actualités de ce restaurant par e-mail. Vous pouvez vous désinscrire à tout moment depuis le lien présent dans chaque message. Votre réservation n’est pas concernée.</p>`,
   );
+}
+
+const DARK_STYLE =
+  '@media (prefers-color-scheme:dark){body{background:#12171d;color:#e8ecf1}main{background:#1b222a}button{background:#e8ecf1;color:#12171d}}\n';
+
+/** Confirmation de l'adresse de réponse : seul le bouton écrit quelque chose. */
+export function renderReplyAddressPage(
+  link:
+    | { status: 'PENDING' | 'CONFIRMED'; restaurantName: string; email: string }
+    | { status: 'INVALID' },
+  token: string,
+): string {
+  if (link.status === 'INVALID') {
+    return page(
+      'Lien plus valable',
+      `<h1>Ce lien n’est plus valable</h1>
+<p>Il a expiré, a été annulé ou remplacé. Demandez un nouveau lien depuis les réglages de Suppernote.</p>`,
+      DARK_STYLE,
+    );
+  }
+  const name = escapeHtml(link.restaurantName);
+  const email = escapeHtml(link.email);
+  return link.status === 'CONFIRMED'
+    ? page(
+        'Adresse confirmée',
+        `<h1>Adresse confirmée</h1>
+<p>Les réponses aux annonces de <strong>${name}</strong> arriveront à <strong>${email}</strong>. Vous pouvez fermer cette page.</p>`,
+        DARK_STYLE,
+      )
+    : page(
+        'Confirmer votre adresse',
+        `<h1>Confirmer cette adresse ?</h1>
+<p>Les clients de <strong>${name}</strong> qui répondront à ses annonces écriront à <strong>${email}</strong>.</p>
+<form method="post">
+<input type="hidden" name="token" value="${escapeHtml(token)}">
+<button type="submit">Confirmer</button>
+</form>`,
+        DARK_STYLE,
+      );
 }

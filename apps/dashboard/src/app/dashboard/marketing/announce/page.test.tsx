@@ -133,6 +133,25 @@ describe('annoncer un plat', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('fait confirmer l’adresse de réponse quand l’envoi la réclame, sans perdre l’annonce', async () => {
+    mockApi(async () => {
+      throw toApiError(409, {
+        error: 'REPLY_ADDRESS_UNVERIFIED',
+        message: 'Confirmez l’adresse où vos clients vous répondront avant d’envoyer.',
+      });
+    });
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/reply-address'
+        ? { data: { open: true, suggested: 'chef@maison-essai.fr', verified: null, pending: null } }
+        : answer(path),
+    );
+    render(<AnnounceDishPage />);
+    await confirmSend();
+    expect(await screen.findByLabelText('Adresse de réponse')).toHaveValue('chef@maison-essai.fr');
+    expect(screen.getByRole('button', { name: 'Envoyer l’annonce' })).toBeDisabled();
+  });
+
   it('propose le prochain départ à 8 h hors des heures d’envoi', () => {
     expect(nextSendSlot(new Date('2027-01-07T11:00:00Z'))).toBeNull();
     expect(nextSendSlot(new Date('2027-01-07T19:30:00Z'))).toMatchObject({

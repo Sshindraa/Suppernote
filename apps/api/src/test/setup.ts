@@ -552,6 +552,12 @@ vi.mock('@prisma/client', async (importOriginal) => {
       create: vi.fn(),
       groupBy: vi.fn().mockResolvedValue([]),
     };
+    restaurantReplyAddress = {
+      // Établissement qui a confirmé son adresse de réponse : la base courante des tests.
+      findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),
+      upsert: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    };
     usageMonthlyRollup = {
       findMany: vi.fn().mockResolvedValue([]),
       create: vi.fn(),

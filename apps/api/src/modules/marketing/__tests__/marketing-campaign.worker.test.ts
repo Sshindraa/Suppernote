@@ -68,6 +68,9 @@ function makeDependencies() {
       findMany: vi.fn().mockResolvedValue([{ id: 'audience-1', customerId: 'customer-1' }]),
     },
     usageEvent: { count: vi.fn().mockResolvedValue(0) },
+    restaurantReplyAddress: {
+      findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),
+    },
     campaignMessage: {
       findMany: campaignMessageFindMany,
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -192,40 +195,64 @@ describe('marketing campaign worker', () => {
     expect(sendSms).not.toHaveBeenCalled();
   });
 
+  const realClient = (n: number) => ({
+    id: `message-${n}`,
+    customerId: `customer-${n}`,
+    customer: {
+      id: `customer-${n}`,
+      name: 'Alice Martin',
+      phone: '',
+      emailNormalized: `alice${n}@cliente-essai.fr`,
+    },
+  });
+  const unverified = expect.objectContaining({
+    data: { status: 'PAUSED', lastErrorCode: 'REPLY_ADDRESS_UNVERIFIED' },
+  });
+
   it.each([
-    ['fictive', 'restaurant@example.com', false],
-    ['joignable', 'chef@cantine-essai.fr', true],
-  ])('client réel, adresse de réponse %s', async (_, managerEmail, sends) => {
+    ['en attente de confirmation', { verifiedEmail: null }, 0],
+    ['confirmée', { verifiedEmail: 'contact@maison-essai.fr' }, 1],
+  ])('client réel, adresse de réponse %s', async (_, row, sends) => {
     const { db, deps } = makeDependencies();
-    mockEmailCampaign(db, managerEmail);
+    mockEmailCampaign(db, 'chef@maison-essai.fr');
     vi.mocked(db.campaignMessage.findMany)
       .mockReset()
-      .mockResolvedValueOnce([
-        {
-          id: 'message-1',
-          customerId: 'customer-1',
-          customer: {
-            id: 'customer-1',
-            name: 'Alice Martin',
-            phone: '',
-            emailNormalized: 'alice@cliente-essai.fr',
-          },
-        },
-      ] as never)
+      .mockResolvedValueOnce([realClient(1)] as never)
       .mockResolvedValue([]);
+    vi.mocked(db.restaurantReplyAddress.findUnique).mockResolvedValue(row as never);
     deps.sendEmail = vi.fn().mockResolvedValue(ACCEPTED_EMAIL) as never;
-    // L'adresse fictive est refusée par la vraie règle ; l'autre évite une requête DNS.
-    if (sends) deps.checkReplyAddress = vi.fn().mockResolvedValue(null);
 
     await processMarketingCampaignJob(makeJob(), deps);
 
-    expect(deps.sendEmail).toHaveBeenCalledTimes(sends ? 1 : 0);
-    const paused = expect.objectContaining({
-      data: { status: 'PAUSED', lastErrorCode: 'REPLY_ADDRESS_UNUSABLE' },
-    });
+    expect(deps.sendEmail).toHaveBeenCalledTimes(sends);
     const updates = vi.mocked(db.marketingCampaign.updateMany).mock.calls.map(([call]) => call);
-    if (sends) expect(updates).not.toContainEqual(paused);
-    else expect(updates).toContainEqual(paused);
+    if (sends) {
+      expect(updates).not.toContainEqual(unverified);
+      expect(vi.mocked(deps.sendEmail).mock.calls[0][0].replyTo).toBe('contact@maison-essai.fr');
+    } else expect(updates).toContainEqual(unverified);
+    // Jamais l'adresse d'un autre établissement : la lecture est bornée à celui de la campagne.
+    expect(db.restaurantReplyAddress.findUnique).toHaveBeenCalledWith({
+      where: { restaurantId: 'restaurant-1' },
+    });
+  });
+
+  it('s’arrête au client suivant quand l’adresse est retirée pendant l’envoi', async () => {
+    const { db, deps } = makeDependencies();
+    mockEmailCampaign(db, 'chef@maison-essai.fr');
+    vi.mocked(db.campaignMessage.findMany)
+      .mockReset()
+      .mockResolvedValueOnce([realClient(1), realClient(2)] as never)
+      .mockResolvedValue([]);
+    vi.mocked(db.restaurantReplyAddress.findUnique)
+      .mockResolvedValueOnce({ verifiedEmail: 'contact@maison-essai.fr' } as never)
+      .mockResolvedValue({ verifiedEmail: null } as never);
+    deps.sendEmail = vi.fn().mockResolvedValue(ACCEPTED_EMAIL) as never;
+
+    await processMarketingCampaignJob(makeJob(), deps);
+
+    expect(deps.sendEmail).toHaveBeenCalledTimes(1);
+    const updates = vi.mocked(db.marketingCampaign.updateMany).mock.calls.map(([call]) => call);
+    expect(updates).toContainEqual(unverified);
   });
 
   it('bloque une campagne VIP SMS déjà en file', async () => {
@@ -626,7 +653,7 @@ describe('marketing campaign worker', () => {
     expect(sendSms).toHaveBeenCalledTimes(1);
   });
 
-  it('envoie depuis l’expéditeur marketing dédié, au nom du restaurant, avec son adresse en Reply-To', async () => {
+  it('envoie depuis l’expéditeur marketing dédié, au nom du restaurant, avec l’adresse confirmée en Reply-To', async () => {
     const { db, deps } = makeDependencies();
     mockEmailCampaign(db, 'Manager@Chez-Suppernote.test');
     const sendEmail = vi.fn().mockResolvedValue(ACCEPTED_EMAIL);
@@ -638,7 +665,7 @@ describe('marketing campaign worker', () => {
     expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         from: '"Chez Suppernote, Paris" <bonjour@news.suppernote.test>',
-        replyTo: 'manager@chez-suppernote.test',
+        replyTo: 'contact@maison-essai.fr',
       }),
     );
   });
@@ -696,14 +723,18 @@ describe('marketing campaign worker', () => {
     ]);
   });
 
-  it('n’ajoute aucun Reply-To quand le restaurant n’a pas d’adresse valide', async () => {
+  it.each([
+    ['Manager@Chez-Suppernote.test', 'manager@chez-suppernote.test'],
+    ['pas une adresse', null],
+  ])('essai sans adresse confirmée : Reply-To du gérant %s', async (managerEmail, replyTo) => {
     const { db, deps } = makeDependencies();
-    mockEmailCampaign(db, 'pas une adresse');
+    vi.mocked(db.restaurantReplyAddress.findUnique).mockResolvedValue(null);
+    mockEmailCampaign(db, managerEmail);
     const sendEmail = vi.fn().mockResolvedValue(ACCEPTED_EMAIL);
     deps.sendEmail = sendEmail as never;
 
     await processMarketingCampaignJob(makeJob(), deps);
-    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ replyTo: null }));
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ replyTo }));
   });
 
   // Partie « avant sa date » jusqu'au 2026-12-23 ; une tâche en avance est désormais repoussée

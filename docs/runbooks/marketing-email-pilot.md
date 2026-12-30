@@ -234,6 +234,10 @@ Ce texte a été **validé par Hamza le 27/10/2026**, puis raccourci le même jo
   comme nom affiché et son adresse en `Reply-To` (`managerEmail`, la seule adresse e-mail du restaurant dans le
   schéma). Sans `MARKETING_EMAIL_FROM`, le worker refuse l'envoi (`MARKETING_EMAIL_FROM_MISSING`) et ne se rabat
   jamais sur `EMAIL_FROM` (`noreply@suppernote.com`), réservé aux transactionnels.
+  Si l'envoi vise au moins un client réel et que cette adresse ne peut rien recevoir (invalide, domaine
+  réservé, domaine inexistant ou « MX nul »), la campagne s'arrête avant le premier message
+  (`REPLY_ADDRESS_UNUSABLE`, puis reprise en brouillon). Cela ne prouve pas que la boîte est relevée.
+  Les destinataires fictifs (`example.com`, `.test`, `.localhost`) ne déclenchent pas ce contrôle.
 - **Pas de double confirmation** : l'adresse saisie n'est pas vérifiée par un e-mail de confirmation. Ce
   n'est pas une obligation générale pour toute newsletter, mais une mesure recommandée ici pour réduire les
   inscriptions avec l'adresse d'autrui et renforcer la preuve. Une personne peut cocher la case avec l'adresse

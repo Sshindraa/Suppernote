@@ -1229,6 +1229,8 @@ export const TARGET_SERVICE_RESUMED = 'TARGET_SERVICE_RESUMED';
 /** L'heure d'envoi est passée avant ou pendant le départ : le reste attend le gérant, jamais le lendemain. */
 export const CAMPAIGN_OUTSIDE_HOURS = 'CAMPAIGN_OUTSIDE_HOURS';
 export const CAMPAIGN_STALE_DATE = 'CAMPAIGN_STALE_DATE';
+/** Les réponses des clients n'arriveraient nulle part : rien ne part vers un client réel. */
+export const REPLY_ADDRESS_UNUSABLE = 'REPLY_ADDRESS_UNUSABLE';
 export const STOPPED_SERVICE_CODES = [
   TARGET_SERVICE_FULL,
   TARGET_SERVICE_ENDED,
@@ -1240,6 +1242,7 @@ export const STOPPED_SERVICE_CODES = [
   CAMPAIGN_OUTSIDE_HOURS,
   HOUSE_MAIL_OUTDATED,
   BOOKING_LINK_OFFLINE,
+  REPLY_ADDRESS_UNUSABLE,
 ] as const;
 export type StoppedServiceCode = (typeof STOPPED_SERVICE_CODES)[number];
 

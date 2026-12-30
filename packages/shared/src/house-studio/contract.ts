@@ -348,24 +348,24 @@ export function reviseSnapshot(
 export const freeHeadline = (subject?: string | null): string =>
   subject && subject.length <= 120 && !subject.includes('{{') ? subject.trim() : '';
 
-/** `body` est le modèle de message ; `online` dit si la page de réservation répond. */
+/** `body` est le modèle de message. */
 type FreeMessage = { subject?: string | null; body: string };
 
 /**
  * Un message libre suit ce que son auteur écrit, avec l'identité déjà composée. Le bouton de
- * réservation n'existe que si le lien est posé dans le message et mène quelque part.
+ * réservation existe quand le lien est posé dans le message. Une page hors ligne ne le retire pas :
+ * c'est le départ qui est retenu.
  */
 export function followFreeMessage(
   snapshot: HouseSnapshot,
   { subject, body }: FreeMessage,
-  online: boolean,
 ): HouseSnapshot {
   const { review: _review, ...rest } = snapshot;
   return parseHouseSnapshot({
     ...rest,
     headline: freeHeadline(subject),
     facts: { ...snapshot.facts, subject: (subject?.trim() || 'Message').slice(0, 120) },
-    booking: online && body.includes('{{reservationLink}}'),
+    booking: /{{\s*reservationLink\s*}}/.test(body),
   });
 }
 
@@ -386,9 +386,7 @@ export function composeFreeMessage(
     },
     { occasion: 'annonce', facts: { subject: 'Message' } },
   );
-  return draft.ok
-    ? followFreeMessage(draft.snapshot, message, !!usable(profile.info.bookingUrl))
-    : null;
+  return draft.ok ? followFreeMessage(draft.snapshot, message) : null;
 }
 
 /** Vide = peut partir. À appeler à la programmation et au moment de chaque envoi. */

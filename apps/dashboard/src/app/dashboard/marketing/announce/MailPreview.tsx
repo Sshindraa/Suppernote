@@ -52,10 +52,8 @@ export function MailPreview({
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        {composed
-          ? 'Exemple pour un de vos clients ; chacun reçoit son prénom et ses liens.'
-          : 'Aperçu indicatif.'}{' '}
-        Rien ne part avant votre confirmation.
+        Exemple avec le prénom « Camille » ; chaque client reçoit le sien
+        {composed ? ' et ses liens' : ''}. Rien ne part avant votre confirmation.
       </p>
     </aside>
   );

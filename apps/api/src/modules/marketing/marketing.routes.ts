@@ -315,6 +315,8 @@ const CAMPAIGN_CONFLICT_MESSAGES: Record<string, string> = {
   CAMPAIGN_NOT_EDITABLE: 'Cette campagne ne peut plus être modifiée.',
   CAMPAIGN_AUDIENCE_FROZEN: 'Les destinataires de cette campagne ne peuvent plus changer.',
   CAMPAIGN_REVIEW_REQUIRED: 'Relisez le message avant de choisir ce nouveau service.',
+  LIEN_HORS_LIGNE:
+    'Votre page de réservation n’est pas en ligne : le bouton ne mènerait nulle part. Remettez-la en ligne ou retirez le lien.',
   TARGET_SERVICE_ENDED:
     'Le service annoncé est passé, ou le sera à l’heure d’envoi. Choisissez un service à venir et relisez le message.',
   CAMPAIGN_TEST_NO_RECIPIENT:

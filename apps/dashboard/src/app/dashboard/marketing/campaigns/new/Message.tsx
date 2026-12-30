@@ -142,7 +142,7 @@ export function MessagePreview({
   const sample = (text: string) =>
     text
       .replaceAll('«Prénom»', 'Camille')
-      .replaceAll('«Nom»', 'Martin')
+      .replaceAll('«Nom»', 'Camille Martin')
       .replaceAll('«Restaurant»', () => restaurant);
   // Par e-mail, la même composition que le serveur : ce qui est relu avant d'enregistrer est ce qui part.
   if (channel === 'EMAIL') {
@@ -177,7 +177,7 @@ export function MessagePreview({
         <p className="text-xs underline opacity-70">STOP · Lien de désinscription</p>
       </div>
       <p className="text-xs text-muted-foreground">
-        Aperçu indicatif. Aucun message ne sera envoyé.
+        Exemple avec le prénom « Camille ». Aucun message ne sera envoyé.
       </p>
     </aside>
   );

@@ -12,6 +12,7 @@ export function campaignErrorLabel(code: string): string {
     CAMPAIGN_OUTSIDE_HOURS: 'Les campagnes partent entre 8 h et 20 h : relancez dans ce créneau',
     MARKETING_EMAIL_FROM_MISSING: 'L’envoi d’e-mails n’est pas encore ouvert sur votre compte',
     MARKETING_DAILY_BUDGET_EXCEEDED: 'Budget d’e-mails du jour atteint : reprogrammez l’envoi',
+    LIEN_HORS_LIGNE: 'Votre page de réservation n’est pas en ligne : remettez-la en ligne',
   };
   return labels[code] ?? 'Un incident est survenu';
 }

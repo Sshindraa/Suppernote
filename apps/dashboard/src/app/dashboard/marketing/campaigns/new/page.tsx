@@ -745,7 +745,8 @@ function Composer() {
           )}
           {step >= 2 && mine.offline && body.includes('«Lien de réservation»') && (
             <p role="status" className="text-sm text-muted-foreground">
-              Votre page de réservation n’est pas en ligne : l’e-mail ne propose pas de réserver.
+              Votre page de réservation n’est pas en ligne : cet e-mail ne partira pas tant que le
+              bouton ne mène nulle part. Vous pouvez l’enregistrer, ou retirer le lien.
             </p>
           )}
           {step === 3 && (

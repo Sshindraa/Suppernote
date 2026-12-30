@@ -61,7 +61,7 @@ export function useFreeHouse({
   const online = !!usable(house?.profile.info.bookingUrl);
   const snapshot = kept
     ? kept.occasion === 'annonce' && house
-      ? followFreeMessage(kept, message, online)
+      ? followFreeMessage(kept, message)
       : kept
     : libre && house
       ? composeFreeMessage(house.profile, { ...message, logo })
@@ -73,7 +73,7 @@ export function useFreeHouse({
     snapshot,
     /** La présentation est encore en lecture : enregistrer maintenant ne la montrerait pas. */
     pending: libre && !kept && (house === undefined || logo === undefined),
-    offline: !!snapshot && !!house && !online,
+    offline: !!house && !online,
     /** Ce que la création envoie au serveur : le choix du gérant et ce qu'il a vu. */
     request:
       libre && house

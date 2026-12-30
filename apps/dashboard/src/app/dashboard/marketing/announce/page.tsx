@@ -880,9 +880,12 @@ function Composer({
         html={mail}
         paper={paper}
         name={dish?.name ?? 'Votre annonce'}
-        recipient={null}
+        recipient={body.includes('«Prénom»') ? 'Camille' : null}
         className="h-[clamp(8.5rem,calc(100svh-34rem),34rem)] lg:h-[clamp(24rem,calc(100vh-18rem),44rem)]"
       />
+      {body.includes('«Prénom»') && (
+        <p className="mt-2 text-xs text-muted-foreground">Exemple avec le prénom « Camille ».</p>
+      )}
     </aside>
   );
 

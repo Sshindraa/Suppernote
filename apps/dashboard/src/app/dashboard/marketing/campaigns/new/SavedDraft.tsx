@@ -97,7 +97,7 @@ export function SavedDraft({
       const response = await post<{ data: { sentTo: string } }>(
         `marketing/campaigns/${campaign.id}/test-send`,
       );
-      toast.success(`Test envoyé à ${response.data.sentTo}.`);
+      toast.success(`Test envoyé à ${response.data.sentTo}, avec le prénom d’exemple « Camille ».`);
     } catch (err: unknown) {
       toast.error(getErrorMessage(err, 'Le message de test n’est pas parti.'));
     } finally {

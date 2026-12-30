@@ -32,16 +32,21 @@ avec `composeFreeMessage` (le moteur du serveur, logo compris) et envoie `houseS
 (`{ fingerprint, logo? }`) : si la proposition a changé, `HOUSE_CHANGED` et rien n'est créé.
 
 - Aucune date, aucun service, aucune promesse lus dans la prose.
-- Le bouton de réservation demande `{{reservationLink}}` **et** une page en ligne.
+- Le bouton de réservation suit `{{reservationLink}}` posé dans le message, page en ligne ou non : une
+  page coupée retient le départ, elle ne retire pas le bouton relu.
 - Objet de plus de 120 caractères ou à personnaliser : la présentation reste, sans grand titre.
 - Un brouillon existant n'est ni rhabillé ni déshabillé ; le réécrire met son titre à jour.
 - Les relances et les occasions gardent leur rendu.
 
-Limite connue : si la page de réservation est retirée **après** l'enregistrement d'un message libre,
-le bouton figé n'est pas revérifié à l'envoi.
+Sans service visé, un message qui porte `{{reservationLink}}` ou une adresse
+`suppernote.com/book|widget/` exige une page en ligne : refus `LIEN_HORS_LIGNE` à l'envoi et à la
+programmation, et campagne mise en pause par le worker si la page est coupée entre-temps (reprise en
+brouillon, contenu intact). Sans lien, un message part même page coupée. L'essai au gérant reste
+possible.
 
-Recette : `bash docs/studio/recette-pilote/rejouer.sh fermeture` (écrit quatre `.eml`, avec et sans
-logo).
+Les aperçus et l'essai portent le prénom d'exemple « Camille », jamais celui d'un client.
+
+Recette : `bash docs/studio/recette-pilote/rejouer.sh fermeture` (écrit cinq `.eml`).
 
 ## Sources et confiance
 

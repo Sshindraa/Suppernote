@@ -137,6 +137,7 @@ function serviceStop(
     TARGET_SERVICE_SEND_INTERRUPTED: 'L’envoi n’a pas pu se terminer après plusieurs essais.',
     CAMPAIGN_OUTSIDE_HOURS: 'Les campagnes partent entre 8 h et 20 h.',
     HOUSE_MAIL_OUTDATED: 'La date annoncée dans l’e-mail est passée ou le message a changé.',
+    LIEN_HORS_LIGNE: 'Votre page de réservation n’est pas en ligne.',
     TARGET_SERVICE_RESUMED: 'Reprise dans un nouveau brouillon.',
   }[campaign.lastErrorCode ?? ''];
   if (!reason) return null;

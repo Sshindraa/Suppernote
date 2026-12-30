@@ -682,9 +682,11 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
         ...view,
         heading: `${notSent} envois restants`,
         text:
-          scene && toVerify
-            ? `L’envoi s’est arrêté en cours. Les ${toVerify} incertains ne sont pas renvoyés ; rien ne repart sans votre accord.`
-            : 'L’envoi s’est arrêté en cours. Rien ne repart sans votre accord.',
+          campaign.lastErrorCode === 'LIEN_HORS_LIGNE'
+            ? `${campaignErrorLabel(campaign.lastErrorCode)}, puis préparez les envois restants. Rien ne repart sans votre accord.`
+            : scene && toVerify
+              ? `L’envoi s’est arrêté en cours. Les ${toVerify} incertains ne sont pas renvoyés ; rien ne repart sans votre accord.`
+              : 'L’envoi s’est arrêté en cours. Rien ne repart sans votre accord.',
         rows: [
           ['Acceptés', String(accepted)],
           ['Incertains', String(toVerify)],
@@ -968,7 +970,7 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
                   className: 'h-56 sm:h-80 lg:h-[clamp(22rem,calc(100vh-24rem),38rem)]',
                 })}
               />
-              {scene && sample && (
+              {sample && (
                 <p className="text-xs text-muted-foreground">
                   Exemple avec le prénom « {sample} ».
                 </p>

@@ -23,6 +23,7 @@ describe.skipIf(!run)('Relances VIP sur PostgreSQL', () => {
     await prisma.reservation.deleteMany({ where });
     await prisma.marketingPermission.deleteMany({ where });
     await prisma.customer.deleteMany({ where });
+    await prisma.restaurantExposureSettings.deleteMany({ where });
     await prisma.restaurant.deleteMany({ where: { id: restaurantId } });
     await prisma.$disconnect();
   });
@@ -38,6 +39,11 @@ describe.skipIf(!run)('Relances VIP sur PostgreSQL', () => {
         managerEmail: restaurantId + '@example.test',
         managerPhone: '+33600000000',
         phoneNumber: '+337' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'),
+        // Page de réservation en ligne : le message de relance porte son lien.
+        siteStatus: 'ACTIVE',
+        publishedAt: now,
+        agenticOptIn: true,
+        exposureSettings: { create: { connectPublished: true } },
       },
     });
     const { id: customerId } = await prisma.customer.create({

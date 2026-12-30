@@ -68,6 +68,7 @@ const STOP_REASONS: Record<string, string> = {
   TARGET_SERVICE_NO_FLOOR_PLAN: 'Aucun plan de salle n’est enregistré.',
   TARGET_SERVICE_SEND_INTERRUPTED: 'L’envoi n’a pas pu se terminer après plusieurs essais.',
   CAMPAIGN_OUTSIDE_HOURS: 'Les campagnes partent entre 8 h et 20 h.',
+  LIEN_HORS_LIGNE: 'Votre page de réservation n’est pas en ligne.',
 };
 
 const NOT_COVERED = [

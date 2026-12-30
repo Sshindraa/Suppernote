@@ -588,8 +588,8 @@ describe('marketing control plane routes', () => {
     expect(response.json()).toMatchObject({
       data: {
         campaign: { id: 'campaign-1', channel: 'SMS' },
-        audience: { captured: 2, sampleCustomer: 'Alice Martin' },
-        render: { body: expect.stringContaining('Bonjour Alice') },
+        audience: { captured: 2, sampleCustomer: 'Camille Martin' },
+        render: { body: expect.stringContaining('Bonjour Camille') },
         usage: { category: 'SMS_SEGMENTS', totalUnits: 6 },
         costEstimate: { status: 'NOT_AVAILABLE' },
       },

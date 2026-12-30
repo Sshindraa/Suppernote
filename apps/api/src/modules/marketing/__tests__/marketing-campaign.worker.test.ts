@@ -151,6 +151,13 @@ function mockEmailCampaign(
     .mockResolvedValue([]);
 }
 
+const PAGE_EN_LIGNE = {
+  siteStatus: 'ACTIVE',
+  publishedAt: new Date('2026-09-01T00:00:00.000Z'),
+  agenticOptIn: true,
+  exposureSettings: { connectPublished: true },
+};
+
 describe('marketing campaign worker', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -360,6 +367,60 @@ describe('marketing campaign worker', () => {
     );
   });
 
+  it('relit la page avant chaque lot : coupée entre-temps, rien ne part', async () => {
+    const { db, deps, sendSms } = makeDependencies();
+    const page = { name: 'Chez Suppernote', slug: 'chez-sokar', ...PAGE_EN_LIGNE };
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+      id: 'campaign-1',
+      restaurantId: 'restaurant-1',
+      channel: 'SMS',
+      status: MarketingCampaignStatus.READY,
+      subject: null,
+      bodyTemplate: 'Réservez ici : {{reservationLink}}',
+      restaurant: page,
+    } as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+      ...page,
+      exposureSettings: { connectPublished: false },
+    } as never);
+
+    await processMarketingCampaignJob(makeJob(), deps);
+
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(db.marketingCampaign.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: MarketingCampaignStatus.PAUSED, lastErrorCode: 'LIEN_HORS_LIGNE' },
+      }),
+    );
+  });
+
+  it('retient un message sans service dont le lien de réservation ne mène plus à rien', async () => {
+    const { db, deps, sendSms } = makeDependencies();
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+      id: 'campaign-1',
+      restaurantId: 'restaurant-1',
+      channel: 'SMS',
+      status: MarketingCampaignStatus.READY,
+      subject: null,
+      bodyTemplate: 'Réservez ici : {{reservationLink}}',
+      restaurant: {
+        name: 'Chez Suppernote',
+        slug: 'chez-sokar',
+        ...PAGE_EN_LIGNE,
+        exposureSettings: { connectPublished: false },
+      },
+    } as never);
+
+    await processMarketingCampaignJob(makeJob(), deps);
+
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(db.marketingCampaign.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: MarketingCampaignStatus.PAUSED, lastErrorCode: 'LIEN_HORS_LIGNE' },
+      }),
+    );
+  });
+
   it('crée un lien d attribution par destinataire et l injecte dans reservationLink', async () => {
     const { db, deps, sendSms } = makeDependencies();
     const attributionToken = ['v1', 'payload', 'signature'].join('.');
@@ -371,7 +432,7 @@ describe('marketing campaign worker', () => {
       status: MarketingCampaignStatus.READY,
       subject: null,
       bodyTemplate: 'Réservez ici : {{reservationLink}}',
-      restaurant: { name: 'Chez Suppernote', slug: 'chez-sokar' },
+      restaurant: { name: 'Chez Suppernote', slug: 'chez-sokar', ...PAGE_EN_LIGNE },
     } as never);
     const createAttributionLink = vi.fn().mockResolvedValue({
       token: attributionToken,

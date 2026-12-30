@@ -62,7 +62,7 @@ const PAGE_FIELDS = {
   exposureSettings: { select: { connectPublished: true } },
 } as const;
 
-const takesBookings = (
+export const takesBookings = (
   restaurant: Parameters<typeof isPublicConnectPage>[0] & { siteStatus: string },
 ) => isPublicConnectPage(restaurant) && !['ARCHIVED', 'SUSPENDED'].includes(restaurant.siteStatus);
 

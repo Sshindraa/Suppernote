@@ -238,7 +238,7 @@ export function previewHtml(
   const unsubscribeUrl = 'https://desinscription.invalid';
   const text = body
     .replaceAll('«Prénom»', 'Camille')
-    .replaceAll('«Nom»', 'Martin')
+    .replaceAll('«Nom»', 'Camille Martin')
     .replaceAll('«Restaurant»', () => restaurant.name)
     .replaceAll('«Lien de réservation»', reservationUrl)
     .trim();

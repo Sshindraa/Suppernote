@@ -24,11 +24,10 @@ export const versionedHouse = (house: unknown): HouseSnapshot | null =>
 export function followFreeAnnouncement(
   house: unknown,
   next: { channel: string; subject?: string | null; bodyTemplate: string },
-  online: boolean,
 ): HouseSnapshot | undefined {
   const snapshot = versionedHouse(house);
   if (snapshot?.occasion !== 'annonce' || next.channel !== 'EMAIL') return undefined;
-  return followFreeMessage(snapshot, { subject: next.subject, body: next.bodyTemplate }, online);
+  return followFreeMessage(snapshot, { subject: next.subject, body: next.bodyTemplate });
 }
 
 /** Vrai quand l'e-mail ne peut plus partir tel quel : illisible, non relu, modifié ou passé. */

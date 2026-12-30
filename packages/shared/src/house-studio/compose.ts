@@ -195,10 +195,12 @@ export function suggestedMessage(
       preferences.reserved && profile.voice.closing === defaultVoice(true).closing
         ? defaultVoice(false).closing
         : profile.voice.closing;
+    // La carte dit le plat mieux qu'une phrase d'annonce. Ces signes désigneraient des champs.
+    const text = description?.replace(/[«»{}[\]]/g, '').trim();
     return [
-      greeting,
-      // La carte dit le plat mieux qu'une phrase d'annonce. Ces signes désigneraient des champs.
-      description?.replace(/[«»{}[\]]/g, '').trim(),
+      // Sans texte à saluer, « Bonjour » resterait seul devant le bouton.
+      text && greeting,
+      text,
       usable(profile.info.bookingUrl) && '«Lien de réservation»',
       `${closing}\n«Restaurant»`,
     ]

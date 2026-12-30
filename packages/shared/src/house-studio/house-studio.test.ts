@@ -264,7 +264,8 @@ describe('corrections', () => {
       `${house.voice.greeting}\n\nCuite longuement, purée de céleri.\n\n«Lien de réservation»\n\n${closing}`,
     );
     expect(message({ ...pork, description: undefined, photo: false })).toBe(
-      `${house.voice.greeting}\n\n«Lien de réservation»\n\n${closing}`,
+      // Sans texte sur le plat, pas de salutation seule devant le bouton.
+      `«Lien de réservation»\n\n${closing}`,
     );
   });
 });
@@ -502,11 +503,12 @@ describe('message libre', () => {
     );
   });
 
-  it('le bouton de réservation demande le lien et une page en ligne', () => {
-    const asked = `${body}\n{{reservationLink}}`;
+  it('le bouton de réservation suit le lien posé, même page hors ligne', () => {
+    const asked = `${body}\n{{ reservationLink }}`;
     expect(made('x', {}, asked)!.booking).toBe(true);
+    // Une page coupée retient le départ ; elle ne retire pas le bouton relu.
     expect(made('x', { info: { ...house.info, bookingUrl: undefined } }, asked)!.booking).toBe(
-      false,
+      true,
     );
     expect(made('x')!.booking).toBe(false);
   });

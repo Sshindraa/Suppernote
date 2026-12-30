@@ -26,6 +26,8 @@ import {
   remainingDailyEmailBudget,
   CAMPAIGN_OUTSIDE_HOURS,
   TARGET_SERVICE_SEND_INTERRUPTED,
+  BOOKING_LINK_OFFLINE,
+  hasBookingLink,
   type StoppedServiceCode,
   renderMarketingTemplate,
   usesReservationLink,
@@ -36,6 +38,7 @@ import {
 } from './marketing-campaign.service';
 import { composeMarketingEmail } from './marketing-email';
 import { HOUSE_MAIL_OUTDATED, houseMailOutdated } from './house/house-mail-state';
+import { takesBookings } from './house/house.service';
 import { outsideMarketingPilot } from './marketing-pilot';
 import { selectVipReactivation } from './vip-reactivation';
 import { targetServiceTableStop } from './fill-service.service';
@@ -635,7 +638,8 @@ export async function processMarketingCampaignJob(
     campaign.targetServiceStart && campaign.targetServiceEnd
       ? { start: campaign.targetServiceStart, end: campaign.targetServiceEnd }
       : null;
-  const hasLink = usesReservationLink(campaign.bodyTemplate);
+  const hasLink = hasBookingLink(campaign.bodyTemplate);
+  let deadLink = !target && hasLink && !takesBookings(campaign.restaurant);
   let service = target ? targetServiceCheck(target, campaign.restaurant, hasLink) : null;
   const stopped = service?.stop(now) ?? null;
   if (stopped) {
@@ -666,6 +670,7 @@ export async function processMarketingCampaignJob(
     }
     const ended = service?.stop(at);
     if (ended) return ended;
+    if (deadLink) return BOOKING_LINK_OFFLINE;
     // Avant le premier message, pas message par message : la campagne s'arrête entière.
     if (houseMailOutdated(campaign.visual?.house, campaign.bodyTemplate, at)) {
       return HOUSE_MAIL_OUTDATED;
@@ -851,7 +856,7 @@ export async function processMarketingCampaignJob(
     if (messages.length === 0) break;
     // Avant chaque lot, horaires et fermetures sont relus : une fermeture saisie pendant l'envoi
     // arrête le lot suivant. Une lecture en échec n'autorise rien.
-    if (target) {
+    if (target || hasLink) {
       const restaurant = await dependencies.db.restaurant.findUnique({
         where: { id: campaign.restaurantId },
         select: {
@@ -865,7 +870,8 @@ export async function processMarketingCampaignJob(
           exposureSettings: { select: { minLeadTimeMinutes: true, connectPublished: true } },
         },
       });
-      if (restaurant) service = targetServiceCheck(target, restaurant, hasLink);
+      if (restaurant && target) service = targetServiceCheck(target, restaurant, hasLink);
+      else if (restaurant) deadLink = !takesBookings(restaurant);
     }
     if (await haltIfDue()) break;
     // Puis les tables : plus rien à réserver pour ce service = la campagne s'arrête, sans envoi.

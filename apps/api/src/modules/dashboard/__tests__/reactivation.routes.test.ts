@@ -309,6 +309,15 @@ describe('POST /dashboard/reactivation/:id/send', () => {
   });
 
   it('migre puis enqueue la campagne marketing gouvernée pour une campaign PENDING', async () => {
+    // Page de réservation en ligne : le message de relance porte son lien.
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+      plan: 'PRO',
+      slug: 'chez-test',
+      publishedAt: new Date(),
+      agenticOptIn: true,
+      siteStatus: 'ACTIVE',
+      exposureSettings: { connectPublished: true },
+    } as never);
     vi.mocked(db.reactivationCampaign.findFirst).mockResolvedValue({
       id: 'camp-1',
       restaurantId: RESTAURANT_ID,
@@ -376,6 +385,7 @@ describe('POST /dashboard/reactivation/:id/send', () => {
   });
 
   it.each([
+    ['page de réservation coupée', undefined, undefined, 409, 'LIEN_HORS_LIGNE'],
     ['la nuit', '2030-01-10T21:00:00.000Z', undefined, 409, 'CAMPAIGN_OUTSIDE_HOURS'],
     ['pendant l’essai d’un autre', undefined, 'autre', 503, 'MARKETING_SENDS_DISABLED'],
   ])('ne valide rien %s', async (_, at, pilot, status, error) => {

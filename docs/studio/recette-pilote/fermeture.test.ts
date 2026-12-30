@@ -287,18 +287,6 @@ it('n’habille que ce que le gérant a dit et vu', async () => {
     expect(refus.corps.error).toBe('HOUSE_CHANGED');
   }
   expect(await compte()).toBe(avant);
-
-  // Page de réservation hors ligne : le lien posé ne devient pas un bouton mort.
-  await m.db.restaurantExposureSettings.update({
-    where: { restaurantId: cantine.id },
-    data: { connectPublished: false },
-  });
-  const horsLigne = await libre(cantine, { message: `{{reservationLink}}\n\n${MESSAGE}` });
-  expect(await apercu(cantine, horsLigne)).not.toContain('Réserver une table');
-  await m.db.restaurantExposureSettings.update({
-    where: { restaurantId: cantine.id },
-    data: { connectPublished: true },
-  });
 });
 
 it('le rendu relu survit à un changement d’identité, la réécriture suit', async () => {
@@ -351,4 +339,99 @@ it('sans approbation rien ne change, et une autre maison ne reçoit rien', async
   expect(sienne).toContain('#1d3b8b');
   expect(sienne).not.toContain('#7a1f2b');
   expect(sienne).not.toContain('cantine');
+});
+
+const publier = (chez: Maison, connectPublished: boolean) =>
+  m.db.restaurantExposureSettings.update({
+    where: { restaurantId: chez.id },
+    data: { connectPublished },
+  });
+const AVEC_LIEN = `${MESSAGE}\n\n{{reservationLink}}`;
+const appeler = (chez: Maison, id: string, geste: 'send' | 'resume') =>
+  m.gerant(chez, 'POST', `/marketing/campaigns/${id}/${geste}`);
+/** Envoi immédiat, sans essai : tous les invités sont remis au fournisseur factice. */
+async function envoyer(chez: Maison, id: string) {
+  m.fauxResend.remettre();
+  const envoi = await appeler(chez, id, 'send');
+  expect(envoi.statut, JSON.stringify(envoi.corps)).toBe(200);
+  await m.jusqua(async () => m.fauxResend.appels.length === chez.clients.length, 'les envois');
+  return m.fauxResend.appels[0]!;
+}
+
+it('une page coupée après programmation suspend l’envoi et garde la création', async () => {
+  vi.setSystemTime(m.LUNDI_10H);
+  const chez = await maison('La Cantine du Coin', '#7a1f2b');
+  const id = await libre(chez, { message: AVEC_LIEN, logo: LOGO });
+  const quand = new Date(m.LUNDI_10H.getTime() + 2 * 3_600_000);
+  expect((await m.programmer(chez, id, quand)).statut).toBe(200);
+  const programme = await enregistre(chez, id);
+  expect(programme.house.booking).toBe(true);
+
+  await publier(chez, false);
+  m.fauxResend.remettre();
+  await m.laisserPartir(id, quand);
+  expect(m.fauxResend.appels).toHaveLength(0);
+  expect(await m.campagne(id)).toMatchObject({
+    status: 'PAUSED',
+    lastErrorCode: 'LIEN_HORS_LIGNE',
+  });
+  const garde = await enregistre(chez, id);
+  expect(garde.house).toEqual(programme.house);
+  expect(garde.bodyTemplate).toBe(programme.bodyTemplate);
+
+  // La reprise garde le bouton ; l'envoi et la programmation restent refusés tant que c'est coupé.
+  const reprise = await appeler(chez, id, 'resume');
+  expect(reprise.statut, JSON.stringify(reprise.corps)).toBe(201);
+  const suite = reprise.corps.data.id as string;
+  for (const refus of [
+    await appeler(chez, suite, 'send'),
+    await m.programmer(chez, suite, new Date(quand.getTime() + 3_600_000)),
+  ]) {
+    expect(refus.statut, JSON.stringify(refus.corps)).toBe(409);
+    expect(refus.corps.error).toBe('LIEN_HORS_LIGNE');
+  }
+  expect((await enregistre(chez, suite)).house.booking).toBe(true);
+
+  await publier(chez, true);
+  const recu = await envoyer(chez, suite);
+  expect(recu.html).toContain('Réserver une table');
+  eml('fermeture-avec-lien.eml', recu);
+});
+
+it('page coupée : le bouton reste à l’écran, une fermeture sans lien part', async () => {
+  vi.setSystemTime(m.LUNDI_10H);
+  const chez = await maison('La Cantine du Coin', '#7a1f2b');
+  await publier(chez, false);
+
+  const avecLien = await libre(chez, { message: AVEC_LIEN, logo: LOGO });
+  expect(await apercu(chez, avecLien)).toContain('Réserver une table');
+  expect((await appeler(chez, avecLien, 'send')).corps.error).toBe('LIEN_HORS_LIGNE');
+  // Une adresse de réservation recopiée à la main compte comme le bouton.
+  const recopie = await libre(chez, {
+    message: `${MESSAGE}\n\nhttps://suppernote.com/book/chez-nous`,
+  });
+  expect((await appeler(chez, recopie, 'send')).corps.error).toBe('LIEN_HORS_LIGNE');
+
+  const sansLien = await libre(chez, { logo: LOGO });
+  expect((await m.programmer(chez, sansLien, new Date(Date.now() + 3_600_000))).statut).toBe(200);
+  m.fauxResend.remettre();
+  await m.laisserPartir(sansLien, new Date(m.LUNDI_10H.getTime() + 3_600_000));
+  expect(m.fauxResend.appels).toHaveLength(chez.clients.length);
+});
+
+it('l’aperçu et l’essai montrent un prénom d’exemple, jamais celui d’un client', async () => {
+  vi.setSystemTime(m.LUNDI_10H);
+  const chez = await maison('La Cantine du Coin', '#7a1f2b');
+  await m.db.customer.updateMany({
+    where: { restaurantId: chez.id },
+    data: { name: 'Zébulon Réel' },
+  });
+  const id = await libre(chez, { logo: LOGO });
+  const vu = (await m.gerant(chez, 'POST', `/marketing/campaigns/${id}/preview`)).corps.data;
+  expect(vu.audience.sampleCustomer).toBe('Camille Martin');
+  expect(vu.render.html).toContain('Bonjour Camille,');
+  expect(JSON.stringify(vu)).not.toContain('Zébulon');
+  const { test, client } = await partir(chez, id);
+  expect(test.html).toContain('Bonjour Camille,');
+  expect(client.html).toContain('Bonjour Zébulon,');
 });

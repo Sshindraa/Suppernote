@@ -1252,6 +1252,11 @@ export function dayWindow(now: Date): { start: Date; end: Date } {
   return { start, end };
 }
 
+/** Verrou du budget e-mail, tenu jusqu'à la fin de la transaction et commun à tous les restaurants. */
+export async function lockDailyEmailBudget(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('marketing_email_daily_budget'))`;
+}
+
 /**
  * Reste du budget e-mail du jour d'envoi `sendAt` (UTC), lu sous verrou de transaction. Il retire les
  * e-mails acceptés ce jour-là, les envois en cours ou suspendus, les campagnes programmées pour ce jour
@@ -1265,7 +1270,7 @@ export async function remainingDailyEmailBudget(
   sendAt: Date,
   excludeCampaignId?: string,
 ): Promise<number> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('marketing_email_daily_budget'))`;
+  await lockDailyEmailBudget(tx);
   return countRemainingDailyEmailBudget(tx, sendAt, excludeCampaignId);
 }
 

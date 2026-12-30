@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { env } from '../../../env';
 import { migrateLegacyReactivationCampaign } from '../legacy-reactivation.service';
 import { selectVipReactivation } from '../vip-reactivation';
 
@@ -13,23 +14,30 @@ if (run && !['localhost', '127.0.0.1'].includes(new URL(process.env.DATABASE_URL
 }
 describe.skipIf(!run)('Relances VIP sur PostgreSQL', () => {
   const prisma = new PrismaClient();
-  const restaurantId = 'vip-it-' + randomUUID();
-  const where = { restaurantId };
+  const created: string[] = [];
   const day = 86_400_000;
 
+  // Le quota d'e-mails du jour est commun à tous les restaurants : les autres suites le consomment.
+  beforeAll(() => {
+    env.MARKETING_EMAIL_DAILY_BUDGET = 1_000_000;
+  });
+
   afterAll(async () => {
+    const where = { restaurantId: { in: created } };
     await prisma.reactivationCampaign.deleteMany({ where });
     await prisma.marketingCampaign.deleteMany({ where });
     await prisma.reservation.deleteMany({ where });
     await prisma.marketingPermission.deleteMany({ where });
     await prisma.customer.deleteMany({ where });
     await prisma.restaurantExposureSettings.deleteMany({ where });
-    await prisma.restaurant.deleteMany({ where: { id: restaurantId } });
+    await prisma.restaurant.deleteMany({ where: { id: { in: created } } });
     await prisma.$disconnect();
   });
 
-  it('valide deux listes simultanées une seule fois et attend une nouvelle absence', async () => {
-    const now = new Date();
+  /** Une maison et son client VIP, qui accepte les e-mails. */
+  async function maison(now: Date) {
+    const restaurantId = 'vip-it-' + randomUUID();
+    created.push(restaurantId);
     await prisma.restaurant.create({
       data: {
         id: restaurantId,
@@ -38,7 +46,7 @@ describe.skipIf(!run)('Relances VIP sur PostgreSQL', () => {
         openingHours: {},
         managerEmail: restaurantId + '@example.test',
         managerPhone: '+33600000000',
-        phoneNumber: '+337' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'),
+        phoneNumber: restaurantId,
         // Page de réservation en ligne : le message de relance porte son lien.
         siteStatus: 'ACTIVE',
         publishedAt: now,
@@ -63,6 +71,14 @@ describe.skipIf(!run)('Relances VIP sur PostgreSQL', () => {
         source: 'INTEGRATION_TEST',
       },
     });
+    const list = () =>
+      prisma.reactivationCampaign.create({ data: { restaurantId, customerIds: [customerId] } });
+    return { restaurantId, customerId, list };
+  }
+
+  it('valide deux listes simultanées une seule fois et attend une nouvelle absence', async () => {
+    const now = new Date();
+    const { restaurantId, customerId, list } = await maison(now);
     const visit = (days: number) => {
       const startsAt = new Date(now.getTime() + days * day);
       return prisma.reservation.create({
@@ -78,8 +94,6 @@ describe.skipIf(!run)('Relances VIP sur PostgreSQL', () => {
       });
     };
     await visit(-100);
-    const list = () =>
-      prisma.reactivationCampaign.create({ data: { restaurantId, customerIds: [customerId] } });
     const campaigns = await Promise.all([list(), list()]);
     const results = await Promise.all(
       campaigns.map(({ id }) =>
@@ -109,5 +123,49 @@ describe.skipIf(!run)('Relances VIP sur PostgreSQL', () => {
     await visit(8);
     expect(await eligible(97)).toEqual([]);
     expect(await eligible(99)).toEqual([{ id: customerId }]);
+  });
+
+  it('valide au même instant les listes de plusieurs maisons, doubles clics compris', async () => {
+    const now = new Date();
+    const houses = await Promise.all(
+      Array.from({ length: 6 }, async () => {
+        const { restaurantId, customerId, list } = await maison(now);
+        const startsAt = new Date(now.getTime() - 100 * day);
+        await prisma.reservation.create({
+          data: {
+            restaurantId,
+            customerId,
+            startsAt,
+            reservedAt: startsAt,
+            customerName: 'VIP',
+            partySize: 2,
+            state: 'HONORED',
+          },
+        });
+        const [first, second] = await Promise.all([list(), list()]);
+        // La première liste est validée deux fois : un double clic.
+        return { restaurantId, customerId, ids: [first.id, first.id, second.id] };
+      }),
+    );
+
+    const results = await Promise.all(
+      houses.map(({ restaurantId, ids }) =>
+        Promise.all(
+          ids.map((reactivationCampaignId) =>
+            migrateLegacyReactivationCampaign({ restaurantId, reactivationCampaignId, now }),
+          ),
+        ),
+      ),
+    );
+
+    for (const [once, again, other] of results) {
+      expect(again.marketingCampaignId).toBe(once.marketingCampaignId);
+      expect([once.replayed, again.replayed].sort()).toEqual([false, true]);
+      expect([once.audienceCount, other.audienceCount].sort()).toEqual([0, 1]);
+    }
+    const customerIds = houses.map((house) => house.customerId);
+    expect(await prisma.campaignMessage.count({ where: { customerId: { in: customerIds } } })).toBe(
+      houses.length,
+    );
   });
 });

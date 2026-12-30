@@ -16,7 +16,7 @@ vi.mock('../recipient-eligibility', async (original) => ({
   checkRecipientEligibility: vi.fn(async () => ({
     refused: new Map(),
     sameAddress: new Map(),
-    lastVisit: new Map(),
+    provenVisit: new Map(),
   })),
   solicitedSinceCheck: vi.fn(async () => false),
 }));

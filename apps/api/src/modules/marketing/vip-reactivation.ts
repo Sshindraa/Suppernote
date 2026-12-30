@@ -1,9 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { loadCustomerVisitStats, vipReactivationWindow } from '../customers/customer-lifecycle';
-import { RELANCE_MESSAGE_SELECT, relanceMessagesWhere, relancedSince } from './absence-relance';
+import { relaunchedCards } from './absence-relance';
 
-type VipReader = Pick<Prisma.TransactionClient, 'customer' | 'reservation'>;
+type VipReader = Pick<Prisma.TransactionClient, 'customer' | 'reservation' | 'campaignMessage'>;
 
 // The last visit defines the absence. A new Monday, a new campaign or a
 // provider retry must never reset it. Read in the migration transaction too.
@@ -50,10 +50,6 @@ export async function selectVipReactivation(
         },
         select: { id: true },
       },
-      campaignMessages: {
-        where: relanceMessagesWhere(restaurantId, currentCampaignId),
-        select: RELANCE_MESSAGE_SELECT,
-      },
     },
   });
   const visits = await loadCustomerVisitStats(
@@ -63,15 +59,21 @@ export async function selectVipReactivation(
     reader,
   );
   const { minDate, maxDate } = vipReactivationWindow(now);
+  const lastVisit = (id: string) => visits.get(id)?.visitDates.at(-1);
+  const relaunched = await relaunchedCards(
+    restaurantId,
+    vips.map((v) => v.id).filter((id) => lastVisit(id)! >= minDate && lastVisit(id)! <= maxDate),
+    now,
+    { excludeCampaignId: currentCampaignId, reader },
+  );
   for (const vip of vips) {
-    const visit = visits.get(vip.id)?.visitDates.at(-1);
+    const visit = lastVisit(vip.id);
     if (!visit) counts.never++;
     else if (visit > maxDate) counts.recent++;
     else if (visit < minDate) counts.older++;
     else {
       counts.dormant++;
-      const established = visits.get(vip.id)!.countedDates.at(-1);
-      if (vip.campaignMessages.some((m) => relancedSince(m, established, { pending: true }))) {
+      if (relaunched.has(vip.id)) {
         alreadyContacted++;
         continue;
       }

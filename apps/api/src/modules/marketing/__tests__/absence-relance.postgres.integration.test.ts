@@ -8,9 +8,10 @@ import { PrismaClient, type MarketingAutomation } from '@prisma/client';
 import type { Job } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { env } from '../../../env';
+import { ATTENDANCE_EVENT } from '../../../shared/reservations/attendance';
 import { migrateLegacyReactivationCampaign } from '../legacy-reactivation.service';
 import { evaluateMarketingAutomation } from '../marketing-automation.service';
-import { ensureCampaignMessages } from '../marketing-campaign.service';
+import { ensureCampaignMessages, listMarketingCampaigns } from '../marketing-campaign.service';
 import {
   processMarketingCampaignJob,
   type MarketingCampaignJobData,
@@ -50,11 +51,19 @@ describe.skipIf(!run)('Une seule relance par absence — PostgreSQL', () => {
     await prisma.marketingCampaign.deleteMany({ where });
     await prisma.marketingAutomation.deleteMany({ where });
     await prisma.marketingFrequencyWindow.deleteMany({ where });
-    await prisma.reservation.deleteMany({ where });
     await prisma.marketingPermission.deleteMany({ where });
-    await prisma.customer.deleteMany({ where });
-    await prisma.restaurantExposureSettings.deleteMany({ where });
-    await prisma.restaurant.deleteMany({ where: { id: { in: created } } });
+    // Le journal des réservations ne s'efface pas : les maisons qui en ont un gardent leur fiche.
+    const journal = await prisma.reservation.findMany({
+      where: { ...where, auditLog: { some: {} } },
+      select: { restaurantId: true },
+    });
+    const kept = new Set(journal.map((row) => row.restaurantId));
+    const removable = created.filter((id) => !kept.has(id));
+    const rest = { restaurantId: { in: removable } };
+    await prisma.reservation.deleteMany({ where: rest });
+    await prisma.customer.deleteMany({ where: rest });
+    await prisma.restaurantExposureSettings.deleteMany({ where: rest });
+    await prisma.restaurant.deleteMany({ where: { id: { in: removable } } });
     await prisma.$disconnect();
   });
 
@@ -285,6 +294,38 @@ describe.skipIf(!run)('Une seule relance par absence — PostgreSQL', () => {
     await send(await manualReturn(unknown), NOW, fail('socket hang up'));
     expect(await auto(refused.automation, later(8))).not.toBeNull();
     expect(await auto(unknown.automation, later(8))).toBeNull();
+    // Le restaurateur le voit sur la campagne : « à vérifier », pas un simple échec.
+    const [seen] = await listMarketingCampaigns({ restaurantId: unknown.restaurantId });
+    expect(seen).toMatchObject({ sendOutcome: { accepted: 0, toVerify: 1, notSent: 0 } });
+  });
+
+  it('deux fiches à la même adresse : une relance pour les deux, sur les quatre chemins', async () => {
+    const house = await maison();
+    const card = await prisma.customer.findUniqueOrThrow({ where: { id: house.customerId } });
+    const twin = await prisma.customer.create({
+      data: {
+        restaurantId: house.restaurantId,
+        phone: `+336${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`,
+        emailNormalized: card.emailNormalized,
+        isVip: true,
+      },
+    });
+    await prisma.marketingPermission.create({
+      data: {
+        restaurantId: house.restaurantId,
+        customerId: twin.id,
+        channel: 'EMAIL',
+        status: 'OPTED_IN',
+        source: 'INTEGRATION_TEST',
+      },
+    });
+    await send(await manualReturn(house), NOW);
+    await visit(house.restaurantId, twin.id, later(-150));
+    expect((await vipList(house, later(8))).customers).toEqual([]);
+    expect(await auto(house.automation, later(8))).toBeNull();
+    // Une présence prouvée sur l'autre fiche rouvre la relance pour l'adresse.
+    await visit(house.restaurantId, twin.id, later(8));
+    expect(await auto(house.automation, later(99))).not.toBeNull();
   });
 
   it.each([
@@ -350,6 +391,145 @@ describe.skipIf(!run)('Une seule relance par absence — PostgreSQL', () => {
     expect(await relaunched(second, later(8))).toBe(0);
     expect(await auto(second.automation, later(8))).not.toBeNull();
   });
+
+  /** Une réservation du client, avec au besoin la réponse de l'équipe à la clôture. */
+  async function reservation(
+    house: House,
+    at: Date,
+    { state = 'CONFIRMED', status = 'CONFIRMED', answer = '', source = 'phone' } = {},
+  ) {
+    const row = await prisma.reservation.create({
+      data: {
+        restaurantId: house.restaurantId,
+        customerId: house.customerId,
+        startsAt: at,
+        reservedAt: at,
+        customerName: 'Client',
+        partySize: 2,
+        state: state as 'CONFIRMED',
+        status: status as 'CONFIRMED',
+        source,
+      },
+    });
+    if (answer) {
+      await prisma.reservationAuditLog.create({
+        data: {
+          reservationId: row.id,
+          actor: 'integration',
+          event: ATTENDANCE_EVENT,
+          metadata: { answer, startsAt: at.toISOString() },
+        },
+      });
+    }
+    return row;
+  }
+
+  /** La fiche métrique suit l'historique, estimations comprises : elle n'ouvre aucune absence. */
+  const lastSeen = (house: House, at: Date) =>
+    prisma.customerMetricSnapshot.update({
+      where: { customerId: house.customerId },
+      data: { lastHonoredAt: at },
+    });
+
+  const inHistory = async (house: House, options: Parameters<typeof reservation>[2]) => {
+    await reservation(house, later(8), options);
+    await lastSeen(house, later(8));
+    return later(99);
+  };
+
+  /** Après une première relance : ce qui se passe ensuite, et la date où l'on réexamine le client. */
+  const cases: Array<[string, boolean, (house: House) => Promise<Date>]> = [
+    ['réservation passée sans présence renseignée', false, (house) => inHistory(house, {})],
+    ['réponse « Je ne sais pas »', false, (house) => inHistory(house, { answer: 'unknown' })],
+    [
+      'absence',
+      false,
+      async (house) => {
+        await reservation(house, later(8), { state: 'NO_SHOW', status: 'NO_SHOW' });
+        return later(50);
+      },
+    ],
+    [
+      'annulation',
+      false,
+      async (house) => {
+        await reservation(house, later(8), { state: 'CANCELLED', status: 'CANCELLED' });
+        return later(50);
+      },
+    ],
+    [
+      'déplacement après une présence attestée',
+      false,
+      async (house) => {
+        const row = await reservation(house, later(8), { answer: 'came' });
+        await prisma.reservation.update({
+          where: { id: row.id },
+          data: { startsAt: later(9), reservedAt: later(9) },
+        });
+        await lastSeen(house, later(9));
+        return later(100);
+      },
+    ],
+    ['installation', true, (house) => inHistory(house, { state: 'SEATED' })],
+    ['réservation honorée', true, (house) => inHistory(house, { state: 'HONORED' })],
+    ['présence attestée à la clôture', true, (house) => inHistory(house, { answer: 'came' })],
+    [
+      'présence rattachée à un sans-réservation',
+      true,
+      (house) => inHistory(house, { answer: 'counted_walk_in' }),
+    ],
+    [
+      'sans-réservation installé au nom du client',
+      true,
+      (house) => inHistory(house, { state: 'HONORED', source: 'walk_in' }),
+    ],
+    [
+      'réservation future puis annulée',
+      false,
+      async (house) => {
+        const row = await reservation(house, later(60));
+        await prisma.reservation.update({
+          where: { id: row.id },
+          data: { state: 'CANCELLED', status: 'CANCELLED' },
+        });
+        return later(50);
+      },
+    ],
+    [
+      'changement de seuil après une visite non renseignée',
+      false,
+      async (house) => {
+        house.automation = await prisma.marketingAutomation.update({
+          where: { id: house.automation.id },
+          data: {
+            config: {
+              bodyTemplate: 'Bonjour {{unsubscribeUrl}}',
+              subject: 'Revenez',
+              inactiveDays: 60,
+            },
+          },
+        });
+        return inHistory(house, {});
+      },
+    ],
+  ];
+
+  it.each(cases)(
+    'après une relance, %s : nouvelle relance permise = %s',
+    async (_name, reopens, arrange) => {
+      const house = await maison();
+      expect(await send(await auto(house.automation, NOW), NOW)).toBe(1);
+      const at = await arrange(house);
+
+      // Sélection, liste VIP, automatisation puis départ disent la même chose.
+      expect(await relaunched(house, at)).toBe(reopens ? 0 : 1);
+      const vip = await vipList(house, at);
+      expect(vip.customers.length).toBe(reopens ? 1 : 0);
+      const automatic = await auto(house.automation, at);
+      expect(automatic !== null).toBe(reopens);
+      expect(await send(automatic ?? (await manualReturn(house)), at)).toBe(reopens ? 1 : 0);
+    },
+  );
 
   it('les autres messages ne comptent pas comme une relance', async () => {
     const house = await maison();

@@ -13,6 +13,7 @@ import {
   restaurantDayRange,
 } from '../../shared/timezone/restaurant-day';
 import { DEFAULT_NOSHOW_WARNING_THRESHOLD } from '../agentic-reservations/core/policies.service';
+import { attendanceSelect } from '../customers/presence';
 import {
   customerPhoneLookupValues,
   normalizeCustomerEmail,
@@ -83,6 +84,8 @@ async function loadRecipientData(
     status: true,
     startsAt: true,
     reservedAt: true,
+    // Les réponses de clôture : sans elles, une présence attestée se lirait « non renseignée ».
+    auditLog: attendanceSelect,
   } as const;
   const reservations = { isTest: false, NOT: { state: 'CANCELLED' as const } };
   if (customerIds.length > SCOPED_UP_TO) {
@@ -178,9 +181,9 @@ export type EligibilityArgs = {
 export type Eligibility = {
   eligible: string[];
   refused: Map<string, RefusalReason>;
-  visits: Map<string, { visitDates: Date[]; countedDates: Date[]; noShows365d: number }>;
-  /** Pour une relance : la dernière visite établie de chaque adresse, qui ouvre l'absence. */
-  lastVisit: Map<string, Date>;
+  visits: Map<string, { visitDates: Date[]; noShows365d: number }>;
+  /** Pour une relance : la dernière présence prouvée de chaque adresse, qui ouvre l'absence. */
+  provenVisit: Map<string, Date>;
   timeZone: string;
   /** Les fiches qui partagent l'adresse de chaque destinataire : une seule invitation pour elles. */
   sameAddress: Map<string, string[]>;
@@ -269,7 +272,7 @@ export async function checkRecipientEligibility(args: EligibilityArgs): Promise<
   }
 
   const refused = new Map<string, RefusalReason>();
-  const visits: Eligibility['visits'] = new Map();
+  const visits = new Map<string, { visitDates: Date[]; noShows365d: number }>();
   // La fiche gardée pour une adresse est celle qui a le plus de visites.
   const kept = new Map<string, string>();
   const byId = new Set(customers.map(({ id }) => id));
@@ -288,14 +291,14 @@ export async function checkRecipientEligibility(args: EligibilityArgs): Promise<
   }
 
   // Une relance par absence : lue pour toutes les fiches qui partagent l'adresse.
-  const lastVisit = new Map<string, Date>();
+  const provenVisit = new Map<string, Date>();
   const relaunched = new Set<string>();
   if (avoid === 'UPCOMING') {
-    const lastByOwner = new Map<string, Date>();
+    const provenByOwner = new Map<string, Date>();
     for (const [id, owner] of ownerOf) {
-      const last = summarizeLifecycleReservations(history.get(id) ?? [], now).countedDates.at(-1);
-      const known = lastByOwner.get(owner);
-      if (last && (!known || last > known)) lastByOwner.set(owner, last);
+      const last = summarizeLifecycleReservations(history.get(id) ?? [], now).provenDates.at(-1);
+      const known = provenByOwner.get(owner);
+      if (last && (!known || last > known)) provenByOwner.set(owner, last);
     }
     const messages = await db.campaignMessage.findMany({
       where: {
@@ -310,11 +313,11 @@ export async function checkRecipientEligibility(args: EligibilityArgs): Promise<
       const owner = ownerOf.get(message.customerId);
       if (!owner) continue;
       const pending = moment === 'DRAFT';
-      if (relancedSince(message, lastByOwner.get(owner), { pending })) relaunched.add(owner);
+      if (relancedSince(message, provenByOwner.get(owner), { pending })) relaunched.add(owner);
     }
     for (const [id, owner] of ownerOf) {
-      const last = lastByOwner.get(owner);
-      if (last) lastVisit.set(id, last);
+      const last = provenByOwner.get(owner);
+      if (last) provenVisit.set(id, last);
     }
   }
 
@@ -351,7 +354,7 @@ export async function checkRecipientEligibility(args: EligibilityArgs): Promise<
     eligible,
     refused,
     visits,
-    lastVisit,
+    provenVisit,
     timeZone,
     sameAddress,
     unsolicited: free.size,

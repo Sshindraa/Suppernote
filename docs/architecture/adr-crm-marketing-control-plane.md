@@ -149,8 +149,11 @@ l'automation `DORMANT`, et les envois legacy restent bloqués par `MARKETING_SEN
 
 **Une seule relance par période d'absence**, manuelle ou automatique (`marketing/absence-relance.ts`).
 Sont des relances : la réactivation VIP, l'automation `DORMANT`, la sélection « faire revenir » et les
-groupes système `dormant_90d` et `cancelled_without_return`. L'absence commence à la dernière visite
-établie ; seule une nouvelle visite rouvre la relance. Une relance validée en attente bloque la
+groupes système `dormant_90d` et `cancelled_without_return`. Seule une présence prouvée
+(`isCertainPresence` : installation, réservation honorée, présence attestée, sans-réservation
+rattaché) ouvre une nouvelle absence. Une réservation passée non renseignée ou « Je ne sais pas » reste
+dans l'historique des habitudes mais ne rouvre rien. Les fiches de même e-mail partagent cette
+mémoire. Une relance validée en attente bloque la
 préparation d'une autre ; au départ, sous le verrou d'envoi, comptent les messages partis ou au résultat
 inconnu. Un refus, un rebond, un échec ou une annulation n'est pas un contact. Les anniversaires,
 annonces et remplissages de service ne sont pas concernés.

@@ -46,7 +46,7 @@ function selectionMessage(overview: Overview, total: number) {
       title,
       reason:
         overview.alreadyContacted === counts.dormant
-          ? 'Une relance est déjà prévue ou envoyée pour chaque VIP absent depuis 90 à 180 jours.'
+          ? 'Une relance est déjà prévue ou envoyée (ou peut-être partie) pour chaque VIP absent depuis 90 à 180 jours.'
           : 'Parmi les VIP absents depuis 90 à 180 jours, aucun autre client ne peut recevoir d’e-mail marketing.',
     };
   const subject = total === 1 ? 'Votre client VIP' : 'Vos ' + total + ' clients VIP';

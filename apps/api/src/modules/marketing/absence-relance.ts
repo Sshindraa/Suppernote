@@ -1,6 +1,7 @@
 /**
- * Une seule relance par période d'absence, qu'elle soit manuelle ou automatique. L'absence commence à
- * la dernière visite établie : le temps qui passe ne la referme pas, seule une nouvelle visite le fait.
+ * Une seule relance par période d'absence, qu'elle soit manuelle ou automatique. Seule une présence
+ * prouvée (`isCertainPresence`) ouvre une nouvelle absence : ni le temps qui passe, ni une réservation
+ * jamais renseignée. Les habitudes du client se lisent, elles, sur tout son historique.
  */
 import { MarketingCampaignStatus, type Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
@@ -51,13 +52,13 @@ export const RELANCE_MESSAGE_SELECT = {
 type RelanceMessage = Prisma.CampaignMessageGetPayload<{ select: typeof RELANCE_MESSAGE_SELECT }>;
 
 /**
- * Ce message a-t-il relancé le client depuis sa dernière visite ? Un contact réalisé ou peut-être
- * réalisé compte ; un refus, un rebond ou une annulation n'est qu'une tentative. `pending` : compte
- * aussi la relance validée qui attend son départ, sauf au moment de faire partir la nôtre.
+ * Ce message a-t-il relancé le client depuis sa dernière présence prouvée ? Un contact réalisé ou
+ * peut-être réalisé compte ; un refus, un rebond ou une annulation n'est qu'une tentative. `pending` :
+ * compte aussi la relance validée qui attend son départ, sauf au moment de faire partir la nôtre.
  */
 export function relancedSince(
   message: RelanceMessage,
-  lastVisit: Date | undefined,
+  provenVisit: Date | undefined,
   { pending }: { pending: boolean },
 ): boolean {
   const { status, acceptedAt, sentAt, createdAt, updatedAt } = message;
@@ -68,30 +69,65 @@ export function relancedSince(
         !(status === 'FAILED' && acceptedAt) &&
         (Boolean(sentAt) || messageOutcome(message) !== 'notSent');
   if (!contacted) return false;
-  return !lastVisit || (sentAt ?? acceptedAt ?? updatedAt ?? createdAt) >= lastVisit;
+  return !provenVisit || (sentAt ?? acceptedAt ?? updatedAt ?? createdAt) >= provenVisit;
 }
 
-/** Les clients déjà relancés pour leur absence en cours, avant de préparer une nouvelle relance. */
-export async function alreadyRelaunched(
+/**
+ * Les fiches déjà relancées pour l'absence en cours, avant de préparer une nouvelle relance. Une même
+ * adresse n'est qu'une personne : ses fiches partagent relances et présences, comme au départ.
+ */
+export async function relaunchedCards(
   restaurantId: string,
   customerIds: string[],
   now: Date,
+  {
+    excludeCampaignId,
+    reader = db,
+  }: {
+    excludeCampaignId?: string;
+    reader?: Pick<Prisma.TransactionClient, 'customer' | 'reservation' | 'campaignMessage'>;
+  } = {},
 ): Promise<Set<string>> {
   if (customerIds.length === 0) return new Set();
+  const active = { restaurantId, archivedAt: null, mergedIntoId: null };
+  const select = { id: true, emailNormalized: true } as const;
+  const asked = await reader.customer.findMany({
+    where: { ...active, id: { in: customerIds } },
+    select,
+  });
+  const emails = asked.flatMap((card) => card.emailNormalized ?? []);
+  const twins = emails.length
+    ? await reader.customer.findMany({
+        where: { ...active, emailNormalized: { in: emails } },
+        select,
+      })
+    : [];
+  const personOf = new Map(
+    [...asked, ...twins].map((card) => [card.id, card.emailNormalized ?? card.id]),
+  );
+  const ids = [...personOf.keys()];
   const [messages, visits] = await Promise.all([
-    db.campaignMessage.findMany({
-      where: { ...relanceMessagesWhere(restaurantId), customerId: { in: customerIds } },
+    reader.campaignMessage.findMany({
+      where: {
+        ...relanceMessagesWhere(restaurantId, excludeCampaignId),
+        customerId: { in: ids },
+      },
       select: RELANCE_MESSAGE_SELECT,
     }),
-    loadCustomerVisitStats(restaurantId, customerIds, now),
+    loadCustomerVisitStats(restaurantId, ids, now, reader),
   ]);
-  return new Set(
-    messages
-      .filter((message) =>
-        relancedSince(message, visits.get(message.customerId)?.countedDates.at(-1), {
-          pending: true,
-        }),
-      )
-      .map((message) => message.customerId),
-  );
+  const proven = new Map<string, Date>();
+  for (const [id, person] of personOf) {
+    const last = visits.get(id)?.provenDates.at(-1);
+    const known = proven.get(person);
+    if (last && (!known || last > known)) proven.set(person, last);
+  }
+  const relaunched = new Set<string>();
+  for (const message of messages) {
+    const person = personOf.get(message.customerId);
+    if (person && relancedSince(message, proven.get(person), { pending: true })) {
+      relaunched.add(person);
+    }
+  }
+  return new Set(customerIds.filter((id) => relaunched.has(personOf.get(id) ?? id)));
 }

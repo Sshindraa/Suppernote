@@ -548,8 +548,8 @@ async function claimUnlessSolicited(
     campaignId: string;
     messageId: string;
     customerIds: string[];
-    /** Présent pour une relance ; `lastVisit` absent : toute relance antérieure compte. */
-    relance?: { lastVisit?: Date };
+    /** Présent pour une relance ; sans présence prouvée, toute relance antérieure compte. */
+    relance?: { provenVisit?: Date };
   },
 ): Promise<'CLAIMED' | 'REFUSED' | 'LOST'> {
   return deps.db.$transaction(async (tx) => {
@@ -565,8 +565,8 @@ async function claimUnlessSolicited(
         },
         select: RELANCE_MESSAGE_SELECT,
       });
-      const { lastVisit } = args.relance;
-      if (messages.some((message) => relancedSince(message, lastVisit, { pending: false }))) {
+      const { provenVisit } = args.relance;
+      if (messages.some((message) => relancedSince(message, provenVisit, { pending: false }))) {
         refusal = 'ALREADY_RELAUNCHED';
       }
     }
@@ -927,7 +927,7 @@ export async function processMarketingCampaignJob(
         messageId: message.id,
         customerIds: verdict.sameAddress.get(currentCustomer.id) ?? [currentCustomer.id],
         ...(avoid === 'UPCOMING' && {
-          relance: { lastVisit: latestCheck.lastVisit.get(currentCustomer.id) },
+          relance: { provenVisit: latestCheck.provenVisit.get(currentCustomer.id) },
         }),
       });
       if (claim === 'LOST') continue;

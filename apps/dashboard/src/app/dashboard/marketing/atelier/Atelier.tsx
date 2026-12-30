@@ -25,7 +25,7 @@ import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/types/api';
-import { campaignErrorLabel } from '../campaign-labels';
+import { campaignErrorLabel, uncertainSendLabel } from '../campaign-labels';
 import { CampaignResults, revenueLabel, type CampaignReport } from '../CampaignResults';
 import { serviceEnded, type CampaignPreview } from '../campaigns/new/campaign';
 import { LaunchCampaignDialog } from '../LaunchCampaignDialog';
@@ -559,7 +559,9 @@ export function Atelier() {
               : campaign.status === 'FAILED'
                 ? campaign.acceptedCount
                   ? 'Envoyée en partie'
-                  : 'Échec'
+                  : campaign.sendOutcome?.toVerify
+                    ? 'Envoi à vérifier'
+                    : 'Échec'
                 : campaign.completedAt
                   ? `Envoyée ${when(campaign.completedAt)}`
                   : 'Brouillon',
@@ -774,8 +776,10 @@ export function Atelier() {
 
     if (hasResults(campaign)) {
       const made = report?.attribution.reservationsCreated;
-      const incident =
-        campaign.status !== 'CANCELLED' && campaign.lastErrorCode
+      const toVerify = campaign.sendOutcome?.toVerify;
+      const incident = toVerify
+        ? uncertainSendLabel(toVerify)
+        : campaign.status !== 'CANCELLED' && campaign.lastErrorCode
           ? campaignErrorLabel(campaign.lastErrorCode)
           : undefined;
       return {

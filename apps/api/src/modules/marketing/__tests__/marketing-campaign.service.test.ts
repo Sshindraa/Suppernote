@@ -44,6 +44,7 @@ vi.mock('../../../shared/db/client', () => ({
       createMany: vi.fn(),
       deleteMany: vi.fn(),
     },
+    usageEvent: { count: vi.fn().mockResolvedValue(0) },
     campaignMessage: { count: vi.fn(), createMany: vi.fn() },
     marketingCampaignVisual: { findUnique: vi.fn(), update: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(0),

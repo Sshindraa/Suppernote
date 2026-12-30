@@ -25,6 +25,7 @@ vi.mock('../../../shared/db/client', () => {
       findMany: vi.fn(),
       createMany: vi.fn(),
     },
+    usageEvent: { count: vi.fn().mockResolvedValue(0) },
     campaignMessage: { createMany: vi.fn(), count: vi.fn().mockResolvedValue(0) },
     $transaction: vi.fn(),
   };

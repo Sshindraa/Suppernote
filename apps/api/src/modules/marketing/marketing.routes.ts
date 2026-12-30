@@ -322,6 +322,8 @@ const CAMPAIGN_CONFLICT_MESSAGES: Record<string, string> = {
   CAMPAIGN_TEST_NO_RECIPIENT:
     'Aucune adresse e-mail valide n’est enregistrée pour votre restaurant.',
   CAMPAIGN_TEST_FAILED: 'Le message de test n’est pas parti. Réessayez dans quelques minutes.',
+  CAMPAIGN_TEST_BUDGET_EXCEEDED:
+    'Le quota d’e-mails marketing du jour est atteint. Envoyez votre test demain.',
   MARKETING_DAILY_BUDGET_EXCEEDED:
     'Audience trop grande pour aujourd’hui : le budget d’e-mails marketing du jour ne couvre pas cette campagne. Réessayez demain ou choisissez un segment plus petit.',
 };

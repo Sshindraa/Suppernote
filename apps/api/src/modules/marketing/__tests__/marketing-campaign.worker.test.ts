@@ -67,6 +67,7 @@ function makeDependencies() {
     campaignAudienceMember: {
       findMany: vi.fn().mockResolvedValue([{ id: 'audience-1', customerId: 'customer-1' }]),
     },
+    usageEvent: { count: vi.fn().mockResolvedValue(0) },
     campaignMessage: {
       findMany: campaignMessageFindMany,
       createMany: vi.fn().mockResolvedValue({ count: 1 }),

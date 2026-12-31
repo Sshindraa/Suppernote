@@ -12,7 +12,12 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useApi } from '@/lib/api';
-import type { HouseMail } from '@suppernote/shared';
+import {
+  hasMailVersion,
+  reviseSnapshot,
+  type HouseMail,
+  type HouseSnapshot,
+} from '@suppernote/shared';
 import { previewHtml } from './announce/announce';
 import { MailPreview } from './announce/MailPreview';
 import { PhotoField } from './announce/PhotoField';
@@ -148,7 +153,7 @@ export function ResumeDialog({
         />
         {visual && (
           <ResumePreview
-            house={{ ...visual.house, headline }}
+            house={retitled(visual.house, headline)}
             subject={subject}
             body={body}
             photo={photo}
@@ -180,6 +185,13 @@ export function ResumeDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Le titre saisi entre dans l'habillage comme le fera le serveur. */
+function retitled(house: Visual['house'], headline: string): Visual['house'] {
+  if (!headline.trim() || !hasMailVersion(house)) return { ...house, headline };
+  const snapshot = house as unknown as HouseSnapshot;
+  return reviseSnapshot(snapshot, { subject: headline.trim() }) as unknown as Visual['house'];
 }
 
 function ResumePreview({

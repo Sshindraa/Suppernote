@@ -88,7 +88,7 @@ export function Thumbnail({
 }
 
 /** Présentation seulement : la marge du navigateur est retirée, le message n'est pas touché. */
-const page = (html: string, scroll: boolean) =>
+export const page = (html: string, scroll: boolean) =>
   `<!doctype html><meta charset="utf-8"><style>body{margin:0;${scroll ? '' : 'overflow:hidden'}}</style>${html}`;
 
 const MAIL_WIDTH = 600;
@@ -138,6 +138,9 @@ export function EmailPreview({
           style={{ background: paper }}
         >
           <iframe
+            // Un cadre neuf à chaque version : modifier `srcDoc` ajouterait une page à
+            // l'historique, et le retour du navigateur ne ferait que la défaire.
+            key={html}
             title={`Aperçu de « ${name} »`}
             tabIndex={-1}
             sandbox=""
@@ -193,10 +196,11 @@ export function EmailPreview({
           <DialogHeader>
             <DialogTitle>{name}</DialogTitle>
             <DialogDescription>
-              {recipient ? `Tel que le recevra ${recipient}.` : 'Tel qu’il partira.'}
+              {recipient ? `Exemple avec le prénom « ${recipient} ».` : 'Tel qu’il partira.'}
             </DialogDescription>
           </DialogHeader>
           <iframe
+            key={html}
             title={`E-mail entier de « ${name} »`}
             sandbox=""
             srcDoc={page(html, true)}

@@ -26,6 +26,8 @@ import {
   remainingDailyEmailBudget,
   CAMPAIGN_OUTSIDE_HOURS,
   TARGET_SERVICE_SEND_INTERRUPTED,
+  BOOKING_LINK_OFFLINE,
+  hasBookingLink,
   type StoppedServiceCode,
   renderMarketingTemplate,
   usesReservationLink,
@@ -35,6 +37,9 @@ import {
   withinSendHours,
 } from './marketing-campaign.service';
 import { composeMarketingEmail } from './marketing-email';
+import { isRealRecipient, REPLY_ADDRESS_UNVERIFIED, verifiedReplyAddress } from './reply-address';
+import { HOUSE_MAIL_OUTDATED, houseMailOutdated } from './house/house-mail-state';
+import { takesBookings } from './house/house.service';
 import { outsideMarketingPilot } from './marketing-pilot';
 import { selectVipReactivation } from './vip-reactivation';
 import { targetServiceTableStop } from './fill-service.service';
@@ -72,6 +77,7 @@ type CampaignWorkerDb = Pick<
   | 'customerConsent'
   | 'customer'
   | 'restaurant'
+  | 'restaurantReplyAddress'
   | '$transaction'
 > & {
   campaignAudienceMember: PrismaClient['campaignAudienceMember'];
@@ -445,6 +451,7 @@ async function sendOne(
     customer: { id: string; name: string | null; phone: string; emailNormalized: string | null };
   },
   now: Date,
+  replyAddress: string | null,
 ): Promise<{ result: NotificationSendResult; renderedBody: string }> {
   let attributionToken: string | undefined;
   if (usesReservationLink(campaign.bodyTemplate) && campaign.restaurant.slug) {
@@ -508,7 +515,8 @@ async function sendOne(
             unsubscribeUrl: context.unsubscribeUrl,
           }),
           from: marketingFromHeader(campaign.restaurant.name, deps.marketingEmailFrom),
-          replyTo: normalizeCustomerEmail(campaign.restaurant.managerEmail),
+          // Sans adresse confirmée, seuls des destinataires fictifs arrivent jusqu'ici.
+          replyTo: replyAddress ?? normalizeCustomerEmail(campaign.restaurant.managerEmail),
           // Désinscription en un clic (RFC 8058) : Gmail et Outlook affichent un bouton natif.
           headers: {
             'List-Unsubscribe': `<${context.unsubscribeUrl}>`,
@@ -634,7 +642,8 @@ export async function processMarketingCampaignJob(
     campaign.targetServiceStart && campaign.targetServiceEnd
       ? { start: campaign.targetServiceStart, end: campaign.targetServiceEnd }
       : null;
-  const hasLink = usesReservationLink(campaign.bodyTemplate);
+  const hasLink = hasBookingLink(campaign.bodyTemplate);
+  let deadLink = !target && hasLink && !takesBookings(campaign.restaurant);
   let service = target ? targetServiceCheck(target, campaign.restaurant, hasLink) : null;
   const stopped = service?.stop(now) ?? null;
   if (stopped) {
@@ -657,6 +666,10 @@ export async function processMarketingCampaignJob(
     throw new DelayedError();
   }
 
+  // Relue avant chaque client, pour qu'un retrait arrête l'envoi aussitôt. Les destinataires fictifs
+  // (essais, tests) ne l'exigent pas.
+  let replyAddress: string | null = null;
+  let replyMissing = false;
   // Essai d'un autre établissement, ou heure d'envoi passée : rien n'est appelé, annulé ni consommé.
   const stopReason = (): StoppedServiceCode | null => {
     const at = validNow(dependencies.now());
@@ -665,6 +678,12 @@ export async function processMarketingCampaignJob(
     }
     const ended = service?.stop(at);
     if (ended) return ended;
+    if (deadLink) return BOOKING_LINK_OFFLINE;
+    if (replyMissing) return REPLY_ADDRESS_UNVERIFIED;
+    // Avant le premier message, pas message par message : la campagne s'arrête entière.
+    if (houseMailOutdated(campaign.visual?.house, campaign.bodyTemplate, at)) {
+      return HOUSE_MAIL_OUTDATED;
+    }
     return withinSendHours(campaign.timezone, campaign.restaurant.timezone, at)
       ? null
       : CAMPAIGN_OUTSIDE_HOURS;
@@ -846,7 +865,7 @@ export async function processMarketingCampaignJob(
     if (messages.length === 0) break;
     // Avant chaque lot, horaires et fermetures sont relus : une fermeture saisie pendant l'envoi
     // arrête le lot suivant. Une lecture en échec n'autorise rien.
-    if (target) {
+    if (target || hasLink) {
       const restaurant = await dependencies.db.restaurant.findUnique({
         where: { id: campaign.restaurantId },
         select: {
@@ -860,7 +879,8 @@ export async function processMarketingCampaignJob(
           exposureSettings: { select: { minLeadTimeMinutes: true, connectPublished: true } },
         },
       });
-      if (restaurant) service = targetServiceCheck(target, restaurant, hasLink);
+      if (restaurant && target) service = targetServiceCheck(target, restaurant, hasLink);
+      else if (restaurant) deadLink = !takesBookings(restaurant);
     }
     if (await haltIfDue()) break;
     // Puis les tables : plus rien à réserver pour ce service = la campagne s'arrête, sans envoi.
@@ -897,6 +917,10 @@ export async function processMarketingCampaignJob(
         current.status === MarketingCampaignStatus.PAUSED
       ) {
         break;
+      }
+      if (campaign.channel === 'EMAIL') {
+        replyAddress = await verifiedReplyAddress(campaign.restaurantId, dependencies.db);
+        replyMissing = !replyAddress && isRealRecipient(message.customer.emailNormalized);
       }
       if (await haltIfDue()) break;
       const currentCustomer = message.customer;
@@ -1045,7 +1069,7 @@ export async function processMarketingCampaignJob(
         throw error;
       }
       try {
-        const sent = await sendOne(dependencies, campaign, message, now);
+        const sent = await sendOne(dependencies, campaign, message, now, replyAddress);
         const result = sent.result;
         if (result.outcome !== 'success') {
           throw new Error(

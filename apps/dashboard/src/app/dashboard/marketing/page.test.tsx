@@ -318,6 +318,38 @@ describe('MarketingPage', () => {
     });
     afterEach(() => vi.useRealTimers());
 
+    it('propose de confirmer l’adresse de réponse au moment où l’envoi la réclame', async () => {
+      mockCampaign({});
+      const base = apiMocks.get.getMockImplementation()!;
+      apiMocks.get.mockImplementation((path: string) =>
+        path === 'marketing/reply-address'
+          ? Promise.resolve({
+              data: {
+                open: true,
+                suggested: 'chef@maison-essai.fr',
+                verified: null,
+                pending: null,
+              },
+            })
+          : base(path),
+      );
+      apiMocks.post.mockRejectedValue(
+        toApiError(409, {
+          error: 'REPLY_ADDRESS_UNVERIFIED',
+          message: 'Confirmez l’adresse où vos clients vous répondront avant d’envoyer.',
+        }),
+      );
+      render(<MarketingPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Envoyer' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).queryByLabelText('Adresse de réponse')).toBeNull();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Envoyer' }));
+      expect(await within(dialog).findByLabelText('Adresse de réponse')).toHaveValue(
+        'chef@maison-essai.fr',
+      );
+    });
+
     it('part seulement après confirmation du nombre de destinataires', async () => {
       mockCampaign({});
       render(<MarketingPage />);

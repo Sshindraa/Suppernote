@@ -20,6 +20,8 @@ import {
   migrateLegacyReactivationCampaign,
   reactivationBodyTemplate,
 } from '../marketing/legacy-reactivation.service';
+import { bookingOnline } from '../marketing/house/house.service';
+import { BOOKING_LINK_OFFLINE } from '../marketing/marketing-campaign.service';
 
 const requireReactivation = [requireOrg(), requireCapability('reactivation.manage')];
 
@@ -247,6 +249,15 @@ export async function reactivationRoutes(app: FastifyInstance) {
         return reply.status(409).send({
           error: CAMPAIGN_OUTSIDE_HOURS,
           message: 'Les e-mails partent entre 8 h et 20 h. Revenez dans ce créneau pour envoyer.',
+        });
+      }
+
+      // Le message porte toujours le lien de réservation : sans page en ligne, il serait retenu.
+      if (!(await bookingOnline(restaurantId))) {
+        return reply.status(409).send({
+          error: BOOKING_LINK_OFFLINE,
+          message:
+            'Votre page de réservation n’est pas en ligne : le bouton ne mènerait nulle part. Remettez-la en ligne avant d’envoyer.',
         });
       }
 

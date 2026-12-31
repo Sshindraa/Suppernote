@@ -25,6 +25,10 @@ vi.mock('../../../shared/db/client', () => {
       findMany: vi.fn(),
       createMany: vi.fn(),
     },
+    usageEvent: { count: vi.fn().mockResolvedValue(0) },
+    restaurantReplyAddress: {
+      findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),
+    },
     campaignMessage: { createMany: vi.fn(), count: vi.fn().mockResolvedValue(0) },
     $transaction: vi.fn(),
   };
@@ -214,10 +218,11 @@ describe('legacy reactivation migration', () => {
         marketingCampaignId: 'legacy-reactivation-c47c02d160c6362f9b79ffa971c9fd05',
       },
     });
-    expect(db.$transaction).toHaveBeenCalledWith(
-      expect.any(Function),
-      expect.objectContaining({ isolationLevel: 'Serializable' }),
+    // Le verrou précède toute lecture, sans isolation Serializable.
+    expect(vi.mocked(db.$executeRaw).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(db.reactivationCampaign.findFirst).mock.invocationCallOrder[0]!,
     );
+    expect(vi.mocked(db.$transaction).mock.calls[0]?.[1]).not.toHaveProperty('isolationLevel');
   });
 
   it('rejoue la campagne liée sans créer de doublon', async () => {

@@ -8,7 +8,14 @@ import {
   MAX_CAMPAIGN_AUDIENCE,
   validateMarketingTemplate,
 } from './marketing-campaign.service';
-import { houseSchema, photoDataUrl } from './marketing-email';
+import { HOUSE_CHANGED, preferencesSchema } from './house/house.routes';
+import {
+  HouseChangedError,
+  HouseDraftError,
+  composeFreeDraft,
+  composeHouseDraft,
+} from './house/house.service';
+import { houseSchema, logoDataUrl, photoDataUrl } from './marketing-email';
 import { INTEREST, type GroupKey } from './recipient-selection';
 import {
   DraftConflictError,
@@ -55,6 +62,27 @@ const DraftSchema = SelectionSchema.extend({
   timezone: z.string().trim().min(1).max(80).optional(),
   photo: photoDataUrl.optional(),
   house: houseSchema.optional(),
+  /** L'annonce aux couleurs de la maison : le serveur compose l'habillage avec ces faits. */
+  houseDraft: z
+    .object({
+      fingerprint: z.string().max(64),
+      dish: z.string().trim().min(1).max(200),
+      description: z.string().max(1_000).optional(),
+      date: z.iso.date(),
+      meal: z.enum(['midi', 'soir']),
+      price: z.number().positive().max(9_999).optional(),
+      once: preferencesSchema.optional(),
+      logo: logoDataUrl.optional(),
+    })
+    .strict()
+    .optional(),
+  /** « Écrire un message libre », choisi par le gérant : jamais déduit du groupe ni du texte. */
+  kind: z.literal('libre').optional(),
+  /** La présentation que l'écran a montrée avant l'enregistrement ; absente, il était simple. */
+  houseSeen: z
+    .object({ fingerprint: z.string().max(64), logo: logoDataUrl.optional() })
+    .strict()
+    .optional(),
 });
 
 const ResaveSchema = DraftSchema.extend({ expectedUpdatedAt: z.coerce.date() });
@@ -71,7 +99,7 @@ const RESAVE_PROBLEMS = {
 
 /** Ce qui ne va pas dans un brouillon, avant de toucher à la base. */
 function draftProblem(body: z.infer<typeof DraftSchema>): string | null {
-  if ((body.photo || body.house) && body.channel !== 'EMAIL') {
+  if ((body.photo || body.house || body.houseDraft) && body.channel !== 'EMAIL') {
     return 'La photo et l’habillage partent par e-mail uniquement.';
   }
   try {
@@ -80,6 +108,34 @@ function draftProblem(body: z.infer<typeof DraftSchema>): string | null {
   } catch {
     return 'Vérifiez l’objet et le texte de votre message.';
   }
+}
+
+/** `houseDraft` devient l'habillage enregistré ; l'ancien `house` reste accepté tel quel. */
+async function dressed<T extends z.infer<typeof DraftSchema>>(restaurantId: string, body: T) {
+  const { houseDraft, ...rest } = body;
+  if (!houseDraft) return rest;
+  return {
+    ...rest,
+    house: await composeHouseDraft(restaurantId, { ...houseDraft, photo: !!body.photo }),
+  };
+}
+
+/** Une nouvelle annonce libre part aux couleurs montrées. Seulement à la création. */
+async function dressedFree<T extends z.infer<typeof DraftSchema>>(restaurantId: string, body: T) {
+  const { kind, houseSeen, ...rest } = body;
+  const free =
+    kind === 'libre' && body.channel === 'EMAIL' && !body.target && !body.photo && !body.house;
+  const house = free ? await composeFreeDraft(restaurantId, body, houseSeen) : undefined;
+  return house ? { ...rest, house } : rest;
+}
+
+function houseProblem(error: unknown) {
+  if (error instanceof HouseChangedError) return { status: 409, body: HOUSE_CHANGED } as const;
+  if (error instanceof HouseDraftError) {
+    const message = 'Vérifiez le plat, la date et le prix annoncés.';
+    return { status: 400, body: { error: 'INVALID_CAMPAIGN', message } } as const;
+  }
+  return null;
 }
 
 /**
@@ -115,7 +171,7 @@ export async function recipientSelectionRoutes(app: FastifyInstance) {
     if (problem) return reply.status(400).send({ error: 'INVALID_CAMPAIGN', message: problem });
     try {
       const { campaign, dropped } = await createRecipientSelectionDraft({
-        ...body,
+        ...(await dressedFree(request.restaurantId!, await dressed(request.restaurantId!, body))),
         restaurantId: request.restaurantId!,
         createdBy: request.userId ?? undefined,
       });
@@ -132,6 +188,8 @@ export async function recipientSelectionRoutes(app: FastifyInstance) {
         },
       });
     } catch (error) {
+      const house = houseProblem(error);
+      if (house) return reply.status(house.status).send(house.body);
       if (error instanceof SelectionRefusedError) {
         return reply
           .status(409)
@@ -156,7 +214,7 @@ export async function recipientSelectionRoutes(app: FastifyInstance) {
     if (problem) return reply.status(400).send({ error: 'INVALID_CAMPAIGN', message: problem });
     try {
       const { campaign, dropped } = await updateRecipientSelectionDraft({
-        ...body,
+        ...(await dressed(request.restaurantId!, body)),
         id,
         restaurantId: request.restaurantId!,
       });
@@ -173,6 +231,8 @@ export async function recipientSelectionRoutes(app: FastifyInstance) {
         const [status, message] = RESAVE_PROBLEMS[error.code];
         return reply.status(status).send({ error: error.code, message });
       }
+      const house = houseProblem(error);
+      if (house) return reply.status(house.status).send(house.body);
       if (error instanceof SelectionRefusedError) {
         return reply
           .status(409)

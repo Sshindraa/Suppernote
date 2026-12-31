@@ -1,3 +1,4 @@
+import { createHouseProfile } from '@suppernote/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toApiError } from '@/lib/api-error';
@@ -89,6 +90,7 @@ beforeEach(() => {
   site.role = 'OWNER';
   window.history.replaceState(null, '', '/dashboard/marketing');
   window.sessionStorage.clear();
+  window.localStorage.clear();
   window.matchMedia = vi.fn().mockReturnValue({
     matches: true,
     addEventListener: vi.fn(),
@@ -171,13 +173,143 @@ describe('nouvelle page Marketing', () => {
     expect(push).toHaveBeenCalledWith('/dashboard/marketing/announce?id=reprise');
   });
 
-  it('sans aucune annonce : une seule explication, sans rubriques vides', async () => {
+  it('première visite sans carte : la phrase à écrire, sans programme, et elle suit', async () => {
     answers['marketing/campaigns?scope=open'] = { data: [] };
     answers['marketing/campaigns?scope=closed'] = { data: [] };
+    answers['restaurants/resto-1/connect/site'] = { published: null };
     render(<Atelier />);
 
-    expect(await screen.findByText(/Rien ne part sans votre confirmation/)).toBeInTheDocument();
-    expect(screen.getAllByText('Aucun.')[0]!.closest('.hidden')).not.toBeNull();
+    const field = await screen.findByLabelText('Que souhaitez-vous annoncer ?');
+    expect(screen.queryByRole('navigation', { name: 'Programme' })).toBeNull();
+    const write = screen.getByRole('button', { name: 'Rédiger le message' });
+    expect(write).toBeDisabled();
+    fireEvent.change(field, { target: { value: 'Nous fermons lundi.' } });
+    fireEvent.click(write);
+
+    expect(push).toHaveBeenCalledWith('/dashboard/marketing/campaigns/new');
+    const stored = window.sessionStorage.getItem('sokar:campaign-draft')!;
+    expect(JSON.parse(stored).body).toContain('Nous fermons lundi.');
+    expect(stored).not.toContain('Lien de réservation');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('carte illisible : une erreur, jamais « pas de carte »', async () => {
+    answers['marketing/campaigns?scope=open'] = { data: [] };
+    answers['marketing/campaigns?scope=closed'] = { data: [] };
+    answers['restaurants/resto-1/connect/site'] = new Error('panne');
+    render(<Atelier />);
+
+    expect(await screen.findByText('Impossible de lire votre carte.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Que souhaitez-vous annoncer ?')).toBeNull();
+  });
+
+  it('un plat de la carte : aucun service annoncé avant qu’il soit choisi', async () => {
+    answers['marketing/campaigns?scope=open'] = { data: [] };
+    answers['marketing/campaigns?scope=closed'] = { data: [] };
+    answers['restaurants/resto-1/connect/site'] = {
+      published: {
+        title: 'Maison d’essai',
+        hidden: [],
+        menu: [
+          {
+            name: 'Plats',
+            dishes: [
+              { name: 'Gratin', price: '17', description: '' },
+              { name: 'Tarte aux poires', price: '9', description: '' },
+            ],
+          },
+        ],
+      },
+    };
+    answers['restaurants/resto-1'] = {
+      name: 'Maison d’essai',
+      slug: 'maison',
+      publishedAt: '2026-01-01T00:00:00.000Z',
+      agenticOptIn: true,
+      exposureSettings: { connectPublished: true },
+    };
+    answers['marketing/house'] = {
+      data: {
+        profile: createHouseProfile({
+          houseId: 'house-1',
+          timezone: 'Europe/Paris',
+          info: {
+            name: { value: 'Maison d’essai', source: 'account', observedAt: '2027-01-01' },
+          },
+          look: {},
+        }),
+        knowledge: [],
+        fingerprint: 'f1',
+      },
+    };
+    render(<Atelier />);
+
+    expect(await screen.findByText('Quand servez-vous ce plat ?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Relire l’annonce' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Soir' })).toHaveAttribute('aria-pressed', 'false');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('retrouve le plat, le jour et le service choisis, sans rien enregistrer', async () => {
+    answers['marketing/campaigns?scope=open'] = { data: [] };
+    answers['marketing/campaigns?scope=closed'] = { data: [] };
+    const card = (price: string) => ({
+      published: {
+        title: 'Maison d’essai',
+        hidden: [],
+        menu: [
+          {
+            name: 'Plats',
+            dishes: [
+              { name: 'Gratin', price: '17', description: '' },
+              { name: 'Tarte aux poires', price, description: '' },
+            ],
+          },
+        ],
+      },
+    });
+    answers['restaurants/resto-1/connect/site'] = card('9');
+    answers['restaurants/resto-1'] = { name: 'Maison d’essai', slug: 'maison' };
+    answers['marketing/house'] = {
+      data: {
+        profile: createHouseProfile({
+          houseId: 'house-1',
+          timezone: 'Europe/Paris',
+          info: {
+            name: { value: 'Maison d’essai', source: 'account', observedAt: '2027-01-01' },
+          },
+          look: {},
+        }),
+        knowledge: [],
+        fingerprint: 'f1',
+      },
+    };
+    const first = render(<Atelier />);
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'Changer de plat' }), {
+      key: 'Enter',
+    });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Tarte aux poires' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Midi' }));
+    first.unmount();
+
+    // Une sélection incomplète revient telle quelle : aucun jour n'est inventé.
+    const second = render(<Atelier />);
+    expect(await screen.findByRole('heading', { name: 'Tarte aux poires' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Midi' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Date')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-01-09' } });
+    second.unmount();
+
+    answers['restaurants/resto-1/connect/site'] = card('10');
+    render(<Atelier />);
+    expect(await screen.findByLabelText('Date')).toHaveValue('2027-01-09');
+    expect(screen.getByText(/Le prix de ce plat a changé/)).toHaveTextContent('9');
+    fireEvent.click(screen.getByRole('button', { name: 'Relire l’annonce' }));
+    expect(push).toHaveBeenLastCalledWith(
+      '/dashboard/marketing/announce?plat=Tarte+aux+poires&date=2027-01-09&service=midi',
+    );
+    // Le service est seulement vérifié : aucun brouillon n'est créé.
+    expect(api.post.mock.calls.map(([path]) => path)).not.toContain('marketing/recipients/draft');
   });
 
   it('propose l’envoi d’un brouillon, avec confirmation du nombre de destinataires', async () => {
@@ -256,9 +388,10 @@ describe('nouvelle page Marketing', () => {
       'marketing/campaigns?scope=closed': { data: page },
     };
     render(<Atelier />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Toutes les annonces' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Voir les envois plus anciens' }));
 
-    expect(await screen.findByText('Annonce ancienne')).toBeInTheDocument();
+    expect((await screen.findAllByText('Annonce ancienne')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Voir les envois plus anciens' })).toBeNull();
   });
 
@@ -285,7 +418,7 @@ describe('nouvelle page Marketing', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('La page n’a pas pu être relue');
     expect(screen.getByRole('alert')).toHaveTextContent('Connexion perdue');
     expect(screen.queryByText('Rien à régler')).toBeNull();
-    expect(screen.getByText('Annonce prevue')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Annonce prevue' })).toBeInTheDocument();
   });
 
   it('action refusée pour trop de demandes : un seul état, sans relecture ni connexion perdue', async () => {
@@ -517,6 +650,15 @@ describe('prévision : une décision prise garde sa conséquence', () => {
     );
   });
 
+  it('envois fermés : aucun report proposé, le serveur le refuserait', async () => {
+    const answered = upcoming(none, { limit });
+    await show({ data: { ...answered.data, sendsOpen: false } });
+
+    expect(await screen.findByText(/part avant et touche/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Voir un autre créneau' })).toBeNull();
+    expect(screen.getAllByText(/Programmée pour/).length).toBeGreaterThan(0);
+  });
+
   it('en lecture seule, la prévision se lit sans proposer d’action', async () => {
     site.role = 'READ_ONLY';
     await show(upcoming(none, { limit }));
@@ -536,5 +678,22 @@ describe('prévision : une décision prise garde sa conséquence', () => {
 
     expect((await screen.findAllByText(/non vérifi/i)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Aucun destinataire prévu|Aucun client/)).toBeNull();
+  });
+
+  it('envois fermés : dit à côté du geste, sans promettre de départ', async () => {
+    answers['marketing/studio'] = { data: { ...reading, sendsOpen: false } };
+    answers['marketing/campaigns?scope=open'] = { data: [campaign('prevue', 'SCHEDULED')] };
+    render(<Atelier />);
+
+    expect(await screen.findByText(/les envois sont fermés : rien ne part/)).toBeInTheDocument();
+    expect(screen.getByText(/vous pouvez préparer et enregistrer/)).toBeInTheDocument();
+    expect(screen.queryByText(/Envoi prévu/)).toBeNull();
+  });
+
+  it('la disposition précédente reste disponible pour comparer', async () => {
+    render(<Atelier version="v1" />);
+
+    expect(await screen.findByRole('region', { name: 'Brouillons' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Programme' })).toBeNull();
   });
 });

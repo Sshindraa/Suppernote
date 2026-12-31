@@ -15,6 +15,8 @@ datasource db {
 
 model Restaurant {
   connectSite                ConnectSite?
+  houseProfile               HouseProfile?
+  replyAddress               RestaurantReplyAddress?
   connectAddresses           ConnectAddress[]
   id                         String                 @id @default(uuid())
   /// Compte commercial auquel appartient cet établissement.
@@ -3238,6 +3240,39 @@ model ConnectSite {
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@map("connect_sites")
+}
+
+/// Ce que Suppernote retient d'une maison : préférences artistiques, identité approuvée, relevé de
+/// son site. Jamais un prix, une date ni une disponibilité. `revision` refuse deux écritures croisées.
+model HouseProfile {
+  restaurantId String     @id @map("restaurant_id")
+  revision     Int        @default(0)
+  data         Json
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@map("house_profiles")
+}
+
+/// Adresse où arrivent les réponses aux annonces d'un établissement, prouvée par un lien. Elle ne
+/// remplace ni l'e-mail du gérant, ni celui de la facturation.
+model RestaurantReplyAddress {
+  restaurantId       String     @id @map("restaurant_id")
+  verifiedEmail      String?    @map("verified_email")
+  verifiedAt         DateTime?  @map("verified_at")
+  pendingEmail       String?    @map("pending_email")
+  /// SHA-256 du jeton envoyé ; le jeton lui-même n'est jamais écrit.
+  pendingTokenHash   String?    @unique @map("pending_token_hash")
+  pendingExpiresAt   DateTime?  @map("pending_expires_at")
+  /// Jeton déjà utilisé : un second clic répond « déjà confirmée » sans rien écrire.
+  confirmedTokenHash String?    @unique @map("confirmed_token_hash")
+  /// Dernier lien envoyé, et nombre de liens depuis `windowStartedAt` : contre les demandes répétées.
+  sentAt             DateTime?  @map("sent_at")
+  sentCount          Int        @default(0) @map("sent_count")
+  windowStartedAt    DateTime?  @map("window_started_at")
+  restaurant         Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@map("restaurant_reply_addresses")
 }
 
 model ConnectAddress {

@@ -1,4 +1,15 @@
-import { type HouseMail, staleInvitation } from '@suppernote/shared';
+import {
+  type HouseMail,
+  type HouseSnapshot,
+  reviseSnapshot,
+  staleInvitation,
+} from '@suppernote/shared';
+import {
+  HOUSE_MAIL_OUTDATED,
+  followFreeAnnouncement,
+  versionedHouse,
+} from './house/house-mail-state';
+import { bookingOnline } from './house/house.service';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   MarketingCampaignStatus,
@@ -31,6 +42,12 @@ import { utcToZonedParts } from '../../shared/timezone/restaurant-time';
 import { resolveUsageTariff } from '../usage/usage-tariff.service';
 import { sendEmail } from '../../shared/email';
 import { normalizeCustomerEmail } from '../customers/customer-crm.service';
+import {
+  assertReplyAddressReady,
+  REPLY_ADDRESS_UNVERIFIED,
+  REPLY_ADDRESS_USAGE_SOURCE,
+  verifiedReplyAddress,
+} from './reply-address';
 
 export const CAMPAIGN_CHANNELS = ['SMS', 'EMAIL', 'WHATSAPP'] as const;
 export const MAX_CAMPAIGN_AUDIENCE = 10_000;
@@ -171,6 +188,14 @@ export function validateMarketingTemplate(args: {
 /** Même lecture que `renderMarketingTemplate` : `{{ reservationLink }}` compose aussi un lien. */
 export function usesReservationLink(template: string): boolean {
   return /{{\s*reservationLink\s*}}/.test(template);
+}
+
+/** Code d'arrêt ou de refus ; le Studio nomme ce constat de la même façon. */
+export const BOOKING_LINK_OFFLINE = 'LIEN_HORS_LIGNE';
+
+/** Le bouton du message, ou une adresse de réservation Suppernote recopiée à la main. */
+export function hasBookingLink(template: string): boolean {
+  return usesReservationLink(template) || /suppernote\.com\/(?:book|widget)\//i.test(template);
 }
 
 /** Nom du client pour un message ; vide s'il est inconnu (« Client » est posé par un appel sans nom). */
@@ -518,7 +543,7 @@ export async function createMarketingCampaign(args: {
   targetServiceStart?: Date | null;
   targetServiceEnd?: Date | null;
   photo?: string;
-  house?: HouseMail & { logo?: string };
+  house?: (HouseMail & { logo?: string }) | HouseSnapshot;
   subject?: string | null;
   bodyTemplate: string;
   scheduledAt?: Date | null;
@@ -724,6 +749,15 @@ export async function getMarketingCampaign(args: {
   });
 }
 
+/** L'habillage versionné enregistré avec la campagne ; `null` pour les autres. */
+export async function readCampaignHouse(restaurantId: string, campaignId: string) {
+  const visual = await db.marketingCampaignVisual.findFirst({
+    where: { campaignId, campaign: { restaurantId } },
+    select: { house: true },
+  });
+  return versionedHouse(visual?.house);
+}
+
 /** Coût estimé d'un envoi au tarif fournisseur ; `NOT_AVAILABLE` tant que le tarif n'est pas rapproché. */
 export async function estimateCampaignCost(args: {
   channel: CampaignChannelCode;
@@ -802,11 +836,10 @@ function previewContext(
   };
 }
 
-/**
- * Render a campaign without creating messages or contacting a provider.
- * Audience membership is read from the immutable campaign snapshot so a
- * preview cannot silently drift when the underlying segment changes.
- */
+/** Le même exemple qu'à l'écran avant l'enregistrement : jamais un vrai destinataire. */
+const SAMPLE_CUSTOMER = 'Camille Martin';
+
+/** Render a campaign without creating messages or contacting a provider. */
 export async function previewMarketingCampaign(args: {
   restaurantId: string;
   campaignId: string;
@@ -835,20 +868,7 @@ export async function previewMarketingCampaign(args: {
     subject: campaign.subject,
     bodyTemplate: campaign.bodyTemplate,
   });
-  const snapshot = await db.campaignAudienceMember.findMany({
-    where: { campaignId: campaign.id },
-    orderBy: { customerId: 'asc' },
-    take: 1,
-    select: { customerId: true },
-  });
-  const sampleCustomerId = snapshot[0]?.customerId ?? null;
-  const sampleCustomer = sampleCustomerId
-    ? await db.customer.findFirst({
-        where: { id: sampleCustomerId, restaurantId: args.restaurantId, archivedAt: null },
-        select: { name: true },
-      })
-    : null;
-  const rendered = previewContext(sampleCustomer?.name, campaign.restaurant.name);
+  const rendered = previewContext(SAMPLE_CUSTOMER, campaign.restaurant.name);
   const body = renderMarketingTemplate(content.bodyTemplate, rendered.context);
   const isSms = campaign.channel === 'SMS';
   const billedBody = renderMarketingTemplate(content.bodyTemplate, {
@@ -882,7 +902,7 @@ export async function previewMarketingCampaign(args: {
     audience: {
       captured: campaign.audienceCount,
       eligible: campaign.audienceCount,
-      sampleCustomer: sampleCustomer?.name ?? null,
+      sampleCustomer: SAMPLE_CUSTOMER,
     },
     render: {
       subject: content.subject,
@@ -971,6 +991,8 @@ export async function previewMarketingCampaignHtml(
   );
 }
 
+const TEST_SEND_SOURCE = 'marketing_campaign_test';
+
 /**
  * Envoie un vrai exemplaire de test à l'adresse du gérant. Aucun message de campagne n'est créé et
  * aucun client n'est touché. Même composition que l'envoi, photo et logo compris ; les liens sont ceux
@@ -991,15 +1013,20 @@ export async function sendMarketingCampaignTest(args: {
   if (!restaurant || !to) throw new Error('CAMPAIGN_TEST_NO_RECIPIENT');
   const allowlist = marketingRecipientAllowlist();
   if (allowlist && !allowlist.has(to.toLowerCase())) throw new Error('CAMPAIGN_TEST_FAILED');
+  if ((await readRemainingDailyEmailBudget(new Date())) < 1) {
+    throw new Error('CAMPAIGN_TEST_BUDGET_EXCEEDED');
+  }
+  // Le test montre ce que le client recevra, réponse comprise ; avant confirmation, celle du gérant.
+  const replyTo = (await verifiedReplyAddress(args.restaurantId)) ?? to;
   const result = await sendEmail({
     to,
     subject: `[Test] ${render.subject ?? restaurant.name}`,
     ...mail!,
     from: marketingFromHeader(restaurant.name, from),
-    replyTo: to,
+    replyTo,
     usage: {
       restaurantId: args.restaurantId,
-      sourceType: 'marketing_campaign_test',
+      sourceType: TEST_SEND_SOURCE,
       sourceId: randomUUID(),
       metadata: { messageType: 'marketing_campaign_test', campaignId: args.campaignId },
     },
@@ -1107,14 +1134,47 @@ export async function updateMarketingCampaign(args: {
   }
 
   const now = new Date();
+  const rewritten =
+    nextChannel !== campaign.channel ||
+    content.subject !== campaign.subject ||
+    content.bodyTemplate !== campaign.bodyTemplate;
   return db.$transaction(async (tx) => {
+    if (rewritten) {
+      const visual = await tx.marketingCampaignVisual.findUnique({
+        where: { campaignId: campaign.id },
+        select: { house: true },
+      });
+      const followed =
+        versionedHouse(visual?.house)?.occasion === 'annonce' &&
+        followFreeAnnouncement(visual!.house, {
+          channel: nextChannel,
+          subject: content.subject,
+          bodyTemplate: content.bodyTemplate,
+        });
+      if (followed) {
+        await tx.marketingCampaignVisual.update({
+          where: { campaignId: campaign.id },
+          data: { house: followed },
+        });
+      }
+    }
     if (targetService) {
       // Le grand jour de l'en-tête suit le service : le gérant ne peut pas le corriger lui-même.
       const visual = await tx.marketingCampaignVisual.findUnique({
         where: { campaignId: campaign.id },
         select: { house: true },
       });
-      if (visual?.house) {
+      const versioned = versionedHouse(visual?.house);
+      if (versioned) {
+        // Les faits affichés suivent le service ; la relecture ne vaut plus.
+        const { date, time } = utcToZonedParts(targetService.start, 'Europe/Paris');
+        await tx.marketingCampaignVisual.update({
+          where: { campaignId: campaign.id },
+          data: {
+            house: reviseSnapshot(versioned, { date, meal: time === '00:00' ? 'midi' : 'soir' }),
+          },
+        });
+      } else if (visual?.house) {
         const day = targetService.start.toLocaleDateString('fr-FR', {
           weekday: 'long',
           timeZone: 'Europe/Paris',
@@ -1191,6 +1251,9 @@ export const STOPPED_SERVICE_CODES = [
   TARGET_SERVICE_NO_FLOOR_PLAN,
   TARGET_SERVICE_RESUMED,
   CAMPAIGN_OUTSIDE_HOURS,
+  HOUSE_MAIL_OUTDATED,
+  BOOKING_LINK_OFFLINE,
+  REPLY_ADDRESS_UNVERIFIED,
 ] as const;
 export type StoppedServiceCode = (typeof STOPPED_SERVICE_CODES)[number];
 
@@ -1201,6 +1264,11 @@ export function dayWindow(now: Date): { start: Date; end: Date } {
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 1);
   return { start, end };
+}
+
+/** Verrou du budget e-mail, tenu jusqu'à la fin de la transaction et commun à tous les restaurants. */
+export async function lockDailyEmailBudget(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('marketing_email_daily_budget'))`;
 }
 
 /**
@@ -1216,7 +1284,7 @@ export async function remainingDailyEmailBudget(
   sendAt: Date,
   excludeCampaignId?: string,
 ): Promise<number> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('marketing_email_daily_budget'))`;
+  await lockDailyEmailBudget(tx);
   return countRemainingDailyEmailBudget(tx, sendAt, excludeCampaignId);
 }
 
@@ -1236,9 +1304,19 @@ async function countRemainingDailyEmailBudget(
   const notHeld = {
     OR: [{ lastErrorCode: null }, { lastErrorCode: { notIn: [...STOPPED_SERVICE_CODES] } }],
   };
-  const [acceptedOnDay, awaitingSend] = await Promise.all([
+  const [acceptedOnDay, testsOnDay, awaitingSend] = await Promise.all([
     tx.campaignMessage.count({
       where: { channel: MarketingChannel.EMAIL, acceptedAt: { gte: start, lt: end } },
+    }),
+    // Les tests au gérant et les liens de confirmation d'adresse puisent dans le même quota.
+    // shortcut: le registre d'usage est écrit en différé et sans index sur `sourceType` ; compteur
+    // dédié quand il grossit.
+    // tenant-scoping: global — le budget est celui de la plateforme.
+    tx.usageEvent.count({
+      where: {
+        sourceType: { in: [TEST_SEND_SOURCE, REPLY_ADDRESS_USAGE_SOURCE] },
+        occurredAt: { gte: start, lt: end },
+      },
     }),
     tx.campaignMessage.count({
       where: {
@@ -1262,7 +1340,7 @@ async function countRemainingDailyEmailBudget(
       },
     }),
   ]);
-  return Math.max(env.MARKETING_EMAIL_DAILY_BUDGET - acceptedOnDay - awaitingSend, 0);
+  return Math.max(env.MARKETING_EMAIL_DAILY_BUDGET - acceptedOnDay - testsOnDay - awaitingSend, 0);
 }
 
 /** Refuse un lancement dont l'audience dépasse le reste du budget du jour d'envoi. */
@@ -1387,10 +1465,16 @@ export async function assertCampaignCanLaunch(
   const timezone = await restaurantTimezone(campaign.restaurantId);
   const { targetServiceStart: start, targetServiceEnd: end } = campaign;
   if (start && end) assertServiceAhead({ start, end }, timezone, sendAt);
+  // Un service visé est jugé avec ses créneaux (`targetServiceCheck`) ; sans lui, la page suffit.
+  else if (hasBookingLink(campaign.bodyTemplate) && !(await bookingOnline(campaign.restaurantId))) {
+    throw new Error(BOOKING_LINK_OFFLINE);
+  }
   if ((await staleMentions(campaign)).length > 0) throw new Error(CAMPAIGN_STALE_DATE);
   if (!withinSendHours(campaign.timezone, timezone, sendAt)) {
     throw new Error(CAMPAIGN_OUTSIDE_HOURS);
   }
+  // En dernier : on ne demande de confirmer une adresse que pour un envoi qui partirait.
+  await assertReplyAddressReady(campaign);
 }
 
 export async function scheduleMarketingCampaign(args: {

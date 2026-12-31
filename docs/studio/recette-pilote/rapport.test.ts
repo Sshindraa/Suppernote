@@ -168,7 +168,9 @@ it('le test du gérant est l’e-mail du client, avec et sans prénom', async ()
     await m.programmer(restaurant, id, MARDI_10H);
     await m.laisserPartir(id, MARDI_10H);
     const [essai, envoi] = m.fauxResend.appels;
-    const sansLiens = (html: string) => html.replaceAll(/https?:\/\/[^\s"<]+/g, 'LIEN');
+    // L'essai au gérant porte le prénom d'exemple, le client le sien : le reste est identique.
+    const sansLiens = (html: string) =>
+      html.replaceAll(/https?:\/\/[^\s"<]+/g, 'LIEN').replaceAll(/Bonjour[^,<]*,/g, 'Bonjour,');
     const images = ({ attachments = [] }: typeof essai) =>
       attachments.map((image) => image.content_id ?? image.contentId);
     constat(
@@ -177,7 +179,7 @@ it('le test du gérant est l’e-mail du client, avec et sans prénom', async ()
         memeComposition: sansLiens(essai.html) === sansLiens(envoi.html),
         images: images(essai),
         memesImages: JSON.stringify(essai.attachments) === JSON.stringify(envoi.attachments),
-        salut: [essai, envoi].map(({ html }) => html.includes(salut)),
+        salut: [essai.html.includes('Bonjour Camille,'), envoi.html.includes(salut)],
         bonjourClient: [essai, envoi].some(({ html }) => /bonjour client/i.test(html)),
         expediteur: essai.from === envoi.from,
         objet: essai.subject === `[Test] ${envoi.subject}`,

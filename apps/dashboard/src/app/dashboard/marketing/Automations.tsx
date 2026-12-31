@@ -14,6 +14,7 @@ import { featureLockFromError } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/types/api';
 import { channelChoices } from './offered-channels';
+import { ReplyAddress } from './ReplyAddress';
 
 type AutomationType = 'AFTER_FIRST_HONORED' | 'DORMANT' | 'BIRTHDAY';
 type MarketingChannel = 'SMS' | 'EMAIL' | 'WHATSAPP';
@@ -312,6 +313,8 @@ export function AutomationRules({
 
   return (
     <div className={cn('grid gap-4', !stacked && 'xl:grid-cols-3')}>
+      {/* Une automation active enverra à de vrais clients : c'est là que l'adresse devient nécessaire. */}
+      {automations.some((automation) => automation.enabled) && <ReplyAddress variant="needed" />}
       {AUTOMATION_ORDER.map((type) => {
         const draft = drafts[type];
         const saved = automations.find((automation) => automation.type === type);

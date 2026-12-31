@@ -1,9 +1,18 @@
+import type { Preferences } from '@suppernote/shared';
 import { toZonedInput } from '@/lib/zoned-time';
 import { readable, type Meal } from '../campaigns/new/campaign';
 import { dayLabel } from './announce';
 
 /** Ce que le gérant a touché ; le reste suit la version enregistrée la plus récente. */
-export type Field = 'dish' | 'service' | 'group' | 'recipients' | 'subject' | 'body' | 'photo';
+export type Field =
+  | 'dish'
+  | 'service'
+  | 'group'
+  | 'recipients'
+  | 'subject'
+  | 'body'
+  | 'photo'
+  | 'look';
 
 /** Ce qui se reprend après une fermeture : des choix et du texte, jamais la liste des clients. */
 export type Work = {
@@ -15,6 +24,8 @@ export type Work = {
   body?: string;
   /** Chaîne vide : sans photo ; absente : celle de la carte. */
   photo?: string;
+  /** Les retouches de présentation de cette annonce. */
+  taste?: Preferences;
   draft?: { id: string; updatedAt: string };
   changed?: Field[];
   /** Destinataires à retrouver après un conflit : en mémoire seulement, jamais écrits. */
@@ -31,7 +42,7 @@ export type Saved = {
   targetServiceStart: string | null;
   updatedAt: string;
   photo: string | null;
-  house: { headline?: string } | null;
+  house: { headline?: string; source?: { taste?: Preferences } } | null;
   segmentId: string | null;
   recipients: string[];
 };
@@ -54,6 +65,7 @@ function theirsAsWork(saved: Saved, fallback: Work): Work {
     subject: saved.subject ? readable(saved.subject) : undefined,
     body: readable(saved.bodyTemplate).trim(),
     photo: saved.photo ?? '',
+    taste: saved.house?.source?.taste,
     draft: { id: saved.id, updatedAt: saved.updatedAt },
   };
 }
@@ -70,6 +82,7 @@ export function rebase(mine: Work, saved: Saved): Work {
     ...(changed.has('subject') && { subject: mine.subject }),
     ...(changed.has('body') && { body: mine.body }),
     ...(changed.has('photo') && { photo: mine.photo }),
+    ...(changed.has('look') && { taste: mine.taste }),
     ...((changed.has('recipients') || changed.has('group')) && { keep: mine.keep }),
     changed: mine.changed,
   };

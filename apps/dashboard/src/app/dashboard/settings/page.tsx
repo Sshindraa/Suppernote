@@ -35,6 +35,7 @@ import { SYSTEM_PROMPT_EXTRA_MAX_LENGTH } from '@/constants/ui';
 import { SiteManagementCard } from '@/features/sites/site-management-card';
 import { OpeningHoursSettingsCard } from '@/features/opening-hours/opening-hours-settings-card';
 import { TeamCard } from '@/features/team/team-card';
+import { ReplyAddress } from '../marketing/ReplyAddress';
 import { CardGuaranteeSettingsCard } from '@/features/card-guarantee/card-guarantee-settings-card';
 import { useSiteSelection } from '@/features/sites/site-context';
 import { TrialRecap, TrialTrack } from '@/features/billing/trial';
@@ -613,6 +614,8 @@ export default function SettingsPage() {
           </form>
         </CardContent>
       </Card>
+
+      <ReplyAddress key={`reply-${orgId}`} variant="settings" />
 
       <RestaurantProfileCard key={orgId} />
 

@@ -4,8 +4,10 @@
  * ni un message accepté, ni un résultat à vérifier. L'originale ne peut être reprise qu'une fois.
  * Il garde le service visé, même passé : le lancement attend alors un nouveau service, relu.
  */
+import { reviseSnapshot, withPhoto } from '@suppernote/shared';
 import { MarketingCampaignStatus, type MarketingCampaign, type Prisma } from '@prisma/client';
 import { db } from '../../shared/db/client';
+import { versionedHouse } from './house/house-mail-state';
 import {
   HOLDOUT_INCLUSION_REASON,
   RESUMED_FROM,
@@ -33,6 +35,12 @@ function carriedVisual(
   visual: { photoDataUrl: string | null; house: Prisma.JsonValue },
   stillAhead: boolean,
 ) {
+  const versioned = versionedHouse(visual.house);
+  if (versioned) {
+    // Le brouillon repris demande sa propre relecture ; ses faits suivront le nouveau service.
+    const { review: _review, ...house } = versioned;
+    return { photoDataUrl: visual.photoDataUrl, house: house as Prisma.JsonObject };
+  }
   return {
     photoDataUrl: visual.photoDataUrl,
     // Service passé : le grand jour de l'en-tête, que le gérant ne peut pas corriger, tombe.
@@ -40,6 +48,17 @@ function carriedVisual(
       ? { ...(visual.house as Prisma.JsonObject), ...(!stillAhead && { day: '' }) }
       : null,
   };
+}
+
+/** Le titre et la photo choisis à la reprise entrent dans l'habillage, sans le reste. */
+function dressedForResume(
+  house: Prisma.JsonObject | null,
+  { headline, photo }: { headline?: string; photo?: string | null },
+) {
+  const versioned = versionedHouse(house);
+  if (!versioned) return house && { ...house, ...(headline && { headline }) };
+  const retitled = headline ? reviseSnapshot(versioned, { subject: headline }) : versioned;
+  return photo === undefined ? retitled : withPhoto(retitled, !!photo);
 }
 
 /** Ce que la relecture montre avant de reprendre ; `null` sans photo ni habillage. */
@@ -113,6 +132,7 @@ export async function resumeStoppedCampaign(args: {
   if (audienceCount === 0) throw new Error('AUDIENCE_EMPTY');
 
   const carried = visual && carriedVisual(visual, isStillAhead(source, restaurant?.timezone, now));
+  const house = carried && dressedForResume(carried.house, args);
 
   return db.$transaction(async (tx) => {
     const claimed = await tx.marketingCampaign.updateMany({
@@ -151,9 +171,7 @@ export async function resumeStoppedCampaign(args: {
           visual: {
             create: {
               photoDataUrl: args.photo === undefined ? carried.photoDataUrl : args.photo,
-              ...(carried.house && {
-                house: { ...carried.house, ...(args.headline && { headline: args.headline }) },
-              }),
+              ...(house && { house }),
             },
           },
         }),

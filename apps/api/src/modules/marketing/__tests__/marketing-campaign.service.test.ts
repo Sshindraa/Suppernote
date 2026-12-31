@@ -44,6 +44,10 @@ vi.mock('../../../shared/db/client', () => ({
       createMany: vi.fn(),
       deleteMany: vi.fn(),
     },
+    usageEvent: { count: vi.fn().mockResolvedValue(0) },
+    restaurantReplyAddress: {
+      findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),
+    },
     campaignMessage: { count: vi.fn(), createMany: vi.fn() },
     marketingCampaignVisual: { findUnique: vi.fn(), update: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(0),
@@ -718,8 +722,9 @@ describe('marketing campaign control plane', () => {
 
     expect(preview).toMatchObject({
       campaign: { id: 'campaign-1', status: MarketingCampaignStatus.DRAFT },
-      audience: { captured: 3, eligible: 3, sampleCustomer: 'Alice Martin' },
-      render: { body: expect.stringContaining('Bonjour Alice'), usedFallbackCustomer: false },
+      // Un prénom d'exemple : le client de la liste n'apparaît pas.
+      audience: { captured: 3, eligible: 3, sampleCustomer: 'Camille Martin' },
+      render: { body: expect.stringContaining('Bonjour Camille'), usedFallbackCustomer: false },
       usage: {
         category: 'SMS_SEGMENTS',
         // Les vrais liens signés, pas ceux de l'aperçu : 5 SMS par client.
@@ -730,6 +735,7 @@ describe('marketing campaign control plane', () => {
       costEstimate: { amount: null, status: 'NOT_AVAILABLE' },
     });
     expect(JSON.stringify(preview)).not.toContain('customer-1');
+    expect(JSON.stringify(preview)).not.toContain('Alice');
   });
 
   it('calcule le coût du preview avec le tarif fournisseur versionné', async () => {
@@ -770,7 +776,8 @@ describe('marketing campaign control plane', () => {
     });
 
     expect(preview.costEstimate).toEqual({
-      amount: '0.045000',
+      // Compté avec le prénom d'exemple : deux lettres de plus passent ici à trois SMS.
+      amount: '0.067500',
       currency: 'EUR',
       status: 'PRICED',
       reason: 'PROVIDER_TARIFF_RECONCILED',

@@ -72,7 +72,8 @@ Références : [ADR du plan de contrôle CRM/marketing](../architecture/adr-crm-
   l'audience dépasse le reste du jour est refusée (409 : « Audience trop grande pour aujourd’hui », ou « pour ce
   jour-là » en programmation) : elle n'est ni tronquée, ni étalée en silence. Une programmation refusée au moment
   de partir redevient prête, avec `MARKETING_DAILY_BUDGET_EXCEEDED`. Le reste compte les e-mails acceptés ce
-  jour-là, les envois en cours ou suspendus et les programmations de ce jour. Une
+  jour-là, les tests envoyés au gérant, les envois en cours ou suspendus et les programmations de ce jour (un
+  test est refusé quand le reste est à zéro). Une
   campagne **prête (READY) ne réserve rien** : une campagne oubliée ne bloque pas les autres. Seule exception :
   une automatisation prête, avec ses occasions, réserve son audience, puisqu'elle part à la même passe. Relevez ou retirez
   ce plafond au passage à un plan Resend supérieur (`shortcut:` dans `marketing-campaign.service.ts`).
@@ -231,9 +232,18 @@ Ce texte a été **validé par Hamza le 27/10/2026**, puis raccourci le même jo
   analyse distincte.
 - **Expéditeur** : le message doit rendre identifiable le restaurant pour lequel il est envoyé. Un e-mail
   marketing part de `MARKETING_EMAIL_FROM` (par exemple `bonjour@news.suppernote.com`), avec le nom du restaurant
-  comme nom affiché et son adresse en `Reply-To` (`managerEmail`, la seule adresse e-mail du restaurant dans le
-  schéma). Sans `MARKETING_EMAIL_FROM`, le worker refuse l'envoi (`MARKETING_EMAIL_FROM_MISSING`) et ne se rabat
-  jamais sur `EMAIL_FROM` (`noreply@suppernote.com`), réservé aux transactionnels.
+  comme nom affiché. Sans `MARKETING_EMAIL_FROM`, le worker refuse l'envoi (`MARKETING_EMAIL_FROM_MISSING`) et
+  ne se rabat jamais sur `EMAIL_FROM` (`noreply@suppernote.com`), réservé aux transactionnels.
+- **Adresse de réponse** : `Reply-To` = l'adresse confirmée de l'établissement (table
+  `restaurant_reply_addresses`, réglages « Réponses à vos annonces »). L'e-mail du gérant est seulement proposé.
+  Confirmation par lien à usage unique, valable 24 h, au bouton et jamais à l'ouverture ; 1 lien par minute et
+  5 par 24 h et par établissement, comptés dans le quota marketing du jour, et soumis aux mêmes restrictions
+  qu'un envoi (envois ouverts, liste d'essai). Sans adresse confirmée, rien ne part à un client réel
+  (`REPLY_ADDRESS_UNVERIFIED` : refus à l'envoi et à la programmation, pause d'une campagne déjà programmée,
+  automatisations sans prise d'occasion). Un retrait agit dès le message suivant. Les tests au gérant et les
+  destinataires fictifs n'exigent pas de confirmation. La confirmation prouve que la boîte est lue une fois,
+  pas qu'elle l'est régulièrement.
+  Les destinataires fictifs (`example.com`, `.test`, `.localhost`) ne déclenchent pas ce contrôle.
 - **Pas de double confirmation** : l'adresse saisie n'est pas vérifiée par un e-mail de confirmation. Ce
   n'est pas une obligation générale pour toute newsletter, mais une mesure recommandée ici pour réduire les
   inscriptions avec l'adresse d'autrui et renforcer la preuve. Une personne peut cocher la case avec l'adresse

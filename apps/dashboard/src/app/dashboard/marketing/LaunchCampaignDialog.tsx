@@ -15,7 +15,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { useApi } from '@/lib/api';
 import { fromZonedInput, toZonedInput } from '@/lib/zoned-time';
+import { ApiError } from '@/lib/api-error';
 import { getErrorMessage } from '@/types/api';
+import { ReplyAddress } from './ReplyAddress';
 
 export type LaunchableCampaign = {
   id: string;
@@ -75,6 +77,7 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
   const [scheduledAt, setScheduledAt] = useState(() => defaultSchedule(campaign, timezone));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [needsAddress, setNeedsAddress] = useState(false);
 
   async function launch() {
     const problem = mode === 'later' ? scheduleProblem(scheduledAt, timezone) : null;
@@ -96,6 +99,7 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
       toast.success(mode === 'now' ? 'Campagne en cours d’envoi.' : 'Campagne programmée.');
       onClose();
     } catch (err: unknown) {
+      setNeedsAddress(err instanceof ApiError && err.code === 'REPLY_ADDRESS_UNVERIFIED');
       setError(getErrorMessage(err, 'La campagne n’est pas partie. Réessayez dans un instant.'));
     } finally {
       setPending(false);
@@ -161,6 +165,15 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
             {error}
           </p>
         )}
+        {needsAddress && (
+          <ReplyAddress
+            variant="needed"
+            onConfirmed={() => {
+              setNeedsAddress(false);
+              setError('');
+            }}
+          />
+        )}
         <DialogFooter className="gap-2 sm:gap-2">
           <Button
             variant="outline"
@@ -172,7 +185,7 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
           </Button>
           <Button
             onClick={() => void launch()}
-            disabled={pending}
+            disabled={pending || needsAddress}
             className="transition-all duration-200"
           >
             {pending ? 'Un instant…' : mode === 'now' ? 'Envoyer' : 'Programmer'}

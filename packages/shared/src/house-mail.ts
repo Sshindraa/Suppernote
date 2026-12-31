@@ -38,12 +38,20 @@ export function escapeHtml(text: string): string {
     .replaceAll("'", '&#39;');
 }
 
+/** Un libellé déjà écrit devant l'adresse n'est pas répété : le lien porte le sien. */
+export const uncaption = (text: string, url: string, label: string): string =>
+  text.replace(
+    new RegExp(`${label}\\s*:\\s*(?=${url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'),
+    '',
+  );
+
 /** `linkLabels` remplace le texte affiché de ces adresses : leurs jetons sont illisibles. */
 export function toMarketingHtml(text: string, linkLabels: Record<string, string> = {}): string {
   const labels = new Map(
     Object.entries(linkLabels).map(([url, label]) => [escapeHtml(url), escapeHtml(label)]),
   );
-  const escaped = escapeHtml(text);
+  let escaped = escapeHtml(text);
+  for (const [url, label] of labels) escaped = uncaption(escaped, url, label);
   // Les adresses deviennent des liens cliquables : le lien de désinscription et celui de réservation
   // doivent fonctionner même dans un client de messagerie qui ne détecte pas les URL.
   const linked = escaped.replaceAll(/https?:\/\/[^\s<]+/g, (match) => {

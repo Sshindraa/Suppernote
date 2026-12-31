@@ -67,6 +67,10 @@ function makeDependencies() {
     campaignAudienceMember: {
       findMany: vi.fn().mockResolvedValue([{ id: 'audience-1', customerId: 'customer-1' }]),
     },
+    usageEvent: { count: vi.fn().mockResolvedValue(0) },
+    restaurantReplyAddress: {
+      findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),
+    },
     campaignMessage: {
       findMany: campaignMessageFindMany,
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -151,6 +155,13 @@ function mockEmailCampaign(
     .mockResolvedValue([]);
 }
 
+const PAGE_EN_LIGNE = {
+  siteStatus: 'ACTIVE',
+  publishedAt: new Date('2026-09-01T00:00:00.000Z'),
+  agenticOptIn: true,
+  exposureSettings: { connectPublished: true },
+};
+
 describe('marketing campaign worker', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -182,6 +193,66 @@ describe('marketing campaign worker', () => {
       processed: 0,
     });
     expect(sendSms).not.toHaveBeenCalled();
+  });
+
+  const realClient = (n: number) => ({
+    id: `message-${n}`,
+    customerId: `customer-${n}`,
+    customer: {
+      id: `customer-${n}`,
+      name: 'Alice Martin',
+      phone: '',
+      emailNormalized: `alice${n}@cliente-essai.fr`,
+    },
+  });
+  const unverified = expect.objectContaining({
+    data: { status: 'PAUSED', lastErrorCode: 'REPLY_ADDRESS_UNVERIFIED' },
+  });
+
+  it.each([
+    ['en attente de confirmation', { verifiedEmail: null }, 0],
+    ['confirmée', { verifiedEmail: 'contact@maison-essai.fr' }, 1],
+  ])('client réel, adresse de réponse %s', async (_, row, sends) => {
+    const { db, deps } = makeDependencies();
+    mockEmailCampaign(db, 'chef@maison-essai.fr');
+    vi.mocked(db.campaignMessage.findMany)
+      .mockReset()
+      .mockResolvedValueOnce([realClient(1)] as never)
+      .mockResolvedValue([]);
+    vi.mocked(db.restaurantReplyAddress.findUnique).mockResolvedValue(row as never);
+    deps.sendEmail = vi.fn().mockResolvedValue(ACCEPTED_EMAIL) as never;
+
+    await processMarketingCampaignJob(makeJob(), deps);
+
+    expect(deps.sendEmail).toHaveBeenCalledTimes(sends);
+    const updates = vi.mocked(db.marketingCampaign.updateMany).mock.calls.map(([call]) => call);
+    if (sends) {
+      expect(updates).not.toContainEqual(unverified);
+      expect(vi.mocked(deps.sendEmail).mock.calls[0][0].replyTo).toBe('contact@maison-essai.fr');
+    } else expect(updates).toContainEqual(unverified);
+    // Jamais l'adresse d'un autre établissement : la lecture est bornée à celui de la campagne.
+    expect(db.restaurantReplyAddress.findUnique).toHaveBeenCalledWith({
+      where: { restaurantId: 'restaurant-1' },
+    });
+  });
+
+  it('s’arrête au client suivant quand l’adresse est retirée pendant l’envoi', async () => {
+    const { db, deps } = makeDependencies();
+    mockEmailCampaign(db, 'chef@maison-essai.fr');
+    vi.mocked(db.campaignMessage.findMany)
+      .mockReset()
+      .mockResolvedValueOnce([realClient(1), realClient(2)] as never)
+      .mockResolvedValue([]);
+    vi.mocked(db.restaurantReplyAddress.findUnique)
+      .mockResolvedValueOnce({ verifiedEmail: 'contact@maison-essai.fr' } as never)
+      .mockResolvedValue({ verifiedEmail: null } as never);
+    deps.sendEmail = vi.fn().mockResolvedValue(ACCEPTED_EMAIL) as never;
+
+    await processMarketingCampaignJob(makeJob(), deps);
+
+    expect(deps.sendEmail).toHaveBeenCalledTimes(1);
+    const updates = vi.mocked(db.marketingCampaign.updateMany).mock.calls.map(([call]) => call);
+    expect(updates).toContainEqual(unverified);
   });
 
   it('bloque une campagne VIP SMS déjà en file', async () => {
@@ -360,6 +431,60 @@ describe('marketing campaign worker', () => {
     );
   });
 
+  it('relit la page avant chaque lot : coupée entre-temps, rien ne part', async () => {
+    const { db, deps, sendSms } = makeDependencies();
+    const page = { name: 'Chez Suppernote', slug: 'chez-sokar', ...PAGE_EN_LIGNE };
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+      id: 'campaign-1',
+      restaurantId: 'restaurant-1',
+      channel: 'SMS',
+      status: MarketingCampaignStatus.READY,
+      subject: null,
+      bodyTemplate: 'Réservez ici : {{reservationLink}}',
+      restaurant: page,
+    } as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+      ...page,
+      exposureSettings: { connectPublished: false },
+    } as never);
+
+    await processMarketingCampaignJob(makeJob(), deps);
+
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(db.marketingCampaign.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: MarketingCampaignStatus.PAUSED, lastErrorCode: 'LIEN_HORS_LIGNE' },
+      }),
+    );
+  });
+
+  it('retient un message sans service dont le lien de réservation ne mène plus à rien', async () => {
+    const { db, deps, sendSms } = makeDependencies();
+    vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+      id: 'campaign-1',
+      restaurantId: 'restaurant-1',
+      channel: 'SMS',
+      status: MarketingCampaignStatus.READY,
+      subject: null,
+      bodyTemplate: 'Réservez ici : {{reservationLink}}',
+      restaurant: {
+        name: 'Chez Suppernote',
+        slug: 'chez-sokar',
+        ...PAGE_EN_LIGNE,
+        exposureSettings: { connectPublished: false },
+      },
+    } as never);
+
+    await processMarketingCampaignJob(makeJob(), deps);
+
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(db.marketingCampaign.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: MarketingCampaignStatus.PAUSED, lastErrorCode: 'LIEN_HORS_LIGNE' },
+      }),
+    );
+  });
+
   it('crée un lien d attribution par destinataire et l injecte dans reservationLink', async () => {
     const { db, deps, sendSms } = makeDependencies();
     const attributionToken = ['v1', 'payload', 'signature'].join('.');
@@ -371,7 +496,7 @@ describe('marketing campaign worker', () => {
       status: MarketingCampaignStatus.READY,
       subject: null,
       bodyTemplate: 'Réservez ici : {{reservationLink}}',
-      restaurant: { name: 'Chez Suppernote', slug: 'chez-sokar' },
+      restaurant: { name: 'Chez Suppernote', slug: 'chez-sokar', ...PAGE_EN_LIGNE },
     } as never);
     const createAttributionLink = vi.fn().mockResolvedValue({
       token: attributionToken,
@@ -447,7 +572,7 @@ describe('marketing campaign worker', () => {
         subject: 'Une table vous attend',
         // La composition partagée avec l'aperçu : fond et texte écrits, pied compris.
         html: expect.stringMatching(
-          /bgcolor="#ffffff"[\s\S]*Bonjour Alice<br>Se désinscrire : <a href="[^"]+" style="color:#1f1f1f">Se désinscrire<\/a><br><br>Chez Suppernote, 1 rue de Test/,
+          /bgcolor="#ffffff"[\s\S]*Bonjour Alice<br><a href="[^"]+" style="color:#1f1f1f">Se désinscrire<\/a><br><br>Chez Suppernote, 1 rue de Test/,
         ),
         headers: {
           'List-Unsubscribe': `<${unsubscribeUrl}>`,
@@ -528,7 +653,7 @@ describe('marketing campaign worker', () => {
     expect(sendSms).toHaveBeenCalledTimes(1);
   });
 
-  it('envoie depuis l’expéditeur marketing dédié, au nom du restaurant, avec son adresse en Reply-To', async () => {
+  it('envoie depuis l’expéditeur marketing dédié, au nom du restaurant, avec l’adresse confirmée en Reply-To', async () => {
     const { db, deps } = makeDependencies();
     mockEmailCampaign(db, 'Manager@Chez-Suppernote.test');
     const sendEmail = vi.fn().mockResolvedValue(ACCEPTED_EMAIL);
@@ -540,7 +665,7 @@ describe('marketing campaign worker', () => {
     expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         from: '"Chez Suppernote, Paris" <bonjour@news.suppernote.test>',
-        replyTo: 'manager@chez-suppernote.test',
+        replyTo: 'contact@maison-essai.fr',
       }),
     );
   });
@@ -598,14 +723,18 @@ describe('marketing campaign worker', () => {
     ]);
   });
 
-  it('n’ajoute aucun Reply-To quand le restaurant n’a pas d’adresse valide', async () => {
+  it.each([
+    ['Manager@Chez-Suppernote.test', 'manager@chez-suppernote.test'],
+    ['pas une adresse', null],
+  ])('essai sans adresse confirmée : Reply-To du gérant %s', async (managerEmail, replyTo) => {
     const { db, deps } = makeDependencies();
-    mockEmailCampaign(db, 'pas une adresse');
+    vi.mocked(db.restaurantReplyAddress.findUnique).mockResolvedValue(null);
+    mockEmailCampaign(db, managerEmail);
     const sendEmail = vi.fn().mockResolvedValue(ACCEPTED_EMAIL);
     deps.sendEmail = sendEmail as never;
 
     await processMarketingCampaignJob(makeJob(), deps);
-    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ replyTo: null }));
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ replyTo }));
   });
 
   // Partie « avant sa date » jusqu'au 2026-12-23 ; une tâche en avance est désormais repoussée

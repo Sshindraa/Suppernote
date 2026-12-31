@@ -1,10 +1,17 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHouseProfile } from '@suppernote/shared';
 import { toApiError } from '@/lib/api-error';
 import { nextSendSlot, previewHtml, publishedDishes } from './announce';
 import AnnounceDishPage from './page';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), orgId: 'org_1' }));
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  del: vi.fn(),
+  orgId: 'org_1',
+}));
 vi.mock('@/lib/api', () => ({ useApi: () => api }));
 // Le navigateur de test ne sait pas décoder une image : seule la lecture de la photo est simulée.
 const readShot = vi.hoisted(() => vi.fn());
@@ -40,13 +47,34 @@ const design = {
   ],
 };
 
+const account = { source: 'account', observedAt: '2027-01-01T00:00:00Z' } as const;
+const house = {
+  profile: createHouseProfile({
+    houseId: 'house-1',
+    timezone: 'Europe/Paris',
+    info: {
+      name: { value: 'La Cantine', ...account },
+      bookingUrl: { value: 'https://suppernote.com/r/demo', ...account },
+    },
+    look: { accent: { value: '#be3d28', ...account } },
+  }),
+  knowledge: [],
+  fingerprint: 'f1',
+};
+
 function mockApi(send: () => Promise<unknown> = async () => ({ data: {} })) {
   api.get.mockImplementation(async (path: string) =>
-    path === 'marketing/segments'
-      ? {
-          data: [{ id: 'segment-1', name: 'Habitués', systemKey: 'regulars_365d', isSystem: true }], // gitleaks:allow (nom de segment)
-        }
-      : { published: design },
+    path === 'marketing/house'
+      ? { data: house }
+      : path === 'marketing/segments'
+        ? {
+            data: [
+              { id: 'segment-1', name: 'Habitués', systemKey: 'regulars_365d', isSystem: true },
+            ], // gitleaks:allow (nom de segment)
+          }
+        : path === 'marketing/providers/readiness'
+          ? { data: { sendsEnabled: true } }
+          : { published: design },
   );
   api.post.mockImplementation(async (path: string) => {
     if (path === 'marketing/recipients/preview')
@@ -70,6 +98,7 @@ function mockApi(send: () => Promise<unknown> = async () => ({ data: {} })) {
       };
     if (path === 'marketing/fill-service/preview') return { data: { status: 'PLANNED' } };
     if (path === 'marketing/recipients/draft') return { data: { id: 'campaign-1' } };
+    if (path.startsWith('marketing/house')) return { data: house };
     if (path.endsWith('/send')) return send();
     return { data: {} };
   });
@@ -77,8 +106,14 @@ function mockApi(send: () => Promise<unknown> = async () => ({ data: {} })) {
 
 const calls = (path: string) => api.post.mock.calls.filter(([called]) => called === path);
 
-async function confirmSend() {
+/** Aucun service n'est supposé : le gérant le choisit. */
+async function pickDish(date = '2027-01-07') {
   fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+  fireEvent.change(screen.getByLabelText('Date du service'), { target: { value: date } });
+}
+
+async function confirmSend() {
+  await pickDish();
   const open = await screen.findByRole('button', { name: 'Envoyer l’annonce' });
   await waitFor(() => expect(open).toBeEnabled());
   fireEvent.click(open);
@@ -98,6 +133,25 @@ describe('annoncer un plat', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('fait confirmer l’adresse de réponse quand l’envoi la réclame, sans perdre l’annonce', async () => {
+    mockApi(async () => {
+      throw toApiError(409, {
+        error: 'REPLY_ADDRESS_UNVERIFIED',
+        message: 'Confirmez l’adresse où vos clients vous répondront avant d’envoyer.',
+      });
+    });
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/reply-address'
+        ? { data: { open: true, suggested: 'chef@maison-essai.fr', verified: null, pending: null } }
+        : answer(path),
+    );
+    render(<AnnounceDishPage />);
+    await confirmSend();
+    expect(await screen.findByLabelText('Adresse de réponse')).toHaveValue('chef@maison-essai.fr');
+    expect(screen.getByRole('button', { name: 'Envoyer l’annonce' })).toBeDisabled();
+  });
+
   it('propose le prochain départ à 8 h hors des heures d’envoi', () => {
     expect(nextSendSlot(new Date('2027-01-07T11:00:00Z'))).toBeNull();
     expect(nextSendSlot(new Date('2027-01-07T19:30:00Z'))).toMatchObject({
@@ -116,8 +170,8 @@ describe('annoncer un plat', () => {
     mockApi();
     render(<AnnounceDishPage />);
     fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
-    // Après 20 h, le premier service annonçable est celui de demain.
-    expect(screen.getByLabelText('Date du service')).toHaveValue('2027-01-08');
+    // Aucune date n'est supposée tant que le gérant n'a pas choisi.
+    expect(screen.getByLabelText('Date du service')).toHaveValue('');
     // Celui de ce soir sera passé au départ : c'est dit sous la date.
     fireEvent.change(screen.getByLabelText('Date du service'), {
       target: { value: '2027-01-07' },
@@ -167,7 +221,7 @@ describe('annoncer un plat', () => {
         : answer(path),
     );
     render(<AnnounceDishPage />);
-    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    await pickDish();
     expect(
       await screen.findByText('Les réservations pour ce service sont closes.'),
     ).toBeInTheDocument();
@@ -195,7 +249,7 @@ describe('annoncer un plat', () => {
         : answer(path),
     );
     render(<AnnounceDishPage />);
-    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    await pickDish();
     expect(await screen.findByText(/Renseignez votre plan de salle/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Envoyer l’annonce' })).toBeNull();
   });
@@ -203,6 +257,16 @@ describe('annoncer un plat', () => {
     expect(publishedDishes(design as never).map((item) => item.price)).toEqual(['17\u00a0€', null]);
     expect(publishedDishes({ ...design, hidden: ['carte'] } as never)).toEqual([]);
     expect(publishedDishes(null)).toEqual([]);
+  });
+
+  it('ne reprend de l’adresse de la page qu’un plat de la carte publiée', async () => {
+    window.history.replaceState(null, '', '?plat=Caviar+offert&date=2027-01-09&service=midi');
+    mockApi();
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    expect(screen.queryByText(/Caviar offert/)).toBeNull();
+    // La date demandée reste proposée.
+    expect(screen.getByLabelText('Date du service')).toHaveValue('2027-01-09');
   });
 
   it('envoie l’annonce du plat choisi, liée à son service', async () => {
@@ -220,14 +284,18 @@ describe('annoncer un plat', () => {
       goal: 'occasion',
       target: { service: 'soir' },
     });
-    expect(body.bodyTemplate).toMatch(/nous servons ce plat à 17\s€\./);
+    // Le titre, la date et le prix sont déjà dans l'habillage : le message ne les répète pas.
+    expect(body.bodyTemplate).not.toMatch(/Voici le plat|envie de vous le faire découvrir/);
+    expect(body.bodyTemplate).not.toContain('17');
     expect(body.bodyTemplate).toContain('{{reservationLink}}');
     expect(body.bodyTemplate).toContain('{{unsubscribeUrl}}');
-    expect(body.house).toMatchObject({
-      shape: 'enseigne',
-      accent: '#be3d28',
-      name: 'La Cantine',
-      headline: 'Joue de porc',
+    // L'habillage est composé par le serveur : seuls les faits et la version vue partent.
+    expect(body.house).toBeUndefined();
+    expect(body.houseDraft).toMatchObject({
+      fingerprint: 'f1',
+      dish: 'Joue de porc',
+      meal: 'soir',
+      price: 17,
     });
     expect(calls('marketing/campaigns/campaign-1/prepare')).toHaveLength(1);
     expect(calls('marketing/campaigns/campaign-1/send')).toHaveLength(1);
@@ -242,7 +310,7 @@ describe('annoncer un plat', () => {
         : answer(path, body),
     );
     render(<AnnounceDishPage />);
-    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    await pickDish();
     expect(await screen.findByText('2 ont déjà réservé.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Voir la sélection' }));
     fireEvent.click(screen.getByRole('button', { name: 'Voir les clients' }));
@@ -262,9 +330,42 @@ describe('annoncer un plat', () => {
       path === 'marketing/providers/readiness' ? { data: { sendsEnabled: false } } : answer(path),
     );
     render(<AnnounceDishPage />);
-    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    await pickDish();
     expect(await screen.findByText(/Envois désactivés/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Envoyer l’annonce' })).toBeNull();
+    expect(calls('marketing/recipients/draft')).toHaveLength(0);
+  });
+  it('ne promet aucun départ tant que les envois ne sont pas vérifiés', async () => {
+    vi.setSystemTime(new Date('2027-01-07T20:30:00Z'));
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    let reply: (value: unknown) => void;
+    let readiness = new Promise<unknown>((_, reject) => (reply = reject));
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/providers/readiness' ? readiness : answer(path),
+    );
+    render(<AnnounceDishPage />);
+    await pickDish('2027-01-09');
+    const save = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
+    await waitFor(() => expect(save).toBeEnabled());
+    const promise = () =>
+      screen.queryByText(/partirait|partira/) ??
+      screen.queryByRole('button', { name: /Programmer|Envoyer l’annonce/ });
+    expect(screen.getByText('Vérification des envois…')).toBeInTheDocument();
+    expect(promise()).toBeNull();
+
+    reply!(new Error('offline'));
+    expect(await screen.findByText(/n’ont pas pu être vérifiés/)).toBeInTheDocument();
+    expect(promise()).toBeNull();
+    expect(save).toBeEnabled();
+
+    readiness = Promise.resolve({ data: { sendsEnabled: true } });
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(
+      await screen.findByRole('button', { name: 'Programmer demain à 8 h' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Après votre confirmation/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Date du service')).toHaveValue('2027-01-09');
     expect(calls('marketing/recipients/draft')).toHaveLength(0);
   });
   it('enregistre un brouillon sans rien envoyer, même envois coupés', async () => {
@@ -274,7 +375,7 @@ describe('annoncer un plat', () => {
       path === 'marketing/providers/readiness' ? { data: { sendsEnabled: false } } : answer(path),
     );
     render(<AnnounceDishPage />);
-    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    await pickDish();
     const save = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
@@ -318,7 +419,7 @@ describe('annoncer un plat', () => {
     expect(shown).toHaveAttribute('src', 'data:image/jpeg;base64,AVANT');
 
     // La photo prise avant de choisir le plat reste celle de l'annonce.
-    fireEvent.click(screen.getByRole('button', { name: /Joue de porc/ }));
+    await pickDish();
     const save = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
@@ -326,6 +427,18 @@ describe('annoncer un plat', () => {
     expect(await screen.findByText('Brouillon enregistré')).toBeInTheDocument();
     expect(calls('marketing/recipients/draft')[0][1].photo).toBe('data:image/jpeg;base64,AVANT');
     vi.unstubAllGlobals();
+  });
+
+  it('sans service choisi, n’annonce aucun jour et ne permet ni envoi ni brouillon', async () => {
+    mockApi();
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+
+    const preview = await screen.findByTitle('Aperçu de « Joue de porc »');
+    expect(preview.getAttribute('srcdoc')).toContain('Joue de porc');
+    expect(preview.getAttribute('srcdoc')).not.toMatch(/jeudi|janvier|dîner/i);
+    expect(screen.queryByRole('button', { name: 'Envoyer l’annonce' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enregistrer en brouillon' })).toBeDisabled();
   });
 
   it('garde l’annonce quand personne ne peut la recevoir', async () => {
@@ -346,7 +459,7 @@ describe('annoncer un plat', () => {
         : answer(path, body),
     );
     render(<AnnounceDishPage />);
-    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    await pickDish();
     const save = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
     await waitFor(() => expect(save).toBeEnabled());
     expect(screen.queryByRole('button', { name: 'Envoyer l’annonce' })).toBeNull();
@@ -481,9 +594,69 @@ describe('annoncer un plat', () => {
     site.role = 'READ_ONLY';
     mockApi();
     render(<AnnounceDishPage />);
-    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
-    expect(screen.queryByRole('button', { name: /Enregistrer|Envoyer/ })).toBeNull();
+    await pickDish();
+    expect(screen.queryByRole('button', { name: /Enregistrer|Envoyer|Ajuster/ })).toBeNull();
     expect(screen.queryByText(/Recherche des destinataires/)).toBeNull();
     expect(calls('marketing/recipients/preview')).toHaveLength(0);
+  });
+
+  const openAdjust = async () => {
+    mockApi();
+    render(<AnnounceDishPage />);
+    await pickDish();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ajuster la présentation' }));
+  };
+  const mailShown = () =>
+    (screen.getByTitle('E-mail avec vos ajustements') as HTMLIFrameElement).srcdoc;
+
+  it('ne demande rien tant que le gérant n’ajuste pas', async () => {
+    mockApi();
+    render(<AnnounceDishPage />);
+    await pickDish();
+    await screen.findByRole('button', { name: 'Ajuster la présentation' });
+    expect(screen.queryByText(/ressemble|C’est nous|Presque/)).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // La carte de test n’a pas de photo : « Sans photo » ne voudrait rien dire.
+    fireEvent.click(screen.getByRole('button', { name: 'Ajuster la présentation' }));
+    expect(screen.queryByRole('button', { name: 'Sans photo' })).toBeNull();
+  });
+
+  it('chaque retouche proposée change l’e-mail affiché', async () => {
+    await openAdjust();
+    const group = screen.getByRole('group', { name: 'Retouches' });
+    const names = within(group)
+      .getAllByRole('button')
+      .map((button) => button.textContent!);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      const before = mailShown();
+      fireEvent.click(within(group).getByRole('button', { name }));
+      expect(mailShown()).not.toBe(before);
+      fireEvent.click(screen.getByRole('button', { name: 'Annuler mes retouches' }));
+      expect(mailShown()).toBe(before);
+    }
+    expect(calls('marketing/house/preferences')).toHaveLength(0);
+  });
+
+  it('ne retient une retouche qu’à la demande', async () => {
+    await openAdjust();
+    fireEvent.click(screen.getByRole('button', { name: 'Autre mise en page' }));
+    expect(calls('marketing/house/preferences')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Retenir pour les prochaines' }));
+    await waitFor(() =>
+      expect(calls('marketing/house/preferences')[0]?.[1]).toEqual({
+        change: { direction: expect.any(String) },
+      }),
+    );
+  });
+
+  it('garde la présentation pour la maison, sur la version affichée', async () => {
+    await openAdjust();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Garder cette présentation pour ma maison' }),
+    );
+    await waitFor(() =>
+      expect(calls('marketing/house/approval')[0]?.[1]).toEqual({ fingerprint: 'f1', once: {} }),
+    );
   });
 });

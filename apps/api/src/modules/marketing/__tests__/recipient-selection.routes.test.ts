@@ -6,6 +6,12 @@ import {
   createRecipientSelectionDraft,
   previewRecipientSelection,
 } from '../recipient-selection.service';
+import { composeHouseDraft, HouseChangedError } from '../house/house.service';
+
+vi.mock('../house/house.service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../house/house.service')>()),
+  composeHouseDraft: vi.fn(),
+}));
 
 vi.mock('../recipient-selection.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../recipient-selection.service')>()),
@@ -84,5 +90,43 @@ describe('routes de sélection des destinataires', () => {
       error: 'SELECTION_SERVICE_FULL',
       message: 'Ce service est complet.',
     });
+  });
+
+  const houseDraft = {
+    fingerprint: 'f1',
+    dish: 'Joue de porc',
+    date: '2027-01-07',
+    meal: 'soir',
+    price: 19,
+  };
+
+  it('habille côté serveur, pour le seul établissement de la session', async () => {
+    vi.mocked(composeHouseDraft).mockResolvedValue({ v: 2 } as never);
+    vi.mocked(createRecipientSelectionDraft).mockResolvedValue({
+      campaign: { id: 'campaign-1' },
+      dropped: 0,
+    } as never);
+    const response = await post('/marketing/recipients/draft', { ...draft, houseDraft });
+    expect(response.statusCode).toBeLessThan(300);
+    expect(composeHouseDraft).toHaveBeenCalledWith(
+      'test-rest-1',
+      expect.objectContaining({ fingerprint: 'f1', dish: 'Joue de porc', photo: false }),
+    );
+    expect(createRecipientSelectionDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ house: { v: 2 } }),
+    );
+  });
+
+  it('refuse d’enregistrer une proposition qui a changé, ou une composition envoyée d’ailleurs', async () => {
+    vi.mocked(composeHouseDraft).mockRejectedValue(new HouseChangedError());
+    const stale = await post('/marketing/recipients/draft', { ...draft, houseDraft });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json().error).toBe('HOUSE_CHANGED');
+    const forged = await post('/marketing/recipients/draft', {
+      ...draft,
+      houseDraft: { ...houseDraft, identity: {} },
+    });
+    expect(forged.statusCode).toBe(400);
+    expect(createRecipientSelectionDraft).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import type { HouseSnapshot } from '@suppernote/shared';
 import { Mail, MessageCircle, MessageSquare, Plus } from 'lucide-react';
 import { previewHtml } from '../../announce/announce';
 import { MailPreview } from '../../announce/MailPreview';
@@ -130,20 +131,26 @@ export function MessagePreview({
   channel,
   body,
   subject,
-  restaurant,
-}: MessageProps & { restaurant: string }) {
+  sender,
+  house,
+}: MessageProps & {
+  sender: { name: string; formattedAddress?: string | null };
+  /** La présentation de la maison, quand l'e-mail en aura une. */
+  house?: HouseSnapshot | null;
+}) {
+  const restaurant = sender.name;
   const sample = (text: string) =>
     text
       .replaceAll('«Prénom»', 'Camille')
-      .replaceAll('«Nom»', 'Martin')
+      .replaceAll('«Nom»', 'Camille Martin')
       .replaceAll('«Restaurant»', () => restaurant);
   // Par e-mail, la même composition que le serveur : ce qui est relu avant d'enregistrer est ce qui part.
   if (channel === 'EMAIL') {
     return (
       <MailPreview
-        house={false}
+        house={!!house}
         subject={sample(subject)}
-        html={previewHtml(null, body || 'Votre message apparaîtra ici.', { name: restaurant }, {})}
+        html={previewHtml(house ?? null, body || 'Votre message apparaîtra ici.', sender, {})}
       />
     );
   }
@@ -170,7 +177,7 @@ export function MessagePreview({
         <p className="text-xs underline opacity-70">STOP · Lien de désinscription</p>
       </div>
       <p className="text-xs text-muted-foreground">
-        Aperçu indicatif. Aucun message ne sera envoyé.
+        Exemple avec le prénom « Camille ». Aucun message ne sera envoyé.
       </p>
     </aside>
   );

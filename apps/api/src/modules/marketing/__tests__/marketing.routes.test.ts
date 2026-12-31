@@ -59,6 +59,7 @@ describe('marketing control plane routes', () => {
     vi.mocked(db.marketingSuppression.findMany).mockResolvedValue([]);
     vi.mocked(db.marketingFrequencyWindow.findMany).mockResolvedValue([]);
     vi.mocked(db.usageEvent.findMany).mockResolvedValue([]);
+    vi.mocked(db.usageEvent.count).mockResolvedValue(0);
   });
 
   afterAll(async () => {
@@ -588,8 +589,8 @@ describe('marketing control plane routes', () => {
     expect(response.json()).toMatchObject({
       data: {
         campaign: { id: 'campaign-1', channel: 'SMS' },
-        audience: { captured: 2, sampleCustomer: 'Alice Martin' },
-        render: { body: expect.stringContaining('Bonjour Alice') },
+        audience: { captured: 2, sampleCustomer: 'Camille Martin' },
+        render: { body: expect.stringContaining('Bonjour Camille') },
         usage: { category: 'SMS_SEGMENTS', totalUnits: 6 },
         costEstimate: { status: 'NOT_AVAILABLE' },
       },
@@ -899,6 +900,21 @@ describe('marketing control plane routes', () => {
       expect(mail.html).not.toMatch(/client de démonstration|bonjour client/i);
     });
 
+    it('compte dans le quota marketing du jour : au-delà, rien ne part', async () => {
+      // Quarante tests déjà partis aujourd’hui : le reste du quota est aux confirmations.
+      vi.mocked(db.usageEvent.count).mockResolvedValue(40);
+      const response = await (await getApp()).inject(request);
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ error: 'CAMPAIGN_TEST_BUDGET_EXCEEDED' });
+      expect(sendEmail).not.toHaveBeenCalled();
+      expect(db.usageEvent.count).toHaveBeenCalledWith({
+        where: {
+          sourceType: { in: ['marketing_campaign_test', 'reply_address_verification'] },
+          occurredAt: { gte: expect.any(Date), lt: expect.any(Date) },
+        },
+      });
+    });
+
     it('ne part pas quand les envois sont coupés', async () => {
       process.env.MARKETING_SENDS_ENABLED = 'false';
       expect((await (await getApp()).inject(request)).statusCode).toBe(503);
@@ -975,6 +991,92 @@ describe('marketing control plane routes', () => {
         }),
       }),
     );
+  });
+
+  describe('adresse de réponse', () => {
+    const TOKEN = 'a'.repeat(43);
+
+    function pendingLink() {
+      vi.mocked(db.restaurantReplyAddress.findUnique).mockResolvedValue({
+        pendingEmail: 'contact@maison-essai.fr',
+        pendingExpiresAt: new Date(Date.now() + 60_000),
+        restaurant: { name: 'Chez <Essai>' },
+      } as never);
+    }
+
+    it.each(['schedule', 'send'])(
+      '%s : refuse un client réel tant que rien n’est confirmé, sans rien lancer',
+      async (action) => {
+        process.env.MARKETING_SENDS_ENABLED = 'true';
+        const app = await getApp();
+        vi.mocked(db.restaurantReplyAddress.findUnique).mockResolvedValue(null);
+        vi.mocked(db.marketingCampaign.findFirst).mockResolvedValue({
+          id: 'campaign-1',
+          restaurantId: 'test-rest-1',
+          status: MarketingCampaignStatus.READY,
+          scheduledAt: null,
+        } as never);
+        vi.mocked(db.campaignAudienceMember.findMany).mockResolvedValue([
+          { customer: { emailNormalized: 'alice@cliente-essai.fr' } },
+        ] as never);
+        const response = await app.inject({
+          method: 'POST',
+          url: `/marketing/campaigns/campaign-1/${action}`,
+          headers: AUTH,
+          ...(action === 'schedule'
+            ? { payload: { scheduledAt: new Date(Date.now() + 60_000).toISOString() } }
+            : {}),
+        });
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toMatchObject({ error: 'REPLY_ADDRESS_UNVERIFIED' });
+        expect(db.marketingCampaign.updateMany).not.toHaveBeenCalled();
+        expect(queues.marketingCampaign.add).not.toHaveBeenCalled();
+      },
+    );
+
+    it('un robot qui ouvre le lien ne confirme rien ; le bouton confirme', async () => {
+      const app = await getApp();
+      pendingLink();
+      const url = `/marketing/reply-address/confirm?token=${TOKEN}`;
+      const shown = await app.inject({ method: 'GET', url });
+      expect(shown.statusCode).toBe(200);
+      expect(shown.body).toContain('Chez &lt;Essai&gt;');
+      expect(shown.body).toContain('<form method="post">');
+      expect(db.restaurantReplyAddress.updateMany).not.toHaveBeenCalled();
+
+      const confirmed = await app.inject({
+        method: 'POST',
+        url,
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        payload: `token=${TOKEN}`,
+      });
+      expect(confirmed.statusCode).toBe(200);
+      expect(confirmed.body).toContain('Adresse confirmée');
+      expect(db.restaurantReplyAddress.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('un lien illisible est refusé sans interroger la base', async () => {
+      const app = await getApp();
+      const response = await app.inject({
+        method: 'GET',
+        url: '/marketing/reply-address/confirm?token=court',
+      });
+      expect(response.statusCode).toBe(400);
+      expect(db.restaurantReplyAddress.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('refuse une adresse illisible avec une phrase simple', async () => {
+      const app = await getApp();
+      const response = await app.inject({
+        method: 'PUT',
+        url: '/marketing/reply-address',
+        headers: AUTH,
+        payload: { email: 'pas une adresse' },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: 'REPLY_ADDRESS_INVALID' });
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
   });
 
   describe('désinscription publique', () => {

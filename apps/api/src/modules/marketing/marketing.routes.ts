@@ -16,10 +16,12 @@ import {
   createMarketingCampaign,
   getMarketingCampaign,
   listMarketingCampaigns,
+  hashActor,
   prepareMarketingCampaign,
   previewMarketingAudience,
   previewMarketingCampaign,
   previewMarketingCampaignHtml,
+  readCampaignHouse,
   scheduleMarketingCampaign,
   startMarketingCampaign,
   sendMarketingCampaignTest,
@@ -27,7 +29,16 @@ import {
   unscheduleMarketingCampaign,
   updateMarketingCampaign,
 } from './marketing-campaign.service';
+import {
+  cancelReplyAddressRequest,
+  confirmReplyAddress,
+  readReplyAddress,
+  readReplyAddressLink,
+  requestReplyAddress,
+  revokeReplyAddress,
+} from './reply-address.service';
 import { rescheduleMarketingCampaign } from './campaign-reschedule.service';
+import { reviewHouseMail } from './house/house-mail-state';
 import { resumeStoppedCampaign, resumeVisual } from './campaign-resume.service';
 import {
   listMarketingAutomations,
@@ -64,6 +75,7 @@ import {
   renderUnsubscribeDonePage,
   renderUnsubscribeInvalidPage,
   renderUnsubscribeRetryPage,
+  renderReplyAddressPage,
 } from './marketing-unsubscribe.page';
 import {
   getMarketingCampaignReport,
@@ -89,6 +101,19 @@ import { RATE_LIMIT_PUBLIC_TOKEN } from '../../plugins/rate-limit.policy';
  */
 const publicTokenRouteOptions = {
   config: { rateLimit: RATE_LIMIT_PUBLIC_TOKEN },
+};
+
+const ReplyAddressTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+/** Code HTTP et phrase affichée pour chaque refus d'une demande de confirmation. */
+const REPLY_ADDRESS_REFUSALS: Record<string, [number, string]> = {
+  REPLY_ADDRESS_INVALID: [400, 'Cette adresse ne peut pas recevoir de messages. Vérifiez-la.'],
+  REPLY_ADDRESS_NOT_ALLOWED: [409, 'Cette adresse ne fait pas partie des adresses d’essai.'],
+  REPLY_ADDRESS_TOO_SOON: [429, 'Un lien vient de partir. Patientez une minute.'],
+  REPLY_ADDRESS_TOO_MANY: [429, 'Plusieurs liens sont déjà partis. Réessayez demain.'],
+  REPLY_ADDRESS_BUDGET_EXCEEDED: [429, 'Le lien ne peut pas partir aujourd’hui. Réessayez demain.'],
+  REPLY_ADDRESS_SEND_FAILED: [502, 'Le lien n’est pas parti. Réessayez dans un instant.'],
+  MARKETING_SENDS_DISABLED: [503, 'Les envois d’annonces ne sont pas encore ouverts.'],
 };
 
 const CustomerIdParamsSchema = z.object({
@@ -307,14 +332,21 @@ const CAMPAIGN_CONFLICT_MESSAGES: Record<string, string> = {
     'Les campagnes partent entre 8 h et 20 h. Programmez l’envoi dans ce créneau.',
   CAMPAIGN_STALE_DATE:
     'Le message cite une autre date que le service annoncé. Corrigez-le avant de l’envoyer.',
+  HOUSE_MAIL_OUTDATED:
+    'La date ou le service annoncé est passé. Rouvrez l’annonce et relisez-la avant de l’envoyer.',
   CAMPAIGN_NOT_EDITABLE: 'Cette campagne ne peut plus être modifiée.',
   CAMPAIGN_AUDIENCE_FROZEN: 'Les destinataires de cette campagne ne peuvent plus changer.',
   CAMPAIGN_REVIEW_REQUIRED: 'Relisez le message avant de choisir ce nouveau service.',
+  LIEN_HORS_LIGNE:
+    'Votre page de réservation n’est pas en ligne : le bouton ne mènerait nulle part. Remettez-la en ligne ou retirez le lien.',
   TARGET_SERVICE_ENDED:
     'Le service annoncé est passé, ou le sera à l’heure d’envoi. Choisissez un service à venir et relisez le message.',
   CAMPAIGN_TEST_NO_RECIPIENT:
     'Aucune adresse e-mail valide n’est enregistrée pour votre restaurant.',
   CAMPAIGN_TEST_FAILED: 'Le message de test n’est pas parti. Réessayez dans quelques minutes.',
+  REPLY_ADDRESS_UNVERIFIED: 'Confirmez l’adresse où vos clients vous répondront avant d’envoyer.',
+  CAMPAIGN_TEST_BUDGET_EXCEEDED:
+    'Le quota d’e-mails marketing du jour est atteint. Envoyez votre test demain.',
   MARKETING_DAILY_BUDGET_EXCEEDED:
     'Audience trop grande pour aujourd’hui : le budget d’e-mails marketing du jour ne couvre pas cette campagne. Réessayez demain ou choisissez un segment plus petit.',
 };
@@ -724,7 +756,9 @@ export async function marketingRoutes(app: FastifyInstance) {
         campaignId: id,
       });
       if (!campaign) return reply.status(404).send({ error: 'CAMPAIGN_NOT_FOUND' });
-      return reply.send({ data: campaign });
+      // Le composeur montre la présentation enregistrée pendant qu'on modifie le message.
+      const house = await readCampaignHouse(request.restaurantId!, id);
+      return reply.send({ data: { ...campaign, house } });
     },
   );
 
@@ -984,6 +1018,12 @@ export async function marketingRoutes(app: FastifyInstance) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {
+        await reviewHouseMail({
+          restaurantId: request.restaurantId!,
+          campaignId: id,
+          by: hashActor(request.userId ?? undefined),
+          sendAt: body.scheduledAt,
+        });
         const campaign = await scheduleMarketingCampaign({
           restaurantId: request.restaurantId!,
           campaignId: id,
@@ -1092,6 +1132,12 @@ export async function marketingRoutes(app: FastifyInstance) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {
+        await reviewHouseMail({
+          restaurantId: request.restaurantId!,
+          campaignId: id,
+          by: hashActor(request.userId ?? undefined),
+          sendAt: new Date(),
+        });
         const campaign = await startMarketingCampaign({
           restaurantId: request.restaurantId!,
           campaignId: id,
@@ -1258,6 +1304,83 @@ export async function marketingRoutes(app: FastifyInstance) {
     if (!restaurantName) return sendUnsubscribePage(reply, 404, renderUnsubscribeInvalidPage());
     return sendUnsubscribePage(reply, 200, renderConsentPage({ token, restaurantName, notice }));
   };
+
+  // Adresse de réponse : demandée par le restaurateur, confirmée par la personne qui reçoit le lien.
+  app.get(
+    '/marketing/reply-address',
+    { preHandler: requireMarketingCampaigns },
+    async (request) => ({
+      data: await readReplyAddress(request.restaurantId!),
+    }),
+  );
+
+  app.put(
+    '/marketing/reply-address',
+    {
+      preHandler: requireMarketingCampaigns,
+      config: { rateLimit: { max: 10, timeWindow: '1 hour' } },
+    },
+    async (request, reply) => {
+      const body = z.object({ email: z.string().trim().max(254) }).safeParse(request.body);
+      try {
+        await requestReplyAddress({
+          restaurantId: request.restaurantId!,
+          email: body.success ? body.data.email : '',
+        });
+      } catch (error) {
+        const code = error instanceof Error ? error.message : '';
+        const refusal = REPLY_ADDRESS_REFUSALS[code];
+        if (!refusal) throw error;
+        return reply.status(refusal[0]).send({ error: code, message: refusal[1] });
+      }
+      return reply.send({ data: await readReplyAddress(request.restaurantId!) });
+    },
+  );
+
+  app.delete(
+    '/marketing/reply-address/pending',
+    { preHandler: requireMarketingCampaigns },
+    async (request) => {
+      await cancelReplyAddressRequest(request.restaurantId!);
+      return { data: await readReplyAddress(request.restaurantId!) };
+    },
+  );
+
+  app.delete(
+    '/marketing/reply-address',
+    { preHandler: requireMarketingCampaigns },
+    async (request) => {
+      await revokeReplyAddress(request.restaurantId!);
+      return { data: await readReplyAddress(request.restaurantId!) };
+    },
+  );
+
+  // Le GET n'écrit rien : un robot qui prévisualise le lien ne confirme pas l'adresse.
+  app.get('/marketing/reply-address/confirm', publicTokenRouteOptions, async (request, reply) => {
+    const query = (request.query ?? {}) as { token?: unknown };
+    const token = ReplyAddressTokenSchema.safeParse(query.token);
+    const link = token.success
+      ? await readReplyAddressLink(token.data)
+      : ({ status: 'INVALID' } as const);
+    return sendUnsubscribePage(
+      reply,
+      link.status === 'INVALID' ? 400 : 200,
+      renderReplyAddressPage(link, token.success ? token.data : ''),
+    );
+  });
+
+  app.post('/marketing/reply-address/confirm', publicTokenRouteOptions, async (request, reply) => {
+    const body = (request.body ?? {}) as { token?: unknown };
+    const token = ReplyAddressTokenSchema.safeParse(body.token);
+    const link = token.success
+      ? await confirmReplyAddress(token.data)
+      : ({ status: 'INVALID' } as const);
+    return sendUnsubscribePage(
+      reply,
+      link.status === 'INVALID' ? 400 : 200,
+      renderReplyAddressPage(link, token.success ? token.data : ''),
+    );
+  });
 
   app.get('/marketing/consent', publicTokenRouteOptions, async (request, reply) => {
     const query = (request.query ?? {}) as { token?: unknown };

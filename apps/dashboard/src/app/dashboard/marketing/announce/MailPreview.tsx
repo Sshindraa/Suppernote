@@ -30,6 +30,8 @@ export function MailPreview({
         {subject || 'Objet de votre e-mail'}
       </p>
       <iframe
+        // Neuf à chaque version, pour ne rien ajouter à l'historique du navigateur.
+        key={html}
         title="Aperçu de l’e-mail"
         sandbox="allow-same-origin"
         srcDoc={`<style>body{margin:0}</style>${html}`}
@@ -50,10 +52,8 @@ export function MailPreview({
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        {composed
-          ? 'Exemple pour un de vos clients ; chacun reçoit son prénom et ses liens.'
-          : 'Aperçu indicatif.'}{' '}
-        Rien ne part avant votre confirmation.
+        Exemple avec le prénom « Camille » ; chaque client reçoit le sien
+        {composed ? ' et ses liens' : ''}. Rien ne part avant votre confirmation.
       </p>
     </aside>
   );

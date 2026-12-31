@@ -3,7 +3,7 @@
  * (`buildAudience`), le plafond de 7 jours et la vérification de réservation de l'arbitre, la capacité
  * et la prévision du remplissage. N'envoie rien et ne remplace aucun contrôle fait à l'envoi.
  */
-import type { HouseMail } from '@suppernote/shared';
+import { hasMailVersion, type HouseMail, type HouseSnapshot } from '@suppernote/shared';
 import { randomInt } from 'node:crypto';
 import { Prisma, type MarketingCampaign } from '@prisma/client';
 import { db } from '../../shared/db/client';
@@ -585,7 +585,7 @@ type DraftInput = SelectionInput & {
   scheduledAt?: Date | null;
   timezone?: string;
   photo?: string;
-  house?: HouseMail & { logo?: string };
+  house?: (HouseMail & { logo?: string }) | HouseSnapshot;
   createdBy?: string;
 };
 
@@ -672,8 +672,8 @@ export async function readRecipientSelectionDraft(restaurantId: string, id: stri
   return {
     id: campaign.id,
     status: campaign.status,
-    /** La liste d'une reprise et un habillage versionné ne se refont pas dans « Annoncer un plat ». */
-    elsewhere: !rewritable(chosen, campaign.visual?.house),
+    /** La liste d'une reprise ne se refait pas dans « Annoncer un plat ». */
+    elsewhere: !rewritable(chosen),
     subject: campaign.subject,
     bodyTemplate: campaign.bodyTemplate,
     targetServiceStart: campaign.targetServiceStart,
@@ -685,10 +685,9 @@ export async function readRecipientSelectionDraft(restaurantId: string, id: stri
   };
 }
 
-// La liste d'une reprise écarte les personnes peut-être déjà jointes ; un habillage versionné porte
-// des champs que cet écran ne sait pas reconstruire.
-function rewritable(first: Prisma.JsonObject | undefined, house: Prisma.JsonValue | undefined) {
-  return !first?.[RESUMED_FROM] && (house as Prisma.JsonObject | null | undefined)?.v === undefined;
+// La liste d'une reprise écarte les personnes peut-être déjà jointes : elle ne se refait pas.
+function rewritable(first: Prisma.JsonObject | undefined) {
+  return !first?.[RESUMED_FROM];
 }
 
 export class DraftConflictError extends Error {
@@ -719,7 +718,9 @@ export async function updateRecipientSelectionDraft(
   if (
     !['DRAFT', 'READY'].includes(existing.status) ||
     existing._count.messages > 0 ||
-    !rewritable(first, existing.visual?.house)
+    !rewritable(first) ||
+    // Seul un habillage recomposé peut remplacer un habillage versionné.
+    (hasMailVersion(existing.visual?.house) && !hasMailVersion(input.house))
   ) {
     throw new DraftConflictError('CAMPAIGN_NOT_EDITABLE');
   }

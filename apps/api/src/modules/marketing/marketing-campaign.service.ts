@@ -985,6 +985,8 @@ export async function previewMarketingCampaignHtml(
   );
 }
 
+const TEST_SEND_SOURCE = 'marketing_campaign_test';
+
 /**
  * Envoie un vrai exemplaire de test à l'adresse du gérant. Aucun message de campagne n'est créé et
  * aucun client n'est touché. Même composition que l'envoi, photo et logo compris ; les liens sont ceux
@@ -1005,6 +1007,9 @@ export async function sendMarketingCampaignTest(args: {
   if (!restaurant || !to) throw new Error('CAMPAIGN_TEST_NO_RECIPIENT');
   const allowlist = marketingRecipientAllowlist();
   if (allowlist && !allowlist.has(to.toLowerCase())) throw new Error('CAMPAIGN_TEST_FAILED');
+  if ((await readRemainingDailyEmailBudget(new Date())) < 1) {
+    throw new Error('CAMPAIGN_TEST_BUDGET_EXCEEDED');
+  }
   const result = await sendEmail({
     to,
     subject: `[Test] ${render.subject ?? restaurant.name}`,
@@ -1013,7 +1018,7 @@ export async function sendMarketingCampaignTest(args: {
     replyTo: to,
     usage: {
       restaurantId: args.restaurantId,
-      sourceType: 'marketing_campaign_test',
+      sourceType: TEST_SEND_SOURCE,
       sourceId: randomUUID(),
       metadata: { messageType: 'marketing_campaign_test', campaignId: args.campaignId },
     },
@@ -1229,6 +1234,8 @@ export const TARGET_SERVICE_RESUMED = 'TARGET_SERVICE_RESUMED';
 /** L'heure d'envoi est passée avant ou pendant le départ : le reste attend le gérant, jamais le lendemain. */
 export const CAMPAIGN_OUTSIDE_HOURS = 'CAMPAIGN_OUTSIDE_HOURS';
 export const CAMPAIGN_STALE_DATE = 'CAMPAIGN_STALE_DATE';
+/** Les réponses des clients n'arriveraient nulle part : rien ne part vers un client réel. */
+export const REPLY_ADDRESS_UNUSABLE = 'REPLY_ADDRESS_UNUSABLE';
 export const STOPPED_SERVICE_CODES = [
   TARGET_SERVICE_FULL,
   TARGET_SERVICE_ENDED,
@@ -1240,6 +1247,7 @@ export const STOPPED_SERVICE_CODES = [
   CAMPAIGN_OUTSIDE_HOURS,
   HOUSE_MAIL_OUTDATED,
   BOOKING_LINK_OFFLINE,
+  REPLY_ADDRESS_UNUSABLE,
 ] as const;
 export type StoppedServiceCode = (typeof STOPPED_SERVICE_CODES)[number];
 
@@ -1290,9 +1298,15 @@ async function countRemainingDailyEmailBudget(
   const notHeld = {
     OR: [{ lastErrorCode: null }, { lastErrorCode: { notIn: [...STOPPED_SERVICE_CODES] } }],
   };
-  const [acceptedOnDay, awaitingSend] = await Promise.all([
+  const [acceptedOnDay, testsOnDay, awaitingSend] = await Promise.all([
     tx.campaignMessage.count({
       where: { channel: MarketingChannel.EMAIL, acceptedAt: { gte: start, lt: end } },
+    }),
+    // Les tests envoyés au gérant puisent dans le même quota. shortcut: le registre d'usage est écrit
+    // en différé et sans index sur `sourceType` ; compteur dédié quand il grossit.
+    // tenant-scoping: global — le budget est celui de la plateforme.
+    tx.usageEvent.count({
+      where: { sourceType: TEST_SEND_SOURCE, occurredAt: { gte: start, lt: end } },
     }),
     tx.campaignMessage.count({
       where: {
@@ -1316,7 +1330,7 @@ async function countRemainingDailyEmailBudget(
       },
     }),
   ]);
-  return Math.max(env.MARKETING_EMAIL_DAILY_BUDGET - acceptedOnDay - awaitingSend, 0);
+  return Math.max(env.MARKETING_EMAIL_DAILY_BUDGET - acceptedOnDay - testsOnDay - awaitingSend, 0);
 }
 
 /** Refuse un lancement dont l'audience dépasse le reste du budget du jour d'envoi. */

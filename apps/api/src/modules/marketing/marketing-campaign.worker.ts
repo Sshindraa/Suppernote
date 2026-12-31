@@ -27,6 +27,7 @@ import {
   CAMPAIGN_OUTSIDE_HOURS,
   TARGET_SERVICE_SEND_INTERRUPTED,
   BOOKING_LINK_OFFLINE,
+  REPLY_ADDRESS_UNUSABLE,
   hasBookingLink,
   type StoppedServiceCode,
   renderMarketingTemplate,
@@ -37,6 +38,7 @@ import {
   withinSendHours,
 } from './marketing-campaign.service';
 import { composeMarketingEmail } from './marketing-email';
+import { isFictitiousEmail, replyAddressProblem } from './reply-address';
 import { HOUSE_MAIL_OUTDATED, houseMailOutdated } from './house/house-mail-state';
 import { takesBookings } from './house/house.service';
 import { outsideMarketingPilot } from './marketing-pilot';
@@ -97,6 +99,8 @@ export type MarketingCampaignWorkerDependencies = {
   sendsEnabled: boolean;
   /** Expéditeur dédié aux e-mails marketing ; `null` refuse tout envoi e-mail. */
   marketingEmailFrom: string | null;
+  /** Injected in tests; refuses a reply address that cannot receive. */
+  checkReplyAddress?: typeof replyAddressProblem;
   now: () => Date;
 };
 
@@ -662,6 +666,8 @@ export async function processMarketingCampaignJob(
     throw new DelayedError();
   }
 
+  // Jugée au premier lot qui contient un client réel : un essai à adresses fictives part toujours.
+  let replyUnusable: boolean | undefined;
   // Essai d'un autre établissement, ou heure d'envoi passée : rien n'est appelé, annulé ni consommé.
   const stopReason = (): StoppedServiceCode | null => {
     const at = validNow(dependencies.now());
@@ -671,6 +677,7 @@ export async function processMarketingCampaignJob(
     const ended = service?.stop(at);
     if (ended) return ended;
     if (deadLink) return BOOKING_LINK_OFFLINE;
+    if (replyUnusable) return REPLY_ADDRESS_UNUSABLE;
     // Avant le premier message, pas message par message : la campagne s'arrête entière.
     if (houseMailOutdated(campaign.visual?.house, campaign.bodyTemplate, at)) {
       return HOUSE_MAIL_OUTDATED;
@@ -872,6 +879,16 @@ export async function processMarketingCampaignJob(
       });
       if (restaurant && target) service = targetServiceCheck(target, restaurant, hasLink);
       else if (restaurant) deadLink = !takesBookings(restaurant);
+    }
+    if (
+      campaign.channel === 'EMAIL' &&
+      replyUnusable === undefined &&
+      messages.some(
+        ({ customer }) => customer.emailNormalized && !isFictitiousEmail(customer.emailNormalized),
+      )
+    ) {
+      const check = dependencies.checkReplyAddress ?? replyAddressProblem;
+      replyUnusable = (await check(campaign.restaurant.managerEmail)) !== null;
     }
     if (await haltIfDue()) break;
     // Puis les tables : plus rien à réserver pour ce service = la campagne s'arrête, sans envoi.

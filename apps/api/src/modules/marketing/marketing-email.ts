@@ -1,6 +1,7 @@
 /** Composition d'un e-mail marketing : la même pour le client et pour le test du gérant. */
 import {
   composeHouseMail,
+  escapeHtml,
   hasMailVersion,
   houseMailHtml,
   marketingEmailFooter,
@@ -33,7 +34,38 @@ export const houseSchema = z
   // Un champ inconnu est refusé, jamais effacé en silence.
   .strict();
 
-export function composeMarketingEmail(args: {
+/**
+ * Les rendus sont des fragments, repris tels quels par les aperçus : voici la page complète qui part.
+ * `color-scheme: light` garde les couleurs de la maison sur les messageries qui le respectent.
+ */
+function mailDocument(fragment: string, title: string): string {
+  const style = /^<style>[\s\S]*?<\/style>/.exec(fragment)?.[0] ?? '';
+  return [
+    '<!DOCTYPE html>',
+    '<html lang="fr">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width,initial-scale=1">',
+    '<meta name="x-apple-disable-message-reformatting">',
+    '<meta name="color-scheme" content="light">',
+    '<meta name="supported-color-schemes" content="light">',
+    `<title>${escapeHtml(title)}</title>`,
+    ...(style ? [style] : []),
+    '</head>',
+    '<body style="margin:0;padding:0">',
+    fragment.slice(style.length),
+    '</body>',
+    '</html>',
+  ].join('\n');
+}
+
+/** Le message qui part, pour un envoi, un test ou l'aperçu de la campagne. */
+export function composeMarketingEmail(args: Parameters<typeof composeFragment>[0]) {
+  const mail = composeFragment(args);
+  return { ...mail, html: mailDocument(mail.html, args.restaurant.name) };
+}
+
+function composeFragment(args: {
   /** Message déjà personnalisé, avec ses adresses. */
   body: string;
   /** Photo et identité de la maison, facultatives, écrites et validées par la route de création. */

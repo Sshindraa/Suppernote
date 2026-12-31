@@ -547,6 +547,7 @@ vi.mock('@prisma/client', async (importOriginal) => {
     };
     usageEvent = {
       findUnique: vi.fn(),
+      count: vi.fn().mockResolvedValue(0),
       findMany: vi.fn(),
       create: vi.fn(),
       groupBy: vi.fn().mockResolvedValue([]),

@@ -33,6 +33,7 @@ vi.mock('../../../shared/db/client', () => ({
     },
     marketingCampaign: { create: vi.fn(), update: vi.fn() },
     campaignAudienceMember: { findMany: vi.fn(), createMany: vi.fn() },
+    usageEvent: { count: vi.fn().mockResolvedValue(0) },
     campaignMessage: { count: vi.fn(), createMany: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(0),
     $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(db)),

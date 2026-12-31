@@ -204,6 +204,7 @@ function world(options: World = {}) {
         return { count: 1 };
       }),
     },
+    usageEvent: { count: vi.fn().mockResolvedValue(0) },
     campaignMessage: {
       findMany: vi.fn(async ({ where, take }: { where: Row; take?: number }) =>
         messages.filter((m) => matches(m, where)).slice(0, take ?? messages.length),

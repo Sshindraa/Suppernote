@@ -138,6 +138,8 @@ function serviceStop(
     CAMPAIGN_OUTSIDE_HOURS: 'Les campagnes partent entre 8 h et 20 h.',
     HOUSE_MAIL_OUTDATED: 'La date annoncée dans l’e-mail est passée ou le message a changé.',
     LIEN_HORS_LIGNE: 'Votre page de réservation n’est pas en ligne.',
+    REPLY_ADDRESS_UNUSABLE:
+      'Vos clients ne pourraient pas vous répondre : corrigez l’e-mail du gérant dans les réglages.',
     TARGET_SERVICE_RESUMED: 'Reprise dans un nouveau brouillon.',
   }[campaign.lastErrorCode ?? ''];
   if (!reason) return null;

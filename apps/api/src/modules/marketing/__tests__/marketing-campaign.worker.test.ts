@@ -67,6 +67,7 @@ function makeDependencies() {
     campaignAudienceMember: {
       findMany: vi.fn().mockResolvedValue([{ id: 'audience-1', customerId: 'customer-1' }]),
     },
+    usageEvent: { count: vi.fn().mockResolvedValue(0) },
     campaignMessage: {
       findMany: campaignMessageFindMany,
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -189,6 +190,42 @@ describe('marketing campaign worker', () => {
       processed: 0,
     });
     expect(sendSms).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['fictive', 'restaurant@example.com', false],
+    ['joignable', 'chef@cantine-essai.fr', true],
+  ])('client réel, adresse de réponse %s', async (_, managerEmail, sends) => {
+    const { db, deps } = makeDependencies();
+    mockEmailCampaign(db, managerEmail);
+    vi.mocked(db.campaignMessage.findMany)
+      .mockReset()
+      .mockResolvedValueOnce([
+        {
+          id: 'message-1',
+          customerId: 'customer-1',
+          customer: {
+            id: 'customer-1',
+            name: 'Alice Martin',
+            phone: '',
+            emailNormalized: 'alice@cliente-essai.fr',
+          },
+        },
+      ] as never)
+      .mockResolvedValue([]);
+    deps.sendEmail = vi.fn().mockResolvedValue(ACCEPTED_EMAIL) as never;
+    // L'adresse fictive est refusée par la vraie règle ; l'autre évite une requête DNS.
+    if (sends) deps.checkReplyAddress = vi.fn().mockResolvedValue(null);
+
+    await processMarketingCampaignJob(makeJob(), deps);
+
+    expect(deps.sendEmail).toHaveBeenCalledTimes(sends ? 1 : 0);
+    const paused = expect.objectContaining({
+      data: { status: 'PAUSED', lastErrorCode: 'REPLY_ADDRESS_UNUSABLE' },
+    });
+    const updates = vi.mocked(db.marketingCampaign.updateMany).mock.calls.map(([call]) => call);
+    if (sends) expect(updates).not.toContainEqual(paused);
+    else expect(updates).toContainEqual(paused);
   });
 
   it('bloque une campagne VIP SMS déjà en file', async () => {

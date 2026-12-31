@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../../../env';
 import { sendEmail } from '../../../shared/email';
 import {
   cancelReplyAddressRequest,
@@ -30,6 +31,8 @@ const reachable = async () => null;
 describe.skipIf(!run)('Adresse de réponse sur PostgreSQL', () => {
   const prisma = new PrismaClient();
   const created: string[] = [];
+  // Le quota d'e-mails du jour est commun à tous les restaurants : les autres suites le consomment.
+  const budget = env.MARKETING_EMAIL_DAILY_BUDGET;
 
   async function restaurant() {
     const id = 'reply-it-' + randomUUID();
@@ -58,6 +61,7 @@ describe.skipIf(!run)('Adresse de réponse sur PostgreSQL', () => {
   };
 
   beforeEach(() => {
+    env.MARKETING_EMAIL_DAILY_BUDGET = 1_000_000;
     vi.mocked(sendEmail)
       .mockReset()
       .mockResolvedValue({ outcome: 'success' } as never);
@@ -67,6 +71,7 @@ describe.skipIf(!run)('Adresse de réponse sur PostgreSQL', () => {
   });
 
   afterAll(async () => {
+    env.MARKETING_EMAIL_DAILY_BUDGET = budget;
     vi.unstubAllEnvs();
     const mine = { restaurantId: { in: created } };
     await prisma.campaignAudienceMember.deleteMany({ where: { campaign: mine } });

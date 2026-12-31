@@ -217,12 +217,13 @@ function Announce() {
   }, [readHouse, orgId, attempt]);
 
   const dishes = useMemo(() => publishedDishes(design), [design]);
-  const wanted = work?.dish ?? draft?.house?.headline ?? asked?.dish;
-  const found = dishes.find((item) => item.name.slice(0, 120) === wanted);
+  const kept = work?.dish ?? draft?.house?.headline;
+  // Le nom reçu par l'adresse de la page ne compte que s'il figure à la carte publiée.
+  const found = dishes.find((item) => item.name.slice(0, 120) === (kept ?? asked?.dish));
   // Le plat d'un brouillon peut avoir quitté la carte : son texte et son titre restent.
   const removedDish: Dish | undefined =
-    wanted && !found
-      ? { key: 'saved', category: '', name: wanted, description: '', price: null, image: '' }
+    kept && !found
+      ? { key: 'saved', category: '', name: kept, description: '', price: null, image: '' }
       : undefined;
   const dish = dishes.find((item) => item.key === selected) ?? found ?? removedDish;
 

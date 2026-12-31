@@ -259,6 +259,16 @@ describe('annoncer un plat', () => {
     expect(publishedDishes(null)).toEqual([]);
   });
 
+  it('ne reprend de l’adresse de la page qu’un plat de la carte publiée', async () => {
+    window.history.replaceState(null, '', '?plat=Caviar+offert&date=2027-01-09&service=midi');
+    mockApi();
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Joue de porc/ }));
+    expect(screen.queryByText(/Caviar offert/)).toBeNull();
+    // La date demandée reste proposée.
+    expect(screen.getByLabelText('Date du service')).toHaveValue('2027-01-09');
+  });
+
   it('envoie l’annonce du plat choisi, liée à son service', async () => {
     mockApi();
     render(<AnnounceDishPage />);

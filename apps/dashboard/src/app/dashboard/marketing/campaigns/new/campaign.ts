@@ -74,6 +74,8 @@ export type SavedCampaign = {
   audienceCount: number;
   targetServiceStart?: string | null;
   targetServiceEnd?: string | null;
+  /** La présentation de la maison enregistrée avec la campagne. */
+  house?: unknown;
 };
 
 export type CampaignTestPreview = {

@@ -15,6 +15,7 @@ datasource db {
 
 model Restaurant {
   connectSite                ConnectSite?
+  houseProfile               HouseProfile?
   connectAddresses           ConnectAddress[]
   id                         String                 @id @default(uuid())
   /// Compte commercial auquel appartient cet établissement.
@@ -3238,6 +3239,18 @@ model ConnectSite {
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@map("connect_sites")
+}
+
+/// Ce que Suppernote retient d'une maison : préférences artistiques, identité approuvée, relevé de
+/// son site. Jamais un prix, une date ni une disponibilité. `revision` refuse deux écritures croisées.
+model HouseProfile {
+  restaurantId String     @id @map("restaurant_id")
+  revision     Int        @default(0)
+  data         Json
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@map("house_profiles")
 }
 
 model ConnectAddress {

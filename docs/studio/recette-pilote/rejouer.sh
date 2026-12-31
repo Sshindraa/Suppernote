@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rejoue la recette : Postgres et Redis neufs sur des ports libres, effacés à la fin.
-# Aucun .env lu, aucune connexion hors de cette machine. Usage : rejouer.sh [chaine|concurrence|departs|essai|reprise|rapport|rythme]
+# Aucun .env lu, aucune connexion hors de cette machine. Usage : rejouer.sh [chaine|concurrence|departs|essai|reprise|rapport|rythme|fermeture]
 # CHARGE=1 rejouer.sh charge : mesures de 100 à 10 000 destinataires (plusieurs minutes).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."

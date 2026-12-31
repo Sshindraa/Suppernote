@@ -783,7 +783,9 @@ describe('NewMarketingCampaignPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'M’envoyer un test' }));
 
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Test envoyé à gerant@example.test.'),
+      expect(toast.success).toHaveBeenCalledWith(
+        'Test envoyé à gerant@example.test, avec le prénom d’exemple « Camille ».',
+      ),
     );
     expect(apiMocks.post).toHaveBeenCalledWith('marketing/campaigns/campaign-1/test-send');
   });

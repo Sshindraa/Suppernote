@@ -1,4 +1,15 @@
-import { type HouseMail, staleInvitation } from '@suppernote/shared';
+import {
+  type HouseMail,
+  type HouseSnapshot,
+  reviseSnapshot,
+  staleInvitation,
+} from '@suppernote/shared';
+import {
+  HOUSE_MAIL_OUTDATED,
+  followFreeAnnouncement,
+  versionedHouse,
+} from './house/house-mail-state';
+import { bookingOnline } from './house/house.service';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   MarketingCampaignStatus,
@@ -171,6 +182,14 @@ export function validateMarketingTemplate(args: {
 /** Même lecture que `renderMarketingTemplate` : `{{ reservationLink }}` compose aussi un lien. */
 export function usesReservationLink(template: string): boolean {
   return /{{\s*reservationLink\s*}}/.test(template);
+}
+
+/** Code d'arrêt ou de refus ; le Studio nomme ce constat de la même façon. */
+export const BOOKING_LINK_OFFLINE = 'LIEN_HORS_LIGNE';
+
+/** Le bouton du message, ou une adresse de réservation Suppernote recopiée à la main. */
+export function hasBookingLink(template: string): boolean {
+  return usesReservationLink(template) || /suppernote\.com\/(?:book|widget)\//i.test(template);
 }
 
 /** Nom du client pour un message ; vide s'il est inconnu (« Client » est posé par un appel sans nom). */
@@ -518,7 +537,7 @@ export async function createMarketingCampaign(args: {
   targetServiceStart?: Date | null;
   targetServiceEnd?: Date | null;
   photo?: string;
-  house?: HouseMail & { logo?: string };
+  house?: (HouseMail & { logo?: string }) | HouseSnapshot;
   subject?: string | null;
   bodyTemplate: string;
   scheduledAt?: Date | null;
@@ -724,6 +743,15 @@ export async function getMarketingCampaign(args: {
   });
 }
 
+/** L'habillage versionné enregistré avec la campagne ; `null` pour les autres. */
+export async function readCampaignHouse(restaurantId: string, campaignId: string) {
+  const visual = await db.marketingCampaignVisual.findFirst({
+    where: { campaignId, campaign: { restaurantId } },
+    select: { house: true },
+  });
+  return versionedHouse(visual?.house);
+}
+
 /** Coût estimé d'un envoi au tarif fournisseur ; `NOT_AVAILABLE` tant que le tarif n'est pas rapproché. */
 export async function estimateCampaignCost(args: {
   channel: CampaignChannelCode;
@@ -802,11 +830,10 @@ function previewContext(
   };
 }
 
-/**
- * Render a campaign without creating messages or contacting a provider.
- * Audience membership is read from the immutable campaign snapshot so a
- * preview cannot silently drift when the underlying segment changes.
- */
+/** Le même exemple qu'à l'écran avant l'enregistrement : jamais un vrai destinataire. */
+const SAMPLE_CUSTOMER = 'Camille Martin';
+
+/** Render a campaign without creating messages or contacting a provider. */
 export async function previewMarketingCampaign(args: {
   restaurantId: string;
   campaignId: string;
@@ -835,20 +862,7 @@ export async function previewMarketingCampaign(args: {
     subject: campaign.subject,
     bodyTemplate: campaign.bodyTemplate,
   });
-  const snapshot = await db.campaignAudienceMember.findMany({
-    where: { campaignId: campaign.id },
-    orderBy: { customerId: 'asc' },
-    take: 1,
-    select: { customerId: true },
-  });
-  const sampleCustomerId = snapshot[0]?.customerId ?? null;
-  const sampleCustomer = sampleCustomerId
-    ? await db.customer.findFirst({
-        where: { id: sampleCustomerId, restaurantId: args.restaurantId, archivedAt: null },
-        select: { name: true },
-      })
-    : null;
-  const rendered = previewContext(sampleCustomer?.name, campaign.restaurant.name);
+  const rendered = previewContext(SAMPLE_CUSTOMER, campaign.restaurant.name);
   const body = renderMarketingTemplate(content.bodyTemplate, rendered.context);
   const isSms = campaign.channel === 'SMS';
   const billedBody = renderMarketingTemplate(content.bodyTemplate, {
@@ -882,7 +896,7 @@ export async function previewMarketingCampaign(args: {
     audience: {
       captured: campaign.audienceCount,
       eligible: campaign.audienceCount,
-      sampleCustomer: sampleCustomer?.name ?? null,
+      sampleCustomer: SAMPLE_CUSTOMER,
     },
     render: {
       subject: content.subject,
@@ -1107,14 +1121,47 @@ export async function updateMarketingCampaign(args: {
   }
 
   const now = new Date();
+  const rewritten =
+    nextChannel !== campaign.channel ||
+    content.subject !== campaign.subject ||
+    content.bodyTemplate !== campaign.bodyTemplate;
   return db.$transaction(async (tx) => {
+    if (rewritten) {
+      const visual = await tx.marketingCampaignVisual.findUnique({
+        where: { campaignId: campaign.id },
+        select: { house: true },
+      });
+      const followed =
+        versionedHouse(visual?.house)?.occasion === 'annonce' &&
+        followFreeAnnouncement(visual!.house, {
+          channel: nextChannel,
+          subject: content.subject,
+          bodyTemplate: content.bodyTemplate,
+        });
+      if (followed) {
+        await tx.marketingCampaignVisual.update({
+          where: { campaignId: campaign.id },
+          data: { house: followed },
+        });
+      }
+    }
     if (targetService) {
       // Le grand jour de l'en-tête suit le service : le gérant ne peut pas le corriger lui-même.
       const visual = await tx.marketingCampaignVisual.findUnique({
         where: { campaignId: campaign.id },
         select: { house: true },
       });
-      if (visual?.house) {
+      const versioned = versionedHouse(visual?.house);
+      if (versioned) {
+        // Les faits affichés suivent le service ; la relecture ne vaut plus.
+        const { date, time } = utcToZonedParts(targetService.start, 'Europe/Paris');
+        await tx.marketingCampaignVisual.update({
+          where: { campaignId: campaign.id },
+          data: {
+            house: reviseSnapshot(versioned, { date, meal: time === '00:00' ? 'midi' : 'soir' }),
+          },
+        });
+      } else if (visual?.house) {
         const day = targetService.start.toLocaleDateString('fr-FR', {
           weekday: 'long',
           timeZone: 'Europe/Paris',
@@ -1191,6 +1238,8 @@ export const STOPPED_SERVICE_CODES = [
   TARGET_SERVICE_NO_FLOOR_PLAN,
   TARGET_SERVICE_RESUMED,
   CAMPAIGN_OUTSIDE_HOURS,
+  HOUSE_MAIL_OUTDATED,
+  BOOKING_LINK_OFFLINE,
 ] as const;
 export type StoppedServiceCode = (typeof STOPPED_SERVICE_CODES)[number];
 
@@ -1201,6 +1250,11 @@ export function dayWindow(now: Date): { start: Date; end: Date } {
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 1);
   return { start, end };
+}
+
+/** Verrou du budget e-mail, tenu jusqu'à la fin de la transaction et commun à tous les restaurants. */
+export async function lockDailyEmailBudget(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('marketing_email_daily_budget'))`;
 }
 
 /**
@@ -1216,7 +1270,7 @@ export async function remainingDailyEmailBudget(
   sendAt: Date,
   excludeCampaignId?: string,
 ): Promise<number> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('marketing_email_daily_budget'))`;
+  await lockDailyEmailBudget(tx);
   return countRemainingDailyEmailBudget(tx, sendAt, excludeCampaignId);
 }
 
@@ -1387,6 +1441,10 @@ export async function assertCampaignCanLaunch(
   const timezone = await restaurantTimezone(campaign.restaurantId);
   const { targetServiceStart: start, targetServiceEnd: end } = campaign;
   if (start && end) assertServiceAhead({ start, end }, timezone, sendAt);
+  // Un service visé est jugé avec ses créneaux (`targetServiceCheck`) ; sans lui, la page suffit.
+  else if (hasBookingLink(campaign.bodyTemplate) && !(await bookingOnline(campaign.restaurantId))) {
+    throw new Error(BOOKING_LINK_OFFLINE);
+  }
   if ((await staleMentions(campaign)).length > 0) throw new Error(CAMPAIGN_STALE_DATE);
   if (!withinSendHours(campaign.timezone, timezone, sendAt)) {
     throw new Error(CAMPAIGN_OUTSIDE_HOURS);

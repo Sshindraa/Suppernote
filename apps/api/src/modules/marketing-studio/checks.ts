@@ -10,12 +10,13 @@ import { isPublicConnectPage } from '../connect/connect.types';
 import { targetServiceTableStop } from '../marketing/fill-service.service';
 import {
   CAMPAIGN_OUTSIDE_HOURS,
+  BOOKING_LINK_OFFLINE,
   TARGET_SERVICE_BOOKING_CLOSED,
   TARGET_SERVICE_CLOSED,
   TARGET_SERVICE_ENDED,
   TARGET_SERVICE_FULL,
   TARGET_SERVICE_NO_FLOOR_PLAN,
-  usesReservationLink,
+  hasBookingLink,
   withinSendHours,
 } from '../marketing/marketing-campaign.service';
 import { targetServiceCheck, type TargetServiceRestaurant } from '../marketing/service-send-window';
@@ -101,6 +102,9 @@ export function menuFindings(campaign: CheckedCampaign, site: Site): Finding[] {
       /(\d{1,4}(?:[.,]\d{1,2})?)\s*€/g,
     ),
   ].map((match) => match[1]!);
+  // Le prix que l'habillage écrit à part compte comme celui du texte.
+  const shown = (campaign.visual?.house as { facts?: { price?: number } } | null)?.facts?.price;
+  if (shown !== undefined) written.push(String(shown).replace('.', ','));
   if (!written.length || written.some((price) => euros(price) === euros(now.price))) return [];
   return [
     {
@@ -129,7 +133,7 @@ export async function checkCampaign(args: {
   let deadline: Engagement['deadline'] = null;
   const planned = campaign.scheduledAt && campaign.scheduledAt > now ? campaign.scheduledAt : null;
   const sendAt = planned ?? now;
-  const hasLink = usesReservationLink(campaign.bodyTemplate);
+  const hasLink = hasBookingLink(campaign.bodyTemplate);
   const obstacle = (code: string, fact: string, obsoleteWhen: string) =>
     findings.push({ code, level: 'OBSTACLE', fact, obsoleteWhen });
 
@@ -211,7 +215,7 @@ export async function checkCampaign(args: {
     (!isPublicConnectPage(restaurant) || ['ARCHIVED', 'SUSPENDED'].includes(restaurant.siteStatus))
   ) {
     obstacle(
-      'LIEN_HORS_LIGNE',
+      BOOKING_LINK_OFFLINE,
       'Le message porte un lien de réservation, mais votre page n’est pas en ligne.',
       'la page est publiée',
     );

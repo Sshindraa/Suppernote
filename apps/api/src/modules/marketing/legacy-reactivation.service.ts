@@ -9,6 +9,7 @@ import { db } from '../../shared/db/client';
 import { selectVipReactivation } from './vip-reactivation';
 import {
   assertDailyEmailBudget,
+  lockDailyEmailBudget,
   ensureCampaignMessages,
   validateMarketingTemplate,
 } from './marketing-campaign.service';
@@ -111,6 +112,10 @@ async function migrateInTransaction(args: {
 }): Promise<LegacyReactivationMigrationResult> {
   return db.$transaction(
     async (tx) => {
+      // En premier : deux validations passent l'une après l'autre, et la seconde lit ce que la première
+      // a écrit. Pas d'isolation Serializable : sa photo, prise avant l'attente du verrou, la faisait
+      // échouer à chaque fois.
+      await lockDailyEmailBudget(tx);
       const legacy = await tx.reactivationCampaign.findFirst({
         where: {
           id: args.reactivationCampaignId,
@@ -237,11 +242,7 @@ async function migrateInTransaction(args: {
         replayed: false,
       };
     },
-    {
-      maxWait: 10_000,
-      timeout: 30_000,
-      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-    },
+    { maxWait: 10_000, timeout: 30_000 },
   );
 }
 

@@ -10,7 +10,7 @@ import {
   HOLDOUT_INCLUSION_REASON,
   assertCampaignCanLaunch,
   assertDailyEmailBudget,
-  usesReservationLink,
+  hasBookingLink,
 } from './marketing-campaign.service';
 import { avoidRuleFor, checkRecipientEligibility } from './recipient-eligibility';
 import { targetServiceCheck } from './service-send-window';
@@ -81,7 +81,7 @@ export async function rescheduleMarketingCampaign(args: {
     const stop = targetServiceCheck(
       { start, end },
       campaign.restaurant,
-      usesReservationLink(campaign.bodyTemplate),
+      hasBookingLink(campaign.bodyTemplate),
     ).stop(scheduledAt);
     if (stop) throw new Error(stop);
   }

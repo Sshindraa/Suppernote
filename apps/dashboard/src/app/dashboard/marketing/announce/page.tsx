@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -15,7 +15,14 @@ import { useApi } from '@/lib/api';
 import { ApiError, featureLockFromError } from '@/lib/api-error';
 import { parisToday } from '@/lib/paris-date';
 import { cn } from '@/lib/utils';
-import { houseMail, readConnectDesign, type ConnectDesign } from '@suppernote/shared';
+import {
+  composeAnnouncement,
+  hasMailVersion,
+  houseMail,
+  readConnectDesign,
+  type ConnectDesign,
+  type Preferences,
+} from '@suppernote/shared';
 import { Recipients, useAudience } from '../campaigns/new/Audience';
 import {
   messageProblem,
@@ -30,12 +37,16 @@ import { Selection, useSelection } from '../campaigns/new/Selection';
 import { ServicePicker } from '../campaigns/new/ServicePicker';
 import { useServiceCheck } from '../campaigns/new/useServiceCheck';
 import {
+  announcementFacts,
   dayLabel,
-  invitation,
   nextSendSlot,
   previewHtml,
   publishedDishes,
+  readWork,
+  subjectFor,
   toEmailImage,
+  workKey,
+  writeChoice,
   type Dish,
   type Shot,
 } from './announce';
@@ -43,14 +54,17 @@ import { EmailPreview } from '../atelier/Creation';
 import { Conflict } from './Conflict';
 import { differences, parisParts, rebase, type Field, type Saved, type Work } from './rebase';
 import { DishPhoto } from './DishPhoto';
+import { AdjustPresentation, type House } from './AdjustPresentation';
 import { useSender } from './useSender';
+import { useWorkOwner } from './useWorkOwner';
 
 type Meta = { id: string; updatedAt: string };
 
 /** Une annonce préparée puis déprogrammée (READY) n'est pas partie : elle se modifie encore. */
 const editable = ({ status }: Saved) => status === 'DRAFT' || status === 'READY';
 
-const workKey = (orgId: string) => `suppernote.annonce.${orgId}`;
+/** Ce que la page Marketing transmet : le plat, et le service déjà choisi. */
+type Asked = { dish: string; date: string; meal: Meal };
 
 /** La saisie mise de côté pour regarder l'autre version. */
 const asideKey = (orgId: string, id: string) => `${workKey(orgId)}.de-cote.${id}`;
@@ -72,20 +86,16 @@ function writeAside(orgId: string, id: string, work?: Work) {
   }
 }
 
-function readWork(orgId: string): Work | undefined {
-  try {
-    return JSON.parse(window.localStorage.getItem(workKey(orgId)) ?? 'null') ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Sans stockage (navigation privée, quota), le travail vit le temps de la page. */
 function writeWork(orgId: string, work?: Work) {
   const store = (value: Work) => window.localStorage.setItem(workKey(orgId), JSON.stringify(value));
   try {
     if (work) store(work);
-    else window.localStorage.removeItem(workKey(orgId));
+    else {
+      // Enregistré, envoyé ou abandonné : le choix fait sur l'accueil ne revient pas non plus.
+      window.localStorage.removeItem(workKey(orgId));
+      writeChoice(orgId);
+    }
   } catch {
     try {
       // Quota atteint : le texte et les choix valent mieux que rien, sans la photo.
@@ -107,13 +117,16 @@ export default function AnnounceDishPage() {
 
 function Announce() {
   const { get, orgId } = useApi();
+  const owner = useWorkOwner();
   const [design, setDesign] = useState<ConnectDesign | null>();
+  const [house, setHouse] = useState<House>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState('');
   // `null` : annonce neuve. `undefined` : le brouillon demandé n'est pas encore lu.
   const [draft, setDraft] = useState<Saved | null>();
   const [work, setWork] = useState<Work>();
+  const [asked, setAsked] = useState<Asked>();
   const [conflict, setConflict] = useState<{ mine: Work; theirs: Saved }>();
   const [aside, setAside] = useState<Work>();
   // Change de valeur quand le formulaire doit repartir d'une autre version.
@@ -124,13 +137,13 @@ function Announce() {
     const { data } = await get<{ data: Saved }>(
       `marketing/recipients/draft/${encodeURIComponent(mine.draft!.id)}`,
     );
-    writeWork(orgId!, mine);
+    writeWork(owner!, mine);
     setDraft(data);
     setConflict({ mine, theirs: data });
   }
 
   function restart(theirs: Saved, next?: Work) {
-    writeWork(orgId!, next);
+    writeWork(owner!, next);
     setDraft(theirs);
     setWork(next);
     setSelected('');
@@ -140,18 +153,23 @@ function Announce() {
   }
 
   function keepAside(id: string, next?: Work) {
-    writeAside(orgId!, id, next);
+    writeAside(owner!, id, next);
     setAside(next);
   }
 
   useEffect(() => {
     if (!orgId) return;
     let current = true;
-    const kept = readWork(orgId);
-    const id = new URLSearchParams(window.location.search).get('id');
+    const kept = readWork(owner!);
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id');
     if (!id) {
       setDraft(null);
       setWork(kept);
+      const [plat, date, meal] = ['plat', 'date', 'service'].map((key) => params.get(key) ?? '');
+      if (!kept && plat && /^\d{4}-\d{2}-\d{2}$/.test(date!) && date! >= parisToday()) {
+        setAsked({ dish: plat, date: date!, meal: meal === 'midi' ? 'midi' : 'soir' });
+      }
       return;
     }
     get<{ data: Saved }>(`marketing/recipients/draft/${encodeURIComponent(id)}`)
@@ -167,7 +185,7 @@ function Announce() {
         // Des retouches faites ici et pas encore enregistrées valent sur la version lue.
         const mine = kept?.draft?.id === id ? kept : undefined;
         setDraft(data);
-        setAside(readAside(orgId, id));
+        setAside(readAside(owner!, id));
         // Retouches faites sur une version dépassée : au gérant de choisir.
         if (mine && mine.draft!.updatedAt !== data.updatedAt) setConflict({ mine, theirs: data });
         else setWork(mine);
@@ -189,13 +207,22 @@ function Announce() {
     };
   }, [get, orgId, attempt]);
 
+  const readHouse = useCallback(
+    () => get<{ data: House }>('marketing/house').then(({ data }) => setHouse(data)),
+    [get],
+  );
+  useEffect(() => {
+    if (orgId) readHouse().catch(() => setFailed(true));
+  }, [readHouse, orgId, attempt]);
+
   const dishes = useMemo(() => publishedDishes(design), [design]);
-  const wanted = work?.dish ?? draft?.house?.headline;
-  const found = dishes.find((item) => item.name.slice(0, 120) === wanted);
+  const kept = work?.dish ?? draft?.house?.headline;
+  // Le nom reçu par l'adresse de la page ne compte que s'il figure à la carte publiée.
+  const found = dishes.find((item) => item.name.slice(0, 120) === (kept ?? asked?.dish));
   // Le plat d'un brouillon peut avoir quitté la carte : son texte et son titre restent.
   const removedDish: Dish | undefined =
-    wanted && !found
-      ? { key: 'saved', category: '', name: wanted, description: '', price: null, image: '' }
+    kept && !found
+      ? { key: 'saved', category: '', name: kept, description: '', price: null, image: '' }
       : undefined;
   const dish = dishes.find((item) => item.key === selected) ?? found ?? removedDish;
 
@@ -239,30 +266,39 @@ function Announce() {
             </Link>
           </Button>
         </div>
-      ) : design === undefined || draft === undefined ? (
+      ) : design === undefined || draft === undefined || (design && !house) ? (
         <Skeleton className="h-40 w-full" role="status" aria-label="Lecture de votre carte" />
-      ) : !design || !dishes.length ? (
+      ) : !design || !house || !dishes.length ? (
         <div className="space-y-3">
           <p>Publiez votre carte dans Connect pour annoncer un plat.</p>
-          <Button asChild>
-            <Link href="/dashboard/connect">Ouvrir Connect</Link>
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild>
+              <Link href="/dashboard/connect">Ouvrir Connect</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/dashboard/marketing/campaigns/new">Annoncer autre chose</Link>
+            </Button>
+          </div>
         </div>
       ) : (
         <Composer
           key={round}
           design={design}
+          house={house}
+          onHouse={setHouse}
+          onHouseChanged={() => void readHouse().catch(() => setFailed(true))}
           dishes={dishes}
           dish={dish}
           saved={draft ?? undefined}
           work={work}
+          asked={asked}
           onSelect={setSelected}
           readOnly={readOnly}
           onConflict={onConflict}
           aside={aside}
           onCompare={() => void onConflict(aside!).catch(() => toast.error(UNREAD))}
           onReset={() => {
-            writeWork(orgId!);
+            writeWork(owner!);
             window.location.assign('/dashboard/marketing/announce');
           }}
         />
@@ -275,10 +311,14 @@ type SendSlot = ReturnType<typeof nextSendSlot>;
 
 function Composer({
   design,
+  house,
+  onHouse,
+  onHouseChanged,
   dishes,
   dish,
   saved,
   work,
+  asked,
   onSelect,
   onReset,
   readOnly,
@@ -287,10 +327,15 @@ function Composer({
   onCompare,
 }: {
   design: ConnectDesign;
+  house: House;
+  onHouse: (house: House) => void;
+  /** La proposition a changé ailleurs : la relire. */
+  onHouseChanged: () => void;
   dishes: Dish[];
   dish?: Dish;
   saved?: Saved;
   work?: Work;
+  asked?: Asked;
   onSelect: (key: string) => void;
   onReset: () => void;
   readOnly: boolean;
@@ -299,12 +344,12 @@ function Composer({
   onCompare: () => void;
 }) {
   const { get, post, put, orgId } = useApi();
+  const owner = useWorkOwner();
   const stored = saved?.targetServiceStart ? parisParts(saved.targetServiceStart) : undefined;
   // Le premier service encore annonçable : après 20 h, les e-mails ne partent que demain.
-  const [date, setDate] = useState(
-    () => work?.date ?? stored?.date ?? nextSendSlot()?.date ?? parisToday(),
-  );
-  const [meal, setMeal] = useState<Meal>(work?.meal ?? stored?.meal ?? 'soir');
+  // Aucun service supposé : il vient du brouillon, de l'accueil ou du gérant.
+  const [date, setDate] = useState(() => work?.date ?? stored?.date ?? asked?.date ?? '');
+  const [meal, setMeal] = useState<Meal>(work?.meal ?? stored?.meal ?? asked?.meal ?? 'soir');
   const [groupId, setGroupId] = useState(work?.groupId ?? saved?.segmentId ?? '');
   const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>(() => {
     const subject = work?.subject ?? (saved?.subject ? readable(saved.subject) : undefined);
@@ -317,11 +362,17 @@ function Composer({
   const [photos, setPhotos] = useState<Record<string, string>>(
     (work ? work.photo === '' : saved && !saved.photo) && dish ? { [dish.name]: '' } : {},
   );
-  // La photo du gérant passe devant celle de la carte et le suit d'un plat à l'autre.
-  const [shot, setShot] = useState<Shot | undefined>(() => {
+  // La photo du gérant passe devant celle de la carte, pour le plat qu'elle montre seulement.
+  const [ownShot, setShot] = useState<(Shot & { dish?: string }) | undefined>(() => {
     const kept = work ? work.photo : saved?.photo;
-    return kept ? { original: kept, advice: '' } : undefined;
+    const of = work?.dish ?? saved?.house?.headline;
+    return kept ? { original: kept, advice: '', dish: of } : undefined;
   });
+  const shot =
+    ownShot && (!ownShot.dish || ownShot.dish === dish?.name.slice(0, 120)) ? ownShot : undefined;
+  const [taste, setTaste] = useState<Preferences>(
+    () => work?.taste ?? saved?.house?.source?.taste ?? {},
+  );
   const [original, setOriginal] = useState(false);
   const [reading, setReading] = useState(false);
   // `slot` : départ différé à 8 h, fixé au moment du toucher ; `null`, l'e-mail part maintenant.
@@ -342,13 +393,19 @@ function Composer({
   };
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<unknown>();
-  const [sendsOff, setSendsOff] = useState(false);
+  // Tant que le serveur n'a pas répondu, aucun départ n'est promis ni proposé.
+  const [sends, setSends] = useState<'checking' | 'open' | 'closed' | 'failed'>('checking');
+  const [sendsAttempt, setSendsAttempt] = useState(0);
   useEffect(() => {
+    let current = true;
+    setSends('checking');
     get<{ data: { sendsEnabled: boolean } }>('marketing/providers/readiness')
-      .then(({ data }) => setSendsOff(data.sendsEnabled === false))
-      // Sans réponse, le serveur refuse lui-même l'envoi quand il est coupé.
-      .catch(() => {});
-  }, [get]);
+      .then(({ data }) => current && setSends(data.sendsEnabled === false ? 'closed' : 'open'))
+      .catch(() => current && setSends('failed'));
+    return () => {
+      current = false;
+    };
+  }, [get, sendsAttempt]);
 
   const audience = useAudience({
     // Aucun groupe présélectionné : la proposition vient du moteur, pas d'un groupe par défaut.
@@ -382,17 +439,26 @@ function Composer({
   }, [proposed, saved, work, keepOnly]);
   // Le texte suit le plat et le service : une retouche ne vaut que pour ceux qu'elle cite.
   const draftKey = `${dish?.name}|${date}|${meal}`;
-  const proposal = dish && validDate ? invitation(dish, date, meal) : { subject: '', body: '' };
+  const restaurant = useSender(design.title);
+  const photoOf = (own: Shot | undefined) =>
+    own ? (!original && own.corrected) || own.original : dish ? photos[dish.name] : undefined;
+  const photo = photoOf(shot);
+  const [logo, setLogo] = useState('');
+  // Une annonce enregistrée avant l'identité de la maison garde sa présentation.
+  const legacy = !!saved?.house && !hasMailVersion(saved.house);
+  // Le même habillage que celui que le serveur enregistrera avec ces faits.
+  const facts = announcementFacts(dish, date, meal, logo, taste);
+  const composed = composeAnnouncement(house.profile, { ...facts, photo: !!photo });
+  const snapshot = !legacy && composed.ok ? composed.snapshot : null;
+  const proposal =
+    dish && composed.ok
+      ? { subject: subjectFor(dish, date, meal), body: composed.suggestedMessage }
+      : { subject: '', body: '' };
   const subject = edits[draftKey]?.subject ?? proposal.subject;
   const body = edits[draftKey]?.body ?? proposal.body;
   const earlier = edits[draftKey]
     ? undefined
     : Object.entries(edits).find(([key]) => key.startsWith(`${dish?.name}|`))?.[1];
-  const photo = shot
-    ? (!original && shot.corrected) || shot.original
-    : dish
-      ? photos[dish.name]
-      : undefined;
   const state = useServiceCheck(date, meal, validDate);
   // Sans plan de salle, le serveur retient une invitation qui porte un lien de réservation.
   const closed =
@@ -408,18 +474,32 @@ function Composer({
   const draftId = created?.id;
   const draftVersion = created?.updatedAt;
   useEffect(() => {
-    if (!orgId || !dishName || !touched) return;
-    writeWork(orgId, {
+    if (!owner || !dishName || !touched) return;
+    writeWork(owner, {
       dish: dishName,
       date,
       meal,
       groupId,
       photo,
+      taste,
       ...own,
       changed,
       ...(draftId && { draft: { id: draftId, updatedAt: draftVersion! } }),
     });
-  }, [orgId, dishName, date, meal, groupId, photo, own, changed, draftId, draftVersion, touched]);
+  }, [
+    owner,
+    dishName,
+    date,
+    meal,
+    groupId,
+    photo,
+    taste,
+    own,
+    changed,
+    draftId,
+    draftVersion,
+    touched,
+  ]);
 
   const cardImage = dish?.image;
   const dishKey = dish?.name;
@@ -437,7 +517,6 @@ function Composer({
     };
   }, [dishKey, cardImage]);
 
-  const [logo, setLogo] = useState('');
   useEffect(() => {
     if (!design.logo) return;
     let current = true;
@@ -450,40 +529,48 @@ function Composer({
     };
   }, [design.logo]);
 
-  const restaurant = useSender(design.title);
-  const house = houseMail(
-    design,
-    dish ? dish.name.slice(0, 120) : 'Votre plat',
-    validDate ? dayLabel(date).split(' ')[0].toLowerCase() : '',
-  );
-  const mail = previewHtml(house, body, restaurant, {
+  const legacyHouse = legacy
+    ? houseMail(
+        design,
+        dish ? dish.name.slice(0, 120) : 'Votre plat',
+        validDate ? dayLabel(date).split(' ')[0].toLowerCase() : '',
+      )
+    : null;
+  const mail = previewHtml(legacyHouse ?? snapshot, body, restaurant, {
     photoSrc: photo || undefined,
-    logoSrc: logo || undefined,
+    ...(legacy && { logoSrc: logo || undefined }),
   });
+  const paper = legacyHouse?.paper ?? snapshot?.paper;
+  const changeTaste = (next: Preferences) => {
+    if (JSON.stringify(next) !== JSON.stringify(taste)) touch('look');
+    setTaste(next);
+  };
 
   const { count } = selection;
   // Au départ différé, le service annoncé doit être encore à venir.
   const tooLate = (at: SendSlot) => !!at && date < at.date;
   // Ce qui tient à la date se lit sous la date, même envois coupés.
-  const dateProblem = !dish
-    ? ''
-    : !validDate
-      ? 'Choisissez une date à partir d’aujourd’hui.'
-      : (closed !== NO_FLOOR_PLAN && closed) || (tooLate(slot) ? TOO_LATE : '');
+  const dateProblem =
+    !dish || !date
+      ? ''
+      : !validDate
+        ? 'Choisissez une date à partir d’aujourd’hui.'
+        : (closed !== NO_FLOOR_PLAN && closed) || (tooLate(slot) ? TOO_LATE : '');
   const contentProblem = dish && validDate ? messageProblem(body, serialize(subject), 'EMAIL') : '';
   // Ce qui empêche de garder le travail, puis ce qui empêche seulement de l'envoyer.
   const saveProblem = !dish
     ? 'Choisissez un plat.'
     : contentProblem || (!validDate ? 'Choisissez une date.' : '');
-  const sendProblem = sendsOff
-    ? 'Envois désactivés : aucun message ne part pour l’instant.'
-    : dateProblem ||
-      closed ||
-      (groupId ? audience.problem : '') ||
-      (selection.data?.advice.blocking ? selection.data.advice.message : '') ||
-      (selection.data && !count
-        ? 'Personne à inviter pour ce service : changez la date ou le groupe, ou gardez le brouillon.'
-        : '');
+  const sendProblem =
+    sends === 'closed'
+      ? 'Envois désactivés : aucun message ne part pour l’instant.'
+      : dateProblem ||
+        closed ||
+        (groupId ? audience.problem : '') ||
+        (selection.data?.advice.blocking ? selection.data.advice.message : '') ||
+        (selection.data && !count
+          ? 'Personne à inviter pour ce service : changez la date ou le groupe, ou gardez le brouillon.'
+          : '');
   const price = dish?.price;
   const oldPrice =
     price &&
@@ -505,7 +592,15 @@ function Composer({
       subject: serialize(subject),
       bodyTemplate: withOptOut(body, 'EMAIL'),
       ...(photo ? { photo } : {}),
-      house: { ...house, ...(logo ? { logo } : {}) },
+      ...(legacyHouse
+        ? { house: { ...legacyHouse, ...(logo ? { logo } : {}) } }
+        : {
+            houseDraft: {
+              ...facts,
+              dish: item.name.slice(0, 120),
+              fingerprint: house.fingerprint,
+            },
+          }),
     };
     type Answer = { data: { id: string; updatedAt: string; dropped?: number } };
     const { data } = created
@@ -525,7 +620,7 @@ function Composer({
     setCreated(campaign);
     setTouched(false);
     setChanged([]);
-    writeWork(orgId!);
+    writeWork(owner!);
     window.history.replaceState(null, '', `?id=${encodeURIComponent(data.id)}`);
     return campaign;
   }
@@ -539,6 +634,7 @@ function Composer({
       meal,
       groupId,
       photo,
+      taste,
       subject,
       body,
       // La sélection ne compte que si le gérant y a touché.
@@ -558,7 +654,10 @@ function Composer({
       setDraftSaved(true);
     } catch (err) {
       // Sans la version récente (réseau), le refus reste affiché et la saisie en place.
-      if (!(await stale(err).catch(() => false))) setError(err);
+      if (!(await stale(err).catch(() => false))) {
+        if (err instanceof ApiError && err.code === 'HOUSE_CHANGED') onHouseChanged();
+        setError(err);
+      }
     } finally {
       setSending(false);
     }
@@ -586,13 +685,16 @@ function Composer({
       } else {
         await post(`marketing/campaigns/${campaign.id}/send`);
       }
-      writeWork(orgId!);
+      writeWork(owner!);
       setSent({ slot: at });
     } catch (err) {
       // Déjà parti : la réponse précédente s'était perdue.
       if (err instanceof ApiError && err.code === 'CAMPAIGN_ALREADY_RUNNING')
         setSent({ slot: null });
-      else if (!(await stale(err, version).catch(() => false))) setError(err);
+      else if (!(await stale(err, version).catch(() => false))) {
+        if (err instanceof ApiError && err.code === 'HOUSE_CHANGED') onHouseChanged();
+        setError(err);
+      }
     } finally {
       setSending(false);
       setConfirming(undefined);
@@ -672,8 +774,9 @@ function Composer({
           .join(' · ')
       : selection.data.advice.message;
   const locked = readOnly || sending || !!created?.prepared;
-  const canSend =
+  const sendable =
     !readOnly && !!dish && !sendProblem && !saveProblem && selection.ready && !reading && !lock;
+  const canSend = sendable && sends === 'open';
   // Un brouillon garde aussi un travail sans public ; il lui faut seulement l'avoir vérifié.
   const canSave = !saveProblem && !!selection.data && !reading && !sending && !lock;
 
@@ -693,6 +796,8 @@ function Composer({
                   aria-pressed={dish?.key === item.key}
                   onClick={() => {
                     touch('dish');
+                    // Une photo prise avant d'avoir choisi le plat est celle de ce plat.
+                    setShot((own) => own && { ...own, dish: own.dish ?? item.name.slice(0, 120) });
                     setPicking(false);
                     onSelect(item.key);
                   }}
@@ -726,7 +831,7 @@ function Composer({
       onReading={setReading}
       onShot={(next) => {
         touch('photo');
-        setShot(next);
+        setShot({ ...next, dish: dish?.name.slice(0, 120) });
         setOriginal(false);
       }}
       onOriginal={(value) => {
@@ -746,17 +851,42 @@ function Composer({
       <EmailPreview
         title={
           dish && (
-            <p className="line-clamp-2 min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
-              {subject || 'Objet de votre e-mail'}
-            </p>
+            <div className="flex min-w-0 flex-col items-start">
+              <p className="line-clamp-2 text-sm font-semibold [overflow-wrap:anywhere]">
+                {subject || 'Objet de votre e-mail'}
+              </p>
+              {snapshot && !readOnly && !created?.prepared && (
+                <AdjustPresentation
+                  house={house}
+                  input={{ ...facts, photo: !!photo }}
+                  // Le même rendu que la page : le texte du gérant reste, la proposition suit.
+                  render={(draft) =>
+                    previewHtml(
+                      draft.snapshot,
+                      edits[draftKey]?.body ?? draft.suggestedMessage,
+                      restaurant,
+                      { photoSrc: photo || undefined },
+                    )
+                  }
+                  html={mail}
+                  paper={snapshot.paper}
+                  onTaste={changeTaste}
+                  onHouse={onHouse}
+                  onStale={onHouseChanged}
+                />
+              )}
+            </div>
           )
         }
         html={mail}
-        paper={house.paper}
+        paper={paper}
         name={dish?.name ?? 'Votre annonce'}
-        recipient={null}
+        recipient={body.includes('«Prénom»') ? 'Camille' : null}
         className="h-[clamp(8.5rem,calc(100svh-34rem),34rem)] lg:h-[clamp(24rem,calc(100vh-18rem),44rem)]"
       />
+      {body.includes('«Prénom»') && (
+        <p className="mt-2 text-xs text-muted-foreground">Exemple avec le prénom « Camille ».</p>
+      )}
     </aside>
   );
 
@@ -993,9 +1123,28 @@ function Composer({
               </Button>
             )}
           </div>
-          {slot && !sendProblem && !saveProblem && (
+          {sends === 'checking' && (
             <p role="status" className="text-sm text-muted-foreground">
-              Les e-mails partent entre 8 h et 20 h. Cette annonce partira {slot.label}.
+              Vérification des envois…
+            </p>
+          )}
+          {sends === 'failed' && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Les envois n’ont pas pu être vérifiés : vous pouvez enregistrer le brouillon.{' '}
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto min-h-11 px-0"
+                onClick={() => setSendsAttempt((value) => value + 1)}
+              >
+                Réessayer
+              </Button>
+            </p>
+          )}
+          {slot && canSend && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Les e-mails partent entre 8 h et 20 h. Après votre confirmation, cette annonce
+              partirait {slot.label}.
             </p>
           )}
           {(saveProblem || (sendProblem && sendProblem !== dateProblem)) && (

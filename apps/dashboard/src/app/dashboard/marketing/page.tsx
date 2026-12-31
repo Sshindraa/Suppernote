@@ -136,6 +136,8 @@ function serviceStop(
       'Votre page de réservation ne propose aucun créneau : aucun plan de salle n’est enregistré.',
     TARGET_SERVICE_SEND_INTERRUPTED: 'L’envoi n’a pas pu se terminer après plusieurs essais.',
     CAMPAIGN_OUTSIDE_HOURS: 'Les campagnes partent entre 8 h et 20 h.',
+    HOUSE_MAIL_OUTDATED: 'La date annoncée dans l’e-mail est passée ou le message a changé.',
+    LIEN_HORS_LIGNE: 'Votre page de réservation n’est pas en ligne.',
     TARGET_SERVICE_RESUMED: 'Reprise dans un nouveau brouillon.',
   }[campaign.lastErrorCode ?? ''];
   if (!reason) return null;
@@ -677,5 +679,11 @@ export default function MarketingPage() {
   const { orgId } = useApi();
   const studio = useStudioAccess();
   if (studio === undefined) return <Skeleton className="h-64 rounded-2xl" />;
-  return studio ? <Atelier key={orgId} /> : <ClassicMarketing />;
+  if (!studio) return <ClassicMarketing />;
+  // Comparaison avec la disposition précédente, en développement seulement : `?v1`.
+  const previous =
+    process.env.NODE_ENV !== 'production' &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).has('v1');
+  return <Atelier key={orgId} version={previous ? 'v1' : 'v2'} />;
 }

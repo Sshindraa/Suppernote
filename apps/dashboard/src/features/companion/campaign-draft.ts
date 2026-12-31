@@ -5,6 +5,8 @@ export interface CompanionCampaignDraft {
   objective: string;
   subject?: string;
   body: string;
+  /** Une nouvelle annonce libre écrite par le gérant ; absent pour une relance proposée. */
+  kind?: 'libre';
 }
 
 /** Le brouillon passe par la session du navigateur, jamais par l'URL. */

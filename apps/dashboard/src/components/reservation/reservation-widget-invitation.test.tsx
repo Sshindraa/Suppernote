@@ -74,3 +74,13 @@ describe('page ouverte depuis une invitation', () => {
     await waitFor(() => expect(widget.getByText(/n’est plus réservable/)).toBeTruthy());
   });
 });
+
+describe('réservation test lancée avant l’essai', () => {
+  it('présente le jeton à chaque lecture, pour que l’API ouvre les créneaux', async () => {
+    const widget = open('testBooking=jeton-test', ['20:00']);
+    await waitFor(() =>
+      expect(widget.fetchSpy.mock.calls.some(([url]) => url.includes('/availability'))).toBe(true),
+    );
+    for (const [url] of widget.fetchSpy.mock.calls) expect(url).toContain('testBooking=jeton-test');
+  });
+});

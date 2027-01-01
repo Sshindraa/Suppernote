@@ -98,7 +98,7 @@ export async function authSyncRoutes(app: FastifyInstance) {
         // historique comme clé de rattachement sans changer les routes existantes.
         const account = await tx.restaurantAccount.upsert({
           where: { clerkOrganizationId: orgId },
-          create: { clerkOrganizationId: orgId, name: orgName },
+          create: { clerkOrganizationId: orgId, name: orgName, subscriptionRequired: true },
           update: { name: orgName },
         });
         await lockAccountMemberships(tx, account.id);

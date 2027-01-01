@@ -61,6 +61,12 @@ import {
   loadMinLeadTimeMinutes,
 } from '../../shared/reservations/lead-time';
 import { getReservationAddition } from '../pos/pos-check-spend';
+import {
+  isBookingClosed,
+  isSubscriptionMissing,
+  SUBSCRIPTION_ACCESS_SELECT,
+  SUBSCRIPTION_REQUIRED_MESSAGE,
+} from '../billing/subscription-access';
 
 // --- auth/public split ---
 // Les routes GET/PATCH/DELETE nécessitent une organisation (dashboard manager).
@@ -341,6 +347,17 @@ export async function reservationRoutes(app: FastifyInstance) {
   app.get('/restaurants/:id/availability', async (req, reply) => {
     const { id } = req.params as { id: string };
     const query = AvailabilityQuerySchema.parse(req.query);
+    // tenant-scoping: global — route publique ; seul l'état d'abonnement est lu.
+    const restaurant = await db.restaurant.findUnique({
+      where: { id },
+      select: { id: true, account: SUBSCRIPTION_ACCESS_SELECT },
+    });
+    if (
+      restaurant &&
+      isBookingClosed(restaurant, (req.query as { testBooking?: unknown }).testBooking)
+    ) {
+      return reply.status(404).send({ error: 'Restaurant not found or not published' });
+    }
     // Page /book : surface en ligne, donc soumise au délai minimum du restaurant.
     const availability = await ReservationService.availability(id, query.date, query.partySize, {
       minLeadTimeMinutes: await loadMinLeadTimeMinutes(db, id),
@@ -361,6 +378,15 @@ export async function reservationRoutes(app: FastifyInstance) {
     // Cette route est la création de la page /book (la voix passe par ReservationService, sans HTTP) :
     // elle applique le délai minimum, comme l'affichage des créneaux. Le service, lui, ne l'applique
     // pas : la voix et le personnel ne sont pas concernés.
+    const target = await db.restaurant.findUnique({
+      where: { id: body.restaurantId },
+      select: { account: SUBSCRIPTION_ACCESS_SELECT },
+    });
+    if (isSubscriptionMissing(target?.account)) {
+      return reply
+        .status(402)
+        .send({ error: 'SUBSCRIPTION_REQUIRED', message: SUBSCRIPTION_REQUIRED_MESSAGE });
+    }
     const minLeadTimeMinutes = await loadMinLeadTimeMinutes(db, body.restaurantId);
     if (isSlotTooSoon(new Date(body.reservedAt), minLeadTimeMinutes)) {
       return reply.status(409).send(leadTimeRefusal(minLeadTimeMinutes));

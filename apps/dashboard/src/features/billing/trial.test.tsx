@@ -129,6 +129,24 @@ describe('BillingNotice', () => {
     );
   });
 
+  it('dit qu’un compte à essai obligatoire est en lecture seule, et mène à l’abonnement', () => {
+    withStatus(
+      {
+        ...trialing(0),
+        subscriptionStatus: 'canceled',
+        suspended: true,
+        accessClosed: true,
+        trial: undefined,
+      },
+      <BillingNotice canManageBilling />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Espace en lecture seule');
+    expect(screen.getByRole('link', { name: /Réactiver/ })).toHaveAttribute(
+      'href',
+      '/dashboard/billing',
+    );
+  });
+
   it('se masque à la croix sans que la page change', () => {
     withStatus(
       { ...trialing(0), subscriptionStatus: 'canceled', suspended: true, trial: undefined },

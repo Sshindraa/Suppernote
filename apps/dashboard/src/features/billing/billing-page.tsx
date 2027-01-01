@@ -228,10 +228,13 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
       if (!result.url.startsWith('https://checkout.stripe.com/'))
         throw new Error('La page Stripe est indisponible.');
       window.location.assign(result.url);
-    } catch {
+    } catch (reason) {
+      const { code, message } = reason as { code?: string; message?: string };
       if (live.current)
         setActionError(
-          'Impossible de préparer la souscription. Actualisez les informations avant de réessayer.',
+          code === 'BILLING_SETUP_INCOMPLETE' && message
+            ? message
+            : 'Impossible de préparer la souscription. Actualisez les informations avant de réessayer.',
         );
     } finally {
       actionPending.current = false;

@@ -169,3 +169,29 @@ it('indique le chargement pendant la vérification de la formule', () => {
 
   expect(screen.getByRole('status')).toHaveTextContent('Vérification de votre formule');
 });
+
+it('annonce la formule, les dates et la suite avant l’essai obligatoire', async () => {
+  mocks.get.mockResolvedValue({ subscriptionStatus: null, subscriptionRequired: true });
+  renderPlan();
+
+  const summary = await screen.findByText(/Essai de la formule Pro/);
+  expect(summary).toHaveTextContent(/du .+ au .+/);
+  expect(summary).toHaveTextContent('ajoutez une carte dans Abonnement');
+  expect(screen.getByText(/lecture seule/)).toBeInTheDocument();
+});
+
+it('reste sur l’écran quand la configuration est incomplète', async () => {
+  mocks.post.mockRejectedValueOnce(
+    Object.assign(new Error('Ajoutez vos horaires.'), {
+      status: 409,
+      code: 'BILLING_SETUP_INCOMPLETE',
+    }),
+  );
+  const onContinue = renderPlan();
+  await screen.findByRole('radiogroup', { name: 'Formule' });
+
+  fireEvent.click(startButton());
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Ajoutez vos horaires.');
+  expect(onContinue).not.toHaveBeenCalled();
+});

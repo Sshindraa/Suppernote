@@ -329,6 +329,32 @@ describe('parcours de réservation test depuis l’onboarding', () => {
     expect(mocks.PageViewTracker).not.toHaveBeenCalled();
   });
 
+  it('sans abonnement, le restaurateur essaie quand même son parcours avec son lien', async () => {
+    // La fiche de démonstration a sa propre page : un restaurant réel.
+    mocks.fetchPublicRestaurant.mockResolvedValue({
+      ...restaurant,
+      slug: 'bistrot-reel',
+      acceptsReservations: false,
+    });
+    mocks.fetchAvailability.mockResolvedValue({ slots: [{ time: '19:30', available: true }] });
+    const open = async (searchParams: Record<string, string>) =>
+      renderToStaticMarkup(
+        await RestaurantPage({
+          params: Promise.resolve({ slug: 'chez-suppernote-demo' }),
+          searchParams: Promise.resolve(searchParams),
+        }),
+      );
+
+    const client = await open({});
+    expect(client).toContain('La réservation en ligne est fermée.');
+    expect(client).not.toContain('"acceptsReservations":"http');
+    expect(mocks.fetchAvailability).not.toHaveBeenCalled();
+
+    const owner = await open({ testBooking: token });
+    expect(bookHrefs(owner).length).toBeGreaterThan(0);
+    expect(mocks.fetchAvailability.mock.calls[0][1]).toMatchObject({ testBooking: token });
+  });
+
   it('exclut la prévisualisation Connect des visites et des disponibilités vues', async () => {
     await markup({ preview: '1' }, [{ time: '19:30', available: true }]);
     expect(mocks.PageViewTracker).not.toHaveBeenCalled();

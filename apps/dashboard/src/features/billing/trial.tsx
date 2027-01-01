@@ -278,7 +278,13 @@ export function TrialRecap({ trial }: { trial: BillingTrial }) {
 }
 
 /** What happens next, with real dates. */
-export function TrialTimeline({ endsAt }: { endsAt: string }) {
+export function TrialTimeline({
+  endsAt,
+  closesAccess = false,
+}: {
+  endsAt: string;
+  closesAccess?: boolean;
+}) {
   const end = new Date(endsAt);
   const reminder = new Date(end.getTime() - REMINDER_DAYS_BEFORE_END * DAY_MS);
   const steps = [
@@ -294,7 +300,9 @@ export function TrialTimeline({ endsAt }: { endsAt: string }) {
     {
       icon: CreditCard,
       when: formatDay(end),
-      text: 'Fin de l’essai. Avec une carte enregistrée, votre formule démarre sans interruption. Sans carte, l’assistant cesse de décrocher : pensez alors à désactiver le renvoi de votre ligne.',
+      text: closesAccess
+        ? 'Fin de l’essai. Avec une carte enregistrée, votre formule démarre sans interruption. Sans carte, rien n’est prélevé : l’espace passe en lecture seule, les réservations en ligne et par téléphone se ferment. Pensez à désactiver le renvoi de votre ligne.'
+        : 'Fin de l’essai. Avec une carte enregistrée, votre formule démarre sans interruption. Sans carte, l’assistant cesse de décrocher : pensez alors à désactiver le renvoi de votre ligne.',
       past: false,
     },
   ];
@@ -319,9 +327,12 @@ export function TrialTimeline({ endsAt }: { endsAt: string }) {
 export function TrialStartTimeline({
   totalDays,
   now = new Date(),
+  closesAccess = false,
 }: {
   totalDays: number;
   now?: Date;
+  /** Essai obligatoire : sans carte, l'espace passe en lecture seule à la fin. */
+  closesAccess?: boolean;
 }) {
   const end = new Date(now.getTime() + totalDays * DAY_MS);
   const reminder = new Date(end.getTime() - REMINDER_DAYS_BEFORE_END * DAY_MS);
@@ -339,7 +350,9 @@ export function TrialStartTimeline({
     {
       icon: CreditCard,
       when: formatDay(end, false),
-      text: 'Votre formule démarre si vous avez ajouté une carte. Sinon, rien n’est prélevé.',
+      text: closesAccess
+        ? 'Votre formule démarre si vous avez ajouté une carte. Sinon, rien n’est prélevé et votre espace passe en lecture seule.'
+        : 'Votre formule démarre si vous avez ajouté une carte. Sinon, rien n’est prélevé.',
     },
   ];
   return (
@@ -377,11 +390,12 @@ export function TrialPanel({
   canManageBilling: boolean;
 }) {
   const portal = useOpenBillingPortal();
+  const { status } = useBillingStatus();
   return (
     <div className="space-y-6">
       <TrialTrack trial={trial} />
       <TrialRecap trial={trial} />
-      <TrialTimeline endsAt={trial.endsAt} />
+      <TrialTimeline endsAt={trial.endsAt} closesAccess={status?.subscriptionRequired} />
       <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
         {canManageBilling ? (
           <Button
@@ -511,12 +525,14 @@ export function BillingNotice({ canManageBilling }: { canManageBilling: boolean 
         <PhoneOff size={16} aria-hidden="true" className="shrink-0 text-destructive" />
         <p className="min-w-0 flex-1 truncate">
           <span className="font-medium text-foreground">
-            Prise de réservation par téléphone désactivée
+            {status.accessClosed
+              ? 'Espace en lecture seule, réservations fermées'
+              : 'Prise de réservation par téléphone désactivée'}
           </span>
           <span className="text-muted-foreground"> · Abonnement terminé</span>
         </p>
         <Link
-          href="/pricing"
+          href={status.accessClosed ? '/dashboard/billing' : '/pricing'}
           className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground transition-all duration-200 hover:underline"
         >
           Réactiver

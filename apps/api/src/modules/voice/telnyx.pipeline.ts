@@ -515,7 +515,7 @@ export async function telnyxVoiceRoutes(app: FastifyInstance) {
           return reply.send({ result: 'ok' });
         }
 
-        if (billingStatus?.suspended) {
+        if (billingStatus?.suspended || billingStatus?.accessClosed) {
           const callId = payload.call_control_id;
           app.log.warn(
             { restaurantId: ctx.id, callId, reason: 'billing_suspended' },

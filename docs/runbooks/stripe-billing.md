@@ -42,8 +42,7 @@ Décision du 16 octobre 2026 : un premier abonnement commence par **14 jours off
 - Onboarding : un seul bouton, « Démarrer mon essai gratuit » (`POST /billing/trial`), démarre
   l'essai sur la formule choisie (formule, cadence, nombre d'établissements) sans passer par
   Checkout, puisqu'aucune carte n'est demandée (abonnement Stripe créé par l'API, mêmes réglages,
-  metadata `source=onboarding`). Aucun compte n'utilise donc Sokar hors essai ou abonnement. 409 si
-  un abonnement est en cours ou si l'essai a déjà servi.
+  metadata `source=onboarding`). 409 si un abonnement est en cours ou si l'essai a déjà servi.
 - Pendant l'essai, le restaurateur ajoute sa carte depuis le portail (« Gérer l'abonnement »). Le
   dashboard affiche un bandeau les 5 derniers jours.
 - Sans carte au jour 15, Stripe supprime l'abonnement (`customer.subscription.deleted`) : le compte
@@ -68,6 +67,21 @@ Décision du 16 octobre 2026 : un premier abonnement commence par **14 jours off
   pas : Stripe retente le paiement.
 - Les comptes qui n'ont jamais eu d'abonnement (pilotes, Chez Suppernote, comptes antérieurs à l'essai
   direct) ne sont pas suspendus.
+- **Essai obligatoire** (1er janvier 2027) : un compte créé par inscription après la migration
+  `account_subscription_required` porte `restaurant_accounts.subscription_required = true`. Sans
+  statut `trialing`, `active` ou `past_due`, il est fermé : lecture seule sur le dashboard (402
+  `SUBSCRIPTION_REQUIRED`, liste des exceptions dans `billing/subscription-access.ts`), pas de
+  réservation en ligne, MCP, carte cadeau, expérience, campagne ni appel pris par Léa. La
+  configuration, le test signé, l'annulation et le RGPD restent ouverts. `POST /billing/trial` répond
+  409 `BILLING_SETUP_INCOMPLETE` tant qu'horaires, tables et règles manquent, et
+  `POST /billing/checkout-session` de même quand il accorderait l'essai (règle commune
+  `assertTrialCanStart`). La page publique garde ses informations mais ne montre aucun créneau
+  (`acceptsReservations: false`). Les comptes existants gardent `false`. Pour exempter un compte
+  (pilote) : remettre la colonne à `false`.
+- **Échéance sans webhook** : un essai ou un abonnement résilié ferme à la date de fin enregistrée,
+  même si Stripe n'a pas prévenu (24 h de marge pour la fin d'essai non résiliée). `past_due` et un
+  abonnement actif sans résiliation restent ouverts. Réservations existantes, facturation et
+  réactivation restent accessibles ; rien n'est supprimé.
 - Réactivation : un nouveau Checkout depuis `/pricing`, sans nouvel essai. Le webhook repasse le
   compte `active` et l'agent décroche à nouveau.
 - Échec de lecture du statut : le service continue (fail-open), un appel n'est jamais coupé à cause

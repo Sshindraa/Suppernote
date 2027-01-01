@@ -54,6 +54,7 @@ import {
   createMarketingUnsubscribeToken,
 } from './marketing-unsubscribe.service';
 import { createMarketingAttributionLink } from './marketing-attribution.service';
+import { isSubscriptionMissing, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
 
 export type MarketingCampaignJobData = {
   campaignId: string;
@@ -591,6 +592,7 @@ export async function processMarketingCampaignJob(
           siteStatus: true,
           publishedAt: true,
           agenticOptIn: true,
+          account: SUBSCRIPTION_ACCESS_SELECT,
           exposureSettings: { select: { minLeadTimeMinutes: true, connectPublished: true } },
         },
       },
@@ -611,6 +613,15 @@ export async function processMarketingCampaignJob(
     campaign.status !== MarketingCampaignStatus.SENDING
   ) {
     throw new Error('CAMPAIGN_NOT_READY');
+  }
+
+  // Programmée pendant l'essai, échue après : rien ne part sans abonnement.
+  if (isSubscriptionMissing(campaign.restaurant?.account)) {
+    await dependencies.db.marketingCampaign.updateMany({
+      where: { id: campaign.id, restaurantId: campaign.restaurantId, status: campaign.status },
+      data: { status: MarketingCampaignStatus.PAUSED, lastErrorCode: 'SUBSCRIPTION_REQUIRED' },
+    });
+    return { processed: 0, accepted: 0, failed: 0 };
   }
 
   // Old queued SMS approvals cannot be reused as approval for an email.

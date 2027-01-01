@@ -95,3 +95,12 @@ export async function consumeTestBookingQuota(restaurantId: string): Promise<boo
     return fallbackIncr(key, QUOTA_TTL_SECONDS * 1000) <= QUOTA_LIMIT;
   }
 }
+
+/** `undefined` : pas de jeton ; sinon le jeton ouvre (ou non) le mode test de ce restaurant. */
+export function testBookingMode(
+  token: string | undefined,
+  restaurantId: string,
+): boolean | undefined {
+  if (token === undefined) return undefined;
+  return isTestBookingEnabled() && verifyTestBookingToken(token, restaurantId);
+}

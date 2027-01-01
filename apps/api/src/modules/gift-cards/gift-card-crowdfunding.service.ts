@@ -28,6 +28,7 @@ import type {
   PublicCrowdfundingStatus,
   PublicContribution,
 } from './gift-card.types';
+import { isSubscriptionMissing, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
 
 export class CrowdfundingError extends Error {
   constructor(message: string) {
@@ -51,9 +52,9 @@ export class GiftCardCrowdfundingService {
 
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: input.restaurantId },
-      select: { giftCardEnabled: true },
+      select: { giftCardEnabled: true, account: SUBSCRIPTION_ACCESS_SELECT },
     });
-    if (!restaurant?.giftCardEnabled)
+    if (!restaurant?.giftCardEnabled || isSubscriptionMissing(restaurant.account))
       throw new CrowdfundingError('Cartes cadeaux non disponibles pour ce restaurant');
     const service = new GiftCardService(this.prisma);
     return service.create({

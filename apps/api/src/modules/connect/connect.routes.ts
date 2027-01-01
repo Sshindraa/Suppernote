@@ -117,11 +117,7 @@ import {
 import { ConnectKpiService } from './connect-kpis.service';
 import { recordBookingMarketingConsent } from '../marketing/marketing-consent.service';
 import { canConfirm, recordFailedConfirm } from './connect-rate-limit';
-import {
-  consumeTestBookingQuota,
-  isTestBookingEnabled,
-  verifyTestBookingToken,
-} from './test-booking';
+import { consumeTestBookingQuota, testBookingMode } from './test-booking';
 import { connectRequestDuration } from '../../shared/observability/metrics';
 import { observeReservationMutation } from '../../shared/observability/reservation-contract';
 import {
@@ -168,11 +164,6 @@ const TEST_BOOKING_QUOTA_MESSAGE =
  * est valide pour ce restaurant et le drapeau actif, `false` sinon (403).
  * Le jeton n'est jamais journalisé.
  */
-function testBookingMode(token: string | undefined, restaurantId: string): boolean | undefined {
-  if (token === undefined) return undefined;
-  return isTestBookingEnabled() && verifyTestBookingToken(token, restaurantId);
-}
-
 function statusClass(code: number): string {
   if (code < 400) return '2xx';
   if (code < 500) return '4xx';
@@ -668,9 +659,18 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
           .send({ error: 'Invalid query', details: queryParse.error.format() });
       }
 
-      const restaurant = await canal.getPublishedBySlug(slugParse.data.slug, { forBooking: true });
+      // Même règle que hold et confirm : sans abonnement, seul un lien de test signé voit les
+      // créneaux.
+      const token = queryParse.data.testBooking;
+      const restaurant = await canal.getPublishedBySlug(slugParse.data.slug, {
+        forBooking: true,
+        requireSubscription: token === undefined,
+      });
       if (!restaurant) {
         return reply.status(404).send({ error: 'Restaurant not found or not published' });
+      }
+      if (testBookingMode(token, restaurant.id) === false) {
+        return reply.status(403).send({ error: TEST_BOOKING_REFUSED_MESSAGE });
       }
 
       // Surface en ligne : le délai minimum du restaurant marque indisponibles les créneaux trop proches.
@@ -719,7 +719,11 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
           .send({ holdId: '', holdToken: '', expiresAt: '', status: 'pending' });
       }
 
-      const restaurant = await canal.getPublishedBySlug(slugParse.data.slug, { forBooking: true });
+      // Un jeton de réservation test (vérifié plus bas) permet l'essai de sa page avant la formule.
+      const restaurant = await canal.getPublishedBySlug(slugParse.data.slug, {
+        forBooking: true,
+        requireSubscription: !bodyParse.data.testBookingToken,
+      });
       if (!restaurant) {
         return reply.status(404).send({ error: 'Restaurant not found or not published' });
       }
@@ -887,7 +891,11 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
         return reply.status(202).send({ reservationId: '', status: 'confirmed' });
       }
 
-      const restaurant = await canal.getPublishedBySlug(slugParse.data.slug, { forBooking: true });
+      // Un jeton de réservation test (vérifié plus bas) permet l'essai de sa page avant la formule.
+      const restaurant = await canal.getPublishedBySlug(slugParse.data.slug, {
+        forBooking: true,
+        requireSubscription: !bodyParse.data.testBookingToken,
+      });
       if (!restaurant) {
         return reply.status(404).send({ error: 'Restaurant not found or not published' });
       }
@@ -1523,7 +1531,10 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
 
       const { date, time, partySize, customer, preferredSectionId, source } = bodyParse.data;
 
-      const restaurant = await canal.getPublishedBySlug(slugParse.data.slug, { forBooking: true });
+      const restaurant = await canal.getPublishedBySlug(slugParse.data.slug, {
+        forBooking: true,
+        requireSubscription: true,
+      });
       if (!restaurant) {
         return reply.status(404).send({ error: 'Restaurant not found or not published' });
       }

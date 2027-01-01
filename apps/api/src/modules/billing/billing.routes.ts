@@ -10,6 +10,7 @@ import {
   BillingNotConfiguredError,
   BillingCustomerNotFoundError,
   BillingRestaurantNotFoundError,
+  BillingSetupIncompleteError,
   BillingTrialAlreadyUsedError,
   PUBLIC_BILLING_PLANS,
   createBillingPortalSession,
@@ -44,6 +45,12 @@ const PortalSchema = z
     returnTo: z.enum(['settings', 'billing']).optional(),
   })
   .strict();
+
+const sendSetupIncomplete = (reply: FastifyReply) =>
+  reply.status(409).send({
+    error: 'BILLING_SETUP_INCOMPLETE',
+    message: 'Ajoutez vos horaires, vos tables et vos règles avant de démarrer l’essai.',
+  });
 
 export async function billingRoutes(app: FastifyInstance) {
   async function requireBillingOwner(req: FastifyRequest, reply: FastifyReply): Promise<boolean> {
@@ -146,6 +153,7 @@ export async function billingRoutes(app: FastifyInstance) {
           .status(404)
           .send({ error: 'RESTAURANT_NOT_FOUND', message: 'Restaurant introuvable.' });
       }
+      if (error instanceof BillingSetupIncompleteError) return sendSetupIncomplete(reply);
       if (error instanceof BillingAlreadySubscribedError) {
         return reply.status(409).send({
           error: 'BILLING_ALREADY_SUBSCRIBED',
@@ -211,6 +219,7 @@ export async function billingRoutes(app: FastifyInstance) {
           message: 'Choisissez entre 1 et 100 établissements pour la formule Multi-restaurant.',
         });
       }
+      if (error instanceof BillingSetupIncompleteError) return sendSetupIncomplete(reply);
       if (error instanceof BillingTrialAlreadyUsedError) {
         return reply.status(409).send({
           error: 'BILLING_TRIAL_ALREADY_USED',

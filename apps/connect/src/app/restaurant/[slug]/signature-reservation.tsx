@@ -33,6 +33,7 @@ type Props = {
   bookUrl: string;
   track: boolean;
   source?: string;
+  testBooking?: string;
 };
 
 // Même découpage que le formulaire de réservation.
@@ -52,6 +53,7 @@ export function SignatureReservation({
   hours,
   closures,
   bookUrl,
+  testBooking,
   ...tracking
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -89,7 +91,11 @@ export function SignatureReservation({
     async function load() {
       let options = initialTimes;
       if (revision) {
-        const result = await fetchAvailability(restaurantSlug, { date, partySize: party });
+        const result = await fetchAvailability(restaurantSlug, {
+          date,
+          partySize: party,
+          testBooking,
+        });
         if (cancelled) return;
         options = result?.slots.filter((slot) => slot.available).map((slot) => slot.time) ?? null;
         setTimes(options);
@@ -97,7 +103,11 @@ export function SignatureReservation({
       if (options?.length === 0) {
         const next = nextServiceDate(date, hours, closures);
         if (!next || next > lastDay) return;
-        const result = await fetchAvailability(restaurantSlug, { date: next, partySize: party });
+        const result = await fetchAvailability(restaurantSlug, {
+          date: next,
+          partySize: party,
+          testBooking,
+        });
         if (!cancelled && result?.slots.some((slot) => slot.available)) setSuggestion(next);
       }
     }
@@ -106,7 +116,7 @@ export function SignatureReservation({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [restaurantSlug, date, party, revision, initialTimes, lastDay, hours, closures]);
+  }, [restaurantSlug, date, party, revision, initialTimes, lastDay, hours, closures, testBooking]);
 
   const previousMonth = addDays(month, -1).slice(0, 7) + '-01';
   const nextMonth = addDays(month, 32).slice(0, 7) + '-01';

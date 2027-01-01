@@ -243,6 +243,9 @@ model RestaurantAccount {
   clerkOrganizationId      String                        @unique @map("clerk_organization_id")
   name                     String
   status                   String                        @default("ACTIVE")
+  /// Vrai pour les comptes créés par inscription autonome : le produit reste fermé sans essai
+  /// ni abonnement. Faux pour les comptes existants, pilotes et démonstrations.
+  subscriptionRequired     Boolean                       @default(false) @map("subscription_required")
   createdAt                DateTime                      @default(now()) @map("created_at")
   updatedAt                DateTime                      @updatedAt @map("updated_at")
   restaurants              Restaurant[]

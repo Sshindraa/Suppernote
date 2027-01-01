@@ -4,6 +4,7 @@ import { GiftCardService } from './gift-card.service';
 import { GiftCardSlot } from './gift-card.types.js';
 import type { PrismaClient } from '@prisma/client';
 import { HOURS_TO_MINUTES } from '../../shared/constants/time.js';
+import { isSubscriptionMissing, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
 
 export class GiftCardSlotsError extends Error {
   constructor(message: string) {
@@ -42,6 +43,13 @@ export class GiftCardSlotsService {
 
     const preferredDate = args.preferredDate ?? giftCard.preferredDate ?? undefined;
     const preferredTime = args.preferredTime ?? giftCard.preferredTime ?? undefined;
+
+    // Sans abonnement, la réservation serait refusée : ne proposer aucun créneau.
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { id: giftCard.restaurantId },
+      select: { account: SUBSCRIPTION_ACCESS_SELECT },
+    });
+    if (isSubscriptionMissing(restaurant?.account)) return [];
 
     const slots: GiftCardSlot[] = [];
     // Surface en ligne : les créneaux proposés respectent le délai minimum du restaurant, sinon la

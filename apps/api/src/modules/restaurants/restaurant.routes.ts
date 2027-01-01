@@ -114,6 +114,7 @@ import {
   ClerkMembershipVerificationError,
 } from './clerk-membership.service';
 import { ROLE_METADATA_KEY } from './team.service';
+import { isBookingClosed, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
 
 type RestaurantWithIncludes = Prisma.RestaurantGetPayload<{
   include: { personality: true; exposureSettings: true; images: true };
@@ -1154,6 +1155,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
             closures: true,
             phoneNumber: true,
             phoneE164: true,
+            account: SUBSCRIPTION_ACCESS_SELECT,
           },
         });
         const {
@@ -1161,13 +1163,16 @@ export async function restaurantRoutes(app: FastifyInstance) {
           agenticOptIn: _agenticOptIn,
           exposureSettings: _exposureSettings,
           phoneE164: _phoneE164,
+          account: _account,
           ...publicRestaurant
         } = restaurant;
         return reply.send({
           ...publicRestaurant,
           ...publicBookingLimits(restaurant),
           closures: publicClosures(restaurant.closures),
-          bookingEnabled: isPublicConnectPage(restaurant),
+          bookingEnabled:
+            isPublicConnectPage(restaurant) &&
+            !isBookingClosed(restaurant, (req.query as { testBooking?: unknown }).testBooking),
           whatsappReminderOptInEnabled: process.env.WHATSAPP_CONSENT_ENABLED === 'true',
         });
       } catch (err) {
@@ -1208,6 +1213,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
           coverImageUrl: true,
           formattedAddress: true,
           giftCardEnabled: true,
+          account: SUBSCRIPTION_ACCESS_SELECT,
           floorPlans: {
             where: { isDefault: true, isActive: true },
             select: {
@@ -1230,6 +1236,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
           agenticOptIn: _agenticOptIn,
           exposureSettings: _exposureSettings,
           phoneE164: _phoneE164,
+          account: _account,
           ...publicRestaurant
         } = restaurant;
         return reply.send({
@@ -1237,7 +1244,9 @@ export async function restaurantRoutes(app: FastifyInstance) {
           ...publicBookingLimits(restaurant),
           closures: publicClosures(restaurant.closures),
           slug: canonicalDemoSlug(restaurant.slug ?? slug),
-          bookingEnabled: isPublicConnectPage(restaurant),
+          bookingEnabled:
+            isPublicConnectPage(restaurant) &&
+            !isBookingClosed(restaurant, (req.query as { testBooking?: unknown }).testBooking),
           sections: defaultFloorPlan?.sections ?? [],
           whatsappReminderOptInEnabled: process.env.WHATSAPP_CONSENT_ENABLED === 'true',
         });

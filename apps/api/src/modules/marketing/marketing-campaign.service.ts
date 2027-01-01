@@ -49,7 +49,6 @@ import { normalizeCustomerEmail } from '../customers/customer-crm.service';
 import {
   assertReplyAddressReady,
   REPLY_ADDRESS_UNVERIFIED,
-  REPLY_ADDRESS_USAGE_SOURCE,
   verifiedReplyAddress,
 } from './reply-address';
 

@@ -31,7 +31,9 @@ const INTERNAL_KEY_PATTERNS = [
 const EMAIL_REGEX = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
 const PHONE_REGEX = /(\+?\d[\d\s\-().*]{8,}\d)/g;
 const LONG_HEX_REGEX = /\b[a-f0-9]{32,}\b/gi;
-const UUID_REGEX = /\b[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\b/gi;
+// UUID et identifiants d'organisation Clerk (`org_…`) : des identifiants, pas des numéros.
+const UUID_REGEX =
+  /\b(?:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|org_[a-z0-9]{1,64})\b/gi;
 const ISO_DATE_REGEX = /\b(?:19|20)\d{2}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z?)?\b/g;
 
 export function redactValue(key: string, value: unknown): unknown {

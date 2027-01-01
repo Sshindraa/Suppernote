@@ -6,7 +6,10 @@
  */
 
 import { z } from 'zod';
+import { RESTAURANT_ID_PATTERN } from '../../../../shared/restaurant-id';
 import { MCP_DATE_TIME_PATTERN } from './date-time';
+
+const RestaurantIdSchema = z.string().regex(RESTAURANT_ID_PATTERN);
 
 const McpDateTimeSchema = z
   .string()
@@ -53,14 +56,14 @@ export type SearchRestaurantsInput = z.infer<typeof SearchRestaurantsInputSchema
 // ─── get_restaurant_details ─────────────────────────────────────
 
 export const GetRestaurantDetailsInputSchema = z.object({
-  restaurantId: z.string().guid(),
+  restaurantId: RestaurantIdSchema,
 });
 export type GetRestaurantDetailsInput = z.infer<typeof GetRestaurantDetailsInputSchema>;
 
 // ─── check_availability ─────────────────────────────────────────
 
 export const CheckAvailabilityInputSchema = z.object({
-  restaurantId: z.string().guid(),
+  restaurantId: RestaurantIdSchema,
   partySize: z.number().int().min(1).max(50),
   slotStart: McpDateTimeSchema,
   slotEnd: McpDateTimeSchema.optional().describe(
@@ -72,7 +75,7 @@ export type CheckAvailabilityInput = z.infer<typeof CheckAvailabilityInputSchema
 
 // Quotes and holds affect a requested time range, so they require an explicit end.
 const ExplicitReservationSlotInputSchema = z.object({
-  restaurantId: z.string().guid(),
+  restaurantId: RestaurantIdSchema,
   partySize: z.number().int().min(1).max(50),
   slotStart: McpDateTimeSchema,
   slotEnd: McpDateTimeSchema,
@@ -84,7 +87,7 @@ export const CreateHoldInputSchema = ExplicitReservationSlotInputSchema;
 // ─── create_reservation ──────────────────────────────────────────
 
 export const CreateReservationInputSchema = z.object({
-  restaurantId: z.string().guid(),
+  restaurantId: RestaurantIdSchema,
   partySize: z.number().int().min(1).max(50),
   startsAt: McpDateTimeSchema,
   endsAt: McpDateTimeSchema,
@@ -152,7 +155,7 @@ export const GetReservationStatusInputSchema = z.object({
 export type GetReservationStatusInput = z.infer<typeof GetReservationStatusInputSchema>;
 
 export const JoinWaitingListInputSchema = z.object({
-  restaurantId: z.string().guid(),
+  restaurantId: RestaurantIdSchema,
   partySize: z.number().int().min(1).max(50),
   slotStart: McpDateTimeSchema,
   slotEnd: McpDateTimeSchema,
@@ -178,7 +181,7 @@ export const JoinWaitingListInputSchema = z.object({
 });
 
 export const CancelWaitingListInputSchema = z.object({
-  restaurantId: z.string().guid(),
+  restaurantId: RestaurantIdSchema,
   entryId: z.string().guid(),
   actionToken: z.string().min(20).max(100),
 });
@@ -191,7 +194,7 @@ const NullableOutputStringSchema = z.string().nullable();
 
 const RestaurantSummaryOutputSchema = z
   .object({
-    id: OutputUuidSchema,
+    id: RestaurantIdSchema,
     name: z.string(),
     slug: NullableOutputStringSchema,
     formattedAddress: NullableOutputStringSchema,
@@ -223,7 +226,7 @@ export const SearchRestaurantsOutputSchema = z
       ),
     requestedRestaurant: z
       .object({
-        id: OutputUuidSchema.optional().describe(
+        id: RestaurantIdSchema.optional().describe(
           'Internal ID. Never show or ask the person for it.',
         ),
         name: z.string(),
@@ -252,7 +255,7 @@ export const AnswerAvailabilityOutputSchema = z
 
 export const GetRestaurantDetailsOutputSchema = z
   .object({
-    id: OutputUuidSchema,
+    id: RestaurantIdSchema,
     name: z.string(),
     slug: NullableOutputStringSchema,
     formattedAddress: NullableOutputStringSchema,

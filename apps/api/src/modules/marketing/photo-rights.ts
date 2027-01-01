@@ -111,7 +111,8 @@ export async function chooseCampaignPhoto(args: {
     where: {
       id: args.campaignId,
       restaurantId: args.restaurantId,
-      status: { in: ['DRAFT', 'READY', 'SCHEDULED'] },
+      // Programmer et envoyer partent d'un brouillon : une annonce déjà programmée ne change pas ici.
+      status: { in: ['DRAFT', 'READY'] },
     },
     select: { visual: { select: { photoDataUrl: true, house: true } } },
   });

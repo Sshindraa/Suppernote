@@ -57,6 +57,15 @@ bash scripts/deploy.sh --env prod --confirm-production rollback --with-db-rollba
 > Sans `--with-db-rollback`, un rollback applicatif ne restaure pas la base de données.
 > Planifier le rollback DB séparément si des migrations ont été appliquées.
 
+## Abonnés sans téléphone
+
+La migration `20270101220000_customer_phone_optional` permet une fiche `customers` sans numéro (un
+abonné aux nouvelles). Dès qu'il en existe une, ne pas revenir à une release antérieure à celle qui
+a apporté cette migration : elle ne sait pas lire ces fiches (clients, envois). La release qui
+l'apporte et les suivantes les lisent, on peut donc toujours revenir d'une version à l'autre parmi
+elles. Aucune ligne n'est perdue : redéployer en avant répare. Ne pas utiliser
+`--with-db-rollback` pour cela, la restauration effacerait les inscriptions récentes.
+
 ## Cache des visites CRM
 
 La migration `20261105020000_customer_visit_cache_revision` ajoute une table, une séquence et un déclencheur sur les réservations. Un rollback des seuls artefacts laisse ce déclencheur actif ; une ancienne API fonctionne avec lui. Avant toute suppression de la table lors d’un rollback de schéma planifié, retirer d’abord le déclencheur `reservation_visit_cache_revision`, puis sa fonction : sinon les écritures de réservations échoueront. Les clés Redis expirent au plus tard après cinq minutes ; changer leur préfixe de version si le format ou les règles de calcul du cache changent.

@@ -365,7 +365,7 @@ describe.skipIf(!url)('marketing opt-out on PostgreSQL', () => {
       (await db.marketingCampaign.findUniqueOrThrow({ where: { id: campaign.id } })).failedCount,
     ).toBe(1);
     await new ErasureService(db).eraseSubject({
-      subject: customer.phone,
+      subject: customer.phone!,
       reason: 'TEST',
       actor: 'test',
     });
@@ -440,7 +440,7 @@ describe.skipIf(!url)('marketing opt-out on PostgreSQL', () => {
     const verificationJti = randomUUID();
     const erase = () =>
       new ErasureService(db).eraseSubject({
-        subject: customer.phone,
+        subject: customer.phone!,
         reason: 'TEST',
         actor: 'test',
         verificationJti,

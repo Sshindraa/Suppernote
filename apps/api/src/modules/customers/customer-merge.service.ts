@@ -13,6 +13,7 @@ import {
   normalizeCustomerEmail,
   normalizeCustomerPhone,
 } from './customer-crm.service';
+import { hasPhone } from './has-phone';
 
 const MAX_SOURCE_CUSTOMERS = 5;
 const MAX_DUPLICATE_SCAN = 10_000;
@@ -104,7 +105,9 @@ const mergeCustomerSelect = {
   tagAssignments: { include: { tag: true } },
 } satisfies Prisma.CustomerSelect;
 
-type MergeCustomerRow = Prisma.CustomerGetPayload<{ select: typeof mergeCustomerSelect }>;
+type MergeCustomerRow = Prisma.CustomerGetPayload<{ select: typeof mergeCustomerSelect }> & {
+  phone: string;
+};
 
 type MergeReservation = { id: string; customerId: string | null };
 type MergeGiftCard = { id: string; customerId: string | null };
@@ -482,7 +485,8 @@ async function loadMergeContext(
 ): Promise<MergeContext> {
   const where = { restaurantId, customerId: { in: customerIds } };
   const customers = await client.customer.findMany({
-    where: { restaurantId, id: { in: customerIds } },
+    // Une fiche d'abonné, sans numéro, ne se fusionne pas.
+    where: { restaurantId, id: { in: customerIds }, phone: { not: null } },
     select: mergeCustomerSelect,
   });
   const [
@@ -579,7 +583,7 @@ async function loadMergeContext(
   ]);
 
   return {
-    customers: toArray(customers),
+    customers: toArray(customers).filter(hasPhone),
     reservations: toArray(reservations) as MergeReservation[],
     giftCards: toArray(giftCards) as MergeGiftCard[],
     consents: toArray(consents) as MergeConsent[],
@@ -1627,7 +1631,13 @@ export async function listCustomerDuplicates(args: {
   cursor?: string;
 }): Promise<{ data: DuplicateCandidate[]; nextCursor: string | null }> {
   const customers = await db.customer.findMany({
-    where: { restaurantId: args.restaurantId, archivedAt: null, mergedIntoId: null },
+    // Jamais de doublon proposé sur la seule adresse d'un abonné.
+    where: {
+      restaurantId: args.restaurantId,
+      archivedAt: null,
+      mergedIntoId: null,
+      phone: { not: null },
+    },
     orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     take: MAX_DUPLICATE_SCAN,
     select: {
@@ -1641,7 +1651,7 @@ export async function listCustomerDuplicates(args: {
     },
   });
   const minScore = Math.min(Math.max(args.minScore ?? 60, 0), 100);
-  const all = buildDuplicateCandidates(toArray(customers)).filter(
+  const all = buildDuplicateCandidates(toArray(customers).filter(hasPhone)).filter(
     (candidate) => candidate.score >= minScore,
   );
   const start = args.cursor
@@ -1742,7 +1752,7 @@ export async function mergeCustomerProfiles(args: {
           select: { phone: true },
         });
         await Promise.all(
-          customers.flatMap((customer) => {
+          customers.filter(hasPhone).flatMap((customer) => {
             const normalized = normalizeCustomerPhone(customer.phone);
             return [
               redisCache.del(`customer:${args.restaurantId}:${normalized ?? customer.phone}`),

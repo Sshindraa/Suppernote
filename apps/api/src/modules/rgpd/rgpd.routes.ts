@@ -106,11 +106,11 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
     const { id } = req.params as { id: string };
     try {
       const customer = await db.customer.findFirst({
-        where: { id, restaurantId, archivedAt: null },
+        where: { id, restaurantId, archivedAt: null, phone: { not: null } },
         select: { phone: true },
       });
       if (!customer) return reply.status(404).send({ code: 'SUBJECT_NOT_FOUND' });
-      const subject = customer.phone;
+      const subject = customer.phone!;
       const intent = `crm-export:${restaurantId}:${id}` as const;
       if (!code) {
         return reply.send(

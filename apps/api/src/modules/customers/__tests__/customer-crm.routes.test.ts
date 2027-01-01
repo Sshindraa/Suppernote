@@ -265,7 +265,12 @@ describe('customer CRM routes', () => {
     });
     expect(db.customer.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'customer-1', restaurantId: 'test-rest-1', archivedAt: null },
+        where: {
+          id: 'customer-1',
+          restaurantId: 'test-rest-1',
+          archivedAt: null,
+          phone: { not: null },
+        },
       }),
     );
   });
@@ -666,7 +671,12 @@ describe('customer CRM routes', () => {
     });
     expect(db.customer.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: 'test-rest-1', archivedAt: null, mergedIntoId: null },
+        where: {
+          restaurantId: 'test-rest-1',
+          archivedAt: null,
+          mergedIntoId: null,
+          phone: { not: null },
+        },
         take: 10_000,
       }),
     );

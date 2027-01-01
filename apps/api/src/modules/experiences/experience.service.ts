@@ -433,7 +433,7 @@ function serializeReservation(row: ReservationRow): ExperienceReservationView {
     customerName: row.customerName ?? row.customer?.name ?? null,
     phoneLast4: row.customerPhone
       ? maskPhone(row.customerPhone)
-      : row.customer
+      : row.customer?.phone
         ? maskPhone(row.customer.phone)
         : null,
     cancelledAt: row.cancelledAt,

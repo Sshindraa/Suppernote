@@ -327,7 +327,7 @@ describe.skipIf(!run)('Règles d’éligibilité au départ, sur PostgreSQL', ()
       data: {
         restaurantId,
         customerName: 'Fictif',
-        customerPhone: `0${phone.slice(3)}`.replace(/(\d\d)/g, '$1 ').trim(),
+        customerPhone: `0${phone!.slice(3)}`.replace(/(\d\d)/g, '$1 ').trim(),
         partySize: 2,
         reservedAt: thursday.targetServiceStart,
         startsAt: thursday.targetServiceStart,
@@ -358,7 +358,7 @@ describe.skipIf(!run)('Règles d’éligibilité au départ, sur PostgreSQL', ()
             restaurantId,
             ...(identity === 'fiche'
               ? { customerId: person.id }
-              : { customerPhone: `0${phone.slice(3)}`.replace(/(\d\d)(?=\d)/g, '$1.') }),
+              : { customerPhone: `0${phone!.slice(3)}`.replace(/(\d\d)(?=\d)/g, '$1.') }),
             customerName: 'Fictif',
             partySize: 2,
             reservedAt: day,

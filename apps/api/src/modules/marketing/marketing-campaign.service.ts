@@ -358,7 +358,7 @@ export async function buildAudience(args: {
     id: string;
     name: string | null;
     isVip: boolean;
-    phone: string;
+    phone: string | null;
     emailNormalized: string | null;
   }>;
 

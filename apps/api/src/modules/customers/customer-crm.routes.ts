@@ -260,7 +260,7 @@ export function projectionRepairErrorResponse(
 
 async function findActiveCustomer(id: string, restaurantId: string): Promise<boolean> {
   const customer = await db.customer.findFirst({
-    where: { id, restaurantId, archivedAt: null },
+    where: { id, restaurantId, archivedAt: null, phone: { not: null } },
     select: { id: true },
   });
   return Boolean(customer);
@@ -481,6 +481,7 @@ export async function customerCrmRoutes(app: FastifyInstance) {
       restaurantId,
       archivedAt: null,
       mergedIntoId: null,
+      phone: { not: null },
       ...(query.isVip === undefined ? {} : { isVip: query.isVip }),
       ...(query.search ? { OR: buildCustomerSearchFilter(query.search) } : {}),
     };
@@ -550,7 +551,7 @@ export async function customerCrmRoutes(app: FastifyInstance) {
   app.get('/crm/customers/:id', { preHandler: requireCrmBasic }, async (request, reply) => {
     const { id } = CustomerIdParamsSchema.parse(request.params);
     const customer = await db.customer.findFirst({
-      where: { id, restaurantId: request.restaurantId, archivedAt: null },
+      where: { id, restaurantId: request.restaurantId, archivedAt: null, phone: { not: null } },
       include: {
         restaurant: { select: { crmSensitiveNoteRoles: true, timezone: true } },
         reservations: {
@@ -687,7 +688,7 @@ export async function customerCrmRoutes(app: FastifyInstance) {
       const { id } = CustomerIdParamsSchema.parse(request.params);
       const query = TimelineQuerySchema.parse(request.query);
       const customer = await db.customer.findFirst({
-        where: { id, restaurantId: request.restaurantId, archivedAt: null },
+        where: { id, restaurantId: request.restaurantId, archivedAt: null, phone: { not: null } },
         select: { id: true, restaurant: { select: { crmSensitiveNoteRoles: true } } },
       });
       if (!customer) {

@@ -958,7 +958,8 @@ model ReservationCheckMatch {
 model Customer {
   id                            String                        @id @default(uuid())
   restaurantId                  String                        @map("restaurant_id")
-  phone                         String
+  /// Vide uniquement pour un abonné aux nouvelles (adresse seule).
+  phone                         String?
   emailNormalized               String?                       @map("email_normalized")
   feedbackEmailOptOutAt         DateTime?                     @map("feedback_email_opt_out_at")
   feedbackEmailRequestedAt      DateTime?                     @map("feedback_email_requested_at")

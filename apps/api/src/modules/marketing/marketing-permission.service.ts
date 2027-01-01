@@ -17,6 +17,7 @@ import {
   appendCustomerTimelineEvent,
   buildCustomerTimelineDedupeKey,
 } from '../customers/customer-crm.service';
+import { hasPhone } from '../customers/has-phone';
 
 export const MARKETING_CHANNELS = ['SMS', 'EMAIL', 'WHATSAPP'] as const;
 export type MarketingChannelCode = (typeof MARKETING_CHANNELS)[number];
@@ -370,10 +371,12 @@ export async function listMarketingPermissions(args: {
  */
 export async function loadLegacyMarketingOptIns(args: {
   restaurantId: string;
-  customers: Array<{ id: string; phone: string }>;
+  customers: Array<{ id: string; phone: string | null }>;
 }): Promise<Set<string>> {
-  if (args.customers.length === 0) return new Set();
-  const subjectHashes = args.customers.map((customer) =>
+  // L'accord historique est lié au numéro : un abonné sans numéro n'en a pas.
+  const customers = args.customers.filter(hasPhone);
+  if (customers.length === 0) return new Set();
+  const subjectHashes = customers.map((customer) =>
     createHash('sha256').update(customer.phone.toLowerCase().trim()).digest('hex'),
   );
   const consents = await db.customerConsent.findMany({
@@ -386,7 +389,7 @@ export async function loadLegacyMarketingOptIns(args: {
   });
   const allowedHashes = new Set(consents.map((consent) => consent.subjectHash));
   return new Set(
-    args.customers
+    customers
       .filter((customer) => {
         const hash = createHash('sha256').update(customer.phone.toLowerCase().trim()).digest('hex');
         return allowedHashes.has(hash);

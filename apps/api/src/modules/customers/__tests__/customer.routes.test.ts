@@ -199,13 +199,23 @@ describe('customer.routes', () => {
 
       expect(res.statusCode).toBe(200);
       expect(db.customer.findMany).toHaveBeenCalledWith({
-        where: { restaurantId: 'test-rest-1', archivedAt: null, mergedIntoId: null },
+        where: {
+          restaurantId: 'test-rest-1',
+          archivedAt: null,
+          mergedIntoId: null,
+          phone: { not: null },
+        },
         orderBy: [{ lastSeenAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
         take: 10,
         skip: 0,
       });
       expect(db.customer.count).toHaveBeenCalledWith({
-        where: { restaurantId: 'test-rest-1', archivedAt: null, mergedIntoId: null },
+        where: {
+          restaurantId: 'test-rest-1',
+          archivedAt: null,
+          mergedIntoId: null,
+          phone: { not: null },
+        },
       });
       const body = res.json();
       expect(body.total).toBe(2);
@@ -872,7 +882,11 @@ describe('customer.routes', () => {
 
       expect(res.statusCode).toBe(200);
       expect(db.customer.update).toHaveBeenCalledWith({
-        where: { id: '00000000-0000-0000-0000-000000000001', restaurantId: 'test-rest-1' },
+        where: {
+          id: '00000000-0000-0000-0000-000000000001',
+          restaurantId: 'test-rest-1',
+          phone: { not: null },
+        },
         data: { name: 'Alice Updated' },
       });
       expect(redisCache.del).toHaveBeenCalledWith(expect.stringContaining('customer:test-rest-1:'));
@@ -931,7 +945,11 @@ describe('customer.routes', () => {
 
       expect(res.statusCode).toBe(200);
       expect(db.customer.update).toHaveBeenCalledWith({
-        where: { id: '00000000-0000-0000-0000-000000000001', restaurantId: 'test-rest-1' },
+        where: {
+          id: '00000000-0000-0000-0000-000000000001',
+          restaurantId: 'test-rest-1',
+          phone: { not: null },
+        },
         data: { isVip: true },
       });
       expect(redisCache.del).toHaveBeenCalledWith(expect.stringContaining('customer:test-rest-1:'));
@@ -978,7 +996,12 @@ describe('customer.routes', () => {
       expect(owner.json().data.csv).toContain('Alice;+33612345678');
       expect(db.customer.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { restaurantId: 'test-rest-1', archivedAt: null, mergedIntoId: null },
+          where: {
+            restaurantId: 'test-rest-1',
+            archivedAt: null,
+            mergedIntoId: null,
+            phone: { not: null },
+          },
         }),
       );
     });

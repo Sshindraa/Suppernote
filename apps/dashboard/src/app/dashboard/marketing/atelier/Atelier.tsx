@@ -5,6 +5,7 @@
  * autres gardent l'ancienne page. Une annonce en grand avec sa question, et le programme. La
  * disposition précédente (`version="v1"`) reste là pour comparer : liste à gauche, création à droite.
  */
+import { replaceDishPrice } from '@suppernote/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -43,11 +44,9 @@ import {
   forecastOf,
   engagementOf,
   nextDecision,
-  priceChanges,
   questionFor,
   unverifiedOf,
   reachOf,
-  replacePrice,
   signal,
   when,
   type Campaign,
@@ -708,14 +707,13 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
     }
 
     if (question?.kind === 'prix') {
-      const { dish, current: to, written, decision } = question;
+      const { dish, current: to, written, decision, changes } = question;
       const from = written[0]!;
-      const changes = written.length === 1 ? priceChanges(campaign, from, to) : null;
       if (!changes) {
         return {
           ...view,
           heading: 'Un montant à vérifier',
-          text: `Votre carte indique ${to} €. Le message cite ${written.join(' et ')} €.`,
+          text: `Votre carte indique ${to} €. L’annonce cite ${written.join(' et ')} €.`,
           primary: edit('Ouvrir le message'),
           menu: [abandon],
         };
@@ -727,7 +725,7 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
           other?.kind === 'prix' &&
           other.dish === dish &&
           other.written.join() === written.join() &&
-          priceChanges(c, from, to)
+          !!other.changes
         );
       });
       const correct = (rows: Campaign[]) =>
@@ -935,7 +933,8 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
     const question = questions.get(campaign.id);
     let html = preview?.render.html;
     if (html && step === 'prix' && question?.kind === 'prix') {
-      html = replacePrice(html, question.written[0]!, question.current);
+      const { written, current, dish } = question;
+      html = replaceDishPrice(html, written[0]!, current, dish).text;
     }
     const another = decisions.some((ids) => !ids.includes(campaign.id));
     const sample = preview?.audience.sampleCustomer?.split(' ')[0] ?? null;

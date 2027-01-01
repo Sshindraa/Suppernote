@@ -14,7 +14,13 @@ export type Finding = {
   /** Ce qui ferait tomber ce constat. */
   obsoleteWhen: string;
   /** `PRIX_DIFFERENT` : les montants écrits et celui de la carte en ligne. */
-  price?: { dish: string; current: string; written: string[] };
+  price?: {
+    dish: string;
+    current: string;
+    written: string[];
+    /** Ce que la correction changerait ; `null` quand elle n'est pas sûre. */
+    changes?: Array<{ label: string; before: string; after: string }> | null;
+  };
   /** Présent quand « Garder » est possible. */
   decision?: DecisionRef;
 };

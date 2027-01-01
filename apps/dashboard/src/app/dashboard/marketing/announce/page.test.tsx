@@ -269,6 +269,88 @@ describe('annoncer un plat', () => {
     expect(screen.getByLabelText('Date du service')).toHaveValue('2027-01-09');
   });
 
+  it('deux plats du même nom : demande lequel, et transmet sa rubrique', async () => {
+    window.history.replaceState(null, '', '?plat=Saumon&date=2027-01-09&service=soir');
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    const menu = [
+      { name: 'Entrées', image: '', dishes: [dish('Saumon', '14')] },
+      { name: 'Plats', image: '', dishes: [dish('Saumon', '22')] },
+    ];
+    api.get.mockImplementation(async (path: string) =>
+      path.endsWith('connect/site') ? { published: { ...design, menu } } : answer(path),
+    );
+    render(<AnnounceDishPage />);
+    expect(await screen.findByText(/Plusieurs plats s’appellent « Saumon »/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Envoyer l’annonce' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Saumon.*22/ }));
+    const save = await screen.findByRole('button', { name: 'Enregistrer en brouillon' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await screen.findByText('Brouillon enregistré');
+    expect(calls('marketing/recipients/draft')[0][1].houseDraft).toMatchObject({
+      dish: 'Saumon',
+      category: 'Plats',
+      price: 22,
+    });
+  });
+
+  it('écart avec la carte à l’envoi : rien ne part sans que le gérant le maintienne', async () => {
+    const card = 'a'.repeat(64);
+    const fact =
+      'Le message annonce 15 €, votre carte en ligne indique 17 € pour « Joue de porc ».';
+    mockApi(async () => {
+      if (calls('marketing/campaigns/campaign-1/send').length === 1)
+        throw toApiError(409, { error: 'CARD_CHECK', message: fact, card });
+      return { data: {} };
+    });
+    render(<AnnounceDishPage />);
+    await confirmSend();
+    expect(await screen.findByText(fact)).toBeInTheDocument();
+    expect(screen.queryByText('Envoi lancé')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Maintenir et envoyer' }));
+    expect(await screen.findByText('Envoi lancé')).toBeInTheDocument();
+    expect(calls('marketing/campaigns/campaign-1/send').map(([, body]) => body)).toEqual([
+      undefined,
+      { keepCard: card },
+    ]);
+  });
+
+  it('prix changé pendant la saisie : relit la carte et garde le texte', async () => {
+    mockApi();
+    let price = '17';
+    const get = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path.endsWith('connect/site')
+        ? {
+            published: {
+              ...design,
+              menu: [{ name: 'Plats', image: '', dishes: [dish('Joue de porc', price)] }],
+            },
+          }
+        : get(path),
+    );
+    const post = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string, body: unknown) => {
+      if (path === 'marketing/recipients/draft') {
+        price = '19';
+        throw toApiError(409, { error: 'CARD_CHANGED', message: 'Votre carte a changé.' });
+      }
+      return post(path, body);
+    });
+    render(<AnnounceDishPage />);
+    await pickDish();
+    const message = document.querySelector('textarea')!;
+    fireEvent.change(message, { target: { value: 'Joue de porc à 17 €, comme chez nous.' } });
+    const save = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    expect(await screen.findByText(/Vérifiez le montant dans le message/)).toHaveTextContent(
+      'Votre carte indique maintenant 19',
+    );
+    expect(message).toHaveValue('Joue de porc à 17 €, comme chez nous.');
+  });
+
   it('envoie l’annonce du plat choisi, liée à son service', async () => {
     mockApi();
     render(<AnnounceDishPage />);

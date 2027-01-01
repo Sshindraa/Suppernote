@@ -306,7 +306,7 @@ describe('nouvelle page Marketing', () => {
     expect(screen.getByText(/Le prix de ce plat a changé/)).toHaveTextContent('9');
     fireEvent.click(screen.getByRole('button', { name: 'Relire l’annonce' }));
     expect(push).toHaveBeenLastCalledWith(
-      '/dashboard/marketing/announce?plat=Tarte+aux+poires&date=2027-01-09&service=midi',
+      '/dashboard/marketing/announce?plat=Tarte+aux+poires&rubrique=Plats&date=2027-01-09&service=midi',
     );
     // Le service est seulement vérifié : aucun brouillon n'est créé.
     expect(api.post.mock.calls.map(([path]) => path)).not.toContain('marketing/recipients/draft');
@@ -472,7 +472,12 @@ describe('nouvelle page Marketing', () => {
 
 describe('« Garder », enregistré par le serveur', () => {
   const decision = { kind: 'PRIX', subject: 'parmentier', circumstances: 'a'.repeat(64) };
-  const price = { dish: 'Parmentier', current: '19', written: ['18'] };
+  const change = {
+    label: 'Message',
+    before: 'Le parmentier à 18 €.',
+    after: 'Le parmentier à 19 €.',
+  };
+  const price = { dish: 'Parmentier', current: '19', written: ['18'], changes: [change] };
   const label = '18 € gardé, la carte indique 19 €.';
 
   const draft = (more: object) => ({

@@ -57,6 +57,8 @@ export type HouseSnapshot = {
     direction: DirectionId;
     taste?: Preferences;
     photoId?: string;
+    /** Le plat de la carte tel qu'il a été annoncé. Écrit par le serveur. */
+    dish?: { name: string; category: string; price?: string };
   };
   /** Relecture du message par son auteur. Écrite par le serveur, jamais reçue du navigateur. */
   review?: { by: string; at: string; message: string };
@@ -252,6 +254,7 @@ export function parseHouseSnapshot(input: unknown): HouseSnapshot {
         },
         {
           photoId: text(80),
+          dish: shape({ name: text(120), category: text(120) }, { price: text(20) }),
           taste: shape(
             {},
             {

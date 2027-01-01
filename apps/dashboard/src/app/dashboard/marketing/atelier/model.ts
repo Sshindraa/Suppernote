@@ -34,6 +34,8 @@ export type Question =
       dish: string;
       written: string[];
       current: string;
+      /** Avant et après, calculés par le serveur ; `null` : pas de correction sûre. */
+      changes?: Array<{ label: string; before: string; after: string }> | null;
       decision?: DecisionRef;
     }
   | { kind: 'public'; conflict: Conflict }
@@ -51,6 +53,9 @@ const BLOCKERS: Record<string, string> = {
   CAMPAIGN_OUTSIDE_HOURS: 'Heure à changer',
   LIEN_HORS_LIGNE: 'Réservation en ligne coupée',
   PLAT_RETIRE: 'Plat retiré de la carte',
+  PLAT_AMBIGU: 'Deux plats de ce nom',
+  PLAT_INCERTAIN: 'Plat à vérifier',
+  PRIX_RETIRE: 'Prix retiré de la carte',
   PLUS_PERSONNE: 'Aucun destinataire prévu',
 };
 
@@ -87,7 +92,9 @@ export function questionFor(
     };
   }
   const blocker = engagement.findings.find(
-    (f) => (f.level === 'OBSTACLE' && f.code !== 'ENVOI_ARRETE') || f.code === 'PLAT_RETIRE',
+    // Un écart avec la carte sans montant à corriger bloque aussi : plat retiré ou à départager.
+    (f) =>
+      (f.level === 'OBSTACLE' && f.code !== 'ENVOI_ARRETE') || (f.level === 'A_RELIRE' && !f.price),
   );
   if (blocker) {
     return {
@@ -219,34 +226,4 @@ export function when(iso: string, style: 'court' | 'long' = 'court') {
   });
   const [hour, minute] = time.split(':');
   return `${day} à ${Number(hour)} h${minute === '00' ? '' : ` ${minute}`}`;
-}
-
-// Même règle que la route serveur, qui reste seule juge (`price-correction.ts`).
-const AMOUNT = /(\d{1,4}(?:[.,]\d{1,2})?)(?=\s*€)/g;
-const euros = (value: string) => Number(value.replace(',', '.'));
-
-export function replacePrice(text: string, from: string, to: string) {
-  return text.replace(AMOUNT, (amount) => (euros(amount) === euros(from) ? to : amount));
-}
-
-const readable = (text: string) =>
-  text
-    .replaceAll('{{customer.firstName}}', 'Prénom')
-    .replaceAll('{{restaurant.name}}', 'votre restaurant');
-
-/** Les phrases qui changeraient, avant et après. `null` : le montant ne se corrige pas à coup sûr. */
-export function priceChanges(campaign: Campaign, from: string, to: string) {
-  const fields: Array<[string, string]> = [
-    ['Objet', campaign.subject ?? ''],
-    ['Message', campaign.bodyTemplate],
-  ];
-  const amounts = fields.flatMap(([, text]) => text.match(AMOUNT) ?? []);
-  if (!amounts.length || amounts.some((amount) => euros(amount) !== euros(from))) return null;
-  if (fields.some(([, text]) => (text.match(AMOUNT) ?? []).length > 1)) return null;
-  return fields.flatMap(([label, text]) => {
-    const line = text.split('\n').find((l) => l.match(AMOUNT));
-    return line
-      ? [{ label, before: readable(line), after: readable(replacePrice(line, from, to)) }]
-      : [];
-  });
 }

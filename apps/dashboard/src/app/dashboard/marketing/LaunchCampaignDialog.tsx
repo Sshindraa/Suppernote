@@ -78,6 +78,11 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [needsAddress, setNeedsAddress] = useState(false);
+  // Écart avec la carte : le serveur le décrit, le gérant le corrige ou le maintient.
+  const [card, setCard] = useState<string | null>(null);
+
+  // Maintenir n'est proposé que tant que l'écart est affiché : changer de date l'efface.
+  const keeping = error ? card : null;
 
   async function launch() {
     const problem = mode === 'later' ? scheduleProblem(scheduledAt, timezone) : null;
@@ -88,18 +93,23 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
     setPending(true);
     setError('');
     const base = `marketing/campaigns/${campaign.id}`;
+    const keep = keeping ? { keepCard: keeping } : undefined;
     try {
       const launched =
         mode === 'now'
-          ? await post<{ data: T }>(`${base}/send`)
+          ? await (keep
+              ? post<{ data: T }>(`${base}/send`, keep)
+              : post<{ data: T }>(`${base}/send`))
           : await post<{ data: T }>(`${base}/schedule`, {
               scheduledAt: fromZonedInput(scheduledAt, timezone)!.toISOString(),
+              ...keep,
             });
       onLaunched(launched.data);
       toast.success(mode === 'now' ? 'Campagne en cours d’envoi.' : 'Campagne programmée.');
       onClose();
     } catch (err: unknown) {
       setNeedsAddress(err instanceof ApiError && err.code === 'REPLY_ADDRESS_UNVERIFIED');
+      setCard(err instanceof ApiError && err.code === 'CARD_CHECK' ? err.card : null);
       setError(getErrorMessage(err, 'La campagne n’est pas partie. Réessayez dans un instant.'));
     } finally {
       setPending(false);
@@ -188,7 +198,13 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
             disabled={pending || needsAddress}
             className="transition-all duration-200"
           >
-            {pending ? 'Un instant…' : mode === 'now' ? 'Envoyer' : 'Programmer'}
+            {pending
+              ? 'Un instant…'
+              : keeping
+                ? `Maintenir et ${mode === 'now' ? 'envoyer' : 'programmer'}`
+                : mode === 'now'
+                  ? 'Envoyer'
+                  : 'Programmer'}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -40,5 +40,6 @@ export * from './sentry-request-data';
 export * from './sentry-environment';
 
 export * from './connect-site';
+export * from './menu-dish';
 export * from './house-mail';
 export * from './stale-service';

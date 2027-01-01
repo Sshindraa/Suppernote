@@ -124,7 +124,9 @@ export function DishPhoto({
         </p>
       )}
       <p className="text-sm text-muted-foreground">
-        Choisissez une photo que vous avez le droit d’utiliser.
+        {photo && !shot
+          ? 'Photo reprise de votre carte. En l’envoyant, vous confirmez avoir le droit de l’utiliser.'
+          : 'Choisissez une photo que vous avez le droit d’utiliser.'}
       </p>
       {bad && (
         <p role="alert" className="text-sm text-destructive">

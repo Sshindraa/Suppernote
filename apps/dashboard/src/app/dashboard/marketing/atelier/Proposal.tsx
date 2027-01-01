@@ -25,6 +25,7 @@ import { parisToday } from '@/lib/paris-date';
 import { cn } from '@/lib/utils';
 import {
   announcementFacts,
+  pickDish,
   previewHtml,
   publishedDishes,
   readChoice,
@@ -158,12 +159,19 @@ function DishPiece({
   const proposed =
     dishes.find((item) => !announced.includes(item.name.slice(0, 120))) ?? dishes[0]!;
   const wanted = work?.dish || choice?.dish;
-  const found = dishes.find((item) => item.name.slice(0, 120) === wanted);
+  const found = pickDish(dishes, wanted, work?.dish ? work.category : choice?.category);
   const dish = wanted
     ? (found ?? { ...proposed, name: wanted, description: '', price: null, image: '' })
     : proposed;
   const choose = (patch: Partial<Choice>) => {
-    const next = { dish: dish.name.slice(0, 120), price: dish.price, date, meal, ...patch };
+    const next = {
+      dish: dish.name.slice(0, 120),
+      category: dish.category.slice(0, 120),
+      price: dish.price,
+      date,
+      meal,
+      ...patch,
+    };
     setChoice(next);
     if (owner) writeChoice(owner, next);
   };
@@ -196,7 +204,12 @@ function DishPiece({
       ? work.draft
         ? `?id=${encodeURIComponent(work.draft.id)}`
         : ''
-      : `?${new URLSearchParams({ plat: dish.name.slice(0, 120), date, service: meal })}`;
+      : `?${new URLSearchParams({
+          plat: dish.name.slice(0, 120),
+          ...(dish.category && { rubrique: dish.category.slice(0, 120) }),
+          date,
+          service: meal,
+        })}`;
     router.push(`/dashboard/marketing/announce${query}`);
   };
 
@@ -289,10 +302,18 @@ function DishPiece({
                 {dishes.map((item) => (
                   <DropdownMenuItem
                     key={item.key}
-                    onSelect={() => choose({ dish: item.name.slice(0, 120), price: item.price })}
+                    onSelect={() =>
+                      choose({
+                        dish: item.name.slice(0, 120),
+                        category: item.category.slice(0, 120),
+                        price: item.price,
+                      })
+                    }
                     className="min-h-11"
                   >
-                    {item.name}
+                    {dishes.some((other) => other.key !== item.key && other.name === item.name)
+                      ? `${item.name} (${item.category})`
+                      : item.name}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

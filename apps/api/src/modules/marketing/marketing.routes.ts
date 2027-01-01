@@ -24,6 +24,7 @@ import {
   readCampaignHouse,
   scheduleMarketingCampaign,
   startMarketingCampaign,
+  keepCardIssue,
   sendMarketingCampaignTest,
   testMarketingCampaign,
   unscheduleMarketingCampaign,
@@ -38,6 +39,7 @@ import {
   revokeReplyAddress,
 } from './reply-address.service';
 import { rescheduleMarketingCampaign } from './campaign-reschedule.service';
+import { CardCheckError } from './card-check';
 import { reviewHouseMail } from './house/house-mail-state';
 import { resumeStoppedCampaign, resumeVisual } from './campaign-resume.service';
 import {
@@ -250,9 +252,16 @@ const AutomationUpsertSchema = z.object({
   config: z.record(z.string(), z.unknown()),
 });
 const CampaignPrepareBodySchema = z.object({ expectedUpdatedAt: z.coerce.date().optional() });
+/** L'empreinte d'un écart avec la carte que le gérant maintient. */
+const keepCard = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/)
+  .optional();
 const CampaignScheduleBodySchema = z.object({
   scheduledAt: z.coerce.date(),
+  keepCard,
 });
+const CampaignSendBodySchema = z.object({ keepCard });
 const CampaignRescheduleBodySchema = z.object({
   scheduledAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
@@ -372,8 +381,13 @@ const RESCHEDULE_CONFLICT_MESSAGES: Record<string, string> = {
 function campaignConflict(
   error: unknown,
   messages: Record<string, string> = CAMPAIGN_CONFLICT_MESSAGES,
-): { error: string; message: string } | null {
+): { error: string; message: string; card?: string } | null {
   if (!(error instanceof Error)) return null;
+  // L'écart avec la carte se lit, se corrige, ou se maintient en renvoyant son empreinte.
+  if (error instanceof CardCheckError) {
+    const { fact, decision } = error.issue;
+    return { error: 'CARD_CHECK', message: fact, card: decision.circumstances };
+  }
   const message = messages[error.message];
   return message ? { error: error.message, message } : null;
 }
@@ -1018,6 +1032,14 @@ export async function marketingRoutes(app: FastifyInstance) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {
+        if (body.keepCard) {
+          await keepCardIssue({
+            restaurantId: request.restaurantId!,
+            campaignId: id,
+            circumstances: body.keepCard,
+            actor: request.userId ?? undefined,
+          });
+        }
         await reviewHouseMail({
           restaurantId: request.restaurantId!,
           campaignId: id,
@@ -1128,10 +1150,19 @@ export async function marketingRoutes(app: FastifyInstance) {
     { preHandler: requireMarketingCampaigns },
     async (request, reply) => {
       const { id } = CampaignIdParamsSchema.parse(request.params);
+      const body = CampaignSendBodySchema.parse(request.body ?? {});
       if (!marketingSendsOpen(request.restaurantId!)) {
         return reply.status(503).send({ error: 'MARKETING_SENDS_DISABLED' });
       }
       try {
+        if (body.keepCard) {
+          await keepCardIssue({
+            restaurantId: request.restaurantId!,
+            campaignId: id,
+            circumstances: body.keepCard,
+            actor: request.userId ?? undefined,
+          });
+        }
         await reviewHouseMail({
           restaurantId: request.restaurantId!,
           campaignId: id,

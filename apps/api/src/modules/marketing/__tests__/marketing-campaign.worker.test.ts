@@ -67,6 +67,8 @@ function makeDependencies() {
     campaignAudienceMember: {
       findMany: vi.fn().mockResolvedValue([{ id: 'audience-1', customerId: 'customer-1' }]),
     },
+    connectSite: { findUnique: vi.fn().mockResolvedValue(null) },
+    marketingStudioDecision: { findMany: vi.fn().mockResolvedValue([]) },
     usageEvent: { count: vi.fn().mockResolvedValue(0) },
     restaurantReplyAddress: {
       findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),

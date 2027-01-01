@@ -44,7 +44,7 @@ const input = {
   consents: { reservationProcessing: true },
 };
 
-// Les dates demandées sont fixes : l'horloge l'est aussi, pour tous les tests du fichier.
+// Les deux essais réservent le 31/12/2026 : sans date figée, ils échouent passé ce jour.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-13T10:00:00.000Z'));

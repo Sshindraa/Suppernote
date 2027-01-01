@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { MARKETING_CONSENT_EMAIL_VERSION } from '@suppernote/shared';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachBookingEmail } from '../../customers/booking-email';
@@ -8,6 +9,7 @@ import {
   processMarketingCampaignJob,
   type MarketingCampaignWorkerDependencies,
 } from '../marketing-campaign.worker';
+import { recordBookingMarketingConsent } from '../marketing-consent.service';
 import { withdrawMarketingPermission } from '../marketing-permission.service';
 import { subscribeToNews } from '../news-subscription.service';
 import { checkRecipientEligibility } from '../recipient-eligibility';
@@ -85,6 +87,7 @@ describe.skipIf(!run)('Abonné sans téléphone, sur PostgreSQL', () => {
   afterAll(async () => {
     const where = { restaurantId: { in: created } };
     await prisma.marketingCampaign.deleteMany({ where });
+    await prisma.reservation.deleteMany({ where });
     await prisma.marketingFrequencyWindow.deleteMany({ where });
     await prisma.customer.deleteMany({ where });
     await prisma.restaurant.deleteMany({ where: { id: { in: created } } });
@@ -211,6 +214,75 @@ describe.skipIf(!run)('Abonné sans téléphone, sur PostgreSQL', () => {
       data: { restaurantId, phone: '+33639960000' },
     });
     expect(await attachBookingEmail({ restaurantId, customerId: id, email: other })).toBe('OK');
+  });
+
+  it('un abonné qui réserve ensuite garde une seule adresse servie, sans rattachement', async () => {
+    const email = address();
+    const { customerId: subscriber } = await subscribe(email);
+
+    // La réservation en ligne crée la fiche au numéro, puis enregistre l'adresse et la case cochée.
+    const { id: booker } = await prisma.customer.create({
+      data: { restaurantId, phone: '+33639960001', name: 'Fictif' },
+    });
+    const startsAt = new Date(NOW.getTime() + 3 * DAY);
+    await prisma.reservation.create({
+      data: {
+        restaurantId,
+        customerId: booker,
+        customerName: 'Fictif',
+        customerEmail: email,
+        partySize: 2,
+        reservedAt: startsAt,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 2 * 3_600_000),
+      },
+    });
+    const consent = await recordBookingMarketingConsent({
+      restaurantId,
+      restaurantName: 'Maison fictive',
+      customerId: booker,
+      source: 'CONNECT',
+      consent: { email: true, version: MARKETING_CONSENT_EMAIL_VERSION },
+      email,
+    });
+    expect(consent.EMAIL).toBe('RECORDED');
+    expect((await listCustomerDuplicates({ restaurantId, minScore: 0 })).data).toEqual([]);
+
+    // Attendu ce jour-là : l'adresse n'est pas relancée, par aucune de ses deux fiches.
+    const expected = await checkRecipientEligibility({
+      restaurantId,
+      channel: 'EMAIL',
+      customerIds: [subscriber, booker],
+      sendAt: new Date(),
+      moment: 'DRAFT',
+      targetServiceStart: startsAt,
+    });
+    expect(expected.eligible).toEqual([]);
+
+    await send([subscriber, booker]);
+    expect(sent).toEqual([email]);
+    // Rien n'a été rattaché : les deux fiches existent toujours, chacune avec son accord.
+    expect(await prisma.customer.count({ where: { restaurantId, emailNormalized: email } })).toBe(
+      2,
+    );
+  });
+
+  it('deux campagnes lancées en même temps sur la même adresse n’envoient qu’un message', async () => {
+    const email = address();
+    const known = await client(email);
+    const { customerId } = await subscribe(email);
+
+    await Promise.all([send([known]), send([customerId])]);
+
+    expect(sent).toEqual([email]);
+  });
+
+  it('la base refuse une seconde fiche d’abonné active pour la même adresse', async () => {
+    const email = address();
+    await subscribe(email);
+    await expect(
+      prisma.customer.create({ data: { restaurantId, emailNormalized: email } }),
+    ).rejects.toMatchObject({ code: 'P2002' });
   });
 
   it('une adresse partagée reçoit un seul message sur sept jours, même depuis une fiche archivée', async () => {

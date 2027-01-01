@@ -10,6 +10,7 @@ import {
 } from './marketing-campaign.service';
 import { HOUSE_CHANGED, preferencesSchema } from './house/house.routes';
 import {
+  CardChangedError,
   HouseChangedError,
   HouseDraftError,
   composeFreeDraft,
@@ -67,6 +68,8 @@ const DraftSchema = SelectionSchema.extend({
     .object({
       fingerprint: z.string().max(64),
       dish: z.string().trim().min(1).max(200),
+      /** La rubrique du plat choisi : départage les homonymes. */
+      category: z.string().max(120).optional(),
       description: z.string().max(1_000).optional(),
       date: z.iso.date(),
       meal: z.enum(['midi', 'soir']),
@@ -130,6 +133,9 @@ async function dressedFree<T extends z.infer<typeof DraftSchema>>(restaurantId: 
 }
 
 function houseProblem(error: unknown) {
+  if (error instanceof CardChangedError) {
+    return { status: 409, body: { error: 'CARD_CHANGED', message: error.fact } } as const;
+  }
   if (error instanceof HouseChangedError) return { status: 409, body: HOUSE_CHANGED } as const;
   if (error instanceof HouseDraftError) {
     const message = 'Vérifiez le plat, la date et le prix annoncés.';

@@ -10,20 +10,14 @@ import { MarketingCampaignStatus as Status } from '@prisma/client';
 import { db } from '../../shared/db/client';
 import { HOLDOUT_INCLUSION_REASON, hashActor } from '../marketing/marketing-campaign.service';
 import { PILOT_GAP_HOURS } from '../marketing-arbiter/pressure';
-import { menuFindings, plain } from './checks';
-import type { DecisionKind, DecisionRef, Finding } from './types';
+import { menuFindings, priceRef } from '../marketing/card-check';
+import type { DecisionKind, DecisionRef } from './types';
+
+export { priceRef };
 
 export class DecisionOutdated extends Error {}
 
 const mark = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const cents = (price: string) => Math.round(Number(price.replace(',', '.')) * 100);
-
-/** Le plat, son prix en carte et les montants écrits. Reformuler le message ne change rien. */
-export function priceRef(price: NonNullable<Finding['price']>): DecisionRef {
-  const written = [...new Set(price.written.map(cents))].sort((a, b) => a - b);
-  const subject = plain(price.dish);
-  return { kind: 'PRIX', subject, circumstances: mark([subject, cents(price.current), written]) };
-}
 
 export type Dated = {
   id: string;
@@ -57,13 +51,16 @@ export function datesRef(earlier: Dated, later: Dated): DecisionRef {
   };
 }
 
-async function currentPrice(restaurantId: string, campaignId: string) {
+/** L'écart avec la carte que le gérant a lu, s'il est toujours là. */
+async function currentCard(restaurantId: string, campaignId: string, circumstances: string) {
   const [campaign, connect] = await Promise.all([
     db.marketingCampaign.findFirst({
       where: {
         id: campaignId,
         restaurantId,
-        status: { in: [Status.DRAFT, Status.READY, Status.SCHEDULED, Status.PAUSED] },
+        status: {
+          in: [Status.DRAFT, Status.READY, Status.SCHEDULED, Status.PAUSED],
+        },
       },
       include: { visual: { select: { house: true } } },
     }),
@@ -73,11 +70,10 @@ async function currentPrice(restaurantId: string, campaignId: string) {
     }),
   ]);
   if (!campaign || !connect) return null;
-  const price = menuFindings(campaign, {
+  return menuFindings(campaign, {
     published: connect.published as ConnectDesign | null,
     history: (connect.history ?? []) as unknown as ConnectVersion[],
-  }).find((f) => f.price)?.price;
-  return price ? priceRef(price) : null;
+  }).find((f) => f.decision?.circumstances === circumstances)?.decision;
 }
 
 async function currentDates(restaurantId: string, campaignId: string, other: string, now: Date) {
@@ -113,7 +109,7 @@ export async function keepDecision(args: {
   const now = args.now ?? new Date();
   const current =
     decision.kind === 'PRIX'
-      ? await currentPrice(restaurantId, campaignId)
+      ? await currentCard(restaurantId, campaignId, decision.circumstances)
       : await currentDates(restaurantId, campaignId, decision.subject, now);
   if (current?.subject !== decision.subject || current.circumstances !== decision.circumstances) {
     throw new DecisionOutdated();

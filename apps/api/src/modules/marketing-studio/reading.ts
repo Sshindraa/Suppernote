@@ -21,7 +21,7 @@ import { PILOT_GAP_HOURS } from '../marketing-arbiter/pressure';
 import { arbitrate, type Planned } from './arbitration';
 import { checkCampaign, targetOf, type CheckedCampaign, type Site } from './checks';
 import { loadConsentRefusals } from './consent';
-import { datesRef, priceRef } from './decisions';
+import { datesRef } from './decisions';
 import type {
   Action,
   Conflict,
@@ -375,14 +375,16 @@ export async function readStudio(restaurantId: string, now = new Date()): Promis
         : { findings: [], deadline: null };
     const kept: NonNullable<Engagement['kept']> = [];
     const findings = checked.findings.flatMap((finding): Finding[] => {
-      if (!finding.price) return [finding];
-      const ref = priceRef(finding.price);
+      const ref = finding.decision;
+      if (!ref) return [finding];
       const choice = remembered(row.id, ref);
-      if (!choice) return [{ ...finding, decision: ref }];
+      if (!choice) return [finding];
       kept.push({
         kind: ref.kind,
         subject: ref.subject,
-        label: `${finding.price.written.join(' et ')} € gardé, la carte indique ${finding.price.current} €.`,
+        label: finding.price
+          ? `${finding.price.written.join(' et ')} € gardé, la carte indique ${finding.price.current} €.`
+          : `Maintenu : ${finding.fact}`,
         decidedAt: choice.decidedAt.toISOString(),
       });
       return [];

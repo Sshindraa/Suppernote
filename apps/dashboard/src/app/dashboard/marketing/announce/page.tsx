@@ -19,6 +19,7 @@ import {
   composeAnnouncement,
   hasMailVersion,
   houseMail,
+  priceAmounts,
   readConnectDesign,
   type ConnectDesign,
   type Preferences,
@@ -39,6 +40,8 @@ import { useServiceCheck } from '../campaigns/new/useServiceCheck';
 import {
   announcementFacts,
   dayLabel,
+  dishId,
+  pickDish,
   nextSendSlot,
   previewHtml,
   publishedDishes,
@@ -65,7 +68,7 @@ type Meta = { id: string; updatedAt: string };
 const editable = ({ status }: Saved) => status === 'DRAFT' || status === 'READY';
 
 /** Ce que la page Marketing transmet : le plat, et le service déjà choisi. */
-type Asked = { dish: string; date: string; meal: Meal };
+type Asked = { dish: string; category?: string; date: string; meal: Meal };
 
 /** La saisie mise de côté pour regarder l'autre version. */
 const asideKey = (orgId: string, id: string) => `${workKey(orgId)}.de-cote.${id}`;
@@ -169,7 +172,12 @@ function Announce() {
       setWork(kept);
       const [plat, date, meal] = ['plat', 'date', 'service'].map((key) => params.get(key) ?? '');
       if (!kept && plat && /^\d{4}-\d{2}-\d{2}$/.test(date!) && date! >= parisToday()) {
-        setAsked({ dish: plat, date: date!, meal: meal === 'midi' ? 'midi' : 'soir' });
+        setAsked({
+          dish: plat,
+          category: params.get('rubrique') ?? undefined,
+          date: date!,
+          meal: meal === 'midi' ? 'midi' : 'soir',
+        });
       }
       return;
     }
@@ -217,12 +225,25 @@ function Announce() {
   }, [readHouse, orgId, attempt]);
 
   const dishes = useMemo(() => publishedDishes(design), [design]);
+  /** La carte a changé pendant la saisie : la relire sans toucher au travail. */
+  const readCard = () =>
+    get<{ published: ConnectDesign | null }>(`restaurants/${orgId}/connect/site`)
+      .then((site) => setDesign(readConnectDesign(site.published)))
+      .catch(() => setFailed(true));
   const kept = work?.dish ?? draft?.house?.headline;
   // Le nom reçu par l'adresse de la page ne compte que s'il figure à la carte publiée.
-  const found = dishes.find((item) => item.name.slice(0, 120) === (kept ?? asked?.dish));
+  const name = kept ?? asked?.dish;
+  const savedDish = draft?.house?.source?.dish;
+  const category =
+    work?.category ??
+    (savedDish?.name === name ? savedDish?.category : undefined) ??
+    asked?.category;
+  const found = pickDish(dishes, name, category);
+  // Plusieurs plats de ce nom à des prix différents : au gérant de dire lequel.
+  const homonyms = !found && dishes.some((item) => item.name.slice(0, 120) === name);
   // Le plat d'un brouillon peut avoir quitté la carte : son texte et son titre restent.
   const removedDish: Dish | undefined =
-    kept && !found
+    kept && !found && !homonyms
       ? { key: 'saved', category: '', name: kept, description: '', price: null, image: '' }
       : undefined;
   const dish = dishes.find((item) => item.key === selected) ?? found ?? removedDish;
@@ -290,6 +311,9 @@ function Announce() {
           onHouseChanged={() => void readHouse().catch(() => setFailed(true))}
           dishes={dishes}
           dish={dish}
+          wanted={name}
+          homonyms={homonyms && !dish}
+          onCardChanged={() => void readCard()}
           saved={draft ?? undefined}
           work={work}
           asked={asked}
@@ -317,6 +341,9 @@ function Composer({
   onHouseChanged,
   dishes,
   dish,
+  wanted,
+  homonyms,
+  onCardChanged,
   saved,
   work,
   asked,
@@ -334,6 +361,10 @@ function Composer({
   onHouseChanged: () => void;
   dishes: Dish[];
   dish?: Dish;
+  /** Le nom demandé, même quand il faut encore choisir entre deux plats. */
+  wanted?: string;
+  homonyms: boolean;
+  onCardChanged: () => void;
   saved?: Saved;
   work?: Work;
   asked?: Asked;
@@ -355,22 +386,28 @@ function Composer({
   const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>(() => {
     const subject = work?.subject ?? (saved?.subject ? readable(saved.subject) : undefined);
     const body = work?.body ?? (saved ? readable(saved.bodyTemplate).trim() : undefined);
-    return dish && (subject !== undefined || body !== undefined)
-      ? { [`${dish.name}|${date}|${meal}`]: { subject, body } }
+    // Le texte gardé attend le choix du plat s'il reste à départager.
+    const name = dish?.name ?? wanted;
+    return name && (subject !== undefined || body !== undefined)
+      ? { [`${name}|${date}|${meal}`]: { subject, body } }
       : {};
   });
   // Par plat : une chaîne vide dit « sans photo », l'absence laisse celle de la carte.
   const [photos, setPhotos] = useState<Record<string, string>>(
-    (work ? work.photo === '' : saved && !saved.photo) && dish ? { [dish.name]: '' } : {},
+    (work ? work.photo === '' : saved && !saved.photo) && dish ? { [dishId(dish)]: '' } : {},
   );
   // La photo du gérant passe devant celle de la carte, pour le plat qu'elle montre seulement.
   const [ownShot, setShot] = useState<(Shot & { dish?: string }) | undefined>(() => {
     const kept = work ? work.photo : saved?.photo;
-    const of = work?.dish ?? saved?.house?.headline;
+    const of = dish ? dishId(dish) : (work?.dish ?? saved?.house?.headline);
     return kept ? { original: kept, advice: '', dish: of } : undefined;
   });
   const shot =
-    ownShot && (!ownShot.dish || ownShot.dish === dish?.name.slice(0, 120)) ? ownShot : undefined;
+    ownShot &&
+    (!ownShot.dish ||
+      (dish && (ownShot.dish === dishId(dish) || ownShot.dish === dish.name.slice(0, 120))))
+      ? ownShot
+      : undefined;
   const [taste, setTaste] = useState<Preferences>(
     () => work?.taste ?? saved?.house?.source?.taste ?? {},
   );
@@ -442,7 +479,7 @@ function Composer({
   const draftKey = `${dish?.name}|${date}|${meal}`;
   const restaurant = useSender(design.title);
   const photoOf = (own: Shot | undefined) =>
-    own ? (!original && own.corrected) || own.original : dish ? photos[dish.name] : undefined;
+    own ? (!original && own.corrected) || own.original : dish ? photos[dishId(dish)] : undefined;
   const photo = photoOf(shot);
   const [logo, setLogo] = useState('');
   // Une annonce enregistrée avant l'identité de la maison garde sa présentation.
@@ -471,6 +508,7 @@ function Composer({
   };
 
   const dishName = dish?.name.slice(0, 120);
+  const dishCategory = dish?.category.slice(0, 120) || undefined;
   const own = edits[draftKey];
   const draftId = created?.id;
   const draftVersion = created?.updatedAt;
@@ -478,6 +516,7 @@ function Composer({
     if (!owner || !dishName || !touched) return;
     writeWork(owner, {
       dish: dishName,
+      category: dishCategory,
       date,
       meal,
       groupId,
@@ -490,6 +529,7 @@ function Composer({
   }, [
     owner,
     dishName,
+    dishCategory,
     date,
     meal,
     groupId,
@@ -503,7 +543,7 @@ function Composer({
   ]);
 
   const cardImage = dish?.image;
-  const dishKey = dish?.name;
+  const dishKey = dish && dishId(dish);
   useEffect(() => {
     if (!dishKey || !cardImage) return;
     let current = true;
@@ -573,12 +613,27 @@ function Composer({
           ? 'Personne à inviter pour ce service : changez la date ou le groupe, ou gardez le brouillon.'
           : '');
   const price = dish?.price;
-  const oldPrice =
-    price &&
-    /\d[\d\u00a0 ,]*€/.test(body) &&
-    !body
-      .replaceAll('\u00a0', ' ')
-      .includes(price.replaceAll('\u00a0', ' ').replaceAll('\u202f', ' '));
+  // Les montants de ce plat qui ne sont plus ceux de la carte ; suppléments et formules exceptés.
+  const oldIn = dish?.amount
+    ? (
+        [
+          ['l’objet', subject],
+          ['le message', body],
+        ] as const
+      ).filter(([, text]) =>
+        priceAmounts(
+          text,
+          dish.name,
+          dishes.map((item) => item.name).filter((other) => other !== dish.name),
+        ).some((a) => a.ofDish && a.cents !== Math.round(dish.amount! * 100)),
+      )
+    : [];
+  const savedPrice = saved?.house?.facts?.price;
+  const repriced =
+    !!dish?.amount &&
+    savedPrice !== undefined &&
+    saved?.house?.headline === dish.name.slice(0, 120) &&
+    savedPrice !== dish.amount;
   const lock = featureLockFromError(error);
 
   /** Enregistre l'annonce une seule fois ; rien ne part. */
@@ -599,6 +654,7 @@ function Composer({
             houseDraft: {
               ...facts,
               dish: item.name.slice(0, 120),
+              ...(item.category && { category: item.category.slice(0, 120) }),
               fingerprint: house.fingerprint,
             },
           }),
@@ -631,6 +687,7 @@ function Composer({
     if (!(err instanceof ApiError) || err.code !== 'CAMPAIGN_CHANGED' || !version) return false;
     await onConflict({
       dish: dish!.name.slice(0, 120),
+      category: dishCategory,
       date,
       meal,
       groupId,
@@ -657,6 +714,7 @@ function Composer({
       // Sans la version récente (réseau), le refus reste affiché et la saisie en place.
       if (!(await stale(err).catch(() => false))) {
         if (err instanceof ApiError && err.code === 'HOUSE_CHANGED') onHouseChanged();
+        if (err instanceof ApiError && err.code === 'CARD_CHANGED') onCardChanged();
         setError(err);
       }
     } finally {
@@ -664,7 +722,7 @@ function Composer({
     }
   }
 
-  async function send(at: SendSlot) {
+  async function send(at: SendSlot, keepCard?: string) {
     if (!dish) return;
     setSending(true);
     setError(undefined);
@@ -682,9 +740,11 @@ function Composer({
       if (at) {
         await post(`marketing/campaigns/${campaign.id}/schedule`, {
           scheduledAt: at.at.toISOString(),
+          ...(keepCard && { keepCard }),
         });
       } else {
-        await post(`marketing/campaigns/${campaign.id}/send`);
+        const path = `marketing/campaigns/${campaign.id}/send`;
+        await (keepCard ? post(path, { keepCard }) : post(path));
       }
       writeWork(owner!);
       setSent({ slot: at });
@@ -694,6 +754,7 @@ function Composer({
         setSent({ slot: null });
       else if (!(await stale(err, version).catch(() => false))) {
         if (err instanceof ApiError && err.code === 'HOUSE_CHANGED') onHouseChanged();
+        if (err instanceof ApiError && err.code === 'CARD_CHANGED') onCardChanged();
         setError(err);
       }
     } finally {
@@ -800,7 +861,7 @@ function Composer({
                   onClick={() => {
                     touch('dish');
                     // Une photo prise avant d'avoir choisi le plat est celle de ce plat.
-                    setShot((own) => own && { ...own, dish: own.dish ?? item.name.slice(0, 120) });
+                    setShot((own) => own && { ...own, dish: own.dish ?? dishId(item) });
                     setPicking(false);
                     onSelect(item.key);
                   }}
@@ -834,7 +895,7 @@ function Composer({
       onReading={setReading}
       onShot={(next) => {
         touch('photo');
-        setShot({ ...next, dish: dish?.name.slice(0, 120) });
+        setShot({ ...next, dish: dish && dishId(dish) });
         setOriginal(false);
       }}
       onOriginal={(value) => {
@@ -844,7 +905,7 @@ function Composer({
       onRemove={() => {
         touch('photo');
         setShot(undefined);
-        if (dish) setPhotos((all) => ({ ...all, [dish.name]: '' }));
+        if (dish) setPhotos((all) => ({ ...all, [dishId(dish)]: '' }));
       }}
     />
   );
@@ -954,9 +1015,18 @@ function Composer({
             Ce plat n’est plus à votre carte. Vérifiez le message ou choisissez-en un autre.
           </p>
         )}
-        {oldPrice && (
+        {homonyms && (
           <p role="status" className="text-sm font-medium">
-            Votre carte indique maintenant {price}. Vérifiez le montant dans le message.
+            Plusieurs plats s’appellent « {wanted} » : choisissez celui que vous annoncez.
+          </p>
+        )}
+        {(oldIn.length > 0 || repriced) && (
+          <p role="status" className="text-sm font-medium">
+            Votre carte indique maintenant {price}.
+            {repriced &&
+              ` Cette annonce était enregistrée à ${String(savedPrice).replace('.', ',')} €.`}
+            {oldIn.length > 0 &&
+              ` Vérifiez le montant dans ${oldIn.map(([label]) => label).join(' et ')}.`}
           </p>
         )}
         {dish && (
@@ -1083,6 +1153,16 @@ function Composer({
                   : 'Rien n’est confirmé. Vérifiez vos campagnes avant de recommencer.'}
               </p>
             )
+          )}
+          {error instanceof ApiError && error.code === 'CARD_CHECK' && error.card && (
+            <Button
+              variant="outline"
+              className="min-h-11"
+              disabled={sending || !canSend}
+              onClick={() => void send(nextSendSlot(), error.card!)}
+            >
+              {slot ? `Maintenir et programmer ${slot.label}` : 'Maintenir et envoyer'}
+            </Button>
           )}
           {needsAddress && (
             <ReplyAddress variant="needed" onConfirmed={() => setError(undefined)} />

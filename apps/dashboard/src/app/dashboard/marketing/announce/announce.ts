@@ -4,8 +4,9 @@ import {
   houseMailHtml,
   marketingEmailFooter,
   plainMailHtml,
+  publishedDishes,
   withPhoto,
-  type ConnectDesign,
+  type Dish,
   type HouseMail,
   type HouseSnapshot,
   type Preferences,
@@ -16,55 +17,18 @@ import { withinHours } from '../LaunchCampaignDialog';
 import { advice, fixLight, photoStats } from './photo';
 import type { Work } from './rebase';
 
-/** Prix tel que le lit le client : « 16 € », « 14,50 € ». */
-function formatPrice(priceCents: number): string {
-  return new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'EUR',
-    minimumFractionDigits: priceCents % 100 === 0 ? 0 : 2,
-  }).format(priceCents / 100);
-}
+/** La règle des plats et des prix est partagée avec le serveur. */
+export { publishedDishes, type Dish };
 
-export type Dish = {
-  key: string;
-  category: string;
-  name: string;
-  description: string;
-  price: string | null;
-  /** Le même prix en euros, pour les faits de l'annonce. */
-  amount?: number;
-  image: string;
-};
+/** Deux rubriques peuvent avoir un plat du même nom : le nom seul ne les distingue pas. */
+export const dishId = (dish: { category: string; name: string }) =>
+  `${dish.category}\n${dish.name}`;
 
-/** La carte ne dit pas ce que couvre le prix (formule, « pour deux »…) : aucun montant n'est repris. */
-const AMBIGUOUS_PRICE = /formule|menu|pour (deux|2)|à partager|par personne|compris/i;
-/** Dans un plat, ces mots annoncent une offre composée ; en nom de rubrique, ils classent seulement. */
-const COMBINED_OFFER = /entrée|dessert|boisson/i;
-
-/** Les plats réellement visibles sur le site publié. */
-export function publishedDishes(design: ConnectDesign | null | undefined): Dish[] {
-  if (!design || design.hidden.includes('carte')) return [];
-  return design.menu.flatMap((category, c) =>
-    category.dishes.flatMap((dish, d) => {
-      const name = dish.name.trim();
-      if (!name) return [];
-      const cents = Math.round(Number(dish.price.replace(',', '.')) * 100);
-      const text = `${name} ${dish.description}`;
-      const ambiguous =
-        AMBIGUOUS_PRICE.test(`${category.name} ${text}`) || COMBINED_OFFER.test(text);
-      return [
-        {
-          key: `${c}:${d}`,
-          category: category.name,
-          name,
-          description: dish.description.trim(),
-          price: !ambiguous && cents > 0 ? formatPrice(cents) : null,
-          ...(!ambiguous && cents > 0 && { amount: cents / 100 }),
-          image: dish.image,
-        },
-      ];
-    }),
-  );
+/** Le plat de ce nom ; `undefined` s'il y en a plusieurs à départager ou aucun. */
+export function pickDish(dishes: Dish[], name?: string, category?: string): Dish | undefined {
+  const same = dishes.filter((item) => item.name.slice(0, 120) === name);
+  const here = same.find((item) => item.category.slice(0, 120) === category);
+  return here ?? (new Set(same.map((item) => item.price)).size <= 1 ? same[0] : undefined);
 }
 
 export function dayLabel(date: string): string {
@@ -109,7 +73,13 @@ export function readWork(orgId: string): Work | undefined {
 }
 
 /** Ce qui a été choisi sur l'accueil, même à moitié. Ce n'est ni un texte ni un brouillon. */
-export type Choice = { dish: string; price: string | null; date: string; meal: Meal | '' };
+export type Choice = {
+  dish: string;
+  category?: string;
+  price: string | null;
+  date: string;
+  meal: Meal | '';
+};
 
 const choiceKey = (owner: string) => `${workKey(owner)}.choix`;
 

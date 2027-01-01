@@ -1,0 +1,366 @@
+/**
+ * De la carte en ligne au départ, sur trois cartes : composer, programmer, changer la carte, partir.
+ * Base locale jetable uniquement. Aucune file, fournisseur simulé.
+ */
+import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { db } from '../../../shared/db/client';
+import {
+  approveHouse,
+  CardChangedError,
+  composeFreeDraft,
+  composeHouseDraft,
+  readHouse,
+} from '../house/house.service';
+import { CardCheckError } from '../card-check';
+import { reviewHouseMail } from '../house/house-mail-state';
+import {
+  createMarketingCampaign,
+  keepCardIssue,
+  scheduleMarketingCampaign,
+} from '../marketing-campaign.service';
+import {
+  processMarketingCampaignJob,
+  type MarketingCampaignWorkerDependencies,
+} from '../marketing-campaign.worker';
+
+vi.unmock('@prisma/client');
+
+const run = process.env.AGENTIC_INT_TESTS === '1';
+if (run && !['localhost', '127.0.0.1'].includes(new URL(process.env.DATABASE_URL ?? '').hostname)) {
+  throw new Error('Marketing card journey tests require a local database');
+}
+
+const NOW = new Date('2030-03-11T09:00:00Z'); // lundi 11 mars 2030, 10 h à Paris
+const SEND_AT = new Date('2030-03-12T09:00:00Z');
+
+type Dish = [name: string, price: string];
+type Card = Array<[category: string, dishes: Dish[]]>;
+
+const CARDS: Array<{
+  house: string;
+  card: Card;
+  dish: string;
+  category: string;
+  price: number;
+  /** Supplément, formule ou autre plat : des montants qui ne sont pas le prix annoncé. */
+  message: string;
+}> = [
+  {
+    house: 'Bistrot des Halles',
+    card: [
+      ['Entrées', [['Saumon', '14']]],
+      [
+        'Plats',
+        [
+          ['Saumon', '22'],
+          ['Ravioles', '12'],
+          ['Ravioles aux truffes', '24'],
+        ],
+      ],
+    ],
+    dish: 'Ravioles aux truffes',
+    category: 'Plats',
+    price: 24,
+    message: 'Les ravioles aux truffes à 24 €, supplément parmesan 3 €. Les ravioles à 12 €.',
+  },
+  {
+    house: 'Pizzeria Lou',
+    card: [
+      [
+        'Pizzas',
+        [
+          ['Margherita', '11 €'],
+          ['Margherita di bufala', '14 €'],
+          ['Reine', '13 €'],
+        ],
+      ],
+      ['Formules', [['Formule midi', '16 €']]],
+    ],
+    dish: 'Margherita',
+    category: 'Pizzas',
+    price: 11,
+    message: 'La Margherita à 11 €. Formule midi à 16 €, les deux pizzas pour 20 €.',
+  },
+  {
+    house: 'Brasserie du Port',
+    card: [
+      ['Entrées', [['Huîtres', '18']]],
+      [
+        'Plats',
+        [
+          ['Sole meunière', '32,50'],
+          ['Entrecôte', '28'],
+        ],
+      ],
+    ],
+    dish: 'Sole meunière',
+    category: 'Plats',
+    price: 32.5,
+    message: 'La sole meunière à 32€50, le verre de muscadet à 6 €.',
+  },
+];
+
+describe.skipIf(!run)('Carte, annonce et départ, sur PostgreSQL', () => {
+  const created: string[] = [];
+  const sent: string[] = [];
+  let restaurantId: string;
+  let serial = 0;
+
+  const deps: MarketingCampaignWorkerDependencies = {
+    db,
+    sendEmail: (async ({ to, html }: { to: string; html: string }) => {
+      sent.push(html);
+      return { outcome: 'success', provider: 'resend', channel: 'email', providerMessageId: to };
+    }) as never,
+    sendSms: vi.fn() as never,
+    sendWhatsApp: vi.fn() as never,
+    createUnsubscribeToken: async () => 'jeton',
+    sendsEnabled: true,
+    marketingEmailFrom: 'invitations@recette.localhost',
+    now: () => new Date(),
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'o'.repeat(40));
+    sent.length = 0;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+  afterAll(async () => {
+    const where = { restaurantId: { in: created } };
+    await db.marketingCampaign.deleteMany({ where });
+    await db.marketingFrequencyWindow.deleteMany({ where });
+    await db.customer.deleteMany({ where });
+    await db.restaurant.deleteMany({ where: { id: { in: created } } });
+    await db.$disconnect();
+  });
+
+  const menu = (card: Card) => ({
+    title: 'Maison fictive',
+    theme: 'Maison',
+    accent: '#7a1f2b',
+    paper: '#fff8ee',
+    font: 'Classique',
+    hidden: [],
+    menu: card.map(([name, dishes]) => ({
+      name,
+      dishes: dishes.map(([dish, price]) => ({ name: dish, price })),
+    })),
+  });
+  const publish = (card: Card) =>
+    db.connectSite.upsert({
+      where: { restaurantId },
+      create: { restaurantId, draft: {}, published: menu(card), history: [] },
+      update: { published: menu(card) },
+    });
+  /** La même carte avec un plat à un autre prix, ou retiré. */
+  const change = (card: Card, dish: string, price: string | null): Card =>
+    card.map(([category, dishes]) => [
+      category,
+      dishes.flatMap(([name, old]): Dish[] =>
+        name !== dish ? [[name, old]] : price === null ? [] : [[name, price]],
+      ),
+    ]);
+
+  async function open(house: string, card: Card) {
+    restaurantId = 'carte-it-' + randomUUID();
+    created.push(restaurantId);
+    await db.restaurant.create({
+      data: {
+        id: restaurantId,
+        slug: restaurantId,
+        name: house,
+        openingHours: {},
+        managerEmail: 'gerant@recette.localhost',
+        managerPhone: '+33639980000',
+        phoneNumber: restaurantId,
+      },
+    });
+    await publish(card);
+    const { id } = await db.customer.create({
+      data: {
+        restaurantId,
+        phone: `+3363998${String(serial).padStart(4, '0')}`,
+        emailNormalized: `c${serial++}@recette.localhost`,
+        name: 'Fictif',
+      },
+    });
+    await db.marketingPermission.create({
+      data: {
+        restaurantId,
+        customerId: id,
+        channel: 'EMAIL',
+        status: 'OPTED_IN',
+        source: 'INTEGRATION_TEST',
+        consentedAt: new Date('2028-01-01'),
+      },
+    });
+    return id;
+  }
+
+  const announce = async (dish: string, category: string, price: number) => {
+    const { fingerprint } = await readHouse(restaurantId);
+    return composeHouseDraft(restaurantId, {
+      date: '2030-03-14',
+      meal: 'soir',
+      photo: false,
+      fingerprint,
+      dish,
+      category,
+      price,
+    });
+  };
+
+  const campaign = (customerId: string, subject: string, body: string, house?: object) =>
+    createMarketingCampaign({
+      restaurantId,
+      name: 'Annonce',
+      objective: 'Test',
+      channel: 'EMAIL',
+      subject,
+      bodyTemplate: `${body}\n\n{{unsubscribeUrl}}`,
+      house: house as never,
+      members: [{ customerId, inclusionReason: 'CHANNEL_OPT_IN', snapshot: {} }],
+    });
+
+  /** Comme la route : programmer, c'est d'abord avoir relu ce message-là. */
+  const schedule = async (campaignId: string) => {
+    await reviewHouseMail({ restaurantId, campaignId, by: 'gérant', sendAt: SEND_AT });
+    return scheduleMarketingCampaign({ restaurantId, campaignId, scheduledAt: SEND_AT });
+  };
+
+  /** Le départ prévu : la tâche programmée s'exécute à l'heure dite. */
+  async function depart(campaignId: string) {
+    vi.setSystemTime(SEND_AT);
+    await processMarketingCampaignJob(
+      { id: campaignId, data: { campaignId, restaurantId } } as never,
+      deps,
+    );
+    return db.marketingCampaign.findUniqueOrThrow({ where: { id: campaignId } });
+  }
+
+  it.each(CARDS)(
+    '$house : carte inchangée, l’annonce part à l’heure sans autre confirmation',
+    async ({ house, card, dish, category, price, message }) => {
+      const customer = await open(house, card);
+      const snapshot = await announce(dish, category, price);
+      const { id } = await campaign(customer, dish, message, snapshot);
+      await schedule(id);
+
+      expect(await depart(id)).toMatchObject({ status: 'SENT', lastErrorCode: null });
+      expect(sent).toHaveLength(1);
+      expect(await db.marketingStudioDecision.count({ where: { campaignId: id } })).toBe(0);
+    },
+  );
+
+  it.each(CARDS)(
+    '$house : prix changé avant le départ, rien ne part et la programmation reste lisible',
+    async ({ house, card, dish, category, price, message }) => {
+      const customer = await open(house, card);
+      const { id } = await campaign(customer, dish, message, await announce(dish, category, price));
+      await schedule(id);
+      await publish(change(card, dish, String(price + 2).replace('.', ',')));
+
+      expect(await depart(id)).toMatchObject({
+        status: 'READY',
+        lastErrorCode: 'CARD_CHANGED',
+        scheduledAt: SEND_AT,
+      });
+      // La tâche rejouée, même carte revenue, ne renvoie rien d'elle-même.
+      await publish(card);
+      expect(await depart(id)).toMatchObject({ status: 'READY' });
+      expect(sent).toHaveLength(0);
+    },
+  );
+
+  it('plat retiré ou prix périmé : refusé à la programmation, maintenu seulement sur demande', async () => {
+    const [{ house, card, dish, category, price, message }] = CARDS as [(typeof CARDS)[number]];
+    const customer = await open(house, card);
+    const snapshot = await announce(dish, category, price);
+    await publish(change(card, dish, null));
+    await expect(announce(dish, category, price)).rejects.toThrow(CardChangedError);
+
+    const { id } = await campaign(customer, dish, message, snapshot);
+    const refused = await schedule(id).then(
+      () => null,
+      (error: unknown) => error as CardCheckError,
+    );
+    expect(refused).toBeInstanceOf(CardCheckError);
+    expect(refused!.issue.fact).toContain('retiré');
+
+    await keepCardIssue({
+      restaurantId,
+      campaignId: id,
+      circumstances: refused!.issue.decision.circumstances,
+      actor: 'gérant',
+    });
+    await schedule(id);
+    expect(await depart(id)).toMatchObject({ status: 'SENT' });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('différence approuvée : part telle quelle, une nouvelle différence la retient', async () => {
+    const { house, card, dish, category, price, message } = CARDS[1]!;
+    const customer = await open(house, card);
+    const { id } = await campaign(customer, dish, message, await announce(dish, category, price));
+    await publish(change(card, dish, '12 €'));
+    const refused = await schedule(id).catch((error: CardCheckError) => error);
+    await keepCardIssue({
+      restaurantId,
+      campaignId: id,
+      circumstances: (refused as CardCheckError).issue.decision.circumstances,
+      actor: 'gérant',
+    });
+    await schedule(id);
+    await publish(change(card, dish, '15 €'));
+
+    expect(await depart(id)).toMatchObject({ status: 'READY', lastErrorCode: 'CARD_CHANGED' });
+    expect(sent).toHaveLength(0);
+  });
+
+  it('campagnes antérieures et fermeture : ni rattachement forcé ni confirmation', async () => {
+    const { house, card } = CARDS[0]!;
+    const customer = await open(house, card);
+    // Habillage d'avant ce contrôle : un titre et un prix, sans plat enregistré.
+    const legacy = await campaign(customer, 'Ravioles', 'Ravioles à 12 €.', {
+      shape: 'feuille',
+      accent: '#7a1f2b',
+      paper: '#fff8ee',
+      name: house,
+      signature: '',
+      headline: 'Ravioles',
+      day: 'jeudi',
+    });
+    const { source, ...unrecorded } = await announce('Ravioles', 'Plats', 12);
+    const { dish: _dish, ...rest } = source;
+    const previous = await campaign(customer, 'Ravioles', 'Les ravioles à 12 €.', {
+      ...unrecorded,
+      source: rest,
+    });
+    const { fingerprint } = await readHouse(restaurantId);
+    await approveHouse({ restaurantId, fingerprint, by: 'gérant' });
+    const text = {
+      subject: 'Congés de février',
+      bodyTemplate: 'Nous fermons la semaine prochaine.\n\n{{unsubscribeUrl}}',
+    };
+    const closing = await composeFreeDraft(restaurantId, text, {
+      fingerprint: (await readHouse(restaurantId)).fingerprint,
+    });
+    const closure = await campaign(
+      customer,
+      text.subject,
+      'Nous fermons la semaine prochaine.',
+      closing,
+    );
+
+    for (const { id } of [legacy, previous, closure]) {
+      vi.setSystemTime(NOW);
+      await schedule(id);
+      expect(await depart(id)).toMatchObject({ status: 'SENT', lastErrorCode: null });
+    }
+  });
+});

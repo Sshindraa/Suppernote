@@ -9,6 +9,7 @@ import {
   followFreeAnnouncement,
   versionedHouse,
 } from './house/house-mail-state';
+import { CardCheckError, cardIssue } from './card-check';
 import { bookingOnline } from './house/house.service';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -1452,6 +1453,29 @@ async function staleMentions(campaign: {
   );
 }
 
+/** « Maintenir » : retenu seulement si c'est bien l'écart que le gérant vient de lire. */
+export async function keepCardIssue(args: {
+  restaurantId: string;
+  campaignId: string;
+  circumstances: string;
+  actor: string | undefined;
+}): Promise<void> {
+  const campaign = await db.marketingCampaign.findFirst({
+    where: { id: args.campaignId, restaurantId: args.restaurantId },
+    include: { visual: { select: { house: true } } },
+  });
+  const issue = campaign && (await cardIssue(db, campaign));
+  if (!issue || issue.decision.circumstances !== args.circumstances) return;
+  const { kind, subject, circumstances } = issue.decision;
+  const key = { campaignId: args.campaignId, kind, subject };
+  const value = { circumstances, decidedByHash: hashActor(args.actor), decidedAt: new Date() };
+  await db.marketingStudioDecision.upsert({
+    where: { campaignId_kind_subject: key },
+    create: { ...key, ...value },
+    update: value,
+  });
+}
+
 export async function assertCampaignCanLaunch(
   campaign: MarketingCampaign,
   sendAt: Date,
@@ -1473,6 +1497,12 @@ export async function assertCampaignCanLaunch(
   if (!withinSendHours(campaign.timezone, timezone, sendAt)) {
     throw new Error(CAMPAIGN_OUTSIDE_HOURS);
   }
+  const house = await db.marketingCampaignVisual.findUnique({
+    where: { campaignId: campaign.id },
+    select: { house: true },
+  });
+  const issue = await cardIssue(db, { ...campaign, visual: house });
+  if (issue) throw new CardCheckError(issue);
   // En dernier : on ne demande de confirmer une adresse que pour un envoi qui partirait.
   await assertReplyAddressReady(campaign);
 }

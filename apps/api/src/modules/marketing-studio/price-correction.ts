@@ -2,19 +2,27 @@
  * Corriger le prix d'un plat dans une ou plusieurs annonces, tout ou rien. Une annonce programmée le
  * reste : le worker lit le texte au moment de l'envoi.
  */
-import { reviseSnapshot, type ConnectDesign } from '@suppernote/shared';
+import {
+  dishNames,
+  findDish,
+  menuCents,
+  plainDish,
+  priceAmounts,
+  replaceDishPrice,
+  reviseSnapshot,
+  toCents,
+  type ConnectDesign,
+} from '@suppernote/shared';
 import { MarketingCampaignStatus as Status } from '@prisma/client';
 import { db } from '../../shared/db/client';
+import { announcedDish, CARD_CHANGED } from '../marketing/card-check';
 import { versionedHouse } from '../marketing/house/house-mail-state';
-import { dishIn } from './checks';
 
 /**
  * Seconde ceinture. La garantie est la version : le worker ne réserve une campagne que si elle n'a
  * pas changé depuis sa lecture.
  */
 const CLOSE_TO_SEND_MS = 10 * 60_000;
-const AMOUNT = /(\d{1,4}(?:[.,]\d{1,2})?)(?=\s*€)/g;
-const euros = (value: string) => Number(value.replace(',', '.'));
 
 export type Refusal =
   | 'CARTE_CHANGEE'
@@ -34,27 +42,23 @@ export class PriceCorrectionRefused extends Error {
   }
 }
 
-/** Remplace le montant écrit devant « € », et lui seul : ni « 118 € », ni « 18 couverts ». */
-export function replacePrice(text: string, from: string, to: string) {
-  let count = 0;
-  const result = text.replace(AMOUNT, (amount) =>
-    euros(amount) === euros(from) ? (count++, to) : amount,
-  );
-  return { text: result, count };
-}
-
-/** Un seul montant dans l'annonce, au plus une fois par champ : sinon le gérant corrige lui-même. */
+/**
+ * Le prix du plat, au plus une fois par champ, et aucun autre montant qui puisse aussi être le sien :
+ * sinon le gérant corrige lui-même. Suppléments, formules et autres plats ne bougent pas.
+ */
 export function correctedContent(
   content: { subject: string | null; bodyTemplate: string },
   from: string,
   to: string,
+  dish: string,
+  others: string[] = [],
 ) {
-  const amounts = `${content.subject ?? ''} ${content.bodyTemplate}`.match(AMOUNT) ?? [];
-  const subject = replacePrice(content.subject ?? '', from, to);
-  const body = replacePrice(content.bodyTemplate, from, to);
+  const own = (text: string) => priceAmounts(text, dish, others).filter((a) => a.ofDish);
+  const amounts = [...own(content.subject ?? ''), ...own(content.bodyTemplate)];
+  const subject = replaceDishPrice(content.subject ?? '', from, to, dish, others);
+  const body = replaceDishPrice(content.bodyTemplate, from, to, dish, others);
   const sure =
-    amounts.length > 0 &&
-    amounts.every((amount) => euros(amount) === euros(from)) &&
+    amounts.every((a) => a.cents === toCents(from) || a.cents === toCents(to)) &&
     subject.count <= 1 &&
     body.count <= 1;
   return sure ? { subject: content.subject && subject.text, bodyTemplate: body.text } : null;
@@ -76,8 +80,16 @@ export async function correctPrices(args: {
     where: { restaurantId: args.restaurantId },
     select: { published: true },
   });
-  const onMenu = dishIn(site?.published as ConnectDesign | null, args.dish);
-  if (!onMenu || euros(onMenu.price) !== euros(args.to)) {
+  const design = (site?.published ?? null) as ConnectDesign | null;
+  const names = dishNames(design);
+  // Chaque annonce doit désigner, sans doute possible, ce plat à ce prix.
+  const onMenu = (name: string, category?: string) => {
+    const match = findDish(design, name, category);
+    return match.status === 'found' && menuCents(match.dish.price) === toCents(args.to)
+      ? match.dish
+      : null;
+  };
+  if (!names.some((name) => plainDish(name) === plainDish(args.dish))) {
     throw new PriceCorrectionRefused('CARTE_CHANGEE');
   }
 
@@ -93,10 +105,12 @@ export async function correctPrices(args: {
       });
       const refuse = (code: Refusal) => new PriceCorrectionRefused(code, wanted.id);
       if (!row) throw refuse('ANNONCE_INTROUVABLE');
-      const headline = (row.visual?.house as { headline?: string } | null)?.headline;
-      if (!headline || dishIn(site!.published as ConnectDesign, headline) !== onMenu) {
+      const announced = announcedDish(row.visual?.house);
+      if (!announced || plainDish(announced.name) !== plainDish(args.dish)) {
         throw refuse('ANNONCE_AUTRE_PLAT');
       }
+      if (!onMenu(announced.name, announced.category)) throw refuse('CARTE_CHANGEE');
+      const others = names.filter((name) => plainDish(name) !== plainDish(announced.name));
       let house;
       try {
         house = versionedHouse(row.visual?.house);
@@ -106,11 +120,13 @@ export async function correctPrices(args: {
       // Le prix écrit à part par l'habillage, à côté de celui que le gérant a pu taper.
       const shown = house?.facts.price;
       // Déjà au bon prix : la même demande rejouée réussit sans rien écrire.
-      const written = `${row.subject ?? ''} ${row.bodyTemplate}`.match(AMOUNT) ?? [];
+      const written = [row.subject ?? '', row.bodyTemplate]
+        .flatMap((text) => priceAmounts(text, announced.name, others))
+        .filter((amount) => amount.ofDish);
       if (
         (written.length || shown !== undefined) &&
-        written.every((amount) => euros(amount) === euros(args.to)) &&
-        (shown === undefined || shown === euros(args.to))
+        written.every((amount) => amount.cents === toCents(args.to)) &&
+        (shown === undefined || shown * 100 === toCents(args.to))
       ) {
         continue;
       }
@@ -123,15 +139,13 @@ export async function correctPrices(args: {
       if (row.scheduledAt && row.scheduledAt.getTime() - now.getTime() < CLOSE_TO_SEND_MS) {
         throw refuse('DEPART_TROP_PROCHE');
       }
-      if (shown !== undefined && shown !== euros(args.from) && shown !== euros(args.to)) {
+      const cents = shown === undefined ? undefined : Math.round(shown * 100);
+      if (cents !== undefined && cents !== toCents(args.from) && cents !== toCents(args.to)) {
         throw refuse('PRIX_AMBIGU');
       }
-      // Sans montant dans ses mots, le texte du gérant reste tel quel : seuls les faits changent.
-      const content =
-        !written.length && shown !== undefined
-          ? { subject: row.subject, bodyTemplate: row.bodyTemplate }
-          : correctedContent(row, args.from, args.to);
-      if (!content) throw refuse('PRIX_AMBIGU');
+      const content = correctedContent(row, args.from, args.to, announced.name, others);
+      // Sans prix nulle part à remplacer, il n'y a rien de sûr à faire.
+      if (!content || (!written.length && shown === undefined)) throw refuse('PRIX_AMBIGU');
       const { count } = await tx.marketingCampaign.updateMany({
         where: {
           id: row.id,
@@ -139,11 +153,19 @@ export async function correctPrices(args: {
           status: row.status,
           updatedAt: row.updatedAt,
         },
-        data: content,
+        // La carte et l'annonce sont de nouveau d'accord : le motif de la retenue tombe.
+        data: { ...content, ...(row.lastErrorCode === CARD_CHANGED && { lastErrorCode: null }) },
       });
       if (count !== 1) throw refuse('ANNONCE_MODIFIEE');
       if (house) {
-        const revised = reviseSnapshot(house, shown === undefined ? {} : { price: euros(args.to) });
+        const facts = reviseSnapshot(
+          house,
+          shown === undefined ? {} : { price: toCents(args.to) / 100 },
+        );
+        const { dish: recorded } = facts.source;
+        const revised = recorded
+          ? { ...facts, source: { ...facts.source, dish: { ...recorded, price: args.to } } }
+          : facts;
         // Corriger le prix est un geste relu : il ne vaut que si le reste l'était déjà.
         const review =
           house.review?.message === row.bodyTemplate

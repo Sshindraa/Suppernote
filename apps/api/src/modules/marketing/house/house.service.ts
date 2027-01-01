@@ -3,12 +3,16 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   composeAnnouncement,
   composeFreeMessage,
+  findDish,
   forget,
+  menuCents,
+  menuPriceLabel,
   parsePreferences,
   preferencesFor,
   readConnectDesign,
   remember,
   type Announcement,
+  type ConnectDesign,
   type HouseProfile,
   type HouseSnapshot,
   type Preferences,
@@ -22,6 +26,13 @@ import { isOwnSite, observeSite } from './house-website';
 export class HouseChangedError extends Error {
   constructor() {
     super('HOUSE_CHANGED');
+  }
+}
+
+/** La carte ne dit plus ce que l'écran a montré : rien n'est enregistré, la saisie reste à l'écran. */
+export class CardChangedError extends HouseChangedError {
+  constructor(readonly fact: string) {
+    super();
   }
 }
 
@@ -194,13 +205,61 @@ export async function forgetPreference(restaurantId: string, id: string) {
 /** L'habillage d'une annonce, composé ici avec ce que le gérant a vu : jamais reçu du navigateur. */
 export async function composeHouseDraft(
   restaurantId: string,
-  { fingerprint, ...announcement }: Announcement & { fingerprint: string },
+  {
+    fingerprint,
+    category,
+    ...announcement
+  }: Announcement & { fingerprint: string; category?: string },
 ): Promise<HouseSnapshot> {
   const house = await readHouse(restaurantId);
   if (house.fingerprint !== fingerprint) throw new HouseChangedError();
+  const site = await db.connectSite.findUnique({
+    where: { restaurantId },
+    select: { published: true },
+  });
+  const dish = announcedOnCard(
+    readConnectDesign(site?.published),
+    announcement.dish,
+    category,
+    announcement.price,
+  );
   const draft = composeAnnouncement(house.profile, announcement);
   if (!draft.ok) throw new HouseDraftError(draft.problems);
-  return draft.snapshot;
+  const { snapshot } = draft;
+  return dish ? { ...snapshot, source: { ...snapshot.source, dish } } : snapshot;
+}
+
+/** Le prix envoyé doit être celui de la carte d'aujourd'hui, pour ce plat-là. */
+function announcedOnCard(
+  design: ConnectDesign | null,
+  name: string,
+  category: string | undefined,
+  price: number | undefined,
+) {
+  const match = findDish(design, name, category);
+  if (price !== undefined) {
+    if (match.status === 'ambiguous') {
+      throw new CardChangedError(
+        `Plusieurs plats de votre carte s’appellent « ${name} » : choisissez-le dans la liste.`,
+      );
+    }
+    if (match.status === 'missing') {
+      throw new CardChangedError(
+        `« ${name} » n’est plus à votre carte. Choisissez un plat avant d’enregistrer son prix.`,
+      );
+    }
+    if (menuCents(match.dish.price) !== Math.round(price * 100)) {
+      throw new CardChangedError(
+        `Votre carte a changé : « ${match.dish.name} » est à ${menuPriceLabel(match.dish.price)}. Relisez l’annonce avant d’enregistrer.`,
+      );
+    }
+  }
+  if (match.status !== 'found') return undefined;
+  return {
+    name: match.dish.name.trim().slice(0, 120),
+    category: match.category.slice(0, 120),
+    ...(match.dish.price && { price: match.dish.price.slice(0, 20) }),
+  };
 }
 
 /**

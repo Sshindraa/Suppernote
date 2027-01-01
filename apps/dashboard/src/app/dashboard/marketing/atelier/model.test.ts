@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   decisionsOf,
   nextDecision,
-  priceChanges,
   questionFor,
   signal,
   when,
@@ -25,17 +24,6 @@ const campaign: Campaign = {
 };
 
 describe('atelier', () => {
-  it('ne corrige un prix que s’il est sans ambiguïté', () => {
-    expect(priceChanges(campaign, '18', '19')).toEqual([
-      { label: 'Objet', before: 'Parmentier, 18 €', after: 'Parmentier, 19 €' },
-      { label: 'Message', before: 'À 18 € ce midi.', after: 'À 19 € ce midi.' },
-    ]);
-    const menu = { ...campaign, bodyTemplate: 'Le plat 18 €, le menu 24 €.' };
-    expect(priceChanges(menu, '18', '19')).toBeNull();
-    const twice = { ...campaign, bodyTemplate: 'Le plat 18 €, le dessert 18 €.' };
-    expect(priceChanges(twice, '18', '19')).toBeNull();
-  });
-
   it('pose d’abord la question de l’envoi arrêté', () => {
     const reading = {
       main: null,

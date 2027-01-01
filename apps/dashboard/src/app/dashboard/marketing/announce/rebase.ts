@@ -17,6 +17,8 @@ export type Field =
 /** Ce qui se reprend après une fermeture : des choix et du texte, jamais la liste des clients. */
 export type Work = {
   dish: string;
+  /** Sa rubrique sur la carte : départage les homonymes. */
+  category?: string;
   date: string;
   meal: Meal;
   groupId: string;
@@ -42,7 +44,11 @@ export type Saved = {
   targetServiceStart: string | null;
   updatedAt: string;
   photo: string | null;
-  house: { headline?: string; source?: { taste?: Preferences } } | null;
+  house: {
+    headline?: string;
+    facts?: { price?: number };
+    source?: { taste?: Preferences; dish?: { name: string; category: string } };
+  } | null;
   segmentId: string | null;
   recipients: string[];
 };
@@ -59,6 +65,7 @@ function theirsAsWork(saved: Saved, fallback: Work): Work {
   const service = saved.targetServiceStart ? parisParts(saved.targetServiceStart) : fallback;
   return {
     dish: saved.house?.headline ?? fallback.dish,
+    category: saved.house?.source?.dish?.category ?? fallback.category,
     date: service.date,
     meal: service.meal,
     groupId: saved.segmentId ?? '',
@@ -76,7 +83,7 @@ export function rebase(mine: Work, saved: Saved): Work {
   const theirs = theirsAsWork(saved, mine);
   return {
     ...theirs,
-    ...(changed.has('dish') && { dish: mine.dish }),
+    ...(changed.has('dish') && { dish: mine.dish, category: mine.category }),
     ...(changed.has('service') && { date: mine.date, meal: mine.meal }),
     ...(changed.has('group') && { groupId: mine.groupId }),
     ...(changed.has('subject') && { subject: mine.subject }),

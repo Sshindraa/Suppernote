@@ -4,9 +4,10 @@
  * contrôle fait par le worker.
  */
 import type { MarketingCampaign, Restaurant } from '@prisma/client';
-import { staleInvitation, type ConnectDesign, type ConnectVersion } from '@suppernote/shared';
+import { staleInvitation } from '@suppernote/shared';
 import { utcToZonedParts } from '../../shared/timezone/restaurant-time';
 import { isPublicConnectPage } from '../connect/connect.types';
+import { menuFindings, type Site } from '../marketing/card-check';
 import { targetServiceTableStop } from '../marketing/fill-service.service';
 import {
   CAMPAIGN_OUTSIDE_HOURS,
@@ -24,7 +25,7 @@ import type { Engagement, Finding } from './types';
 
 export type CheckedRestaurant = TargetServiceRestaurant & Pick<Restaurant, 'name'>;
 export type CheckedCampaign = MarketingCampaign & { visual: { house: unknown } | null };
-export type Site = { published: ConnectDesign | null; history: ConnectVersion[] } | null;
+export { menuFindings, type Site };
 
 const frDateTime = (at: Date, timeZone: string) =>
   at.toLocaleString('fr-FR', {
@@ -41,80 +42,6 @@ export function targetOf(campaign: MarketingCampaign): Engagement['service'] {
   if (!campaign.targetServiceStart) return null;
   const { date, time } = utcToZonedParts(campaign.targetServiceStart, 'Europe/Paris');
   return { date, service: time === '00:00' ? 'midi' : 'soir' };
-}
-
-export const plain = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-
-export function dishIn(design: ConnectDesign | null | undefined, name: string) {
-  const wanted = plain(name);
-  return design?.menu
-    ?.flatMap((category) => category.dishes)
-    .find((dish) => {
-      const found = plain(dish.name);
-      return found === wanted || found.startsWith(`${wanted} `) || wanted.startsWith(`${found} `);
-    });
-}
-
-const euros = (value: string) => Number(value.replace(',', '.'));
-
-export function menuFindings(campaign: CheckedCampaign, site: Site): Finding[] {
-  const headline = (campaign.visual?.house as { headline?: string } | null | undefined)?.headline;
-  if (!headline) return [];
-  const published = site?.published;
-  if (!published?.menu?.length) {
-    return [
-      {
-        code: 'PLAT_INVERIFIABLE',
-        level: 'INVERIFIABLE',
-        fact: `Aucune carte en ligne : impossible de vérifier « ${headline} » et son prix.`,
-        obsoleteWhen: 'une carte est publiée',
-      },
-    ];
-  }
-  // La version en ligne quand l'annonce a été préparée, pour ne dire « retiré » que si c'est vrai.
-  const atCreation = site?.history.find((v) => new Date(v.at) <= campaign.createdAt)?.design;
-  const now = dishIn(published, headline);
-  if (!now) {
-    return [
-      dishIn(atCreation, headline)
-        ? {
-            code: 'PLAT_RETIRE',
-            level: 'A_RELIRE',
-            fact: `« ${headline} » a été retiré de votre carte en ligne depuis la préparation.`,
-            obsoleteWhen: 'le plat revient sur la carte ou le message change',
-          }
-        : {
-            code: 'PLAT_HORS_CARTE',
-            level: 'OBSERVATION',
-            fact: `« ${headline} » n’apparaît pas sur votre carte en ligne (un plat du jour, peut-être).`,
-            obsoleteWhen: 'le plat est ajouté à la carte',
-          },
-    ];
-  }
-  const written = [
-    ...`${campaign.subject ?? ''} ${campaign.bodyTemplate}`.matchAll(
-      /(\d{1,4}(?:[.,]\d{1,2})?)\s*€/g,
-    ),
-  ].map((match) => match[1]!);
-  // Le prix que l'habillage écrit à part compte comme celui du texte.
-  const shown = (campaign.visual?.house as { facts?: { price?: number } } | null)?.facts?.price;
-  if (shown !== undefined) written.push(String(shown).replace('.', ','));
-  if (!written.length || written.some((price) => euros(price) === euros(now.price))) return [];
-  return [
-    {
-      code: 'PRIX_DIFFERENT',
-      level: 'A_RELIRE',
-      fact: `Le message annonce ${[...new Set(written)].join(' et ')} €, votre carte en ligne indique ${now.price} € pour « ${now.name} ».`,
-      price: { dish: now.name, current: now.price, written: [...new Set(written)] },
-      obsoleteWhen: 'le message et la carte affichent le même prix',
-    },
-  ];
 }
 
 /**

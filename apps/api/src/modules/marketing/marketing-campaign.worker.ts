@@ -38,6 +38,7 @@ import {
 } from './marketing-campaign.service';
 import { composeMarketingEmail } from './marketing-email';
 import { isRealRecipient, REPLY_ADDRESS_UNVERIFIED, verifiedReplyAddress } from './reply-address';
+import { CARD_CHANGED, cardIssue } from './card-check';
 import { HOUSE_MAIL_OUTDATED, houseMailOutdated } from './house/house-mail-state';
 import { takesBookings } from './house/house.service';
 import { outsideMarketingPilot } from './marketing-pilot';
@@ -78,6 +79,8 @@ type CampaignWorkerDb = Pick<
   | 'customer'
   | 'restaurant'
   | 'restaurantReplyAddress'
+  | 'connectSite'
+  | 'marketingStudioDecision'
   | '$transaction'
 > & {
   campaignAudienceMember: PrismaClient['campaignAudienceMember'];
@@ -716,10 +719,31 @@ export async function processMarketingCampaignJob(
   if (
     campaign.status === MarketingCampaignStatus.READY &&
     !vipList &&
-    (campaign.lastErrorCode === 'MARKETING_DAILY_BUDGET_EXCEEDED' ||
+    (campaign.lastErrorCode === CARD_CHANGED ||
+      campaign.lastErrorCode === 'MARKETING_DAILY_BUDGET_EXCEEDED' ||
       campaign.lastErrorCode === 'MARKETING_EMAIL_FROM_MISSING')
   ) {
     return { processed: 0, accepted: 0, failed: 0 };
+  }
+
+  // Au départ, la carte est relue. Un écart nouveau retient l'annonce avant le premier message : elle
+  // redevient prête, sa date prévue gardée, et rien ne repart sans un geste du gérant.
+  if (campaign.status !== MarketingCampaignStatus.SENDING) {
+    const issue = await cardIssue(dependencies.db, campaign);
+    if (issue) {
+      const { count } = await dependencies.db.marketingCampaign.updateMany({
+        where: {
+          id: campaign.id,
+          restaurantId: campaign.restaurantId,
+          status: campaign.status,
+          updatedAt: version,
+        },
+        data: { status: MarketingCampaignStatus.READY, lastErrorCode: CARD_CHANGED },
+      });
+      if (!count) await retryIfStillWaiting(dependencies, campaign);
+      log.warn({ campaignId: campaign.id, reason: CARD_CHANGED }, 'marketing campaign held');
+      return { processed: 0, accepted: 0, failed: 0 };
+    }
   }
 
   if (campaign.channel === 'EMAIL' && !dependencies.marketingEmailFrom) {

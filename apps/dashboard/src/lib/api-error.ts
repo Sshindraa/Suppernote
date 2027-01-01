@@ -38,14 +38,23 @@ export class ApiError extends Error {
    * un objet brut pourrait contenir un numéro de téléphone et finir dans Sentry.
    */
   readonly retryAt: string | null;
+  /** Empreinte d'un écart avec la carte : la renvoyer, c'est le maintenir. Aucune donnée dedans. */
+  readonly card: string | null;
 
-  constructor(message: string, status: number, code: string | null, retryAt: string | null = null) {
+  constructor(
+    message: string,
+    status: number,
+    code: string | null,
+    retryAt: string | null = null,
+    card: string | null = null,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.kind = classifyApiError(status, code);
     this.retryAt = retryAt;
+    this.card = card;
   }
 }
 
@@ -268,7 +277,9 @@ export function toApiError(status: number, data: Record<string, unknown>): ApiEr
       )
     : [];
   const retryAt = typeof data.retryAt === 'string' && data.retryAt ? data.retryAt : null;
-  return new ApiError(describeApiError({ status, code, message, details }), status, code, retryAt);
+  const card = typeof data.card === 'string' && /^[a-f0-9]{64}$/.test(data.card) ? data.card : null;
+  const text = describeApiError({ status, code, message, details });
+  return new ApiError(text, status, code, retryAt, card);
 }
 
 export interface FeatureLock {

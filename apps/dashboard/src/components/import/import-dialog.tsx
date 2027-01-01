@@ -39,6 +39,8 @@ export type ImportPieceResult<F extends string> = {
     headerLine: number | null;
     mapping: ImportMapping<F>;
     byContent?: F[];
+    /** Date columns the API will not take for `dateField` without the owner's word. */
+    dateColumns?: DateColumn[];
     /** Fields the AI column pick filled (first probe only). */
     fromAi?: F[];
   };
@@ -46,6 +48,8 @@ export type ImportPieceResult<F extends string> = {
   reasons: ImportReasonItem[];
   preview: unknown[];
 };
+
+export type DateColumn = { column: string; examples: string[] };
 
 export type ImportDialogProps<F extends string> = {
   open: boolean;
@@ -55,6 +59,8 @@ export type ImportDialogProps<F extends string> = {
   intro: string;
   endpoint: string;
   fields: readonly ImportFieldDef<F>[];
+  /** Field a date column fills only when the owner says so (the birth date of a customer). */
+  dateField?: F;
   /** Keeps the column choices for the next import of this restaurant, in this browser. */
   rememberKey: string;
   /** Rows per piece: under the API's row ceiling. */
@@ -77,6 +83,9 @@ type Analysis<F extends string> = {
   uncertain: F[];
   /** Fields the AI column pick filled: shown in one sentence, columns stay editable. */
   fromAi?: F[];
+  dateColumns: DateColumn[];
+  /** Columns the owner named by hand. */
+  confirmed: string[];
   counts: ImportCounts;
   reasons: ImportReasonItem[];
   preview: unknown[];
@@ -137,7 +146,12 @@ export function ImportDialog<F extends string>(props: ImportDialogProps<F>) {
   /** One request for one piece; the body is checked against the limits before it leaves. */
   async function send(
     piece: CsvPiece,
-    body: { dryRun: boolean; mapping?: ImportMapping<F>; hasHeader?: boolean },
+    body: {
+      dryRun: boolean;
+      mapping?: ImportMapping<F>;
+      hasHeader?: boolean;
+      confirmed?: string[];
+    },
   ) {
     const payload = {
       csv: piece.csv,
@@ -145,6 +159,7 @@ export function ImportDialog<F extends string>(props: ImportDialogProps<F>) {
       lineOffset: piece.lineOffset,
       ...(body.hasHeader === undefined ? {} : { hasHeader: body.hasHeader }),
       ...(body.mapping ? { mapping: body.mapping } : {}),
+      ...(body.confirmed?.length ? { confirmedColumns: body.confirmed } : {}),
     };
     const bytes = new TextEncoder().encode(JSON.stringify(payload)).byteLength;
     if (bytes > 1_048_576) throw new Error('Ce morceau du fichier est trop lourd. Réessayez.');
@@ -160,7 +175,7 @@ export function ImportDialog<F extends string>(props: ImportDialogProps<F>) {
   }
 
   /** Dry run over every piece with the chosen columns: counts, preview, reasons. Writes nothing. */
-  async function analyse(source: string, override?: ImportMapping<F>) {
+  async function analyse(source: string, override?: ImportMapping<F>, confirmed: string[] = []) {
     setStatus('analysing');
     setError('');
     setProgress({ done: 0, total: 0 });
@@ -192,14 +207,21 @@ export function ImportDialog<F extends string>(props: ImportDialogProps<F>) {
       const counts: ImportCounts = {};
       const reasons: ImportReasonItem[] = [];
       let preview: unknown[] = [];
+      let dateColumns: DateColumn[] = [];
       for (let index = 0; index < allPieces.length; index++) {
         setProgress({ done: index, total: allPieces.length });
         const result = await send(allPieces[index]!, {
           dryRun: true,
           mapping: fullMapping(mapping),
           hasHeader,
+          confirmed,
         });
-        if (index === 0) preview = result.preview;
+        if (index === 0) {
+          preview = result.preview;
+          dateColumns = result.columns.dateColumns ?? [];
+          // The API may refuse a column (a date that is not a birth date): show what it will do.
+          if (props.dateField) mapping[props.dateField] = result.columns.mapping[props.dateField];
+        }
         addInto(counts, result.counts);
         reasons.push(...result.reasons);
       }
@@ -212,6 +234,8 @@ export function ImportDialog<F extends string>(props: ImportDialogProps<F>) {
         mapping,
         uncertain,
         fromAi,
+        dateColumns,
+        confirmed,
         counts,
         reasons,
         preview,
@@ -259,6 +283,7 @@ export function ImportDialog<F extends string>(props: ImportDialogProps<F>) {
           dryRun: false,
           mapping: fullMapping(mapping),
           hasHeader,
+          confirmed: analysis.confirmed,
         });
         if (index === 0) rememberColumns(storageKey, mapping);
         addInto(counts, result.counts);
@@ -284,7 +309,8 @@ export function ImportDialog<F extends string>(props: ImportDialogProps<F>) {
   function changeColumn(field: F, column: string) {
     if (!analysis) return;
     const next = { ...analysis.mapping, [field]: column || null } as ImportMapping<F>;
-    void analyse(text, next);
+    const named = field === props.dateField && column ? [column] : [];
+    void analyse(text, next, [...analysis.confirmed, ...named]);
   }
 
   function handleDropKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -386,6 +412,33 @@ export function ImportDialog<F extends string>(props: ImportDialogProps<F>) {
               <p className="text-sm text-muted-foreground">
                 Nous avons retrouvé {(analysis.fromAi ?? []).map(labelOf(fields)).join(', ')} avec
                 l’aide de l’IA. Modifiez les colonnes si besoin.
+              </p>
+            ) : null}
+
+            {props.dateField && !analysis.mapping[props.dateField]
+              ? analysis.dateColumns.map(({ column, examples }) => (
+                  <div key={column} className="space-y-2 rounded-md border border-border p-3">
+                    <p className="text-sm">
+                      La colonne « {column} » contient des dates ({examples.join(', ')}). Elle n’est
+                      pas importée sans votre confirmation.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => changeColumn(props.dateField!, column)}
+                    >
+                      « {column} » est la {labelOf(fields)(props.dateField!).toLowerCase()}
+                    </Button>
+                  </div>
+                ))
+              : null}
+
+            {props.dateField &&
+            analysis.confirmed.includes(analysis.mapping[props.dateField] ?? '') ? (
+              <p className="text-sm text-muted-foreground">
+                {labelOf(fields)(props.dateField)} : colonne « {analysis.mapping[props.dateField]}{' '}
+                », à votre demande.
               </p>
             ) : null}
 

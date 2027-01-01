@@ -381,7 +381,11 @@ export async function customerRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const parsed = ImportCustomersSchema.safeParse(req.body);
       if (!parsed.success) return reply.status(400).send({ error: 'INVALID_CUSTOMER_IMPORT' });
-      const readOptions = { hasHeader: parsed.data.hasHeader, lineOffset: parsed.data.lineOffset };
+      const readOptions = {
+        hasHeader: parsed.data.hasHeader,
+        lineOffset: parsed.data.lineOffset,
+        confirmedColumns: parsed.data.confirmedColumns,
+      };
       let reading: ImportReading & { fromAi?: string[] };
       try {
         reading = readCustomerImport(parsed.data.csv, parsed.data.mapping, readOptions);
@@ -418,6 +422,7 @@ export async function customerRoutes(app: FastifyInstance) {
             headerLine: reading.headerLine,
             mapping: reading.mapping,
             byContent: reading.byContent,
+            dateColumns: reading.dateColumns,
             fromAi: reading.fromAi ?? [],
           },
           ...outcome,

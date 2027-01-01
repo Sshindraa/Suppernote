@@ -1381,7 +1381,7 @@ export default function ReservationsPage() {
                                           </span>
                                         )}
                                         {available.secondary.length > 0 && (
-                                          <DropdownMenu>
+                                          <DropdownMenu modal={false}>
                                             <DropdownMenuTrigger asChild>
                                               <Button
                                                 variant="outline"
@@ -1551,7 +1551,7 @@ export default function ReservationsPage() {
                                     : 'Confirmer la réservation'}
                                 </Button>
                               )}
-                              <DropdownMenu>
+                              <DropdownMenu modal={false}>
                                 <DropdownMenuTrigger asChild>
                                   <Button
                                     size="icon"

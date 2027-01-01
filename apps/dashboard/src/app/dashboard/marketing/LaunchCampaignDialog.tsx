@@ -17,7 +17,6 @@ import { useApi } from '@/lib/api';
 import { fromZonedInput, toZonedInput } from '@/lib/zoned-time';
 import { ApiError } from '@/lib/api-error';
 import { getErrorMessage } from '@/types/api';
-import { PhotoRightsBox } from './announce/PhotoRights';
 import { ReplyAddress } from './ReplyAddress';
 
 export type LaunchableCampaign = {
@@ -69,7 +68,7 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
   onClose: () => void;
   onLaunched: (campaign: T) => void;
 }) {
-  const { get, post } = useApi();
+  const { post } = useApi();
   const timezone = campaign.timezone || 'Europe/Paris';
   const canSendNow = withinHours(toZonedInput(new Date(), timezone));
   const [mode, setMode] = useState<'now' | 'later'>(
@@ -82,8 +81,8 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
   // Écart avec la carte : le serveur le décrit, le gérant le corrige ou le maintient.
   const [card, setCard] = useState<string | null>(null);
 
-  // Photo pas encore autorisée : la confirmer ici, ou envoyer sans elle.
-  const [photo, setPhoto] = useState<{ image?: string; confirmed: boolean }>();
+  // Photo pas autorisée : l'annonce ne peut partir d'ici que sans elle.
+  const [noPhoto, setNoPhoto] = useState(false);
 
   // Maintenir n'est proposé que tant que l'écart est affiché : changer de date l'efface.
   const keeping = error ? card : null;
@@ -99,7 +98,7 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
     const base = `marketing/campaigns/${campaign.id}`;
     const extra = {
       ...(keeping && { keepCard: keeping }),
-      ...(photo && { photo: photo.confirmed ? 'confirm' : 'remove' }),
+      ...(noPhoto && { photo: 'remove' }),
     };
     const keep = Object.keys(extra).length ? extra : undefined;
     try {
@@ -118,18 +117,7 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
     } catch (err: unknown) {
       setNeedsAddress(err instanceof ApiError && err.code === 'REPLY_ADDRESS_UNVERIFIED');
       setCard(err instanceof ApiError && err.code === 'CARD_CHECK' ? err.card : null);
-      if (err instanceof ApiError && err.code === 'PHOTO_RIGHTS') {
-        setPhoto({ confirmed: false });
-        // La photo à côté de la case ; sans elle, la question reste posée.
-        get<{ data: { photoDataUrl: string | null }[] }>(
-          `marketing/studio/creations?photos=${campaign.id}`,
-        )
-          .then(({ data }) => {
-            const image = data?.[0]?.photoDataUrl ?? undefined;
-            setPhoto((current) => current && { ...current, image });
-          })
-          .catch(() => {});
-      }
+      if (err instanceof ApiError && err.code === 'PHOTO_RIGHTS') setNoPhoto(true);
       setError(getErrorMessage(err, 'La campagne n’est pas partie. Réessayez dans un instant.'));
     } finally {
       setPending(false);
@@ -190,18 +178,6 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
             </label>
           )}
         </fieldset>
-        {photo && (
-          <PhotoRightsBox
-            photo={photo.image}
-            checked={photo.confirmed}
-            disabled={pending}
-            note="Sans cela, l’annonce part sans photo."
-            onCheck={(confirmed) => {
-              setPhoto({ ...photo, confirmed });
-              setError('');
-            }}
-          />
-        )}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -234,9 +210,7 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
               ? 'Un instant…'
               : keeping
                 ? `Maintenir et ${mode === 'now' ? 'envoyer' : 'programmer'}`
-                : photo?.confirmed
-                  ? `Confirmer et ${mode === 'now' ? 'envoyer' : 'programmer'}`
-                  : `${mode === 'now' ? 'Envoyer' : 'Programmer'}${photo ? ' sans photo' : ''}`}
+                : `${mode === 'now' ? 'Envoyer' : 'Programmer'}${noPhoto ? ' sans photo' : ''}`}
           </Button>
         </DialogFooter>
       </DialogContent>

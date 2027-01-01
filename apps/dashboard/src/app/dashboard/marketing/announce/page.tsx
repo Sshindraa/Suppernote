@@ -484,7 +484,10 @@ function Composer({
   const photoOf = (own: Shot | undefined) =>
     own ? (!original && own.corrected) || own.original : dish ? photos[dishId(dish)] : undefined;
   const photo = photoOf(shot);
-  const source = shot ? shot.source : dish ? sources[dishId(dish)] : undefined;
+  // Un brouillon antérieur a perdu le fichier de sa photo ; si c'est celle de la carte, on le retrouve.
+  const key = dish ? dishId(dish) : '';
+  const source =
+    shot?.source ?? (!shot || shot.original === photos[key] ? sources[key] : undefined);
   const right = usePhotoRight(readOnly ? undefined : photo, source);
   // Sans autorisation, l'annonce part sans photo : l'aperçu le montre.
   const shown = right.state === 'missing' ? undefined : photo;
@@ -1176,7 +1179,13 @@ function Composer({
               </p>
             )
           )}
-          {right.state === 'missing' && (
+          {right.state === 'missing' && !right.confirmable && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Le fichier de cette photo n’est plus connu : choisissez-la à nouveau pour l’autoriser.
+              Sans cela, l’annonce part sans photo.
+            </p>
+          )}
+          {right.state === 'missing' && right.confirmable && (
             <>
               <PhotoRightsBox
                 photo={photo}

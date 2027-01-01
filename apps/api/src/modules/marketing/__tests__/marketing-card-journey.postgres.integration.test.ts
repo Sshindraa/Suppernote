@@ -16,10 +16,10 @@ import {
 } from '../house/house.service';
 import { CardCheckError } from '../card-check';
 import {
-  chooseCampaignPhoto,
   grantPhoto,
   photoRight,
   PhotoRightsError,
+  removeCampaignPhoto,
   revokePhoto,
 } from '../photo-rights';
 import { reviewHouseMail } from '../house/house-mail-state';
@@ -383,7 +383,7 @@ describe.skipIf(!run)('Carte, annonce et départ, sur PostgreSQL', () => {
       },
     });
     const photo = 'data:image/jpeg;base64,cGhvdG8=';
-    await grantPhoto(restaurantId, photo, 'user_gerant');
+    await grantPhoto(restaurantId, photo, 'user_gerant', 'a'.repeat(64));
     const { id } = await createMarketingCampaign({
       restaurantId,
       name: 'Annonce',
@@ -475,10 +475,104 @@ describe.skipIf(!run)('Carte, annonce et départ, sur PostgreSQL', () => {
 
     // « Sans photo » : l'annonce part, la photo retirée de la campagne.
     vi.setSystemTime(NOW);
-    await chooseCampaignPhoto({ restaurantId, campaignId: planned, choice: 'remove', by: 'x' });
+    await removeCampaignPhoto(restaurantId, planned);
     await schedule(planned);
     expect(await depart(planned)).toMatchObject({ status: 'SENT' });
     expect(sent[0]).not.toContain('cid:photo');
+  });
+
+  const jpeg = (text: string) => `data:image/jpeg;base64,${Buffer.from(text).toString('base64')}`;
+  const FILE_1 = '1'.repeat(64);
+  const FILE_2 = '2'.repeat(64);
+  /** Les confirmations et retraits se suivent dans le temps. */
+  const later = () => vi.setSystemTime(new Date(Date.now() + 60_000));
+
+  it('un seul retrait vaut pour toutes les versions reliées, brouillons antérieurs compris', async () => {
+    const { house, card, dish, message } = CARDS[0]!;
+    const customer = await open(house, card);
+    const draft = async (photo: string) =>
+      (
+        await createMarketingCampaign({
+          restaurantId,
+          name: 'Annonce',
+          objective: 'Test',
+          channel: 'EMAIL',
+          subject: dish,
+          bodyTemplate: `${message}\n\n{{unsubscribeUrl}}`,
+          photo,
+          members: [{ customerId: customer, inclusionReason: 'CHANNEL_OPT_IN', snapshot: {} }],
+        })
+      ).id;
+    // Deux fichiers qui donnent la même image, puis une autre réduction du second.
+    const [shared, other, unknown] = [jpeg('commune'), jpeg('autre reduction'), jpeg('ancienne')];
+    const drafts = [await draft(shared), await draft(other), await draft(unknown)];
+    await grantPhoto(restaurantId, shared, 'user_gerant', FILE_1);
+    later();
+    expect(await photoRight(restaurantId, shared, FILE_2)).not.toBeNull();
+    expect(await photoRight(restaurantId, other, FILE_2)).not.toBeNull();
+    // Sans fichier d'origine connu, un brouillon antérieur n'est pas autorisé.
+    expect(await photoRight(restaurantId, unknown)).toBeNull();
+
+    later();
+    await revokePhoto(restaurantId, other, 'user_gerant');
+
+    expect(await photoRight(restaurantId, shared)).toBeNull();
+    expect(await photoRight(restaurantId, jpeg('neuve'), FILE_1)).toBeNull();
+    for (const id of drafts) await expect(schedule(id)).rejects.toThrow(PhotoRightsError);
+    // Une confirmation explicite rétablit la photo, et les versions du même fichier.
+    later();
+    await grantPhoto(restaurantId, other, 'user_gerant', FILE_2);
+    expect(await photoRight(restaurantId, shared, FILE_2)).not.toBeNull();
+  });
+
+  it('un lien découvert après le retrait retire aussi la confirmation plus ancienne', async () => {
+    const { house, card } = CARDS[0]!;
+    await open(house, card);
+    const [first, second] = [jpeg('premiere'), jpeg('seconde')];
+    await grantPhoto(restaurantId, first, 'user_gerant', FILE_1);
+    await grantPhoto(restaurantId, second, 'user_gerant', FILE_2);
+    later();
+    await revokePhoto(restaurantId, first, 'user_gerant', FILE_1);
+    expect(await photoRight(restaurantId, second)).not.toBeNull();
+
+    // Le second fichier donne aussi la première image : c'est la même photo.
+    later();
+    expect(await photoRight(restaurantId, first, FILE_2)).toBeNull();
+    expect(await photoRight(restaurantId, second)).toBeNull();
+  });
+
+  it('un établissement ne lit, ne retire ni ne modifie rien d’un autre', async () => {
+    const { house, card } = CARDS[0]!;
+    await open(house, card);
+    const first = restaurantId;
+    await open(house, card);
+    const second = restaurantId;
+    const photo = jpeg('partagee');
+    await grantPhoto(first, photo, 'user_a', FILE_1);
+    expect(await photoRight(second, photo, FILE_1)).toBeNull();
+    await grantPhoto(second, photo, 'user_b', FILE_1);
+
+    later();
+    await revokePhoto(first, photo, 'user_a', FILE_1);
+
+    expect(await photoRight(first, photo, FILE_1)).toBeNull();
+    expect(await photoRight(second, photo)).toMatchObject({ grantedBy: 'user_b' });
+
+    restaurantId = first;
+    const { id } = await createMarketingCampaign({
+      restaurantId: first,
+      name: 'Annonce',
+      objective: 'Test',
+      channel: 'EMAIL',
+      subject: 'Objet',
+      bodyTemplate: 'Bonjour.\n\n{{unsubscribeUrl}}',
+      photo,
+      members: [],
+    });
+    await removeCampaignPhoto(second, id);
+    expect(
+      await db.marketingCampaignVisual.findUnique({ where: { campaignId: id } }),
+    ).toMatchObject({ photoDataUrl: photo });
   });
 
   it('campagnes antérieures et fermeture : ni rattachement forcé ni confirmation', async () => {

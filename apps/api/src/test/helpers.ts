@@ -472,7 +472,7 @@ vi.mock('../shared/db/client', () => {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     marketingCampaignVisual: { findUnique: vi.fn() },
-    marketingPhotoRight: { findUnique: vi.fn() },
+    marketingPhotoRight: { findFirst: vi.fn() },
     marketingAttributionLink: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -980,7 +980,7 @@ vi.mock('../shared/db/client', () => {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     marketingCampaignVisual: { findUnique: vi.fn() },
-    marketingPhotoRight: { findUnique: vi.fn() },
+    marketingPhotoRight: { findFirst: vi.fn() },
     marketingAttributionLink: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),

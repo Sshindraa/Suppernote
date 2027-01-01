@@ -556,7 +556,11 @@ describe('annoncer un plat', () => {
         ? { data: { granted, ...(granted && { grantedAt: '2027-01-07T11:00:00Z' }) } }
         : answer(path, body);
     });
-    readShot.mockResolvedValue({ original: 'data:image/jpeg;base64,AVANT', advice: '' });
+    readShot.mockResolvedValue({
+      original: 'data:image/jpeg;base64,AVANT',
+      advice: '',
+      source: 'a'.repeat(64),
+    });
     URL.createObjectURL = () => 'blob:photo';
     URL.revokeObjectURL = () => {};
     render(<AnnounceDishPage />);
@@ -684,6 +688,37 @@ describe('annoncer un plat', () => {
     expect(await screen.findByDisplayValue('Mon objet')).toBeInTheDocument();
     expect(screen.getByLabelText('Date du service')).toHaveValue('2027-01-09');
     expect(screen.getByText(/remettez votre carte en ligne/)).toBeInTheDocument();
+  });
+
+  it('brouillon antérieur sans fichier d’origine : rien à cocher, la photo se rechoisit', async () => {
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/recipients/draft/campaign-9'
+        ? {
+            data: {
+              id: 'campaign-9',
+              status: 'DRAFT',
+              subject: 'Mon objet',
+              bodyTemplate: 'À jeudi.\n\n{{unsubscribeUrl}}',
+              targetServiceStart: '2027-01-09T11:00:00.000Z',
+              updatedAt: '2027-01-07T08:00:00.000Z',
+              photo: 'data:image/jpeg;base64,ANCIENNE',
+              house: { headline: 'Joue de porc' },
+              segmentId: null,
+              recipients: ['c1'],
+            },
+          }
+        : answer(path),
+    );
+    const post = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string, body: unknown) =>
+      path.startsWith('marketing/photo-rights') ? { data: { granted: false } } : post(path, body),
+    );
+    window.history.replaceState(null, '', '?id=campaign-9');
+    render(<AnnounceDishPage />);
+    expect(await screen.findByText(/n’est plus connu : choisissez-la à nouveau/)).toBeVisible();
+    expect(screen.queryByRole('checkbox', { name: /J’ai le droit/ })).toBeNull();
   });
 
   it('une reprise s’ouvre dans le composeur, où elle peut être enregistrée', async () => {

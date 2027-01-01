@@ -12,7 +12,6 @@ export function usePhotoRight(photo: string | undefined, source?: string) {
   const [read, setRead] = useState<{ photo: string; granted: boolean; grantedAt?: string }>();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
-  const body = { photo, ...(source && { source }) };
 
   useEffect(() => {
     if (!photo) return;
@@ -32,6 +31,7 @@ export function usePhotoRight(photo: string | undefined, source?: string) {
 
   async function change(path: string) {
     if (!photo) return;
+    const body = { photo, ...(source && { source }) };
     setPending(true);
     setFailed(false);
     try {
@@ -57,6 +57,8 @@ export function usePhotoRight(photo: string | undefined, source?: string) {
     grantedAt: read?.grantedAt,
     pending,
     failed,
+    // Sans fichier d'origine, un retrait ne retrouverait pas les autres versions : rien à confirmer.
+    confirmable: !!source,
     confirm: () => change('marketing/photo-rights'),
     revoke: () => change('marketing/photo-rights/revoke'),
   };

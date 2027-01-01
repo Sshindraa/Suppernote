@@ -41,11 +41,11 @@ import {
 import { rescheduleMarketingCampaign } from './campaign-reschedule.service';
 import { CardCheckError } from './card-check';
 import {
-  chooseCampaignPhoto,
   grantPhoto,
   PHOTO_RIGHTS,
   photoRight,
   PhotoRightsError,
+  removeCampaignPhoto,
   revokePhoto,
 } from './photo-rights';
 import { reviewHouseMail } from './house/house-mail-state';
@@ -265,8 +265,8 @@ const keepCard = z
   .string()
   .regex(/^[a-f0-9]{64}$/)
   .optional();
-// Une annonce déjà enregistrée dont la photo n'est pas autorisée : confirmer, ou partir sans.
-const photoChoice = z.enum(['confirm', 'remove']).optional();
+// Une annonce déjà enregistrée dont la photo n'est pas autorisée : elle ne peut que partir sans.
+const photoChoice = z.literal('remove').optional();
 const CampaignScheduleBodySchema = z.object({
   scheduledAt: z.coerce.date(),
   keepCard,
@@ -409,7 +409,8 @@ function campaignConflict(
   if (error instanceof PhotoRightsError) {
     return {
       error: PHOTO_RIGHTS,
-      message: 'Confirmez les droits de la photo, ou envoyez l’annonce sans elle.',
+      message:
+        'Cette photo n’est pas autorisée : envoyez l’annonce sans elle, ou ajoutez-la à nouveau.',
     };
   }
   const message = messages[error.message];
@@ -485,7 +486,7 @@ export async function marketingRoutes(app: FastifyInstance) {
     '/marketing/photo-rights',
     { preHandler: requireMarketingCampaigns },
     async (request, reply) => {
-      const { photo, source } = PhotoRightSchema.parse(request.body);
+      const { photo, source } = PhotoRightSchema.required({ source: true }).parse(request.body);
       const right = await grantPhoto(
         request.restaurantId!,
         photo,
@@ -1101,12 +1102,7 @@ export async function marketingRoutes(app: FastifyInstance) {
           });
         }
         if (body.photo) {
-          await chooseCampaignPhoto({
-            restaurantId: request.restaurantId!,
-            campaignId: id,
-            choice: body.photo,
-            by: request.userId ?? 'unknown',
-          });
+          await removeCampaignPhoto(request.restaurantId!, id);
         }
         await reviewHouseMail({
           restaurantId: request.restaurantId!,
@@ -1232,12 +1228,7 @@ export async function marketingRoutes(app: FastifyInstance) {
           });
         }
         if (body.photo) {
-          await chooseCampaignPhoto({
-            restaurantId: request.restaurantId!,
-            campaignId: id,
-            choice: body.photo,
-            by: request.userId ?? 'unknown',
-          });
+          await removeCampaignPhoto(request.restaurantId!, id);
         }
         await reviewHouseMail({
           restaurantId: request.restaurantId!,

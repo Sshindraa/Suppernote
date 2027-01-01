@@ -3281,8 +3281,8 @@ model MarketingPhotoRight {
   restaurantId String     @map("restaurant_id")
   /// SHA-256 de l'image telle qu'elle part dans l'e-mail.
   imageHash    String     @map("image_hash")
-  /// SHA-256 du fichier importé : la même photo, réduite par un autre appareil, reste reconnue.
-  sourceHash   String?    @map("source_hash")
+  /// SHA-256 du fichier d'origine. Une ligne par couple image et fichier : un retrait les suit tous.
+  sourceHash   String     @map("source_hash")
   /// Périmètre confirmé : les annonces envoyées par e-mail aux clients de cet établissement.
   scope        String
   /// Identifiant de compte de l'auteur, jamais son nom ni son adresse.
@@ -3292,7 +3292,7 @@ model MarketingPhotoRight {
   revokedAt    DateTime?  @map("revoked_at")
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
-  @@id([restaurantId, imageHash])
+  @@id([restaurantId, imageHash, sourceHash])
   @@index([restaurantId, sourceHash])
   @@map("marketing_photo_rights")
 }

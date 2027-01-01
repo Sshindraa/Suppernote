@@ -207,7 +207,7 @@ function DishPiece({
   const candidate = work?.photo ?? image;
   const right = usePhotoRight(
     candidate || undefined,
-    !work?.photo && mark?.src === dish.image ? mark.value : undefined,
+    (!work?.photo || work.photo === image) && mark?.src === dish.image ? mark.value : undefined,
   );
   const photo = right.state === 'granted' ? candidate : '';
   // La composition de la maison, telle que la relecture et l'enregistrement la reprendront.

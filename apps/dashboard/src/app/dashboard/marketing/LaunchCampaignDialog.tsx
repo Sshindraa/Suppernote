@@ -81,6 +81,9 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
   // Écart avec la carte : le serveur le décrit, le gérant le corrige ou le maintient.
   const [card, setCard] = useState<string | null>(null);
 
+  // Photo pas autorisée : l'annonce ne peut partir d'ici que sans elle.
+  const [noPhoto, setNoPhoto] = useState(false);
+
   // Maintenir n'est proposé que tant que l'écart est affiché : changer de date l'efface.
   const keeping = error ? card : null;
 
@@ -93,7 +96,11 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
     setPending(true);
     setError('');
     const base = `marketing/campaigns/${campaign.id}`;
-    const keep = keeping ? { keepCard: keeping } : undefined;
+    const extra = {
+      ...(keeping && { keepCard: keeping }),
+      ...(noPhoto && { photo: 'remove' }),
+    };
+    const keep = Object.keys(extra).length ? extra : undefined;
     try {
       const launched =
         mode === 'now'
@@ -110,6 +117,7 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
     } catch (err: unknown) {
       setNeedsAddress(err instanceof ApiError && err.code === 'REPLY_ADDRESS_UNVERIFIED');
       setCard(err instanceof ApiError && err.code === 'CARD_CHECK' ? err.card : null);
+      if (err instanceof ApiError && err.code === 'PHOTO_RIGHTS') setNoPhoto(true);
       setError(getErrorMessage(err, 'La campagne n’est pas partie. Réessayez dans un instant.'));
     } finally {
       setPending(false);
@@ -202,9 +210,7 @@ export function LaunchCampaignDialog<T extends LaunchableCampaign>({
               ? 'Un instant…'
               : keeping
                 ? `Maintenir et ${mode === 'now' ? 'envoyer' : 'programmer'}`
-                : mode === 'now'
-                  ? 'Envoyer'
-                  : 'Programmer'}
+                : `${mode === 'now' ? 'Envoyer' : 'Programmer'}${noPhoto ? ' sans photo' : ''}`}
           </Button>
         </DialogFooter>
       </DialogContent>

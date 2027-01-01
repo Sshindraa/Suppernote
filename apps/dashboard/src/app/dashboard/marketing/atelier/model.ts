@@ -53,6 +53,7 @@ const BLOCKERS: Record<string, string> = {
   CAMPAIGN_OUTSIDE_HOURS: 'Heure à changer',
   LIEN_HORS_LIGNE: 'Réservation en ligne coupée',
   PLAT_RETIRE: 'Plat retiré de la carte',
+  CARTE_INDISPONIBLE: 'Carte hors ligne',
   PLAT_AMBIGU: 'Deux plats de ce nom',
   PLAT_INCERTAIN: 'Plat à vérifier',
   PRIX_RETIRE: 'Prix retiré de la carte',

@@ -5,6 +5,7 @@ import { Camera, ImagePlus, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { readShot, type Shot } from './announce';
+import type { usePhotoRight } from './PhotoRights';
 
 const PICKER =
   'relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-medium transition-all duration-200 focus-within:ring-2 focus-within:ring-ring';
@@ -15,6 +16,8 @@ export function DishPhoto({
   shot,
   original,
   reading,
+  right,
+  locked,
   onReading,
   onShot,
   onOriginal,
@@ -26,6 +29,8 @@ export function DishPhoto({
   shot?: Shot;
   original: boolean;
   reading: boolean;
+  right: ReturnType<typeof usePhotoRight>;
+  locked: boolean;
   onReading: (reading: boolean) => void;
   onShot: (shot: Shot) => void;
   onOriginal: (original: boolean) => void;
@@ -123,11 +128,31 @@ export function DishPhoto({
           Lecture de la photo…
         </p>
       )}
-      <p className="text-sm text-muted-foreground">
-        {photo && !shot
-          ? 'Photo reprise de votre carte. En l’envoyant, vous confirmez avoir le droit de l’utiliser.'
-          : 'Choisissez une photo que vous avez le droit d’utiliser.'}
-      </p>
+      {photo && !shot && (
+        <p className="text-sm text-muted-foreground">Photo reprise de votre carte.</p>
+      )}
+      {right.state === 'granted' && (
+        <p className="text-sm text-muted-foreground">
+          Droits confirmés
+          {right.grantedAt && ` le ${new Date(right.grantedAt).toLocaleDateString('fr-FR')}`}.{' '}
+          {!locked && (
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto min-h-11 px-0"
+              disabled={right.pending}
+              onClick={() => void right.revoke()}
+            >
+              Retirer l’autorisation
+            </Button>
+          )}
+        </p>
+      )}
+      {right.state === 'granted' && right.failed && (
+        <p role="alert" className="text-sm text-destructive">
+          L’autorisation n’a pas été retirée. Réessayez.
+        </p>
+      )}
       {bad && (
         <p role="alert" className="text-sm text-destructive">
           Cette image ne peut pas être utilisée. Essayez une autre photo.

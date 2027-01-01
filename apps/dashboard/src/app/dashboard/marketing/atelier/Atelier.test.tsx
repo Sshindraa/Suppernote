@@ -1,5 +1,5 @@
 import { createHouseProfile } from '@suppernote/shared';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toApiError } from '@/lib/api-error';
 import { Atelier } from './Atelier';
@@ -310,6 +310,21 @@ describe('nouvelle page Marketing', () => {
     );
     // Le service est seulement vérifié : aucun brouillon n'est créé.
     expect(api.post.mock.calls.map(([path]) => path)).not.toContain('marketing/recipients/draft');
+
+    // Le plat retiré garde son nom : rien du voisin, ni dans l'e-mail ni dans le choix gardé.
+    cleanup();
+    answers['restaurants/resto-1/connect/site'] = {
+      published: {
+        title: 'Maison d’essai',
+        hidden: [],
+        menu: [{ name: 'Plats', dishes: [{ name: 'Gratin', price: '17', description: '' }] }],
+      },
+    };
+    render(<Atelier />);
+    expect(await screen.findByText(/Ce plat n’est plus à votre carte/)).toBeInTheDocument();
+    const mail = screen.getByTitle(/e-mail|aperçu/i).getAttribute('srcdoc');
+    expect(mail).toContain('Tarte aux poires');
+    expect(mail).not.toMatch(/17\s*€/);
   });
 
   it('propose l’envoi d’un brouillon, avec confirmation du nombre de destinataires', async () => {

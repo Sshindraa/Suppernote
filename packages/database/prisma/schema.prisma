@@ -17,6 +17,7 @@ model Restaurant {
   connectSite                ConnectSite?
   houseProfile               HouseProfile?
   replyAddress               RestaurantReplyAddress?
+  marketingPhotoRights       MarketingPhotoRight[]
   connectAddresses           ConnectAddress[]
   id                         String                 @id @default(uuid())
   /// Compte commercial auquel appartient cet établissement.
@@ -3273,6 +3274,27 @@ model RestaurantReplyAddress {
   restaurant         Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@map("restaurant_reply_addresses")
+}
+
+/// Confirmation du droit d'utiliser une photo dans les annonces d'un établissement.
+model MarketingPhotoRight {
+  restaurantId String     @map("restaurant_id")
+  /// SHA-256 de l'image telle qu'elle part dans l'e-mail.
+  imageHash    String     @map("image_hash")
+  /// SHA-256 du fichier d'origine. Une ligne par couple image et fichier : un retrait les suit tous.
+  sourceHash   String     @map("source_hash")
+  /// Périmètre confirmé : les annonces envoyées par e-mail aux clients de cet établissement.
+  scope        String
+  /// Identifiant de compte de l'auteur, jamais son nom ni son adresse.
+  grantedBy    String     @map("granted_by")
+  grantedAt    DateTime   @default(now()) @map("granted_at")
+  revokedBy    String?    @map("revoked_by")
+  revokedAt    DateTime?  @map("revoked_at")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@id([restaurantId, imageHash, sourceHash])
+  @@index([restaurantId, sourceHash])
+  @@map("marketing_photo_rights")
 }
 
 model ConnectAddress {

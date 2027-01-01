@@ -31,11 +31,13 @@ import {
   readChoice,
   readWork,
   toEmailImage,
+  fingerprint,
   writeChoice,
   type Choice,
   type Dish,
 } from '../announce/announce';
 import type { House } from '../announce/AdjustPresentation';
+import { usePhotoRight } from '../announce/PhotoRights';
 import { useSender } from '../announce/useSender';
 import { useWorkOwner } from '../announce/useWorkOwner';
 import type { Meal } from '../campaigns/new/campaign';
@@ -160,8 +162,17 @@ function DishPiece({
     dishes.find((item) => !announced.includes(item.name.slice(0, 120))) ?? dishes[0]!;
   const wanted = work?.dish || choice?.dish;
   const found = pickDish(dishes, wanted, work?.dish ? work.category : choice?.category);
-  const dish = wanted
-    ? (found ?? { ...proposed, name: wanted, description: '', price: null, image: '' })
+  // Le plat attendu a quitté la carte : son nom seul reste, jamais le prix ni la photo d'un voisin.
+  const removed = !!wanted && !found;
+  const dish: Dish = wanted
+    ? (found ?? {
+        key: 'removed',
+        category: (work?.dish ? work.category : choice?.category) ?? '',
+        name: wanted,
+        description: '',
+        price: null,
+        image: '',
+      })
     : proposed;
   const choose = (patch: Partial<Choice>) => {
     const next = {
@@ -175,12 +186,11 @@ function DishPiece({
     setChoice(next);
     if (owner) writeChoice(owner, next);
   };
-  const gap =
-    wanted && !found
-      ? 'Ce plat n’est plus à votre carte. Vérifiez le message ou choisissez-en un autre.'
-      : !work && choice?.price && found && found.price !== choice.price
-        ? `Le prix de ce plat a changé sur votre carte depuis votre choix (${choice.price} alors).`
-        : '';
+  const gap = removed
+    ? 'Ce plat n’est plus à votre carte. Vérifiez le message ou choisissez-en un autre.'
+    : !work && choice?.price && found && found.price !== choice.price
+      ? `Le prix de ce plat a changé sur votre carte depuis votre choix (${choice.price} alors).`
+      : '';
   const when = work ? (work.date ?? '') : date;
   const service: Meal = work?.meal ?? (meal || 'soir');
   const chosen = work ? !!work.date : !!date && !!meal;
@@ -188,7 +198,18 @@ function DishPiece({
 
   const image = useEmailImage(dish.image || undefined, 'jpeg');
   const logo = useEmailImage(design.logo || undefined, 'png');
-  const photo = work?.photo ?? image;
+  // La photo, même celle de la carte, ne paraît qu'une fois ses droits confirmés.
+  const [mark, setMark] = useState<{ src: string; value?: string }>();
+  useEffect(() => {
+    const src = dish.image;
+    if (src) void fingerprint(src).then((value) => setMark({ src, value }));
+  }, [dish.image]);
+  const candidate = work?.photo ?? image;
+  const right = usePhotoRight(
+    candidate || undefined,
+    (!work?.photo || work.photo === image) && mark?.src === dish.image ? mark.value : undefined,
+  );
+  const photo = right.state === 'granted' ? candidate : '';
   // La composition de la maison, telle que la relecture et l'enregistrement la reprendront.
   const composed = composeAnnouncement(house.profile, {
     ...announcementFacts(dish, chosen ? when : '', service, logo, work?.taste ?? {}),
@@ -233,6 +254,11 @@ function DishPiece({
           className={PREVIEW}
         />
         <p className="text-xs text-muted-foreground">Exemple avec le prénom « {SAMPLE} ».</p>
+        {right.state === 'missing' && (
+          <p className="text-xs text-muted-foreground">
+            Sans photo pour l’instant : vous pourrez confirmer ses droits à la relecture.
+          </p>
+        )}
       </div>
       <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-2">
         {!work && (
@@ -290,7 +316,7 @@ function DishPiece({
           >
             {work ? 'Reprendre ma saisie' : 'Relire l’annonce'}
           </Button>
-          {!work && dishes.length > 1 && (
+          {!work && (dishes.length > 1 || removed) && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" className="min-h-12 gap-2">

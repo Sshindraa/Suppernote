@@ -39,6 +39,7 @@ import {
 import { composeMarketingEmail } from './marketing-email';
 import { isRealRecipient, REPLY_ADDRESS_UNVERIFIED, verifiedReplyAddress } from './reply-address';
 import { CARD_CHANGED, cardIssue } from './card-check';
+import { PHOTO_RIGHTS, photoAllowed } from './photo-rights';
 import { HOUSE_MAIL_OUTDATED, houseMailOutdated } from './house/house-mail-state';
 import { takesBookings } from './house/house.service';
 import { outsideMarketingPilot } from './marketing-pilot';
@@ -81,6 +82,7 @@ type CampaignWorkerDb = Pick<
   | 'restaurantReplyAddress'
   | 'connectSite'
   | 'marketingStudioDecision'
+  | 'marketingPhotoRight'
   | '$transaction'
 > & {
   campaignAudienceMember: PrismaClient['campaignAudienceMember'];
@@ -673,6 +675,7 @@ export async function processMarketingCampaignJob(
   // (essais, tests) ne l'exigent pas.
   let replyAddress: string | null = null;
   let replyMissing = false;
+  let photoRevoked = false;
   // Essai d'un autre établissement, ou heure d'envoi passée : rien n'est appelé, annulé ni consommé.
   const stopReason = (): StoppedServiceCode | null => {
     const at = validNow(dependencies.now());
@@ -683,6 +686,7 @@ export async function processMarketingCampaignJob(
     if (ended) return ended;
     if (deadLink) return BOOKING_LINK_OFFLINE;
     if (replyMissing) return REPLY_ADDRESS_UNVERIFIED;
+    if (photoRevoked) return PHOTO_RIGHTS;
     // Avant le premier message, pas message par message : la campagne s'arrête entière.
     if (houseMailOutdated(campaign.visual?.house, campaign.bodyTemplate, at)) {
       return HOUSE_MAIL_OUTDATED;
@@ -720,17 +724,23 @@ export async function processMarketingCampaignJob(
     campaign.status === MarketingCampaignStatus.READY &&
     !vipList &&
     (campaign.lastErrorCode === CARD_CHANGED ||
+      campaign.lastErrorCode === PHOTO_RIGHTS ||
       campaign.lastErrorCode === 'MARKETING_DAILY_BUDGET_EXCEEDED' ||
       campaign.lastErrorCode === 'MARKETING_EMAIL_FROM_MISSING')
   ) {
     return { processed: 0, accepted: 0, failed: 0 };
   }
 
-  // Au départ, la carte est relue. Un écart nouveau retient l'annonce avant le premier message : elle
-  // redevient prête, sa date prévue gardée, et rien ne repart sans un geste du gérant.
+  // Au départ, la carte et le droit à la photo sont relus. Un écart nouveau retient l'annonce avant
+  // le premier message : elle redevient prête, sa date gardée, et rien ne repart sans le gérant.
   if (campaign.status !== MarketingCampaignStatus.SENDING) {
-    const issue = await cardIssue(dependencies.db, campaign);
-    if (issue) {
+    const { restaurantId, visual } = campaign;
+    const held = (await cardIssue(dependencies.db, campaign))
+      ? CARD_CHANGED
+      : (await photoAllowed(dependencies.db, restaurantId, visual?.photoDataUrl))
+        ? null
+        : PHOTO_RIGHTS;
+    if (held) {
       const { count } = await dependencies.db.marketingCampaign.updateMany({
         where: {
           id: campaign.id,
@@ -738,10 +748,10 @@ export async function processMarketingCampaignJob(
           status: campaign.status,
           updatedAt: version,
         },
-        data: { status: MarketingCampaignStatus.READY, lastErrorCode: CARD_CHANGED },
+        data: { status: MarketingCampaignStatus.READY, lastErrorCode: held },
       });
       if (!count) await retryIfStillWaiting(dependencies, campaign);
-      log.warn({ campaignId: campaign.id, reason: CARD_CHANGED }, 'marketing campaign held');
+      log.warn({ campaignId: campaign.id, reason: held }, 'marketing campaign held');
       return { processed: 0, accepted: 0, failed: 0 };
     }
   }
@@ -946,6 +956,9 @@ export async function processMarketingCampaignJob(
         replyAddress = await verifiedReplyAddress(campaign.restaurantId, dependencies.db);
         replyMissing = !replyAddress && isRealRecipient(message.customer.emailNormalized);
       }
+      // Un retrait fait ailleurs pendant l'envoi arrête le reste avant le message suivant.
+      const { restaurantId, visual } = campaign;
+      photoRevoked = !(await photoAllowed(dependencies.db, restaurantId, visual?.photoDataUrl));
       if (await haltIfDue()) break;
       const currentCustomer = message.customer;
       // Relue pour cette personne, avant de réserver son message : une réservation prise, déplacée ou

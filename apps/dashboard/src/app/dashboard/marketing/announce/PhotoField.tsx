@@ -51,7 +51,8 @@ export function PhotoField({
         )}
       </div>
       <p className="text-sm text-muted-foreground">
-        Choisissez une photo que vous avez le droit d’utiliser.
+        Choisissez une photo que vous avez le droit d’utiliser : la confirmation vous sera demandée
+        à l’envoi.
       </p>
       {bad && (
         <p role="alert" className="text-sm text-destructive">

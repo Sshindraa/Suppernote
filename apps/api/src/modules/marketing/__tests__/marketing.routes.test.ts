@@ -877,6 +877,7 @@ describe('marketing control plane routes', () => {
     });
 
     it('porte la photo et le logo de l’envoi, et salue sans nom quand il manque', async () => {
+      vi.mocked(db.marketingPhotoRight.findFirst).mockResolvedValue({ revokedAt: null } as never);
       vi.mocked(db.marketingCampaignVisual.findUnique).mockResolvedValue({
         photoDataUrl: 'data:image/jpeg;base64,AAAA',
         house: {

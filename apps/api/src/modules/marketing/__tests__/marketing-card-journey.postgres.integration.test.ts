@@ -4,7 +4,9 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../../../env';
 import { db } from '../../../shared/db/client';
+import { sendEmail } from '../../../shared/email';
 import {
   approveHouse,
   CardChangedError,
@@ -13,11 +15,19 @@ import {
   readHouse,
 } from '../house/house.service';
 import { CardCheckError } from '../card-check';
+import {
+  grantPhoto,
+  photoRight,
+  PhotoRightsError,
+  removeCampaignPhoto,
+  revokePhoto,
+} from '../photo-rights';
 import { reviewHouseMail } from '../house/house-mail-state';
 import {
   createMarketingCampaign,
   keepCardIssue,
   scheduleMarketingCampaign,
+  sendMarketingCampaignTest,
 } from '../marketing-campaign.service';
 import {
   processMarketingCampaignJob,
@@ -25,6 +35,11 @@ import {
 } from '../marketing-campaign.worker';
 
 vi.unmock('@prisma/client');
+// L'e-mail de test n'a pas de fournisseur injecté : jamais le vrai ici.
+vi.mock('../../../shared/email', async (actual) => ({
+  ...(await actual<object>()),
+  sendEmail: vi.fn(),
+}));
 
 const run = process.env.AGENTIC_INT_TESTS === '1';
 if (run && !['localhost', '127.0.0.1'].includes(new URL(process.env.DATABASE_URL ?? '').hostname)) {
@@ -320,6 +335,244 @@ describe.skipIf(!run)('Carte, annonce et départ, sur PostgreSQL', () => {
 
     expect(await depart(id)).toMatchObject({ status: 'READY', lastErrorCode: 'CARD_CHANGED' });
     expect(sent).toHaveLength(0);
+  });
+
+  it('carte vidée ou masquée avant le départ : retenue, et son retour ne relance rien', async () => {
+    const { house, card, dish, category, price, message } = CARDS[0]!;
+    for (const gone of [
+      () => publish([]),
+      () =>
+        db.connectSite.update({
+          where: { restaurantId },
+          data: { published: { ...menu(card), hidden: ['carte'] } },
+        }),
+    ]) {
+      const customer = await open(house, card);
+      vi.setSystemTime(NOW);
+      const { id } = await campaign(customer, dish, message, await announce(dish, category, price));
+      await schedule(id);
+      await gone();
+
+      const held = { status: 'READY', lastErrorCode: 'CARD_CHANGED', scheduledAt: SEND_AT };
+      expect(await depart(id)).toMatchObject(held);
+      await publish(card);
+      expect(await depart(id)).toMatchObject(held);
+    }
+    expect(sent).toHaveLength(0);
+  });
+
+  it('photo retirée pendant l’envoi : le message suivant ne part pas, le test non plus', async () => {
+    const { house, card, dish, message } = CARDS[0]!;
+    const first = await open(house, card);
+    const { id: second } = await db.customer.create({
+      data: {
+        restaurantId,
+        phone: `+3363998${String(serial).padStart(4, '0')}`,
+        emailNormalized: `c${serial++}@recette.localhost`,
+        name: 'Fictif',
+      },
+    });
+    await db.marketingPermission.create({
+      data: {
+        restaurantId,
+        customerId: second,
+        channel: 'EMAIL',
+        status: 'OPTED_IN',
+        source: 'INTEGRATION_TEST',
+        consentedAt: new Date('2028-01-01'),
+      },
+    });
+    const photo = 'data:image/jpeg;base64,cGhvdG8=';
+    await grantPhoto(restaurantId, photo, 'user_gerant', 'a'.repeat(64));
+    const { id } = await createMarketingCampaign({
+      restaurantId,
+      name: 'Annonce',
+      objective: 'Test',
+      channel: 'EMAIL',
+      subject: dish,
+      bodyTemplate: `${message}\n\n{{unsubscribeUrl}}`,
+      photo,
+      members: [first, second].map((customerId) => ({
+        customerId,
+        inclusionReason: 'CHANNEL_OPT_IN',
+        snapshot: {},
+      })),
+    });
+    await schedule(id);
+    const send = deps.sendEmail;
+    // Le retrait arrive d'un autre appareil au moment où le premier message part.
+    const result = await (async () => {
+      deps.sendEmail = (async (mail: Parameters<typeof send>[0]) => {
+        await revokePhoto(restaurantId, photo, 'user_autre_appareil');
+        return send(mail);
+      }) as typeof send;
+      try {
+        return await depart(id);
+      } finally {
+        deps.sendEmail = send;
+      }
+    })();
+
+    expect(result).toMatchObject({ status: 'PAUSED', lastErrorCode: 'PHOTO_RIGHTS' });
+    expect(sent).toHaveLength(1);
+
+    const from = env.MARKETING_EMAIL_FROM;
+    env.MARKETING_EMAIL_FROM = 'invitations@recette.localhost';
+    try {
+      await expect(sendMarketingCampaignTest({ restaurantId, campaignId: id })).rejects.toThrow(
+        PhotoRightsError,
+      );
+      expect(sendEmail).not.toHaveBeenCalled();
+    } finally {
+      env.MARKETING_EMAIL_FROM = from;
+    }
+  });
+
+  it('photo : rien ne part sans confirmation, une seule suffit, le retrait retient', async () => {
+    const { house, card, dish, message } = CARDS[0]!;
+    const customer = await open(house, card);
+    const photo = 'data:image/jpeg;base64,cGhvdG8=';
+    const lighter = 'data:image/jpeg;base64,Y2xhaXJl';
+    const source = 'a'.repeat(64);
+    const withPhoto = async (image: string) => {
+      vi.setSystemTime(NOW);
+      const { id } = await createMarketingCampaign({
+        restaurantId,
+        name: 'Annonce',
+        objective: 'Test',
+        channel: 'EMAIL',
+        subject: dish,
+        bodyTemplate: `${message}\n\n{{unsubscribeUrl}}`,
+        photo: image,
+        members: [{ customerId: customer, inclusionReason: 'CHANNEL_OPT_IN', snapshot: {} }],
+      });
+      return id;
+    };
+
+    await expect(schedule(await withPhoto(photo))).rejects.toThrow(PhotoRightsError);
+
+    const first = await grantPhoto(restaurantId, photo, 'user_gerant', source);
+    expect(first).toMatchObject({ grantedBy: 'user_gerant', scope: 'ANNONCES_EMAIL' });
+    // Le même fichier, réduit autrement par un autre appareil : reconnu, sans nouvelle question.
+    expect(await photoRight(restaurantId, lighter)).toBeNull();
+    expect(await photoRight(restaurantId, lighter, source)).toMatchObject({
+      grantedBy: 'user_gerant',
+      grantedAt: first.grantedAt,
+    });
+    // Un autre établissement n'hérite de rien.
+    expect(await photoRight('autre-' + restaurantId, photo, source)).toBeNull();
+
+    const planned = await withPhoto(lighter);
+    await schedule(planned);
+    await revokePhoto(restaurantId, photo, 'user_gerant');
+
+    expect(await depart(planned)).toMatchObject({
+      status: 'READY',
+      lastErrorCode: 'PHOTO_RIGHTS',
+      scheduledAt: SEND_AT,
+    });
+    expect(sent).toHaveLength(0);
+
+    // « Sans photo » : l'annonce part, la photo retirée de la campagne.
+    vi.setSystemTime(NOW);
+    await removeCampaignPhoto(restaurantId, planned);
+    await schedule(planned);
+    expect(await depart(planned)).toMatchObject({ status: 'SENT' });
+    expect(sent[0]).not.toContain('cid:photo');
+  });
+
+  const jpeg = (text: string) => `data:image/jpeg;base64,${Buffer.from(text).toString('base64')}`;
+  const FILE_1 = '1'.repeat(64);
+  const FILE_2 = '2'.repeat(64);
+  /** Les confirmations et retraits se suivent dans le temps. */
+  const later = () => vi.setSystemTime(new Date(Date.now() + 60_000));
+
+  it('un seul retrait vaut pour toutes les versions reliées, brouillons antérieurs compris', async () => {
+    const { house, card, dish, message } = CARDS[0]!;
+    const customer = await open(house, card);
+    const draft = async (photo: string) =>
+      (
+        await createMarketingCampaign({
+          restaurantId,
+          name: 'Annonce',
+          objective: 'Test',
+          channel: 'EMAIL',
+          subject: dish,
+          bodyTemplate: `${message}\n\n{{unsubscribeUrl}}`,
+          photo,
+          members: [{ customerId: customer, inclusionReason: 'CHANNEL_OPT_IN', snapshot: {} }],
+        })
+      ).id;
+    // Deux fichiers qui donnent la même image, puis une autre réduction du second.
+    const [shared, other, unknown] = [jpeg('commune'), jpeg('autre reduction'), jpeg('ancienne')];
+    const drafts = [await draft(shared), await draft(other), await draft(unknown)];
+    await grantPhoto(restaurantId, shared, 'user_gerant', FILE_1);
+    later();
+    expect(await photoRight(restaurantId, shared, FILE_2)).not.toBeNull();
+    expect(await photoRight(restaurantId, other, FILE_2)).not.toBeNull();
+    // Sans fichier d'origine connu, un brouillon antérieur n'est pas autorisé.
+    expect(await photoRight(restaurantId, unknown)).toBeNull();
+
+    later();
+    await revokePhoto(restaurantId, other, 'user_gerant');
+
+    expect(await photoRight(restaurantId, shared)).toBeNull();
+    expect(await photoRight(restaurantId, jpeg('neuve'), FILE_1)).toBeNull();
+    for (const id of drafts) await expect(schedule(id)).rejects.toThrow(PhotoRightsError);
+    // Une confirmation explicite rétablit la photo, et les versions du même fichier.
+    later();
+    await grantPhoto(restaurantId, other, 'user_gerant', FILE_2);
+    expect(await photoRight(restaurantId, shared, FILE_2)).not.toBeNull();
+  });
+
+  it('un lien découvert après le retrait retire aussi la confirmation plus ancienne', async () => {
+    const { house, card } = CARDS[0]!;
+    await open(house, card);
+    const [first, second] = [jpeg('premiere'), jpeg('seconde')];
+    await grantPhoto(restaurantId, first, 'user_gerant', FILE_1);
+    await grantPhoto(restaurantId, second, 'user_gerant', FILE_2);
+    later();
+    await revokePhoto(restaurantId, first, 'user_gerant', FILE_1);
+    expect(await photoRight(restaurantId, second)).not.toBeNull();
+
+    // Le second fichier donne aussi la première image : c'est la même photo.
+    later();
+    expect(await photoRight(restaurantId, first, FILE_2)).toBeNull();
+    expect(await photoRight(restaurantId, second)).toBeNull();
+  });
+
+  it('un établissement ne lit, ne retire ni ne modifie rien d’un autre', async () => {
+    const { house, card } = CARDS[0]!;
+    await open(house, card);
+    const first = restaurantId;
+    await open(house, card);
+    const second = restaurantId;
+    const photo = jpeg('partagee');
+    await grantPhoto(first, photo, 'user_a', FILE_1);
+    expect(await photoRight(second, photo, FILE_1)).toBeNull();
+    await grantPhoto(second, photo, 'user_b', FILE_1);
+
+    later();
+    await revokePhoto(first, photo, 'user_a', FILE_1);
+
+    expect(await photoRight(first, photo, FILE_1)).toBeNull();
+    expect(await photoRight(second, photo)).toMatchObject({ grantedBy: 'user_b' });
+
+    restaurantId = first;
+    const { id } = await createMarketingCampaign({
+      restaurantId: first,
+      name: 'Annonce',
+      objective: 'Test',
+      channel: 'EMAIL',
+      subject: 'Objet',
+      bodyTemplate: 'Bonjour.\n\n{{unsubscribeUrl}}',
+      photo,
+      members: [],
+    });
+    await removeCampaignPhoto(second, id);
+    expect(
+      await db.marketingCampaignVisual.findUnique({ where: { campaignId: id } }),
+    ).toMatchObject({ photoDataUrl: photo });
   });
 
   it('campagnes antérieures et fermeture : ni rattachement forcé ni confirmation', async () => {

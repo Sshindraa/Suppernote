@@ -98,6 +98,7 @@ function mockApi(send: () => Promise<unknown> = async () => ({ data: {} })) {
       };
     if (path === 'marketing/fill-service/preview') return { data: { status: 'PLANNED' } };
     if (path === 'marketing/recipients/draft') return { data: { id: 'campaign-1' } };
+    if (path.startsWith('marketing/photo-rights')) return { data: { granted: true } };
     if (path.startsWith('marketing/house')) return { data: house };
     if (path.endsWith('/send')) return send();
     return { data: {} };
@@ -114,6 +115,10 @@ async function pickDish(date = '2027-01-07') {
 
 async function confirmSend() {
   await pickDish();
+  await confirmReady();
+}
+
+async function confirmReady() {
   const open = await screen.findByRole('button', { name: 'Envoyer l’annonce' });
   await waitFor(() => expect(open).toBeEnabled());
   fireEvent.click(open);
@@ -511,6 +516,65 @@ describe('annoncer un plat', () => {
     vi.unstubAllGlobals();
   });
 
+  it('photo non autorisée : l’annonce part sans elle, une case suffit à la joindre', async () => {
+    mockApi();
+    let granted = false;
+    const answer = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string, body: unknown) => {
+      if (path === 'marketing/photo-rights') granted = true;
+      return path.startsWith('marketing/photo-rights')
+        ? { data: { granted, ...(granted && { grantedAt: '2027-01-07T11:00:00Z' }) } }
+        : answer(path, body);
+    });
+    readShot.mockResolvedValue({
+      original: 'data:image/jpeg;base64,AVANT',
+      advice: '',
+      source: 'a'.repeat(64),
+    });
+    URL.createObjectURL = () => 'blob:photo';
+    URL.revokeObjectURL = () => {};
+    render(<AnnounceDishPage />);
+    fireEvent.change(await screen.findByLabelText('Choisir une photo'), {
+      target: { files: [new File(['x'], 'plat.jpg', { type: 'image/jpeg' })] },
+    });
+    await pickDish();
+    const box = await screen.findByRole('checkbox', { name: /J’ai le droit d’utiliser/ });
+    expect(box).not.toBeChecked();
+
+    await confirmReady();
+    await waitFor(() => expect(calls('marketing/campaigns/campaign-1/send')).toHaveLength(1));
+    expect(calls('marketing/recipients/draft')[0][1]).not.toHaveProperty('photo');
+  });
+
+  it('confirmer une fois rattache la photo, sans autre question ensuite', async () => {
+    mockApi();
+    let granted = false;
+    const answer = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string, body: unknown) => {
+      if (path === 'marketing/photo-rights') granted = true;
+      return path.startsWith('marketing/photo-rights')
+        ? { data: { granted, ...(granted && { grantedAt: '2027-01-07T11:00:00Z' }) } }
+        : answer(path, body);
+    });
+    readShot.mockResolvedValue({
+      original: 'data:image/jpeg;base64,AVANT',
+      advice: '',
+      source: 'a'.repeat(64),
+    });
+    URL.createObjectURL = () => 'blob:photo';
+    URL.revokeObjectURL = () => {};
+    render(<AnnounceDishPage />);
+    fireEvent.change(await screen.findByLabelText('Choisir une photo'), {
+      target: { files: [new File(['x'], 'plat.jpg', { type: 'image/jpeg' })] },
+    });
+    await pickDish();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /J’ai le droit d’utiliser/ }));
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: /J’ai le droit/ })).toBeNull(),
+    );
+    expect(await screen.findByText(/Droits confirmés le 07\/01\/2027/)).toBeInTheDocument();
+  });
+
   it('sans service choisi, n’annonce aucun jour et ne permet ni envoi ni brouillon', async () => {
     mockApi();
     render(<AnnounceDishPage />);
@@ -594,6 +658,67 @@ describe('annoncer un plat', () => {
       }),
     ]);
     expect(calls('marketing/recipients/draft')).toHaveLength(0);
+  });
+
+  it('carte masquée : le brouillon reste ouvert, avec son texte et sa date', async () => {
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/recipients/draft/campaign-9'
+        ? {
+            data: {
+              id: 'campaign-9',
+              status: 'DRAFT',
+              subject: 'Mon objet',
+              bodyTemplate: 'À jeudi.\n\n{{unsubscribeUrl}}',
+              targetServiceStart: '2027-01-09T11:00:00.000Z',
+              updatedAt: '2027-01-07T08:00:00.000Z',
+              photo: null,
+              house: { headline: 'Joue de porc' },
+              segmentId: null,
+              recipients: ['c1'],
+            },
+          }
+        : path.endsWith('connect/site')
+          ? { published: { ...design, hidden: ['carte'] } }
+          : answer(path),
+    );
+    window.history.replaceState(null, '', '?id=campaign-9');
+    render(<AnnounceDishPage />);
+    expect(await screen.findByDisplayValue('Mon objet')).toBeInTheDocument();
+    expect(screen.getByLabelText('Date du service')).toHaveValue('2027-01-09');
+    expect(screen.getByText(/remettez votre carte en ligne/)).toBeInTheDocument();
+  });
+
+  it('brouillon antérieur sans fichier d’origine : rien à cocher, la photo se rechoisit', async () => {
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/recipients/draft/campaign-9'
+        ? {
+            data: {
+              id: 'campaign-9',
+              status: 'DRAFT',
+              subject: 'Mon objet',
+              bodyTemplate: 'À jeudi.\n\n{{unsubscribeUrl}}',
+              targetServiceStart: '2027-01-09T11:00:00.000Z',
+              updatedAt: '2027-01-07T08:00:00.000Z',
+              photo: 'data:image/jpeg;base64,ANCIENNE',
+              house: { headline: 'Joue de porc' },
+              segmentId: null,
+              recipients: ['c1'],
+            },
+          }
+        : answer(path),
+    );
+    const post = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string, body: unknown) =>
+      path.startsWith('marketing/photo-rights') ? { data: { granted: false } } : post(path, body),
+    );
+    window.history.replaceState(null, '', '?id=campaign-9');
+    render(<AnnounceDishPage />);
+    expect(await screen.findByText(/n’est plus connu : choisissez-la à nouveau/)).toBeVisible();
+    expect(screen.queryByRole('checkbox', { name: /J’ai le droit/ })).toBeNull();
   });
 
   it('une reprise s’ouvre dans le composeur, où elle peut être enregistrée', async () => {

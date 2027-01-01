@@ -41,6 +41,7 @@ import {
   announcementFacts,
   dayLabel,
   dishId,
+  fingerprint,
   pickDish,
   nextSendSlot,
   previewHtml,
@@ -58,6 +59,7 @@ import { Conflict } from './Conflict';
 import { differences, parisParts, rebase, type Field, type Saved, type Work } from './rebase';
 import { DishPhoto } from './DishPhoto';
 import { AdjustPresentation, type House } from './AdjustPresentation';
+import { PhotoRightsBox, usePhotoRight } from './PhotoRights';
 import { useSender } from './useSender';
 import { useWorkOwner } from './useWorkOwner';
 import { ReplyAddress } from '../ReplyAddress';
@@ -290,7 +292,7 @@ function Announce() {
         </div>
       ) : design === undefined || draft === undefined || (design && !house) ? (
         <Skeleton className="h-40 w-full" role="status" aria-label="Lecture de votre carte" />
-      ) : !design || !house || !dishes.length ? (
+      ) : !design || !house || (!dishes.length && !dish) ? (
         <div className="space-y-3">
           <p>Publiez votre carte dans Connect pour annoncer un plat.</p>
           <div className="flex flex-wrap gap-3">
@@ -393,6 +395,7 @@ function Composer({
       : {};
   });
   // Par plat : une chaîne vide dit « sans photo », l'absence laisse celle de la carte.
+  const [sources, setSources] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Record<string, string>>(
     (work ? work.photo === '' : saved && !saved.photo) && dish ? { [dishId(dish)]: '' } : {},
   );
@@ -481,12 +484,19 @@ function Composer({
   const photoOf = (own: Shot | undefined) =>
     own ? (!original && own.corrected) || own.original : dish ? photos[dishId(dish)] : undefined;
   const photo = photoOf(shot);
+  // Un brouillon antérieur a perdu le fichier de sa photo ; si c'est celle de la carte, on le retrouve.
+  const key = dish ? dishId(dish) : '';
+  const source =
+    shot?.source ?? (!shot || shot.original === photos[key] ? sources[key] : undefined);
+  const right = usePhotoRight(readOnly ? undefined : photo, source);
+  // Sans autorisation, l'annonce part sans photo : l'aperçu le montre.
+  const shown = right.state === 'missing' ? undefined : photo;
   const [logo, setLogo] = useState('');
   // Une annonce enregistrée avant l'identité de la maison garde sa présentation.
   const legacy = !!saved?.house && !hasMailVersion(saved.house);
   // Le même habillage que celui que le serveur enregistrera avec ces faits.
   const facts = announcementFacts(dish, date, meal, logo, taste);
-  const composed = composeAnnouncement(house.profile, { ...facts, photo: !!photo });
+  const composed = composeAnnouncement(house.profile, { ...facts, photo: !!shown });
   const snapshot = !legacy && composed.ok ? composed.snapshot : null;
   const proposal =
     dish && composed.ok
@@ -547,9 +557,11 @@ function Composer({
   useEffect(() => {
     if (!dishKey || !cardImage) return;
     let current = true;
-    toEmailImage(cardImage)
-      .then((data) => {
-        if (current) setPhotos((all) => (dishKey in all ? all : { ...all, [dishKey]: data }));
+    Promise.all([toEmailImage(cardImage), fingerprint(cardImage)])
+      .then(([data, mark]) => {
+        if (!current) return;
+        setPhotos((all) => (dishKey in all ? all : { ...all, [dishKey]: data }));
+        if (mark) setSources((all) => ({ ...all, [dishKey]: mark }));
       })
       // La photo de la carte est un confort : sans elle, l'annonce part en texte.
       .catch(() => {});
@@ -578,7 +590,7 @@ function Composer({
       )
     : null;
   const mail = previewHtml(legacyHouse ?? snapshot, body, restaurant, {
-    photoSrc: photo || undefined,
+    photoSrc: shown || undefined,
     ...(legacy && { logoSrc: logo || undefined }),
   });
   const paper = legacyHouse?.paper ?? snapshot?.paper;
@@ -637,7 +649,7 @@ function Composer({
   const lock = featureLockFromError(error);
 
   /** Enregistre l'annonce une seule fois ; rien ne part. */
-  async function save(item: Dish) {
+  async function save(item: Dish, image: string | undefined) {
     if (created?.prepared) return created;
     const content = {
       ...selection.request,
@@ -647,7 +659,7 @@ function Composer({
       objective: 'Annoncer un plat',
       subject: serialize(subject),
       bodyTemplate: withOptOut(body, 'EMAIL'),
-      ...(photo ? { photo } : {}),
+      ...(image ? { photo: image } : {}),
       ...(legacyHouse
         ? { house: { ...legacyHouse, ...(logo ? { logo } : {}) } }
         : {
@@ -708,7 +720,8 @@ function Composer({
     setSending(true);
     setError(undefined);
     try {
-      await save(dish);
+      // Le brouillon garde la photo choisie, même à confirmer.
+      await save(dish, photo);
       setDraftSaved(true);
     } catch (err) {
       // Sans la version récente (réseau), le refus reste affiché et la saisie en place.
@@ -728,7 +741,7 @@ function Composer({
     setError(undefined);
     let version = created;
     try {
-      const campaign = await save(dish);
+      const campaign = await save(dish, shown);
       version = campaign;
       if (!campaign.prepared) {
         // Un autre appareil a pu écrire depuis : le serveur refuse alors de la préparer.
@@ -837,7 +850,14 @@ function Composer({
       : selection.data.advice.message;
   const locked = readOnly || sending || !!created?.prepared;
   const sendable =
-    !readOnly && !!dish && !sendProblem && !saveProblem && selection.ready && !reading && !lock;
+    !readOnly &&
+    !!dish &&
+    !sendProblem &&
+    !saveProblem &&
+    selection.ready &&
+    !reading &&
+    !lock &&
+    right.state !== 'checking';
   const canSend = sendable && sends === 'open';
   // Le serveur a refusé l'envoi : on confirme l'adresse de réponse avant de réessayer.
   const needsAddress = error instanceof ApiError && error.code === 'REPLY_ADDRESS_UNVERIFIED';
@@ -890,6 +910,8 @@ function Composer({
     <DishPhoto
       photo={photo || undefined}
       shot={shot}
+      right={right}
+      locked={locked}
       original={original}
       reading={reading}
       onReading={setReading}
@@ -922,14 +944,14 @@ function Composer({
               {snapshot && !readOnly && !created?.prepared && (
                 <AdjustPresentation
                   house={house}
-                  input={{ ...facts, photo: !!photo }}
+                  input={{ ...facts, photo: !!shown }}
                   // Le même rendu que la page : le texte du gérant reste, la proposition suit.
                   render={(draft) =>
                     previewHtml(
                       draft.snapshot,
                       edits[draftKey]?.body ?? draft.suggestedMessage,
                       restaurant,
-                      { photoSrc: photo || undefined },
+                      { photoSrc: shown || undefined },
                     )
                   }
                   html={mail}
@@ -1012,7 +1034,10 @@ function Composer({
         )}
         {dish?.key === 'saved' && (
           <p role="status" className="text-sm font-medium">
-            Ce plat n’est plus à votre carte. Vérifiez le message ou choisissez-en un autre.
+            Ce plat n’est plus à votre carte.{' '}
+            {dishes.length
+              ? 'Vérifiez le message ou choisissez-en un autre.'
+              : 'Vérifiez le message, ou remettez votre carte en ligne dans Connect.'}
           </p>
         )}
         {homonyms && (
@@ -1153,6 +1178,27 @@ function Composer({
                   : 'Rien n’est confirmé. Vérifiez vos campagnes avant de recommencer.'}
               </p>
             )
+          )}
+          {right.state === 'missing' && !right.confirmable && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Le fichier de cette photo n’est plus connu : choisissez-la à nouveau pour l’autoriser.
+              Sans cela, l’annonce part sans photo.
+            </p>
+          )}
+          {right.state === 'missing' && right.confirmable && (
+            <>
+              <PhotoRightsBox
+                photo={photo}
+                checked={false}
+                disabled={right.pending || locked}
+                onCheck={() => void right.confirm()}
+              />
+              {right.failed && (
+                <p role="alert" className="text-sm text-destructive">
+                  La confirmation n’a pas été enregistrée. Réessayez.
+                </p>
+              )}
+            </>
           )}
           {error instanceof ApiError && error.code === 'CARD_CHECK' && error.card && (
             <Button

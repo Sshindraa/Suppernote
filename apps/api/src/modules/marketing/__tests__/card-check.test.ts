@@ -208,6 +208,21 @@ describe('quel plat', () => {
   });
 });
 
+describe('carte indisponible', () => {
+  const hidden = { ...both, published: { ...both.published, hidden: ['carte'] } };
+
+  it('retient un plat choisi sur la carte, pas un texte qui n’en vient pas', async () => {
+    const campaign = row(await draft(), 'Ravioles aux truffes à 24 €.');
+    for (const gone of [card(), hidden]) {
+      expect(codes(campaign, gone)).toEqual(['CARTE_INDISPONIBLE']);
+    }
+    expect(menuFindings(campaign, null).map((f) => f.code)).toEqual(['CARTE_INDISPONIBLE']);
+    expect(codes(row({ headline: 'Aïoli' }, 'Aïoli à 15 €.'), hidden)).toEqual([
+      'PLAT_INVERIFIABLE',
+    ]);
+  });
+});
+
 describe('quel montant', () => {
   const dish = 'Ravioles aux truffes';
   const own = (text: string) =>

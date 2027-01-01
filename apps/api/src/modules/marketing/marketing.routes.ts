@@ -40,6 +40,14 @@ import {
 } from './reply-address.service';
 import { rescheduleMarketingCampaign } from './campaign-reschedule.service';
 import { CardCheckError } from './card-check';
+import {
+  grantPhoto,
+  PHOTO_RIGHTS,
+  photoRight,
+  PhotoRightsError,
+  removeCampaignPhoto,
+  revokePhoto,
+} from './photo-rights';
 import { reviewHouseMail } from './house/house-mail-state';
 import { resumeStoppedCampaign, resumeVisual } from './campaign-resume.service';
 import {
@@ -257,11 +265,21 @@ const keepCard = z
   .string()
   .regex(/^[a-f0-9]{64}$/)
   .optional();
+// Une annonce déjà enregistrée dont la photo n'est pas autorisée : elle ne peut que partir sans.
+const photoChoice = z.literal('remove').optional();
 const CampaignScheduleBodySchema = z.object({
   scheduledAt: z.coerce.date(),
   keepCard,
+  photo: photoChoice,
 });
-const CampaignSendBodySchema = z.object({ keepCard });
+const CampaignSendBodySchema = z.object({ keepCard, photo: photoChoice });
+const PhotoRightSchema = z.object({
+  photo: photoDataUrl,
+  source: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+});
 const CampaignRescheduleBodySchema = z.object({
   scheduledAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
@@ -388,6 +406,13 @@ function campaignConflict(
     const { fact, decision } = error.issue;
     return { error: 'CARD_CHECK', message: fact, card: decision.circumstances };
   }
+  if (error instanceof PhotoRightsError) {
+    return {
+      error: PHOTO_RIGHTS,
+      message:
+        'Cette photo n’est pas autorisée : envoyez l’annonce sans elle, ou ajoutez-la à nouveau.',
+    };
+  }
   const message = messages[error.message];
   return message ? { error: error.message, message } : null;
 }
@@ -444,6 +469,42 @@ export async function marketingRoutes(app: FastifyInstance) {
     { preHandler: requireMarketingCampaigns },
     async (request, reply) =>
       reply.send({ data: getMarketingProviderReadiness(process.env, request.restaurantId!) }),
+  );
+
+  // La photo voyage en entier : la lecture est aussi un POST.
+  app.post(
+    '/marketing/photo-rights/status',
+    { preHandler: requireMarketingCampaigns },
+    async (request, reply) => {
+      const { photo, source } = PhotoRightSchema.parse(request.body);
+      const right = await photoRight(request.restaurantId!, photo, source);
+      return reply.send({ data: { granted: !!right, grantedAt: right?.grantedAt } });
+    },
+  );
+
+  app.post(
+    '/marketing/photo-rights',
+    { preHandler: requireMarketingCampaigns },
+    async (request, reply) => {
+      const { photo, source } = PhotoRightSchema.required({ source: true }).parse(request.body);
+      const right = await grantPhoto(
+        request.restaurantId!,
+        photo,
+        request.userId ?? 'unknown',
+        source,
+      );
+      return reply.send({ data: { granted: true, grantedAt: right.grantedAt } });
+    },
+  );
+
+  app.post(
+    '/marketing/photo-rights/revoke',
+    { preHandler: requireMarketingCampaigns },
+    async (request, reply) => {
+      const { photo, source } = PhotoRightSchema.parse(request.body);
+      await revokePhoto(request.restaurantId!, photo, request.userId ?? 'unknown', source);
+      return reply.send({ data: { granted: false } });
+    },
   );
 
   app.get(
@@ -1040,6 +1101,9 @@ export async function marketingRoutes(app: FastifyInstance) {
             actor: request.userId ?? undefined,
           });
         }
+        if (body.photo) {
+          await removeCampaignPhoto(request.restaurantId!, id);
+        }
         await reviewHouseMail({
           restaurantId: request.restaurantId!,
           campaignId: id,
@@ -1162,6 +1226,9 @@ export async function marketingRoutes(app: FastifyInstance) {
             circumstances: body.keepCard,
             actor: request.userId ?? undefined,
           });
+        }
+        if (body.photo) {
+          await removeCampaignPhoto(request.restaurantId!, id);
         }
         await reviewHouseMail({
           restaurantId: request.restaurantId!,

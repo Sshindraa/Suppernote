@@ -24,6 +24,8 @@ export type Work = {
   groupId: string;
   subject?: string;
   body?: string;
+  /** Le message d'un autre service, gardé pour le proposer à nouveau : jamais appliqué seul. */
+  previous?: { key: string; body: string };
   /** Chaîne vide : sans photo ; absente : celle de la carte. */
   photo?: string;
   /** Les retouches de présentation de cette annonce. */

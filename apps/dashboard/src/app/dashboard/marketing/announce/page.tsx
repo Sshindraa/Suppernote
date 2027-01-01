@@ -391,9 +391,10 @@ function Composer({
     const body = work?.body ?? (saved ? readable(saved.bodyTemplate).trim() : undefined);
     // Le texte gardé attend le choix du plat s'il reste à départager.
     const name = dish?.name ?? wanted;
+    const earlier = work?.previous && { [work.previous.key]: { body: work.previous.body } };
     return name && (subject !== undefined || body !== undefined)
-      ? { [`${name}|${date}|${meal}`]: { subject, body } }
-      : {};
+      ? { ...earlier, [`${name}|${date}|${meal}`]: { subject, body } }
+      : { ...earlier };
   });
   // Par plat : une chaîne vide dit « sans photo », l'absence laisse celle de la carte.
   const [sources, setSources] = useState<Record<string, string>>({});
@@ -471,6 +472,12 @@ function Composer({
     sendAt: slot?.at.toISOString() ?? null,
     active: !!dish && validDate && !readOnly,
   });
+  // Gardé pendant un recalcul des destinataires, pour ne pas effacer l'adresse en cours de saisie.
+  const [addressNeeded, setAddressNeeded] = useState(false);
+  const required = selection.data?.replyAddressNeeded;
+  useEffect(() => {
+    if (required !== undefined) setAddressNeeded(required);
+  }, [required]);
   const restored = useRef(false);
   const { keepOnly, data: proposed } = selection;
   useEffect(() => {
@@ -505,9 +512,19 @@ function Composer({
       : { subject: '', body: '' };
   const subject = edits[draftKey]?.subject ?? proposal.subject;
   const body = edits[draftKey]?.body ?? proposal.body;
-  const earlier = edits[draftKey]
-    ? undefined
-    : Object.entries(edits).find(([key]) => key.startsWith(`${dish?.name}|`))?.[1];
+  // Le message proposé ne cite ni la date ni le service : ce qui s'en écarte vient du gérant, et a
+  // pu ne valoir que pour le service d'avant. On le montre, il décide.
+  const offered = new Set(proposal.body.split('\n\n'));
+  const added = (text = '') =>
+    text.split('\n\n').filter((block) => block.trim() && !offered.has(block));
+  const previous =
+    dish && validDate && composed.ok && edits[draftKey]?.body === undefined
+      ? Object.entries(edits)
+          .filter(([key, edit]) => key.startsWith(`${dish.name}|`) && added(edit.body).length)
+          .pop()
+      : undefined;
+  const previousKey = previous?.[0];
+  const previousBody = previous?.[1].body;
   const state = useServiceCheck(date, meal, validDate);
   // Sans plan de salle, le serveur retient une invitation qui porte un lien de réservation.
   const closed =
@@ -534,6 +551,7 @@ function Composer({
       photo,
       taste,
       ...own,
+      ...(previousKey && { previous: { key: previousKey, body: previousBody! } }),
       changed,
       ...(draftId && { draft: { id: draftId, updatedAt: draftVersion! } }),
     });
@@ -547,6 +565,8 @@ function Composer({
     photo,
     taste,
     own,
+    previousKey,
+    previousBody,
     changed,
     draftId,
     draftVersion,
@@ -860,8 +880,10 @@ function Composer({
     !lock &&
     right.state !== 'checking';
   const canSend = sendable && sends === 'open';
-  // Le serveur a refusé l'envoi : on confirme l'adresse de réponse avant de réessayer.
-  const needsAddress = error instanceof ApiError && error.code === 'REPLY_ADDRESS_UNVERIFIED';
+  // Annoncé dès la relecture ; le serveur la réclame encore s'il refuse l'envoi.
+  const needsAddress =
+    sends === 'open' &&
+    (addressNeeded || (error instanceof ApiError && error.code === 'REPLY_ADDRESS_UNVERIFIED'));
   // Un brouillon garde aussi un travail sans public ; il lui faut seulement l'avoir vérifié.
   const canSave = !saveProblem && !!selection.data && !reading && !sending && !lock;
 
@@ -1091,6 +1113,24 @@ function Composer({
                 {dateProblem}
               </p>
             )}
+            {previousKey && !locked && (
+              <div role="status" className="space-y-1 text-sm">
+                <p className="text-muted-foreground">
+                  Vos précisions pour {previousService(previousKey)}, ne sont pas reprises :
+                </p>
+                <p className="whitespace-pre-line border-l-2 border-border pl-3 [overflow-wrap:anywhere]">
+                  {added(previousBody).join('\n')}
+                </p>
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto min-h-11 px-0 underline underline-offset-4"
+                  onClick={() => update({ body: previousBody })}
+                >
+                  Reprendre ces précisions
+                </Button>
+              </div>
+            )}
           </>
         )}
       </fieldset>
@@ -1112,11 +1152,6 @@ function Composer({
             value={readOnly ? 'Voir le message' : 'Modifier le message et la photo'}
             open={!!contentProblem}
           >
-            {earlier && (
-              <Button type="button" variant="outline" onClick={() => update(earlier)}>
-                Reprendre mon texte précédent
-              </Button>
-            )}
             <MessageEditor
               channel="EMAIL"
               subject={subject}
@@ -1217,14 +1252,26 @@ function Composer({
             <Button
               variant="outline"
               className="min-h-11"
-              disabled={sending || !canSend}
+              disabled={sending || !canSend || needsAddress}
               onClick={() => void send(nextSendSlot(), error.card!)}
             >
               {slot ? `Maintenir et programmer ${slot.label}` : 'Maintenir et envoyer'}
             </Button>
           )}
           {needsAddress && (
-            <ReplyAddress variant="needed" onConfirmed={() => setError(undefined)} />
+            <>
+              <p role="status" className="text-sm font-medium">
+                Avant d’envoyer, confirmez l’adresse où vos clients vous répondront. Votre annonce
+                reste ici ; le brouillon s’enregistre sans elle.
+              </p>
+              <ReplyAddress
+                variant="needed"
+                onConfirmed={() => {
+                  setAddressNeeded(false);
+                  setError(undefined);
+                }}
+              />
+            </>
           )}
           {/* Une seule action principale : envoyer quand c'est possible, sinon garder. */}
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -1337,6 +1384,12 @@ function Composer({
       />
     </div>
   );
+}
+
+/** « jeudi 7 janvier, soir », depuis la clé `plat|date|service` d'une retouche. */
+function previousService(key: string) {
+  const [date, meal] = key.split('|').slice(-2);
+  return `${dayLabel(date!).toLowerCase()}, ${meal}`;
 }
 
 /** Un réglage replié : ce qu'il vaut se lit sans l'ouvrir. */

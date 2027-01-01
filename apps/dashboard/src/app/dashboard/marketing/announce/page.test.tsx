@@ -403,6 +403,75 @@ describe('annoncer un plat', () => {
     expect(within(send).getByText('l’annonce')).toHaveClass('hidden', 'lg:inline');
   });
 
+  it('premier envoi : l’adresse se confirme à la relecture, le brouillon reste possible', async () => {
+    mockApi();
+    const preview = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string, body?: unknown) => {
+      const answer = await preview(path, body);
+      return path === 'marketing/recipients/preview'
+        ? { data: { ...answer.data, replyAddressNeeded: true } }
+        : answer;
+    });
+    let verified: string | null = null;
+    const read = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/reply-address'
+        ? { data: { open: true, suggested: 'chef@maison-essai.fr', verified, pending: null } }
+        : read(path),
+    );
+    api.put.mockResolvedValue({
+      data: {
+        open: true,
+        suggested: null,
+        verified: null,
+        pending: { email: 'chef@maison-essai.fr', expired: false },
+      },
+    });
+    render(<AnnounceDishPage />);
+    await pickDish();
+
+    // Demandée avant tout clic sur « Envoyer », qui attend.
+    expect(await screen.findByLabelText('Adresse de réponse')).toHaveValue('chef@maison-essai.fr');
+    const send = screen.getByRole('button', { name: /^Envoyer/ });
+    expect(send).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Enregistrer en brouillon' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Recevoir le lien de confirmation' }));
+    expect(await screen.findByText('En attente')).toBeInTheDocument();
+    // Retour depuis la messagerie.
+    verified = 'chef@maison-essai.fr';
+    fireEvent.focus(window);
+    await waitFor(() => expect(send).toBeEnabled());
+    expect(screen.queryByText('En attente')).toBeNull();
+    expect(screen.getByText(/Joue de porc/, { selector: 'button span' })).toBeInTheDocument();
+    expect(calls('marketing/campaigns/campaign-1/send')).toHaveLength(0);
+  });
+
+  it('après un changement de service, propose les précisions sans les remettre seules', async () => {
+    mockApi();
+    render(<AnnounceDishPage />);
+    await pickDish();
+    const message = () =>
+      screen.getByRole('textbox', { name: /Votre message/ }) as HTMLTextAreaElement;
+    fireEvent.change(message(), {
+      target: { value: `Seulement à midi, au comptoir.\n\n${message().value}` },
+    });
+    fireEvent.change(screen.getByLabelText('Date du service'), {
+      target: { value: '2027-01-08' },
+    });
+
+    expect(message().value).not.toContain('au comptoir');
+    expect(screen.getByText('Seulement à midi, au comptoir.')).toBeInTheDocument();
+    expect(screen.getByText(/Vos précisions pour jeudi 7 janvier, soir/)).toBeInTheDocument();
+    // Gardé si la page se recharge, le temps d'aller confirmer son adresse par exemple.
+    await waitFor(() =>
+      expect(window.localStorage.getItem('suppernote.annonce.org_1')).toContain('"previous"'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Reprendre ces précisions' }));
+    expect(message().value).toContain('Seulement à midi, au comptoir.');
+    expect(screen.queryByRole('button', { name: 'Reprendre ces précisions' })).toBeNull();
+  });
+
   it('envoie l’annonce du plat choisi, liée à son service', async () => {
     mockApi();
     render(<AnnounceDishPage />);

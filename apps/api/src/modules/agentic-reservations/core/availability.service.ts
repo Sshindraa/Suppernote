@@ -16,7 +16,7 @@ import type { PrismaClient } from '@prisma/client';
 import { canonicalDemoSlug, isConnectDemoSlug } from '@suppernote/shared';
 import type { RestaurantPolicyInput } from './policies.service.js';
 import { buildPolicySnapshot } from './policies.service.js';
-import { SUBSCRIPTION_ACCESS_WHERE } from '../../billing/subscription-access.js';
+import { subscriptionAccessWhere } from '../../billing/subscription-access.js';
 import {
   CapacityAwareAvailabilityService,
   zonedTimeToUtc,
@@ -152,7 +152,7 @@ export class AvailabilityService {
           : {}),
         agenticOptIn: true,
         siteStatus: { notIn: ['ARCHIVED', 'SUSPENDED'] },
-        AND: [SUBSCRIPTION_ACCESS_WHERE],
+        AND: [subscriptionAccessWhere()],
         exposureSettings: {
           is: {
             mcpEnabled: true,
@@ -253,7 +253,7 @@ export class AvailabilityService {
           : {}),
         agenticOptIn: true,
         siteStatus: { notIn: ['ARCHIVED', 'SUSPENDED'] },
-        AND: [SUBSCRIPTION_ACCESS_WHERE],
+        AND: [subscriptionAccessWhere()],
         exposureSettings: { is: { mcpEnabled: true } },
         ...(args.cuisineType && args.cuisineType.length > 0
           ? { cuisineType: { hasSome: args.cuisineType } }

@@ -64,7 +64,7 @@ import {
   type GetReservationStatusInput,
   type SearchRestaurantsInput,
 } from './schemas';
-import { SUBSCRIPTION_ACCESS_WHERE } from '../../../billing/subscription-access';
+import { subscriptionAccessWhere } from '../../../billing/subscription-access';
 import {
   DEFAULT_MCP_SEARCH_DURATION_MINUTES,
   DEFAULT_MCP_TIMEZONE,
@@ -1067,7 +1067,7 @@ export class McpToolRegistry {
         ...(options?.booking
           ? {
               siteStatus: { notIn: ['ARCHIVED', 'SUSPENDED'] },
-              AND: [SUBSCRIPTION_ACCESS_WHERE],
+              AND: [subscriptionAccessWhere()],
             }
           : {}),
       },

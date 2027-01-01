@@ -9,20 +9,50 @@ import { db } from '../../shared/db/client';
  */
 // `past_due` : Stripe relance encore la carte, l'accès reste ouvert.
 const LIVE_STATUSES = ['trialing', 'active', 'past_due'];
+// La fin d'essai attend la confirmation de Stripe (abonnement payant ou supprimé) : un jour de
+// marge avant de fermer si ce signal n'arrive pas.
+const TRIAL_END_GRACE_MS = 24 * 60 * 60 * 1000;
 
 export const SUBSCRIPTION_ACCESS_SELECT = {
-  select: { subscriptionRequired: true, billing: { select: { subscriptionStatus: true } } },
+  select: {
+    subscriptionRequired: true,
+    billing: {
+      select: {
+        subscriptionStatus: true,
+        subscriptionCurrentPeriodEnd: true,
+        subscriptionCancelAtPeriodEnd: true,
+      },
+    },
+  },
 } as const;
 
+type AccessBilling = {
+  subscriptionStatus?: string | null;
+  subscriptionCurrentPeriodEnd?: Date | string | null;
+  subscriptionCancelAtPeriodEnd?: boolean | null;
+};
 type AccessAccount =
-  | { subscriptionRequired?: boolean; billing?: { subscriptionStatus?: string | null } | null }
+  | { subscriptionRequired?: boolean; billing?: AccessBilling | null }
   | null
   | undefined;
 
-export function isSubscriptionMissing(account: AccessAccount): boolean {
+/**
+ * Échéance dépassée alors que le statut enregistré est resté ouvert (webhook perdu ou en retard).
+ * Un abonnement actif qui se renouvelle n'expire pas ici : Stripe le passe en `past_due`.
+ */
+function isExpired(billing: AccessBilling, now: Date): boolean {
+  const { subscriptionStatus: status, subscriptionCurrentPeriodEnd: end } = billing;
+  if (!end || status === 'past_due') return false;
+  const canceling = billing.subscriptionCancelAtPeriodEnd === true;
+  if (status !== 'trialing' && !canceling) return false;
+  return new Date(end).getTime() < now.getTime() - (canceling ? 0 : TRIAL_END_GRACE_MS);
+}
+
+export function isSubscriptionMissing(account: AccessAccount, now = new Date()): boolean {
+  if (account?.subscriptionRequired !== true) return false;
+  const billing = account.billing;
   return (
-    account?.subscriptionRequired === true &&
-    !LIVE_STATUSES.includes(account.billing?.subscriptionStatus ?? '')
+    !billing || !LIVE_STATUSES.includes(billing.subscriptionStatus ?? '') || isExpired(billing, now)
   );
 }
 
@@ -40,13 +70,31 @@ export function isBookingClosed(
 }
 
 /** La même règle en requête, pour les listes publiques et MCP. À placer dans un `AND`. */
-export const SUBSCRIPTION_ACCESS_WHERE = {
-  OR: [
-    { accountId: null },
-    { account: { is: { subscriptionRequired: false } } },
-    { account: { is: { billing: { is: { subscriptionStatus: { in: LIVE_STATUSES } } } } } },
-  ],
-} satisfies Prisma.RestaurantWhereInput;
+export function subscriptionAccessWhere(now = new Date()): Prisma.RestaurantWhereInput {
+  const billing: Prisma.RestaurantAccountBillingWhereInput = {
+    OR: [
+      { subscriptionStatus: 'past_due' },
+      { subscriptionStatus: { in: LIVE_STATUSES }, subscriptionCurrentPeriodEnd: null },
+      { subscriptionStatus: 'active', subscriptionCancelAtPeriodEnd: false },
+      {
+        subscriptionStatus: { in: LIVE_STATUSES },
+        subscriptionCurrentPeriodEnd: { gte: now },
+      },
+      {
+        subscriptionStatus: 'trialing',
+        subscriptionCancelAtPeriodEnd: false,
+        subscriptionCurrentPeriodEnd: { gte: new Date(now.getTime() - TRIAL_END_GRACE_MS) },
+      },
+    ],
+  };
+  return {
+    OR: [
+      { accountId: null },
+      { account: { is: { subscriptionRequired: false } } },
+      { account: { is: { billing: { is: billing } } } },
+    ],
+  };
+}
 
 export async function lacksSubscription(accountId: string | undefined): Promise<boolean> {
   if (!accountId) return false;

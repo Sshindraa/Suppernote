@@ -61,7 +61,12 @@ import {
   loadMinLeadTimeMinutes,
 } from '../../shared/reservations/lead-time';
 import { getReservationAddition } from '../pos/pos-check-spend';
-import { isBookingClosed, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
+import {
+  isBookingClosed,
+  isSubscriptionMissing,
+  SUBSCRIPTION_ACCESS_SELECT,
+  SUBSCRIPTION_REQUIRED_MESSAGE,
+} from '../billing/subscription-access';
 
 // --- auth/public split ---
 // Les routes GET/PATCH/DELETE nécessitent une organisation (dashboard manager).
@@ -373,6 +378,15 @@ export async function reservationRoutes(app: FastifyInstance) {
     // Cette route est la création de la page /book (la voix passe par ReservationService, sans HTTP) :
     // elle applique le délai minimum, comme l'affichage des créneaux. Le service, lui, ne l'applique
     // pas : la voix et le personnel ne sont pas concernés.
+    const target = await db.restaurant.findUnique({
+      where: { id: body.restaurantId },
+      select: { account: SUBSCRIPTION_ACCESS_SELECT },
+    });
+    if (isSubscriptionMissing(target?.account)) {
+      return reply
+        .status(402)
+        .send({ error: 'SUBSCRIPTION_REQUIRED', message: SUBSCRIPTION_REQUIRED_MESSAGE });
+    }
     const minLeadTimeMinutes = await loadMinLeadTimeMinutes(db, body.restaurantId);
     if (isSlotTooSoon(new Date(body.reservedAt), minLeadTimeMinutes)) {
       return reply.status(409).send(leadTimeRefusal(minLeadTimeMinutes));

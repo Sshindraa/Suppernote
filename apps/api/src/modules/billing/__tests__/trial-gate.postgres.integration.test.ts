@@ -34,6 +34,11 @@ const fake = vi.hoisted(() => {
       TEST_BOOKING_SECRET: 'ab'.repeat(32),
       EXPERIENCES_ENABLED: 'true',
       EXPERIENCE_BOOKING_ENABLED: 'true',
+      RESERVATION_MANAGEMENT_ENABLED: 'true',
+      RESERVATION_MANAGEMENT_SECRET: 'cd'.repeat(32),
+      RESERVATION_SELF_CANCELLATION_ENABLED: 'true',
+      RESERVATION_SERVICE_TOKEN: 'ef'.repeat(32),
+      DASHBOARD_URL: 'http://localhost:3000',
     });
     delete process.env.DEMO_RESTAURANT_ID;
     delete process.env.DEMO_STAGING;
@@ -61,6 +66,9 @@ vi.mock('stripe', () => {
     if (fake.mode === 'unavailable') throw new Error('Stripe unavailable');
   };
   class Stripe {
+    billingPortal = {
+      sessions: { create: async () => (up(), { url: 'https://billing.stripe.com/p/test' }) },
+    };
     customers = {
       create: async (params: { email?: string }, options?: { idempotencyKey?: string }) => {
         up();
@@ -322,9 +330,9 @@ describe.skipIf(!fake.url)('essai obligatoire (PostgreSQL)', () => {
       },
     });
     expect(waiting.statusCode, waiting.body).toBe(404);
-    const { SUBSCRIPTION_ACCESS_WHERE } = await import('../subscription-access');
+    const { subscriptionAccessWhere } = await import('../subscription-access');
     const visible = () =>
-      db.restaurant.count({ where: { id: org, AND: [SUBSCRIPTION_ACCESS_WHERE] } });
+      db.restaurant.count({ where: { id: org, AND: [subscriptionAccessWhere()] } });
     expect(await visible()).toBe(0);
 
     const trial = await startTrial(org);
@@ -558,6 +566,154 @@ describe.skipIf(!fake.url)('essai obligatoire (PostgreSQL)', () => {
     // Paiement en retard : Stripe relance, l'accès reste ouvert.
     await setSubscription(org, 'past_due');
     expect((await staffBooking(org)).statusCode).not.toBe(402);
+  });
+
+  const billingPatch = async (org: string, data: Record<string, unknown>) => {
+    const account = await db.restaurantAccount.findUniqueOrThrow({
+      where: { clerkOrganizationId: org },
+    });
+    await db.restaurantAccountBilling.update({ where: { accountId: account.id }, data });
+    await db.restaurantBilling.updateMany({ where: { restaurantId: org }, data });
+  };
+  const slotsStatus = async (slug: string) =>
+    (
+      await app.inject({
+        method: 'GET',
+        url: `/public/r/${slug}/availability?date=${holdBody().date}&partySize=2`,
+      })
+    ).statusCode;
+  const confirm = (slug: string, holdToken: string) =>
+    app.inject({
+      method: 'POST',
+      url: `/public/r/${slug}/confirm`,
+      payload: { holdToken, customer: { firstName: 'Alice', phone: '+33612345678' } },
+    });
+  const webhook = async (type: string, subscription: Record<string, any>) => {
+    const { handleBillingWebhook } = await import('../billing.service');
+    await handleBillingWebhook({
+      id: `evt_${randomUUID()}`,
+      type,
+      created: Math.floor(Date.now() / 1000),
+      livemode: false,
+      data: { object: subscription },
+    } as never);
+  };
+
+  it('l’accès se ferme à l’échéance, même sans le signal de Stripe', async () => {
+    const org = await signUp();
+    const slug = await completeSetup(org);
+    expect((await startTrial(org)).statusCode).toBe(200);
+    const inDays = (days: number) => new Date(Date.now() + days * 86_400_000);
+    const { subscriptionAccessWhere } = await import('../subscription-access');
+    const state = async () => ({
+      accessClosed: (await status(org)).accessClosed,
+      staff: (await staffBooking(org)).statusCode === 402,
+      slots: await slotsStatus(slug),
+      listed: await db.restaurant.count({ where: { id: org, AND: [subscriptionAccessWhere()] } }),
+    });
+    const open = { accessClosed: false, staff: false, slots: 200, listed: 1 };
+    const closed = { accessClosed: true, staff: true, slots: 404, listed: 0 };
+
+    // Un créneau retenu avant la fermeture ne devient pas une réservation après.
+    const held = await hold(slug);
+    expect(held.statusCode, held.body).toBeLessThan(300);
+
+    // Fin d'essai : un jour de marge pour la confirmation de Stripe, puis fermé.
+    await billingPatch(org, { subscriptionCurrentPeriodEnd: inDays(-0.5) });
+    expect(await state()).toEqual(open);
+    await billingPatch(org, { subscriptionCurrentPeriodEnd: inDays(-1.5) });
+    expect(await state()).toEqual(closed);
+    const late = await confirm(slug, held.json().holdToken);
+    expect(late.statusCode, late.body).toBe(404);
+    const legacy = await app.inject({
+      method: 'POST',
+      url: '/reservations',
+      headers: { 'x-suppernote-reservation-token': process.env.RESERVATION_SERVICE_TOKEN! },
+      payload: {
+        restaurantId: org,
+        reservedAt: `${holdBody().date}T18:00:00.000Z`,
+        partySize: 2,
+        customerName: 'Alice',
+        customerPhone: '+33612345678',
+      },
+    });
+    expect(legacy.statusCode, legacy.body).toBe(402);
+
+    // Résiliation programmée : ouvert jusqu'à la date, fermé dès qu'elle est passée.
+    const canceling = { subscriptionStatus: 'active', subscriptionCancelAtPeriodEnd: true };
+    await billingPatch(org, { ...canceling, subscriptionCurrentPeriodEnd: inDays(1) });
+    expect(await state()).toEqual(open);
+    await billingPatch(org, { ...canceling, subscriptionCurrentPeriodEnd: inDays(-0.01) });
+    expect(await state()).toEqual(closed);
+
+    // Renouvellement dont le signal tarde : un abonnement actif reste ouvert.
+    await billingPatch(org, {
+      subscriptionCancelAtPeriodEnd: false,
+      subscriptionCurrentPeriodEnd: inDays(-3),
+    });
+    expect(await state()).toEqual(open);
+  });
+
+  it('résiliation : réservations conservées et gérables, réactivation simple', async () => {
+    const org = await signUp();
+    const slug = await completeSetup(org);
+    expect((await startTrial(org)).statusCode).toBe(200);
+    const subscription = fake.subscriptions.at(-1)!;
+    const held = await hold(slug);
+    const booked = await confirm(slug, held.json().holdToken);
+    expect(booked.statusCode, booked.body).toBeLessThan(300);
+    const reservations = () => db.reservation.findMany({ where: { restaurantId: org } });
+    const [reservation] = await reservations();
+
+    subscription.status = 'canceled';
+    await webhook('customer.subscription.deleted', subscription);
+    expect((await status(org)).accessClosed).toBe(true);
+
+    // Rien de perdu, et le restaurateur garde la main sur ce qui est pris.
+    expect(await reservations()).toHaveLength(1);
+    const list = await call(org, 'GET', '/reservations');
+    expect(list.body).toContain(reservation.id);
+
+    // Le client gère toujours sa réservation depuis son lien.
+    const { reservationManagementUrl } = await import('../../reservations/reservation-management');
+    const token = reservationManagementUrl(reservation)!.split('#')[1]!;
+    const manage = (payload: Record<string, unknown>) =>
+      app.inject({
+        method: 'POST',
+        url: '/public/reservation-management',
+        payload: { token, ...payload },
+      });
+    const view = await manage({ action: 'view' });
+    expect(view.statusCode, view.body).toBe(200);
+    const cancelled = await manage({
+      action: 'cancel',
+      confirmed: true,
+      confirmationToken: view.json().cancellation.confirmationToken,
+    });
+    expect(cancelled.statusCode, cancelled.body).toBe(200);
+    expect((await reservations())[0]!.status).toBe('CANCELLED');
+
+    // Facturation accessible, nouvelle souscription sans second essai.
+    const portal = await call(org, 'POST', '/billing/portal-session', {});
+    expect(portal.statusCode, portal.body).toBe(200);
+    const again = await checkout(org);
+    expect(again.statusCode, again.body).toBe(200);
+    expect(fake.checkouts.at(-1)!.subscription_data.trial_period_days).toBeUndefined();
+
+    const now = Math.floor(Date.now() / 1000);
+    const renewed = {
+      ...subscription,
+      id: `sub_${randomUUID()}`,
+      status: 'active',
+      created: now + 1,
+      trial_start: null,
+      trial_end: null,
+      current_period_end: now + 30 * 86400,
+    };
+    fake.subscriptions.push(renewed);
+    await webhook('customer.subscription.created', renewed);
+    expect((await status(org)).accessClosed).toBe(false);
+    expect(await slotsStatus(slug)).toBe(200);
   });
 
   it('plusieurs établissements : les droits suivent le compte', async () => {

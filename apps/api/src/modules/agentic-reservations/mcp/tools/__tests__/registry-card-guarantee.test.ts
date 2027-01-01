@@ -44,7 +44,7 @@ const input = {
   consents: { reservationProcessing: true },
 };
 
-// Dates fixes : tout le fichier vit avant la réservation du 31/12/2026.
+// Les deux essais réservent le 31/12/2026 : sans date figée, ils échouent passé ce jour.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-13T10:00:00.000Z'));

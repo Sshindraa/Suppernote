@@ -71,12 +71,23 @@ Références : [ADR du plan de contrôle CRM/marketing](../architecture/adr-crm-
   est recontrôlée au jour réel de son envoi, qu'elle parte avant ou après la date prévue. Une campagne dont
   l'audience dépasse le reste du jour est refusée (409 : « Audience trop grande pour aujourd’hui », ou « pour ce
   jour-là » en programmation) : elle n'est ni tronquée, ni étalée en silence. Une programmation refusée au moment
-  de partir redevient prête, avec `MARKETING_DAILY_BUDGET_EXCEEDED`. Le reste compte les e-mails acceptés ce
-  jour-là, les tests envoyés au gérant, les envois en cours ou suspendus et les programmations de ce jour (un
-  test est refusé quand le reste est à zéro). Une
+  de partir redevient prête, avec `MARKETING_DAILY_BUDGET_EXCEEDED`. Le reste compte les places prises ce
+  jour-là, les envois en cours ou suspendus et les programmations de ce jour (un test ou un lien de confirmation
+  est refusé quand le reste est à zéro). Une
   campagne **prête (READY) ne réserve rien** : une campagne oubliée ne bloque pas les autres. Seule exception :
   une automatisation prête, avec ses occasions, réserve son audience, puisqu'elle part à la même passe. Relevez ou retirez
-  ce plafond au passage à un plan Resend supérieur (`shortcut:` dans `marketing-campaign.service.ts`).
+  ce plafond au passage à un plan Resend supérieur.
+- **Une place par e-mail, prise avant l'appel à Resend.** Chaque message de campagne, test au gérant et lien de
+  confirmation écrit une ligne dans `marketing_email_slots` sous un verrou PostgreSQL commun
+  (`sendInMarketingSlot`). La place n'est rendue que sur un refus certain (4xx, dont 429, ou limiteur de débit) ;
+  réponse perdue, 5xx ou redémarrage la gardent. Le compteur peut donc dépasser le réel, jamais l'inverse. Plafond
+  atteint pendant un envoi : la campagne est suspendue et le reste se reprend en brouillon.
+- **Ce que l'offre Free ne garantit pas** (documentation Resend lue le 01/01/2027) : un seul quota de 100 par jour
+  (jour UTC) pour tout le compte, sans part réservable aux confirmations. Les e-mails hors marketing, les e-mails
+  **reçus** par Resend et les envois faits hors de cette base le consomment aussi. Chaque environnement tient son
+  propre compteur : staging et production sur le même compte Resend peuvent chacun atteindre leur plafond ; la
+  somme de leurs `MARKETING_EMAIL_DAILY_BUDGET` doit rester sous la part voulue pour le marketing. Un appel
+  parti à quelques millisecondes de minuit UTC peut être compté la veille ici et le lendemain chez Resend.
 - **Automatisations e-mail.** Elles contrôlent leur audience à leur création, puisqu'elles partent à la même
   passe. Un lot n'est jamais refusé en entier : il est découpé sur le reste du jour, et ce qui ne tient pas reste
   candidat au scan suivant (toutes les heures, à :15). Une occasion déjà servie (même anniversaire, même premier

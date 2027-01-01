@@ -140,6 +140,7 @@ function serviceStop(
     LIEN_HORS_LIGNE: 'Votre page de réservation n’est pas en ligne.',
     REPLY_ADDRESS_UNVERIFIED: 'Confirmez l’adresse de réponse de vos annonces dans les réglages',
     PHOTO_RIGHTS: 'La photo de cette annonce n’est plus autorisée.',
+    MARKETING_DAILY_BUDGET_EXCEEDED: 'Le plafond d’e-mails marketing du jour est atteint.',
     TARGET_SERVICE_RESUMED: 'Reprise dans un nouveau brouillon.',
   }[campaign.lastErrorCode ?? ''];
   if (!reason) return null;

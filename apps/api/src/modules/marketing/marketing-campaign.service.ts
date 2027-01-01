@@ -43,6 +43,8 @@ import { SERVICE_SPLIT_HOUR } from '../companion/tonight';
 import { utcToZonedParts } from '../../shared/timezone/restaurant-time';
 import { resolveUsageTariff } from '../usage/usage-tariff.service';
 import { sendEmail } from '../../shared/email';
+import { logger } from '../../shared/logger/pino';
+import { classifyNotificationError } from '../../shared/queue/notification-idempotency';
 import { normalizeCustomerEmail } from '../customers/customer-crm.service';
 import {
   assertReplyAddressReady,
@@ -1018,23 +1020,26 @@ export async function sendMarketingCampaignTest(args: {
   if (!restaurant || !to) throw new Error('CAMPAIGN_TEST_NO_RECIPIENT');
   const allowlist = marketingRecipientAllowlist();
   if (allowlist && !allowlist.has(to.toLowerCase())) throw new Error('CAMPAIGN_TEST_FAILED');
-  if ((await readRemainingDailyEmailBudget(new Date())) < 1) {
-    throw new Error('CAMPAIGN_TEST_BUDGET_EXCEEDED');
-  }
   // Le test montre ce que le client recevra, réponse comprise ; avant confirmation, celle du gérant.
   const replyTo = (await verifiedReplyAddress(args.restaurantId)) ?? to;
-  const result = await sendEmail({
-    to,
-    subject: `[Test] ${render.subject ?? restaurant.name}`,
-    ...mail!,
-    from: marketingFromHeader(restaurant.name, from),
-    replyTo,
-    usage: {
-      restaurantId: args.restaurantId,
-      sourceType: TEST_SEND_SOURCE,
-      sourceId: randomUUID(),
-      metadata: { messageType: 'marketing_campaign_test', campaignId: args.campaignId },
-    },
+  const sourceId = randomUUID();
+  const result = await sendInMarketingSlot({ key: sourceId, now: new Date() }, () =>
+    sendEmail({
+      to,
+      subject: `[Test] ${render.subject ?? restaurant.name}`,
+      ...mail!,
+      from: marketingFromHeader(restaurant.name, from),
+      replyTo,
+      usage: {
+        restaurantId: args.restaurantId,
+        sourceType: TEST_SEND_SOURCE,
+        sourceId,
+        metadata: { messageType: 'marketing_campaign_test', campaignId: args.campaignId },
+      },
+    }),
+  ).catch((error: Error) => {
+    if (error.message !== MARKETING_QUOTA_REACHED) throw error;
+    throw new Error('CAMPAIGN_TEST_BUDGET_EXCEEDED');
   });
   if (result && result.outcome !== 'success') throw new Error('CAMPAIGN_TEST_FAILED');
   return { sentTo: to };
@@ -1260,6 +1265,7 @@ export const STOPPED_SERVICE_CODES = [
   BOOKING_LINK_OFFLINE,
   REPLY_ADDRESS_UNVERIFIED,
   PHOTO_RIGHTS,
+  'MARKETING_DAILY_BUDGET_EXCEEDED',
 ] as const;
 export type StoppedServiceCode = (typeof STOPPED_SERVICE_CODES)[number];
 
@@ -1279,11 +1285,11 @@ export async function lockDailyEmailBudget(tx: Prisma.TransactionClient): Promis
 
 /**
  * Reste du budget e-mail du jour d'envoi `sendAt` (UTC), lu sous verrou de transaction. Il retire les
- * e-mails acceptés ce jour-là, les envois en cours ou suspendus, les campagnes programmées pour ce jour
- * et les automatisations prêtes (elles partent à la même passe). `excludeCampaignId` retire la campagne
- * qui se contrôle elle-même. Une campagne READY manuelle ne réserve rien. Pendant un essai, ce que les
- * autres restaurants gardent en attente ne part pas, donc ne réserve rien ; leurs e-mails déjà acceptés
- * ce jour-là restent comptés, le quota du fournisseur est commun.
+ * places déjà prises ce jour-là (`sendInMarketingSlot`), les envois en cours ou suspendus, les campagnes
+ * programmées pour ce jour et les automatisations prêtes (elles partent à la même passe).
+ * `excludeCampaignId` retire la campagne qui se contrôle elle-même. Une campagne READY manuelle ne
+ * réserve rien. Pendant un essai, ce que les autres restaurants gardent en attente ne part pas, donc ne
+ * réserve rien ; leurs places prises restent comptées, le quota du fournisseur est commun.
  */
 export async function remainingDailyEmailBudget(
   tx: Prisma.TransactionClient,
@@ -1310,20 +1316,8 @@ async function countRemainingDailyEmailBudget(
   const notHeld = {
     OR: [{ lastErrorCode: null }, { lastErrorCode: { notIn: [...STOPPED_SERVICE_CODES] } }],
   };
-  const [acceptedOnDay, testsOnDay, awaitingSend] = await Promise.all([
-    tx.campaignMessage.count({
-      where: { channel: MarketingChannel.EMAIL, acceptedAt: { gte: start, lt: end } },
-    }),
-    // Les tests au gérant et les liens de confirmation d'adresse puisent dans le même quota.
-    // shortcut: le registre d'usage est écrit en différé et sans index sur `sourceType` ; compteur
-    // dédié quand il grossit.
-    // tenant-scoping: global — le budget est celui de la plateforme.
-    tx.usageEvent.count({
-      where: {
-        sourceType: { in: [TEST_SEND_SOURCE, REPLY_ADDRESS_USAGE_SOURCE] },
-        occurredAt: { gte: start, lt: end },
-      },
-    }),
+  const [taken, awaitingSend] = await Promise.all([
+    tx.marketingEmailSlot.count({ where: { day: start } }),
     tx.campaignMessage.count({
       where: {
         channel: MarketingChannel.EMAIL,
@@ -1346,7 +1340,68 @@ async function countRemainingDailyEmailBudget(
       },
     }),
   ]);
-  return Math.max(env.MARKETING_EMAIL_DAILY_BUDGET - acceptedOnDay - testsOnDay - awaitingSend, 0);
+  return Math.max(env.MARKETING_EMAIL_DAILY_BUDGET - taken - awaitingSend, 0);
+}
+
+export const MARKETING_QUOTA_REACHED = 'MARKETING_DAILY_BUDGET_EXCEEDED';
+
+/** Rien n'a été soumis au fournisseur : aucune place n'est consommée. */
+export class MarketingEmailNotSubmitted extends Error {
+  readonly notificationResult = 'failure_certain' as const;
+}
+
+/**
+ * Seul chemin d'un e-mail marketing vers le fournisseur. La place est écrite sous le verrou commun
+ * AVANT l'appel, donc deux demandes simultanées ne voient jamais la même. Elle n'est rendue que sur un
+ * refus certain ; réponse perdue, panne ou redémarrage la gardent.
+ */
+export async function sendInMarketingSlot<T>(
+  slot: {
+    /** Une tentative = une clé : déjà prise, elle ne repart pas. */
+    key: string;
+    now: Date;
+    /** Admis au lancement de sa campagne : seules les places prises l'arrêtent, pas les envois prévus. */
+    campaignMessage?: boolean;
+    client?: Pick<typeof db, '$transaction' | 'marketingEmailSlot'>;
+  },
+  send: () => Promise<T>,
+): Promise<T> {
+  const client = slot.client ?? db;
+  const day = dayWindow(slot.now).start;
+  const verdict = await client
+    .$transaction(async (tx) => {
+      await lockDailyEmailBudget(tx);
+      const room = slot.campaignMessage
+        ? env.MARKETING_EMAIL_DAILY_BUDGET - (await tx.marketingEmailSlot.count({ where: { day } }))
+        : await countRemainingDailyEmailBudget(tx, slot.now);
+      if (room < 1) return 'FULL';
+      const { count } = await tx.marketingEmailSlot.createMany({
+        data: [{ key: slot.key, day }],
+        skipDuplicates: true,
+      });
+      return count === 1 ? 'TAKEN' : 'DUPLICATE';
+    })
+    .catch((cause: unknown) => {
+      throw new MarketingEmailNotSubmitted('MARKETING_EMAIL_SLOT_UNAVAILABLE', { cause });
+    });
+  if (verdict === 'FULL') throw new MarketingEmailNotSubmitted(MARKETING_QUOTA_REACHED);
+  // Déjà soumise une fois : on ignore ce qu'elle est devenue.
+  if (verdict === 'DUPLICATE') throw new Error('PROVIDER_RESULT_UNKNOWN');
+
+  // Un retrait en échec garde la place : un envoi de moins vaut mieux qu'un de trop.
+  const release = () =>
+    client.marketingEmailSlot
+      .deleteMany({ where: { key: slot.key } })
+      .catch((err: unknown) => logger.warn({ err }, 'marketing email slot not released'));
+  try {
+    const result = await send();
+    if ((result as { outcome?: string } | undefined)?.outcome === 'failure_certain')
+      await release();
+    return result;
+  } catch (error) {
+    if (classifyNotificationError(error) === 'failure_certain') await release();
+    throw error;
+  }
 }
 
 /** Refuse un lancement dont l'audience dépasse le reste du budget du jour d'envoi. */

@@ -33,7 +33,11 @@ vi.mock('../../../shared/db/client', () => ({
     },
     marketingCampaign: { create: vi.fn(), update: vi.fn() },
     campaignAudienceMember: { findMany: vi.fn(), createMany: vi.fn() },
-    usageEvent: { count: vi.fn().mockResolvedValue(0) },
+    marketingEmailSlot: {
+      count: vi.fn().mockResolvedValue(0),
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     restaurantReplyAddress: {
       findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),
     },
@@ -229,11 +233,7 @@ describe('marketing automation engine', () => {
   });
 
   it('découpe un lot e-mail sur le reste du budget : les échéances proches passent, le reste reste candidat', async () => {
-    vi.mocked(db.campaignMessage.count).mockImplementation((async ({
-      where,
-    }: {
-      where: { acceptedAt?: unknown };
-    }) => (where.acceptedAt ? 0 : 38)) as never);
+    vi.mocked(db.campaignMessage.count).mockResolvedValue(38);
     vi.mocked(db.marketingCampaign.create).mockResolvedValue({
       id: 'campaign-email',
       status: MarketingCampaignStatus.READY,
@@ -276,11 +276,7 @@ describe('marketing automation engine', () => {
   });
 
   it('un budget épuisé ne crée ni campagne ni occasion : le lot reste candidat', async () => {
-    vi.mocked(db.campaignMessage.count).mockImplementation((async ({
-      where,
-    }: {
-      where: { acceptedAt?: unknown };
-    }) => (where.acceptedAt ? 0 : 40)) as never);
+    vi.mocked(db.campaignMessage.count).mockResolvedValue(40);
 
     await expect(
       createMarketingAutomationCampaign({
@@ -357,11 +353,7 @@ describe('marketing automation engine', () => {
         status: MarketingPermissionStatus.OPTED_IN,
       })) as never,
     );
-    vi.mocked(db.campaignMessage.count).mockImplementation((async ({
-      where,
-    }: {
-      where: { acceptedAt?: unknown };
-    }) => (where.acceptedAt ? 0 : 40)) as never);
+    vi.mocked(db.campaignMessage.count).mockResolvedValue(40);
 
     await evaluateMarketingAutomations({ now: NOW });
     await evaluateMarketingAutomations({ now: NOW });

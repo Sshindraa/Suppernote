@@ -11,7 +11,9 @@ import { sendEmail } from '../../shared/email';
 import { normalizeCustomerEmail } from '../customers/customer-crm.service';
 import {
   marketingRecipientAllowlist,
-  readRemainingDailyEmailBudget,
+  MARKETING_QUOTA_REACHED,
+  MarketingEmailNotSubmitted,
+  sendInMarketingSlot,
 } from './marketing-campaign.service';
 import { marketingSendsOpen } from './marketing-pilot';
 import { REPLY_ADDRESS_USAGE_SOURCE, replyAddressProblem } from './reply-address';
@@ -89,43 +91,46 @@ export async function requestReplyAddress(args: {
   const sameWindow =
     row.windowStartedAt !== null && now.getTime() - row.windowStartedAt.getTime() < WINDOW_MS;
   if (sameWindow && row.sentCount >= LINKS_PER_WINDOW) throw new Error('REPLY_ADDRESS_TOO_MANY');
-  if ((await readRemainingDailyEmailBudget(now)) < 1) {
-    throw new Error('REPLY_ADDRESS_BUDGET_EXCEEDED');
-  }
-
   const restaurant = await db.restaurant.findUniqueOrThrow({
     where: { id: restaurantId },
     select: { name: true },
   });
   const token = randomBytes(32).toString('base64url');
   const tokenHash = hashToken(token);
-  // Deux demandes simultanées : une seule lit encore le même `sentAt`, donc un seul lien part.
-  const claimed = await db.restaurantReplyAddress.updateMany({
-    where: { restaurantId, sentAt: row.sentAt },
-    data: {
-      pendingEmail: email,
-      pendingTokenHash: tokenHash,
-      pendingExpiresAt: new Date(now.getTime() + LINK_TTL_MS),
-      sentAt: now,
-      sentCount: sameWindow ? row.sentCount + 1 : 1,
-      windowStartedAt: sameWindow ? row.windowStartedAt : now,
-    },
-  });
-  if (claimed.count !== 1) throw new Error('REPLY_ADDRESS_TOO_SOON');
-
+  const sourceId = randomUUID();
   try {
-    const result = await sendEmail({
-      to: email,
-      ...confirmationMail(restaurant.name, email, confirmationUrl(token)),
-      usage: {
-        restaurantId,
-        sourceType: REPLY_ADDRESS_USAGE_SOURCE,
-        sourceId: randomUUID(),
-        metadata: { messageType: REPLY_ADDRESS_USAGE_SOURCE },
-      },
+    const result = await sendInMarketingSlot({ key: sourceId, now }, async () => {
+      // Deux demandes simultanées : une seule lit encore le même `sentAt`, donc un seul lien part.
+      // Après la place : un refus de quota ne touche pas au lien déjà envoyé.
+      const claimed = await db.restaurantReplyAddress.updateMany({
+        where: { restaurantId, sentAt: row.sentAt },
+        data: {
+          pendingEmail: email,
+          pendingTokenHash: tokenHash,
+          pendingExpiresAt: new Date(now.getTime() + LINK_TTL_MS),
+          sentAt: now,
+          sentCount: sameWindow ? row.sentCount + 1 : 1,
+          windowStartedAt: sameWindow ? row.windowStartedAt : now,
+        },
+      });
+      if (claimed.count !== 1) throw new MarketingEmailNotSubmitted('REPLY_ADDRESS_TOO_SOON');
+      return sendEmail({
+        to: email,
+        ...confirmationMail(restaurant.name, email, confirmationUrl(token)),
+        usage: {
+          restaurantId,
+          sourceType: REPLY_ADDRESS_USAGE_SOURCE,
+          sourceId,
+          metadata: { messageType: REPLY_ADDRESS_USAGE_SOURCE },
+        },
+      });
     });
     if (result && result.outcome !== 'success') throw new Error('REPLY_ADDRESS_SEND_FAILED');
   } catch (error) {
+    if (error instanceof MarketingEmailNotSubmitted) {
+      if (error.message !== MARKETING_QUOTA_REACHED) throw error;
+      throw new Error('REPLY_ADDRESS_BUDGET_EXCEEDED');
+    }
     // Le lien n'est pas parti : l'écran le dit et propose de le renvoyer.
     await db.restaurantReplyAddress.updateMany({
       where: { restaurantId, pendingTokenHash: tokenHash },

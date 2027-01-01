@@ -70,7 +70,11 @@ function makeDependencies() {
     connectSite: { findUnique: vi.fn().mockResolvedValue(null) },
     marketingStudioDecision: { findMany: vi.fn().mockResolvedValue([]) },
     marketingPhotoRight: { findFirst: vi.fn().mockResolvedValue({ revokedAt: null }) },
-    usageEvent: { count: vi.fn().mockResolvedValue(0) },
+    marketingEmailSlot: {
+      count: vi.fn().mockResolvedValue(0),
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     restaurantReplyAddress: {
       findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),
     },
@@ -749,12 +753,9 @@ describe('marketing campaign worker', () => {
       scheduledAt: new Date('2030-01-08T09:00:00.000Z'),
       audienceCount: 30,
     });
-    // Le 10, 20 e-mails sont déjà acceptés : il ne reste que 20 sur 30 demandés.
-    vi.mocked(db.campaignMessage.count).mockImplementation((async ({
-      where,
-    }: {
-      where: { acceptedAt?: unknown };
-    }) => (where.acceptedAt ? 20 : 0)) as never);
+    // Le 10, 20 places sont déjà prises : il ne reste que 20 sur 30 demandés.
+    vi.mocked(db.marketingEmailSlot.count).mockResolvedValue(20);
+    vi.mocked(db.campaignMessage.count).mockResolvedValue(0);
     const sendEmail = vi.fn();
     deps.sendEmail = sendEmail as never;
     deps.now = () => new Date('2030-01-10T10:00:00.000Z');
@@ -786,8 +787,8 @@ describe('marketing campaign worker', () => {
     vi.mocked(db.campaignMessage.count).mockImplementation((async ({
       where,
     }: {
-      where: { acceptedAt?: unknown; campaignId?: unknown };
-    }) => (where.acceptedAt || where.campaignId ? 0 : 30)) as never);
+      where: { campaignId?: unknown };
+    }) => (where.campaignId ? 0 : 30)) as never);
     const sendEmail = vi.fn().mockResolvedValue({
       outcome: 'success',
       provider: 'resend',

@@ -104,17 +104,10 @@ export function menuFindings(campaign: CardCheckedCampaign, site: Site): Finding
   const announced = announcedDish(campaign.visual?.house);
   if (!announced) return [];
   const { name, category, shown } = announced;
-  const published = site?.published;
-  if (!published?.menu?.length) {
-    return [
-      {
-        code: 'PLAT_INVERIFIABLE',
-        level: 'INVERIFIABLE',
-        fact: `Aucune carte en ligne : impossible de vérifier « ${name} » et son prix.`,
-        obsoleteWhen: 'une carte est publiée',
-      },
-    ];
-  }
+  // Une carte masquée ne confirme rien, même si ses plats sont encore enregistrés.
+  const visible = (design: ConnectDesign | null | undefined) =>
+    design?.menu?.length && !design.hidden?.includes('carte') ? design : null;
+  const published = visible(site?.published);
   const toReview = (code: string, fact: string, obsoleteWhen: string): Finding => {
     const subject = plainDish(name);
     return {
@@ -125,6 +118,26 @@ export function menuFindings(campaign: CardCheckedCampaign, site: Site): Finding
       decision: { kind: 'PRIX', subject, circumstances: mark([subject, code, fact]) },
     };
   };
+  // Choisi sur la carte : enregistré comme tel, ou présent dans la version en ligne à la préparation.
+  const atCreation = site?.history.find((v) => new Date(v.at) <= campaign.createdAt)?.design;
+  const fromCard =
+    announced.fromCard || findDish(visible(atCreation), name, category).status !== 'missing';
+  if (!published) {
+    return [
+      fromCard
+        ? toReview(
+            'CARTE_INDISPONIBLE',
+            `Votre carte n’est plus en ligne : impossible de vérifier « ${name} » et son prix. Relisez l’annonce ou choisissez un autre plat.`,
+            'une carte est publiée',
+          )
+        : {
+            code: 'PLAT_INVERIFIABLE',
+            level: 'INVERIFIABLE',
+            fact: `Aucune carte en ligne : impossible de vérifier « ${name} » et son prix.`,
+            obsoleteWhen: 'une carte est publiée',
+          },
+    ];
+  }
   const others = dishNames(published).filter((other) => plainDish(other) !== plainDish(name));
   const amounts = (text: string) =>
     priceAmounts(text, name, others).filter((amount) => amount.ofDish);
@@ -155,12 +168,11 @@ export function menuFindings(campaign: CardCheckedCampaign, site: Site): Finding
       : [];
   }
   if (match.status === 'missing') {
-    // La version en ligne quand l'annonce a été préparée, pour ne dire « retiré » que si c'est vrai.
-    const atCreation = site?.history.find((v) => new Date(v.at) <= campaign.createdAt)?.design;
     const near = match.near
       ? ` Le nom le plus proche : « ${match.near.dish.name} » (${menuPriceLabel(match.near.dish.price)}).`
       : '';
-    if (announced.fromCard || findDish(atCreation, name, category).status !== 'missing') {
+    // « Retiré » ne se dit que d'un plat qui venait de la carte.
+    if (fromCard) {
       return [
         toReview(
           'PLAT_RETIRE',

@@ -10,7 +10,7 @@ import {
   versionedHouse,
 } from './house/house-mail-state';
 import { CardCheckError, cardIssue } from './card-check';
-import { photoAllowed, PhotoRightsError } from './photo-rights';
+import { PHOTO_RIGHTS, photoAllowed, PhotoRightsError } from './photo-rights';
 import { bookingOnline } from './house/house.service';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -952,6 +952,7 @@ async function previewMail(
 ): Promise<{
   restaurant: { name: string; managerEmail: string | null } | null;
   mail: ReturnType<typeof composeMarketingEmail> | null;
+  photo?: string | null;
 }> {
   const [restaurant, visual] = await Promise.all([
     db.restaurant.findUnique({
@@ -964,6 +965,7 @@ async function previewMail(
   const links = previewContext(null, restaurant.name).context;
   return {
     restaurant,
+    photo: visual?.photoDataUrl,
     mail: composeMarketingEmail({
       body: render.body,
       visual,
@@ -1010,7 +1012,8 @@ export async function sendMarketingCampaignTest(args: {
   if (outsideMarketingPilot(args.restaurantId, 'EMAIL')) throw new Error('CAMPAIGN_TEST_FAILED');
   const from = env.MARKETING_EMAIL_FROM;
   if (!from) throw new Error('CAMPAIGN_TEST_FAILED');
-  const { restaurant, mail } = await previewMail(args.restaurantId, preview);
+  const { restaurant, mail, photo } = await previewMail(args.restaurantId, preview);
+  if (!(await photoAllowed(db, args.restaurantId, photo))) throw new PhotoRightsError();
   const to = normalizeCustomerEmail(restaurant?.managerEmail ?? '');
   if (!restaurant || !to) throw new Error('CAMPAIGN_TEST_NO_RECIPIENT');
   const allowlist = marketingRecipientAllowlist();
@@ -1256,6 +1259,7 @@ export const STOPPED_SERVICE_CODES = [
   HOUSE_MAIL_OUTDATED,
   BOOKING_LINK_OFFLINE,
   REPLY_ADDRESS_UNVERIFIED,
+  PHOTO_RIGHTS,
 ] as const;
 export type StoppedServiceCode = (typeof STOPPED_SERVICE_CODES)[number];
 

@@ -4,7 +4,9 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../../../env';
 import { db } from '../../../shared/db/client';
+import { sendEmail } from '../../../shared/email';
 import {
   approveHouse,
   CardChangedError,
@@ -25,6 +27,7 @@ import {
   createMarketingCampaign,
   keepCardIssue,
   scheduleMarketingCampaign,
+  sendMarketingCampaignTest,
 } from '../marketing-campaign.service';
 import {
   processMarketingCampaignJob,
@@ -32,6 +35,11 @@ import {
 } from '../marketing-campaign.worker';
 
 vi.unmock('@prisma/client');
+// L'e-mail de test n'a pas de fournisseur injecté : jamais le vrai ici.
+vi.mock('../../../shared/email', async (actual) => ({
+  ...(await actual<object>()),
+  sendEmail: vi.fn(),
+}));
 
 const run = process.env.AGENTIC_INT_TESTS === '1';
 if (run && !['localhost', '127.0.0.1'].includes(new URL(process.env.DATABASE_URL ?? '').hostname)) {
@@ -327,6 +335,97 @@ describe.skipIf(!run)('Carte, annonce et départ, sur PostgreSQL', () => {
 
     expect(await depart(id)).toMatchObject({ status: 'READY', lastErrorCode: 'CARD_CHANGED' });
     expect(sent).toHaveLength(0);
+  });
+
+  it('carte vidée ou masquée avant le départ : retenue, et son retour ne relance rien', async () => {
+    const { house, card, dish, category, price, message } = CARDS[0]!;
+    for (const gone of [
+      () => publish([]),
+      () =>
+        db.connectSite.update({
+          where: { restaurantId },
+          data: { published: { ...menu(card), hidden: ['carte'] } },
+        }),
+    ]) {
+      const customer = await open(house, card);
+      vi.setSystemTime(NOW);
+      const { id } = await campaign(customer, dish, message, await announce(dish, category, price));
+      await schedule(id);
+      await gone();
+
+      const held = { status: 'READY', lastErrorCode: 'CARD_CHANGED', scheduledAt: SEND_AT };
+      expect(await depart(id)).toMatchObject(held);
+      await publish(card);
+      expect(await depart(id)).toMatchObject(held);
+    }
+    expect(sent).toHaveLength(0);
+  });
+
+  it('photo retirée pendant l’envoi : le message suivant ne part pas, le test non plus', async () => {
+    const { house, card, dish, message } = CARDS[0]!;
+    const first = await open(house, card);
+    const { id: second } = await db.customer.create({
+      data: {
+        restaurantId,
+        phone: `+3363998${String(serial).padStart(4, '0')}`,
+        emailNormalized: `c${serial++}@recette.localhost`,
+        name: 'Fictif',
+      },
+    });
+    await db.marketingPermission.create({
+      data: {
+        restaurantId,
+        customerId: second,
+        channel: 'EMAIL',
+        status: 'OPTED_IN',
+        source: 'INTEGRATION_TEST',
+        consentedAt: new Date('2028-01-01'),
+      },
+    });
+    const photo = 'data:image/jpeg;base64,cGhvdG8=';
+    await grantPhoto(restaurantId, photo, 'user_gerant');
+    const { id } = await createMarketingCampaign({
+      restaurantId,
+      name: 'Annonce',
+      objective: 'Test',
+      channel: 'EMAIL',
+      subject: dish,
+      bodyTemplate: `${message}\n\n{{unsubscribeUrl}}`,
+      photo,
+      members: [first, second].map((customerId) => ({
+        customerId,
+        inclusionReason: 'CHANNEL_OPT_IN',
+        snapshot: {},
+      })),
+    });
+    await schedule(id);
+    const send = deps.sendEmail;
+    // Le retrait arrive d'un autre appareil au moment où le premier message part.
+    const result = await (async () => {
+      deps.sendEmail = (async (mail: Parameters<typeof send>[0]) => {
+        await revokePhoto(restaurantId, photo, 'user_autre_appareil');
+        return send(mail);
+      }) as typeof send;
+      try {
+        return await depart(id);
+      } finally {
+        deps.sendEmail = send;
+      }
+    })();
+
+    expect(result).toMatchObject({ status: 'PAUSED', lastErrorCode: 'PHOTO_RIGHTS' });
+    expect(sent).toHaveLength(1);
+
+    const from = env.MARKETING_EMAIL_FROM;
+    env.MARKETING_EMAIL_FROM = 'invitations@recette.localhost';
+    try {
+      await expect(sendMarketingCampaignTest({ restaurantId, campaignId: id })).rejects.toThrow(
+        PhotoRightsError,
+      );
+      expect(sendEmail).not.toHaveBeenCalled();
+    } finally {
+      env.MARKETING_EMAIL_FROM = from;
+    }
   });
 
   it('photo : rien ne part sans confirmation, une seule suffit, le retrait retient', async () => {

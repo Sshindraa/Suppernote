@@ -139,6 +139,7 @@ function serviceStop(
     HOUSE_MAIL_OUTDATED: 'La date annoncée dans l’e-mail est passée ou le message a changé.',
     LIEN_HORS_LIGNE: 'Votre page de réservation n’est pas en ligne.',
     REPLY_ADDRESS_UNVERIFIED: 'Confirmez l’adresse de réponse de vos annonces dans les réglages',
+    PHOTO_RIGHTS: 'La photo de cette annonce n’est plus autorisée.',
     TARGET_SERVICE_RESUMED: 'Reprise dans un nouveau brouillon.',
   }[campaign.lastErrorCode ?? ''];
   if (!reason) return null;

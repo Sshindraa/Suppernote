@@ -292,7 +292,7 @@ function Announce() {
         </div>
       ) : design === undefined || draft === undefined || (design && !house) ? (
         <Skeleton className="h-40 w-full" role="status" aria-label="Lecture de votre carte" />
-      ) : !design || !house || !dishes.length ? (
+      ) : !design || !house || (!dishes.length && !dish) ? (
         <div className="space-y-3">
           <p>Publiez votre carte dans Connect pour annoncer un plat.</p>
           <div className="flex flex-wrap gap-3">
@@ -1031,7 +1031,10 @@ function Composer({
         )}
         {dish?.key === 'saved' && (
           <p role="status" className="text-sm font-medium">
-            Ce plat n’est plus à votre carte. Vérifiez le message ou choisissez-en un autre.
+            Ce plat n’est plus à votre carte.{' '}
+            {dishes.length
+              ? 'Vérifiez le message ou choisissez-en un autre.'
+              : 'Vérifiez le message, ou remettez votre carte en ligne dans Connect.'}
           </p>
         )}
         {homonyms && (

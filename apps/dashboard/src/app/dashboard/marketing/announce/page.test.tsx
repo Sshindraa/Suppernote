@@ -656,6 +656,36 @@ describe('annoncer un plat', () => {
     expect(calls('marketing/recipients/draft')).toHaveLength(0);
   });
 
+  it('carte masquée : le brouillon reste ouvert, avec son texte et sa date', async () => {
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/recipients/draft/campaign-9'
+        ? {
+            data: {
+              id: 'campaign-9',
+              status: 'DRAFT',
+              subject: 'Mon objet',
+              bodyTemplate: 'À jeudi.\n\n{{unsubscribeUrl}}',
+              targetServiceStart: '2027-01-09T11:00:00.000Z',
+              updatedAt: '2027-01-07T08:00:00.000Z',
+              photo: null,
+              house: { headline: 'Joue de porc' },
+              segmentId: null,
+              recipients: ['c1'],
+            },
+          }
+        : path.endsWith('connect/site')
+          ? { published: { ...design, hidden: ['carte'] } }
+          : answer(path),
+    );
+    window.history.replaceState(null, '', '?id=campaign-9');
+    render(<AnnounceDishPage />);
+    expect(await screen.findByDisplayValue('Mon objet')).toBeInTheDocument();
+    expect(screen.getByLabelText('Date du service')).toHaveValue('2027-01-09');
+    expect(screen.getByText(/remettez votre carte en ligne/)).toBeInTheDocument();
+  });
+
   it('une reprise s’ouvre dans le composeur, où elle peut être enregistrée', async () => {
     mockApi();
     const answer = api.get.getMockImplementation()!;

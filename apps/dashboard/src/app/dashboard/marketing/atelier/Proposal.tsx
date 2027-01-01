@@ -162,8 +162,17 @@ function DishPiece({
     dishes.find((item) => !announced.includes(item.name.slice(0, 120))) ?? dishes[0]!;
   const wanted = work?.dish || choice?.dish;
   const found = pickDish(dishes, wanted, work?.dish ? work.category : choice?.category);
-  const dish = wanted
-    ? (found ?? { ...proposed, name: wanted, description: '', price: null, image: '' })
+  // Le plat attendu a quitté la carte : son nom seul reste, jamais le prix ni la photo d'un voisin.
+  const removed = !!wanted && !found;
+  const dish: Dish = wanted
+    ? (found ?? {
+        key: 'removed',
+        category: (work?.dish ? work.category : choice?.category) ?? '',
+        name: wanted,
+        description: '',
+        price: null,
+        image: '',
+      })
     : proposed;
   const choose = (patch: Partial<Choice>) => {
     const next = {
@@ -177,12 +186,11 @@ function DishPiece({
     setChoice(next);
     if (owner) writeChoice(owner, next);
   };
-  const gap =
-    wanted && !found
-      ? 'Ce plat n’est plus à votre carte. Vérifiez le message ou choisissez-en un autre.'
-      : !work && choice?.price && found && found.price !== choice.price
-        ? `Le prix de ce plat a changé sur votre carte depuis votre choix (${choice.price} alors).`
-        : '';
+  const gap = removed
+    ? 'Ce plat n’est plus à votre carte. Vérifiez le message ou choisissez-en un autre.'
+    : !work && choice?.price && found && found.price !== choice.price
+      ? `Le prix de ce plat a changé sur votre carte depuis votre choix (${choice.price} alors).`
+      : '';
   const when = work ? (work.date ?? '') : date;
   const service: Meal = work?.meal ?? (meal || 'soir');
   const chosen = work ? !!work.date : !!date && !!meal;
@@ -308,7 +316,7 @@ function DishPiece({
           >
             {work ? 'Reprendre ma saisie' : 'Relire l’annonce'}
           </Button>
-          {!work && dishes.length > 1 && (
+          {!work && (dishes.length > 1 || removed) && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" className="min-h-12 gap-2">

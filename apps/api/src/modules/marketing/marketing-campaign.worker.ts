@@ -675,6 +675,7 @@ export async function processMarketingCampaignJob(
   // (essais, tests) ne l'exigent pas.
   let replyAddress: string | null = null;
   let replyMissing = false;
+  let photoRevoked = false;
   // Essai d'un autre établissement, ou heure d'envoi passée : rien n'est appelé, annulé ni consommé.
   const stopReason = (): StoppedServiceCode | null => {
     const at = validNow(dependencies.now());
@@ -685,6 +686,7 @@ export async function processMarketingCampaignJob(
     if (ended) return ended;
     if (deadLink) return BOOKING_LINK_OFFLINE;
     if (replyMissing) return REPLY_ADDRESS_UNVERIFIED;
+    if (photoRevoked) return PHOTO_RIGHTS;
     // Avant le premier message, pas message par message : la campagne s'arrête entière.
     if (houseMailOutdated(campaign.visual?.house, campaign.bodyTemplate, at)) {
       return HOUSE_MAIL_OUTDATED;
@@ -954,6 +956,9 @@ export async function processMarketingCampaignJob(
         replyAddress = await verifiedReplyAddress(campaign.restaurantId, dependencies.db);
         replyMissing = !replyAddress && isRealRecipient(message.customer.emailNormalized);
       }
+      // Un retrait fait ailleurs pendant l'envoi arrête le reste avant le message suivant.
+      const { restaurantId, visual } = campaign;
+      photoRevoked = !(await photoAllowed(dependencies.db, restaurantId, visual?.photoDataUrl));
       if (await haltIfDue()) break;
       const currentCustomer = message.customer;
       // Relue pour cette personne, avant de réserver son message : une réservation prise, déplacée ou

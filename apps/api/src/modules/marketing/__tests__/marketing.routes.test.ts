@@ -59,7 +59,8 @@ describe('marketing control plane routes', () => {
     vi.mocked(db.marketingSuppression.findMany).mockResolvedValue([]);
     vi.mocked(db.marketingFrequencyWindow.findMany).mockResolvedValue([]);
     vi.mocked(db.usageEvent.findMany).mockResolvedValue([]);
-    vi.mocked(db.usageEvent.count).mockResolvedValue(0);
+    vi.mocked(db.marketingEmailSlot.count).mockResolvedValue(0);
+    vi.mocked(db.marketingEmailSlot.createMany).mockResolvedValue({ count: 1 });
   });
 
   afterAll(async () => {
@@ -903,17 +904,12 @@ describe('marketing control plane routes', () => {
 
     it('compte dans le quota marketing du jour : au-delà, rien ne part', async () => {
       // Quarante tests déjà partis aujourd’hui : le reste du quota est aux confirmations.
-      vi.mocked(db.usageEvent.count).mockResolvedValue(40);
+      vi.mocked(db.marketingEmailSlot.count).mockResolvedValue(40);
       const response = await (await getApp()).inject(request);
       expect(response.statusCode).toBe(409);
       expect(response.json()).toMatchObject({ error: 'CAMPAIGN_TEST_BUDGET_EXCEEDED' });
       expect(sendEmail).not.toHaveBeenCalled();
-      expect(db.usageEvent.count).toHaveBeenCalledWith({
-        where: {
-          sourceType: { in: ['marketing_campaign_test', 'reply_address_verification'] },
-          occurredAt: { gte: expect.any(Date), lt: expect.any(Date) },
-        },
-      });
+      expect(db.marketingEmailSlot.createMany).not.toHaveBeenCalled();
     });
 
     it('ne part pas quand les envois sont coupés', async () => {

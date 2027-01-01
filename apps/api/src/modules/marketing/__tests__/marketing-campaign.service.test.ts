@@ -44,7 +44,11 @@ vi.mock('../../../shared/db/client', () => ({
       createMany: vi.fn(),
       deleteMany: vi.fn(),
     },
-    usageEvent: { count: vi.fn().mockResolvedValue(0) },
+    marketingEmailSlot: {
+      count: vi.fn().mockResolvedValue(0),
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     restaurantReplyAddress: {
       findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),
     },
@@ -145,6 +149,13 @@ function mockMessages(rows: MessageRow[]): void {
   }: {
     where: MessageWhere;
   }) => countMessages(rows, where)) as never);
+  // Chaque e-mail accepté a pris sa place le jour de son acceptation.
+  vi.mocked(db.marketingEmailSlot.count).mockImplementation(
+    (async ({ where }: { where: { day: Date } }) =>
+      rows.filter((row) =>
+        row.acceptedAt?.toISOString().startsWith(where.day.toISOString().slice(0, 10)),
+      ).length) as never,
+  );
 }
 
 function mockCampaigns(

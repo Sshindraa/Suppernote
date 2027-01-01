@@ -24,6 +24,9 @@ import {
   MAX_SENDS_PER_FREQUENCY_WINDOW,
   messageWasNotSent,
   remainingDailyEmailBudget,
+  sendInMarketingSlot,
+  MarketingEmailNotSubmitted,
+  MARKETING_QUOTA_REACHED,
   CAMPAIGN_OUTSIDE_HOURS,
   TARGET_SERVICE_SEND_INTERRUPTED,
   BOOKING_LINK_OFFLINE,
@@ -83,6 +86,7 @@ type CampaignWorkerDb = Pick<
   | 'connectSite'
   | 'marketingStudioDecision'
   | 'marketingPhotoRight'
+  | 'marketingEmailSlot'
   | '$transaction'
 > & {
   campaignAudienceMember: PrismaClient['campaignAudienceMember'];
@@ -507,28 +511,34 @@ async function sendOne(
     if (!message.customer.emailNormalized) throw new Error('NO_CONTACT');
     // Garde-fou : sans expéditeur dédié, sendEmail retomberait sur EMAIL_FROM.
     if (!deps.marketingEmailFrom) throw new Error('MARKETING_EMAIL_FROM_MISSING');
+    const { emailNormalized: to } = message.customer;
+    const from = marketingFromHeader(campaign.restaurant.name, deps.marketingEmailFrom);
     return {
       result: normalizeNotificationSendResult(
-        await deps.sendEmail({
-          to: message.customer.emailNormalized,
-          subject: campaign.subject ?? campaign.restaurant.name,
-          ...composeMarketingEmail({
-            body: rendered,
-            visual: campaign.visual,
-            restaurant: campaign.restaurant,
-            reservationUrl: context.reservationLink,
-            unsubscribeUrl: context.unsubscribeUrl,
-          }),
-          from: marketingFromHeader(campaign.restaurant.name, deps.marketingEmailFrom),
-          // Sans adresse confirmée, seuls des destinataires fictifs arrivent jusqu'ici.
-          replyTo: replyAddress ?? normalizeCustomerEmail(campaign.restaurant.managerEmail),
-          // Désinscription en un clic (RFC 8058) : Gmail et Outlook affichent un bouton natif.
-          headers: {
-            'List-Unsubscribe': `<${context.unsubscribeUrl}>`,
-            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-          },
-          usage,
-        }),
+        await sendInMarketingSlot(
+          { key: message.id, now: validNow(deps.now()), campaignMessage: true, client: deps.db },
+          () =>
+            deps.sendEmail({
+              to,
+              subject: campaign.subject ?? campaign.restaurant.name,
+              ...composeMarketingEmail({
+                body: rendered,
+                visual: campaign.visual,
+                restaurant: campaign.restaurant,
+                reservationUrl: context.reservationLink,
+                unsubscribeUrl: context.unsubscribeUrl,
+              }),
+              from,
+              // Sans adresse confirmée, seuls des destinataires fictifs arrivent jusqu'ici.
+              replyTo: replyAddress ?? normalizeCustomerEmail(campaign.restaurant.managerEmail),
+              // Désinscription en un clic (RFC 8058) : Gmail et Outlook affichent un bouton natif.
+              headers: {
+                'List-Unsubscribe': `<${context.unsubscribeUrl}>`,
+                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+              },
+              usage,
+            }),
+        ),
         'resend',
         'email',
       ),
@@ -1133,6 +1143,18 @@ export async function processMarketingCampaignJob(
         }
         failuresInARow = 0;
       } catch (error) {
+        // Aucune place prise : le fournisseur n'a rien reçu, le message reste à envoyer.
+        if (error instanceof MarketingEmailNotSubmitted) {
+          await markMessage(dependencies, message.id, MarketingMessageStatus.PENDING, {
+            errorCode: null,
+          });
+          processed--;
+          await releaseSlot();
+          if (error.message !== MARKETING_QUOTA_REACHED) throw error;
+          halted = true;
+          await hold(MARKETING_QUOTA_REACHED);
+          break;
+        }
         // Réponse perdue ou panne du fournisseur : l'e-mail est peut-être parti, donc jamais « non envoyé ».
         const cause = error instanceof Error ? error.cause : undefined;
         const errorCode =

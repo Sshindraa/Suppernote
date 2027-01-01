@@ -7,6 +7,7 @@ import {
   processMarketingCampaignJob,
   type MarketingCampaignWorkerDependencies,
 } from '../marketing-campaign.worker';
+import { env } from '../../../env';
 import { resumeStoppedCampaign } from '../campaign-resume.service';
 import { getMarketingCampaignReport } from '../marketing-report.service';
 
@@ -60,6 +61,8 @@ describe.skipIf(!run)('Pannes à l’envoi, reprise et compteurs, sur PostgreSQL
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    // Le quota du jour est commun, et ses places restent prises après le nettoyage des campagnes.
+    env.MARKETING_EMAIL_DAILY_BUDGET = 1_000_000;
     vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'o'.repeat(40));
     calls = [];
     provider = () => undefined;

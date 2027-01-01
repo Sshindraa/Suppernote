@@ -3257,6 +3257,19 @@ model HouseProfile {
 
 /// Adresse où arrivent les réponses aux annonces d'un établissement, prouvée par un lien. Elle ne
 /// remplace ni l'e-mail du gérant, ni celui de la facturation.
+/// Une place prise dans le plafond quotidien des e-mails marketing, écrite avant l'appel fournisseur.
+/// Sans lien ni donnée personnelle : effacer un client ou un restaurant ne rend pas la place.
+model MarketingEmailSlot {
+  /// Identifiant de la tentative : message de campagne, test ou lien de confirmation.
+  key       String   @id
+  /// Jour UTC, comme le quota du fournisseur.
+  day       DateTime @db.Date
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([day])
+  @@map("marketing_email_slots")
+}
+
 model RestaurantReplyAddress {
   restaurantId       String     @id @map("restaurant_id")
   verifiedEmail      String?    @map("verified_email")

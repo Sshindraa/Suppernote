@@ -5,6 +5,7 @@ import {
   processMarketingCampaignJob,
   type MarketingCampaignWorkerDependencies,
 } from '../marketing-campaign.worker';
+import { env } from '../../../env';
 import { getMarketingCampaignReport } from '../marketing-report.service';
 import { loadMarketingContacts } from '../../marketing-arbiter/readers';
 import { registerMarketingOptOut } from '../marketing-opt-out.service';
@@ -49,6 +50,8 @@ describe.skipIf(!run)('Règles d’éligibilité au départ, sur PostgreSQL', ()
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    // Le quota du jour est commun, et ses places restent prises après le nettoyage des campagnes.
+    env.MARKETING_EMAIL_DAILY_BUDGET = 1_000_000;
     vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'o'.repeat(40));
     sent = [];
     onSend = async () => undefined;

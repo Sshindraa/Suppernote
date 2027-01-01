@@ -1141,6 +1141,11 @@ vi.mock('../shared/db/client', () => {
       upsert: vi.fn(),
       findUnique: vi.fn(),
     },
+    marketingEmailSlot: {
+      count: vi.fn().mockResolvedValue(0),
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     usageEvent: {
       findUnique: vi.fn(),
       count: vi.fn().mockResolvedValue(0),

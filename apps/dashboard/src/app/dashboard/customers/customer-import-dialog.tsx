@@ -9,7 +9,7 @@ const FIELDS = [
   { key: 'name', label: 'Nom complet' },
   { key: 'phone', label: 'Téléphone', required: true },
   { key: 'email', label: 'E-mail' },
-  { key: 'birthday', label: 'Anniversaire' },
+  { key: 'birthday', label: 'Date de naissance' },
   { key: 'notes', label: 'Notes' },
 ] as const;
 
@@ -36,6 +36,7 @@ export function CustomerImportDialog({
       intro="Déposez le fichier de vos clients. Vous voyez le résumé avant tout enregistrement."
       endpoint="customers/import"
       fields={FIELDS}
+      dateField="birthday"
       rememberKey="customers"
       maxRows={5_000}
       emptyPreviewText="Le fichier ne contient aucune ligne de client."

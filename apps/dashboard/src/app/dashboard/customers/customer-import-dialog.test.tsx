@@ -14,6 +14,7 @@ type Body = {
   hasHeader?: boolean;
   lineOffset?: number;
   mapping?: Record<string, string | null>;
+  confirmedColumns?: string[];
 };
 
 /** Stands in for the API: counts the rows of the piece it receives, as the real reader would. */
@@ -216,6 +217,48 @@ describe('CustomerImportDialog', () => {
       await screen.findByText(/Colonnes reprises de votre dernier import/),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Modifier les colonnes' })).toBeInTheDocument();
+  });
+
+  it('ne rejoue pas un anniversaire mémorisé et n’importe une date qu’après confirmation', async () => {
+    window.localStorage.setItem(
+      'suppernote:import-columns:customers:default',
+      JSON.stringify({ phone: 'Téléphone', birthday: 'Dernière visite' }),
+    );
+    mocks.post.mockImplementation(async (_path: string, body: Body) => {
+      const confirmed = body.confirmedColumns?.includes('Dernière visite') ?? false;
+      return {
+        data: {
+          ...fakeApi(body).data,
+          columns: {
+            headers: ['Nom', 'Téléphone', 'Dernière visite'],
+            headerLine: 1,
+            mapping: {
+              lastName: 'Nom',
+              phone: 'Téléphone',
+              ...(confirmed ? { birthday: 'Dernière visite' } : {}),
+            },
+            byContent: [],
+            dateColumns: confirmed ? [] : [{ column: 'Dernière visite', examples: ['05/03/1980'] }],
+          },
+        },
+      };
+    });
+    render(<CustomerImportDialog open onOpenChange={vi.fn()} />);
+    chooseFile('Nom;Téléphone;Dernière visite\nAlice;0612345678;05/03/1980\n');
+
+    const confirm = await screen.findByRole('button', {
+      name: '« Dernière visite » est la date de naissance',
+    });
+    expect(mocks.post.mock.calls.every(([, body]) => !body.mapping?.birthday)).toBe(true);
+
+    fireEvent.click(confirm);
+    expect(
+      await screen.findByText(/colonne « Dernière visite »,\s*à votre demande/),
+    ).toBeInTheDocument();
+    expect(mocks.post.mock.lastCall?.[1]).toMatchObject({
+      confirmedColumns: ['Dernière visite'],
+      mapping: { birthday: 'Dernière visite' },
+    });
   });
 
   it('décode un export Excel en Windows-1252 (« Renée » avec un é non UTF-8)', async () => {

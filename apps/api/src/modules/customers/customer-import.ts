@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { looksLikeDate, looksLikeEmail, looksLikePhone, readTable } from '@suppernote/shared';
+import {
+  looksLikeDate,
+  looksLikeEmail,
+  looksLikePhone,
+  normalizeHeader,
+  readTable,
+} from '@suppernote/shared';
 import type { ColumnAiSpec } from '../imports/column-ai';
 import { db } from '../../shared/db/client';
 import {
@@ -38,7 +44,8 @@ export const CUSTOMER_COLUMN_AI: ColumnAiSpec<ImportField> = {
     birthday: 'Date de naissance',
   },
   required: ['phone'],
-  tests: { phone: looksLikePhone, email: looksLikeEmail, birthday: looksLikeDate },
+  // No test for `birthday`: the model is never asked which date is a birth date.
+  tests: { phone: looksLikePhone, email: looksLikeEmail },
   rejects: { phone: PHONE_REJECTS },
 };
 /** Field → header name in the file. `null` means the field is not imported. */
@@ -64,8 +71,28 @@ const SYNONYMS: Record<ImportField, string[]> = {
   ],
   email: ['email', 'mail', 'courriel', 'adressemail', 'adressecourriel'],
   notes: ['notes', 'note', 'commentaire', 'commentaires', 'remarque', 'remarques', 'comment'],
-  birthday: ['anniversaire', 'datedanniversaire', 'datedenaissance', 'naissance', 'birthday'],
+  // Only a name saying « birth date » makes a birthday without the owner's word.
+  birthday: [
+    'anniversaire',
+    'datedanniversaire',
+    'dateanniversaire',
+    'datedenaissance',
+    'datenaissance',
+    'naissance',
+    'nele',
+    'neele',
+    'birthday',
+    'birthdate',
+    'dateofbirth',
+    'dob',
+  ],
 };
+
+/** A date column whose name says it is something else is not even offered as a birth date. */
+const NOT_A_BIRTH_DATE =
+  /visite|venue|passage|reserv|resa|creat|creele|inscri|command|achat|factur|paiement|ticket|modif|maj|dernier|derniere|premier|ajout|accord|consent|mariage/;
+
+export type DateColumn = { column: string; examples: string[] };
 
 export type ImportLine = {
   line: number;
@@ -84,6 +111,8 @@ export type ImportReading = {
   mapping: ImportMapping;
   /** Fields found from the values, not from a header name: the owner should check them. */
   byContent: ImportField[];
+  /** Date columns that may hold birth dates: imported only if the owner says so. */
+  dateColumns: DateColumn[];
   lines: ImportLine[];
 };
 
@@ -121,7 +150,7 @@ export function parseBirthday(value: string): { month: number; day: number } | n
 export function readCustomerImport(
   input: string,
   requested?: ImportMapping,
-  options: { hasHeader?: boolean; lineOffset?: number } = {},
+  options: { hasHeader?: boolean; lineOffset?: number; confirmedColumns?: string[] } = {},
 ): ImportReading {
   const table = readTable(input, {
     synonyms: SYNONYMS,
@@ -134,7 +163,33 @@ export function readCustomerImport(
     hasHeader: options.hasHeader,
     lineOffset: options.lineOffset,
   });
-  const { mapping, headers } = table;
+  const { headers } = table;
+  const mapping = { ...table.mapping };
+  let { byContent } = table;
+  // A date is never enough: a column found by its values, remembered by the browser or picked by
+  // the model does not become a birthday unless its name says so or the owner chose it.
+  if (
+    mapping.birthday &&
+    !SYNONYMS.birthday.includes(normalizeHeader(mapping.birthday)) &&
+    !options.confirmedColumns?.includes(mapping.birthday)
+  ) {
+    delete mapping.birthday;
+    byContent = byContent.filter((field) => field !== 'birthday');
+  }
+  const dateColumns = mapping.birthday
+    ? []
+    : headers.flatMap((column, index): DateColumn[] => {
+        if (Object.values(mapping).includes(column)) return [];
+        if (NOT_A_BIRTH_DATE.test(normalizeHeader(column))) return [];
+        const values = table.rows
+          .slice(0, 200)
+          .map(({ cells }) => (cells[index] ?? '').trim())
+          .filter((value) => value !== '');
+        const dates = values.filter((value) => parseBirthday(value) !== null);
+        return values.length > 0 && dates.length >= values.length * 0.8
+          ? [{ column, examples: dates.slice(0, 3) }]
+          : [];
+      });
 
   const valueOf = (cells: string[], field: ImportField): string | null => {
     const column = mapping[field];
@@ -163,7 +218,7 @@ export function readCustomerImport(
     };
   });
 
-  return { headers, headerLine: table.headerLine, mapping, byContent: table.byContent, lines };
+  return { headers, headerLine: table.headerLine, mapping, byContent, dateColumns, lines };
 }
 
 /**
@@ -184,6 +239,8 @@ export const ImportCustomersSchema = z.object({
     )
     .optional(),
   dryRun: z.boolean(),
+  /** Columns the owner picked by hand: the only way an unnamed date column becomes a birthday. */
+  confirmedColumns: z.array(z.string().max(200)).max(20).optional(),
   /** Set by the dashboard after the first piece: the file's header row, or none. */
   hasHeader: z.boolean().optional(),
   /** Line of the piece's first row in the original file minus one: keeps the report's line numbers. */

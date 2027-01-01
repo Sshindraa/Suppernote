@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import { getApp, closeApp } from '../../../test/helpers';
 import { db } from '../../../shared/db/client';
 import {
+  CUSTOMER_COLUMN_AI,
   IMPORT_CSV_MAX_CHARS,
   applyCustomerImport,
   parseBirthday,
   readCustomerImport,
 } from '../customer-import';
+import { buildColumnUserPrompt } from '../../imports/column-ai';
 import { parseCsv } from '@suppernote/shared';
 
 describe('customer-import: lecture CSV', () => {
@@ -110,6 +112,78 @@ describe('customer-import: lecture CSV', () => {
     expect(() => readCustomerImport('Nom;Téléphone\nA;0612345678\n', { phone: 'Mail' })).toThrow(
       'Colonne introuvable',
     );
+  });
+});
+
+describe('customer-import: une date ne suffit pas à faire un anniversaire', () => {
+  const file = (header: string) => `Nom;Téléphone;${header}\nJean;0612345678;05/03/2026\n`;
+
+  it.each(['Dernière visite', 'Date de réservation', 'Date de création', 'Date', 'DN'])(
+    'ne prend pas « %s » pour un anniversaire',
+    (header) => {
+      const reading = readCustomerImport(file(header));
+      expect(reading.mapping.birthday).toBeUndefined();
+      expect(reading.byContent).not.toContain('birthday');
+      expect(reading.lines[0]).toMatchObject({ birthMonth: null, birthDay: null });
+    },
+  );
+
+  it.each([
+    'Anniversaire',
+    'Date de naissance',
+    'Date d’anniversaire',
+    'Date anniversaire',
+    'Date naissance',
+    'Né(e) le',
+    'Né le',
+    'Date of birth',
+    'birth_date',
+    'DOB',
+  ])('reconnaît la date de naissance « %s »', (header) => {
+    const reading = readCustomerImport(file(header));
+    expect(reading.mapping.birthday).toBe(header);
+    expect(reading.lines[0]).toMatchObject({ birthMonth: 3, birthDay: 5 });
+    expect(reading.dateColumns).toEqual([]);
+  });
+
+  it('demande une confirmation pour une colonne de dates ambiguë, pas pour une visite', () => {
+    const reading = readCustomerImport(
+      'Nom;Téléphone;Dernière visite;Date\nJean;0612345678;01/12/2026;05/03/1980\n',
+    );
+    expect(reading.dateColumns).toEqual([{ column: 'Date', examples: ['05/03/1980'] }]);
+  });
+
+  it('sans en-tête, ne devine jamais l’anniversaire et propose la confirmation', () => {
+    const reading = readCustomerImport('Jean;0612345678;05/03/1980\n');
+    expect(reading.headerLine).toBeNull();
+    expect(reading.mapping.birthday).toBeUndefined();
+    expect(reading.dateColumns).toEqual([{ column: 'Colonne 3', examples: ['05/03/1980'] }]);
+  });
+
+  it('refuse une correspondance mémorisée ou proposée tant que le gérant ne l’a pas confirmée', () => {
+    const csv = file('Dernière visite');
+    const mapping = { phone: 'Téléphone', birthday: 'Dernière visite' };
+    expect(readCustomerImport(csv, mapping).lines[0]).toMatchObject({ birthMonth: null });
+    expect(readCustomerImport(csv, mapping).mapping.birthday).toBeUndefined();
+
+    const confirmed = readCustomerImport(csv, mapping, {
+      confirmedColumns: ['Dernière visite'],
+    });
+    expect(confirmed.lines[0]).toMatchObject({ birthMonth: 3, birthDay: 5 });
+  });
+
+  it('ne demande jamais l’anniversaire à l’IA', () => {
+    const prompt = buildColumnUserPrompt(CUSTOMER_COLUMN_AI, ['Date'], [['99/99/9999']]);
+    const { fields } = JSON.parse(prompt) as { fields: { name: string }[] };
+    expect(fields.map((field) => field.name)).toEqual(['phone', 'email']);
+  });
+
+  it('n’invente aucun accord marketing à partir d’une colonne du fichier', () => {
+    const reading = readCustomerImport(
+      'Nom;Téléphone;Accord e-mail;Date d’accord\nJean;0612345678;OUI;05/03/2026\n',
+    );
+    expect(reading.mapping).toEqual({ lastName: 'Nom', phone: 'Téléphone' });
+    expect(Object.keys(reading.lines[0]!)).not.toContain('marketingOptIn');
   });
 });
 

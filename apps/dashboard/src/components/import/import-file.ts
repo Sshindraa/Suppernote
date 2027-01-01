@@ -66,8 +66,9 @@ export function recallColumns(key: string, headers: string[]): Record<string, st
     if (!parsed || typeof parsed !== 'object') return {};
     return Object.fromEntries(
       Object.entries(parsed as Record<string, unknown>).filter(
+        // A birth date column is never replayed: older choices may come from a guess on dates.
         (entry): entry is [string, string] =>
-          typeof entry[1] === 'string' && headers.includes(entry[1]),
+          entry[0] !== 'birthday' && typeof entry[1] === 'string' && headers.includes(entry[1]),
       ),
     );
   } catch {

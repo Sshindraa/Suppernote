@@ -47,6 +47,7 @@ import {
   loadReservationServiceCards,
   SERVICE_CARD_MAX_RESERVATIONS,
 } from './customer-service-card';
+import { hasPhone } from './has-phone';
 
 const ServiceCardQuerySchema = z.object({
   reservationIds: z
@@ -131,6 +132,7 @@ export async function customerRoutes(app: FastifyInstance) {
           restaurantId,
           archivedAt: null,
           mergedIntoId: null,
+          phone: { not: null },
           OR: buildCustomerSearchFilter(query.search),
         },
         select: { id: true, name: true, phone: true, emailNormalized: true },
@@ -205,6 +207,7 @@ export async function customerRoutes(app: FastifyInstance) {
         restaurantId,
         archivedAt: null,
         mergedIntoId: null,
+        phone: { not: null },
       };
       if (query.phone) where.phone = query.phone;
       if (query.search) where.OR = buildCustomerSearchFilter(query.search);
@@ -295,6 +298,7 @@ export async function customerRoutes(app: FastifyInstance) {
         restaurantId,
         archivedAt: null,
         mergedIntoId: null,
+        phone: { not: null },
       };
       if (search) where.OR = buildCustomerSearchFilter(search);
       const [all, vip, candidates] = await Promise.all([
@@ -338,7 +342,7 @@ export async function customerRoutes(app: FastifyInstance) {
       const restaurantId = req.restaurantId!;
       // shortcut: 10 000 clients maximum par export, à relever (ou paginer) si un site les dépasse.
       const customers = await db.customer.findMany({
-        where: { restaurantId, archivedAt: null, mergedIntoId: null },
+        where: { restaurantId, archivedAt: null, mergedIntoId: null, phone: { not: null } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: EXPORT_LIMIT + 1,
       });
@@ -349,7 +353,7 @@ export async function customerRoutes(app: FastifyInstance) {
           message: `Le fichier dépasse ${EXPORT_LIMIT} clients : l'export complet n'est pas disponible.`,
         });
       }
-      const withVisits = await withCustomerLifecycles(restaurantId, customers);
+      const withVisits = await withCustomerLifecycles(restaurantId, customers.filter(hasPhone));
       return reply.send({
         data: { csv: buildCustomersCsv(withVisits), count: withVisits.length },
       });
@@ -551,7 +555,7 @@ export async function customerRoutes(app: FastifyInstance) {
             })
           : null;
       const updated = await db.customer
-        .update({ where: { id, restaurantId }, data })
+        .update({ where: { id, restaurantId, phone: { not: null } }, data })
         .catch(notFoundAsNull);
       if (!updated) return reply.status(404).send({ error: 'Customer not found' });
       // A replaced or cleared email must stop matching this guest in duplicate detection.
@@ -580,7 +584,7 @@ export async function customerRoutes(app: FastifyInstance) {
         }
       }
       await redisCache.del(
-        `customer:${updated.restaurantId}:${normalizeCustomerPhone(updated.phone) ?? updated.phone}`,
+        `customer:${updated.restaurantId}:${normalizeCustomerPhone(updated.phone!) ?? updated.phone}`,
       );
       return reply.send(
         (await canViewCustomerNotes(updated.restaurantId, req.siteRole))
@@ -601,11 +605,11 @@ export async function customerRoutes(app: FastifyInstance) {
       const restaurantId = req.restaurantId;
       const { isVip } = ToggleVipSchema.parse(req.body);
       const updated = await db.customer
-        .update({ where: { id, restaurantId }, data: { isVip } })
+        .update({ where: { id, restaurantId, phone: { not: null } }, data: { isVip } })
         .catch(notFoundAsNull);
       if (!updated) return reply.status(404).send({ error: 'Customer not found' });
       await redisCache.del(
-        `customer:${updated.restaurantId}:${normalizeCustomerPhone(updated.phone) ?? updated.phone}`,
+        `customer:${updated.restaurantId}:${normalizeCustomerPhone(updated.phone!) ?? updated.phone}`,
       );
       return reply.send(
         (await canViewCustomerNotes(updated.restaurantId, req.siteRole))

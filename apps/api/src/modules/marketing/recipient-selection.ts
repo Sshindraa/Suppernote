@@ -39,6 +39,7 @@ export type GroupKey =
   | 'ACTUELS'
   | 'RYTHME_ROMPU'
   | 'PEU_VENUS'
+  | 'ABONNES'
   | 'NOUVEAUX'
   | 'AUTRE_MOMENT'
   | 'ELOIGNES'
@@ -47,6 +48,9 @@ export type GroupKey =
   | 'SANS_HISTORIQUE'
   | 'AU_DELA'
   | 'GROUPE_CHOISI';
+
+/** Origine d'un accord donné en s'inscrivant soi-même aux nouvelles. */
+export const NEWS_SIGNUP_SOURCE = 'NEWS_SIGNUP';
 
 export type Profile = {
   id: string;
@@ -58,6 +62,8 @@ export type Profile = {
   /** Dernière réservation honorée ou prise après une invitation. */
   invitedBookingAt: Date | null;
   consentedAt: Date | null;
+  /** Inscrit de lui-même aux nouvelles du restaurant. */
+  subscribed?: boolean;
 };
 
 export type Occasion = {
@@ -82,23 +88,39 @@ export type Knowledge = 'AUCUNE' | 'PARTIELLE' | 'SUFFISANTE';
 
 /** Ordre d'affichage et de priorité, puis ce que le groupe permet de dire de l'intérêt. */
 const GROUP_ORDER: Record<SelectionGoal, GroupKey[]> = {
-  service: ['CRENEAU', 'MEME_REPAS', 'NOUVEAUX', 'AUTRE_MOMENT', 'SANS_HISTORIQUE', 'TRES_ANCIENS'],
+  service: [
+    'CRENEAU',
+    'MEME_REPAS',
+    'ABONNES',
+    'NOUVEAUX',
+    'AUTRE_MOMENT',
+    'SANS_HISTORIQUE',
+    'TRES_ANCIENS',
+  ],
   occasion: [
     'EVENEMENT',
     'INVITATION',
     'ACTUELS',
+    'ABONNES',
     'NOUVEAUX',
     'SANS_HISTORIQUE',
     'ELOIGNES',
     'TRES_ANCIENS',
   ],
-  return: ['RYTHME_ROMPU', 'PEU_VENUS', 'A_LEUR_RYTHME', 'SANS_HISTORIQUE', 'TRES_ANCIENS'],
+  return: [
+    'RYTHME_ROMPU',
+    'PEU_VENUS',
+    'A_LEUR_RYTHME',
+    'ABONNES',
+    'SANS_HISTORIQUE',
+    'TRES_ANCIENS',
+  ],
   group: ['GROUPE_CHOISI'],
 };
 
 const RECOMMENDED: Record<SelectionGoal, GroupKey[]> = {
-  service: ['CRENEAU', 'MEME_REPAS', 'NOUVEAUX'],
-  occasion: ['EVENEMENT', 'INVITATION', 'ACTUELS', 'NOUVEAUX'],
+  service: ['CRENEAU', 'MEME_REPAS', 'ABONNES', 'NOUVEAUX'],
+  occasion: ['EVENEMENT', 'INVITATION', 'ACTUELS', 'ABONNES', 'NOUVEAUX'],
   return: ['RYTHME_ROMPU', 'PEU_VENUS'],
   group: ['GROUPE_CHOISI'],
 };
@@ -123,6 +145,7 @@ export const INTEREST: Record<GroupKey, Interest> = {
   ELOIGNES: 'POSSIBLE',
   A_LEUR_RYTHME: 'POSSIBLE',
   AU_DELA: 'POSSIBLE',
+  ABONNES: 'POSSIBLE',
   NOUVEAUX: 'INCONNU',
   SANS_HISTORIQUE: 'INCONNU',
   TRES_ANCIENS: 'INCONNU',
@@ -157,6 +180,8 @@ export function groupLabel(key: GroupKey, target?: Occasion['target']): string {
       return 'Réservaient régulièrement chez vous';
     case 'PEU_VENUS':
       return 'Une ou deux réservations, il y a plus de 6 mois';
+    case 'ABONNES':
+      return 'Inscrits à vos nouvelles';
     case 'NOUVEAUX':
       return 'Nouveaux contacts';
     case 'AUTRE_MOMENT':
@@ -328,6 +353,16 @@ function classify(
   }
   if (!last) {
     const consent = profile.consentedAt;
+    // Une inscription reste une demande de nouvelles : elle ne s'éteint pas après 90 jours.
+    if (profile.subscribed) {
+      return as(
+        'ABONNES',
+        consent
+          ? `Inscription à vos nouvelles ${ago(consent, now)}`
+          : 'Inscription à vos nouvelles',
+        consent?.getTime() ?? 0,
+      );
+    }
     return consent && daysBetween(consent, now) <= SELECTION_THRESHOLDS.recentConsentDays
       ? as(
           'NOUVEAUX',

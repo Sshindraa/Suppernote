@@ -668,7 +668,7 @@ function serializeOrder(row: OrderRow): EventOrderView {
     session: row.session,
     ticketType: row.ticketType,
     customerName: row.customer?.name ?? null,
-    phoneLast4: row.customer ? maskPhone(row.customer.phone) : null,
+    phoneLast4: row.customer?.phone ? maskPhone(row.customer.phone) : null,
     ticketCount: row._count.tickets,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -690,7 +690,7 @@ function serializeTicket(row: TicketRow): EventTicketView {
     session: row.session,
     ticketType: row.ticketType,
     customerName: row.order.customer?.name ?? null,
-    phoneLast4: row.order.customer ? maskPhone(row.order.customer.phone) : null,
+    phoneLast4: row.order.customer?.phone ? maskPhone(row.order.customer.phone) : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -709,7 +709,7 @@ function serializeWaitlist(row: WaitlistRow): EventWaitlistView {
     event: row.event,
     session: row.session,
     customerName: row.customer?.name ?? null,
-    phoneLast4: row.customer ? maskPhone(row.customer.phone) : null,
+    phoneLast4: row.customer?.phone ? maskPhone(row.customer.phone) : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

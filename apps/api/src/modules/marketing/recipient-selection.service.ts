@@ -44,6 +44,7 @@ import {
   groupLabel,
   selectRecipients,
   type GroupKey,
+  NEWS_SIGNUP_SOURCE,
   type Interest,
   type Knowledge,
   type Pick,
@@ -289,7 +290,7 @@ async function loadProfiles(input: SelectionInput, now: Date, sendAt: Date) {
     }),
     db.marketingPermission.findMany({
       where: { restaurantId, channel, status: 'OPTED_IN' },
-      select: { customerId: true, consentedAt: true },
+      select: { customerId: true, consentedAt: true, source: true },
     }),
     !occasion
       ? []
@@ -346,6 +347,11 @@ async function loadProfiles(input: SelectionInput, now: Date, sendAt: Date) {
   }
 
   const consentedAt = new Map(permissions.map((row) => [row.customerId, row.consentedAt]));
+  const signups = new Map(
+    permissions
+      .filter((row) => row.source === NEWS_SIGNUP_SOURCE)
+      .map((row) => [row.customerId, row.consentedAt]),
+  );
   const lastEvent = new Map<string, { name: string; at: Date }>();
   for (const row of [
     ...events.map((e) => ({ ...e, name: e.experience.name })),
@@ -365,14 +371,19 @@ async function loadProfiles(input: SelectionInput, now: Date, sendAt: Date) {
   }
 
   const names = new Map(customers.map((customer) => [customer.id, customer.name]));
-  const profiles: Profile[] = eligibility.eligible.map((id) => ({
-    id,
-    name: names.get(id) ?? null,
-    visitDates: eligibility.visits.get(id)!.visitDates,
-    event: lastEvent.get(id) ?? null,
-    invitedBookingAt: invitedBookingAt.get(id) ?? null,
-    consentedAt: consentedAt.get(id) ?? null,
-  }));
+  const profiles: Profile[] = eligibility.eligible.map((id) => {
+    // L'inscription peut être portée par une autre fiche de la même adresse.
+    const signup = (eligibility.sameAddress.get(id) ?? [id]).find((twin) => signups.has(twin));
+    return {
+      id,
+      name: names.get(id) ?? null,
+      visitDates: eligibility.visits.get(id)!.visitDates,
+      event: lastEvent.get(id) ?? null,
+      invitedBookingAt: invitedBookingAt.get(id) ?? null,
+      consentedAt: (signup ? signups.get(signup) : consentedAt.get(id)) ?? null,
+      subscribed: !!signup,
+    };
+  });
   return {
     segmentKey,
     profiles,

@@ -31,6 +31,8 @@ export async function attachBookingEmail(args: {
           id: { not: customerId },
           archivedAt: null,
           emailNormalized: normalized,
+          // La fiche d'un abonné n'empêche pas un client d'enregistrer son adresse.
+          phone: { not: null },
         },
         select: { id: true },
       });

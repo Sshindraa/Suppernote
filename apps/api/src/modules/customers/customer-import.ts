@@ -9,6 +9,7 @@ import {
   normalizeCustomerEmail,
   normalizeCustomerPhone,
 } from './customer-crm.service';
+import { hasPhone } from './has-phone';
 
 /** Fields the importer understands; the owner can remap any of them on screen. */
 export const IMPORT_FIELDS = [
@@ -277,7 +278,7 @@ async function loadExistingByPhone(
         mergedIntoId: true,
       },
     });
-    for (const row of rows) {
+    for (const row of rows.filter(hasPhone)) {
       const key = normalizeCustomerPhone(row.phone) ?? row.phone;
       if (!byPhone.has(key) || row.phone === key) byPhone.set(key, row);
     }
@@ -309,12 +310,14 @@ async function insertBatch(restaurantId: string, batch: PendingCreate[]): Promis
         where: { restaurantId, id: { in: batch.map(({ id }) => id) } },
         select: { id: true, phone: true, emailNormalized: true },
       });
-      const identities = inserted.flatMap((row) => [
-        identityRow(restaurantId, row.id, 'PHONE', row.phone),
-        ...(row.emailNormalized
-          ? [identityRow(restaurantId, row.id, 'EMAIL', row.emailNormalized)]
-          : []),
-      ]);
+      const identities = inserted
+        .filter(hasPhone)
+        .flatMap((row) => [
+          identityRow(restaurantId, row.id, 'PHONE', row.phone),
+          ...(row.emailNormalized
+            ? [identityRow(restaurantId, row.id, 'EMAIL', row.emailNormalized)]
+            : []),
+        ]);
       if (identities.length > 0) {
         // The tenant is forced on every row, whatever the rows were built from.
         await tx.customerIdentity.createMany({

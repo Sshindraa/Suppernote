@@ -126,7 +126,7 @@ export type ExportPayload = {
   crmProfiles: Array<{
     id: string;
     restaurantId: string;
-    phone: string;
+    phone: string | null;
     emailNormalized: string | null;
     birthMonth: number | null;
     birthDay: number | null;

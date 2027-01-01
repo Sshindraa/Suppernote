@@ -69,6 +69,9 @@ async function loadRecipientData(
   contactOptions: { sentOnly: boolean; campaignId?: string },
 ) {
   const active = { archivedAt: null, mergedIntoId: null };
+  // Fiches archivées ou fusionnées : jamais destinataires, mais leurs messages comptent pour
+  // l'adresse dans la règle des sept jours.
+  const retired = { OR: [{ archivedAt: { not: null } }, { mergedIntoId: { not: null } }] };
   const select = { id: true, phone: true, emailNormalized: true } as const;
   const reservationSelect = {
     customerId: true,
@@ -88,6 +91,10 @@ async function loadRecipientData(
         select: reservationSelect,
       }),
       loadMarketingContacts(restaurantId, since, contactOptions),
+      db.customer.findMany({
+        where: { restaurantId, emailNormalized: { not: null }, ...retired },
+        select,
+      }),
     ]);
   }
   const asked = await db.customer.findMany({
@@ -108,10 +115,16 @@ async function loadRecipientData(
     : [];
   const customers = [...asked, ...twins];
   const ids = customers.map((row) => row.id);
+  const former = emails.length
+    ? await db.customer.findMany({
+        where: { restaurantId, emailNormalized: { in: emails }, ...retired },
+        select,
+      })
+    : [];
   // Une réservation sans fiche, ou rattachée à une autre : retrouvée par la fin du numéro ou par
   // l'adresse, puis jugée exactement comme les autres. La base trie, pour ne pas tout relire.
   const tails = customers
-    .map((row) => row.phone.replace(/\D/g, '').slice(-9))
+    .map((row) => (row.phone ?? '').replace(/\D/g, '').slice(-9))
     .filter((tail) => tail.length >= 6);
   const matched = await db.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM reservations
@@ -128,9 +141,12 @@ async function loadRecipientData(
       },
       select: reservationSelect,
     }),
-    loadMarketingContacts(restaurantId, since, { ...contactOptions, customerIds: ids }),
+    loadMarketingContacts(restaurantId, since, {
+      ...contactOptions,
+      customerIds: [...ids, ...former.map((row) => row.id)],
+    }),
   ]);
-  return [customers, found, contacts] as const;
+  return [customers, found, contacts, former] as const;
 }
 
 export type RefusalReason =
@@ -181,7 +197,7 @@ export type Eligibility = {
 export async function checkRecipientEligibility(args: EligibilityArgs): Promise<Eligibility> {
   const { restaurantId, channel, sendAt, moment, campaignId, targetServiceStart, avoid } = args;
   const now = args.now ?? new Date();
-  const [restaurant, [customers, reservations, contacts], settings] = await Promise.all([
+  const [restaurant, [customers, reservations, contacts, former], settings] = await Promise.all([
     db.restaurant.findUnique({ where: { id: restaurantId }, select: { timezone: true } }),
     loadRecipientData(
       restaurantId,
@@ -208,9 +224,16 @@ export async function checkRecipientEligibility(args: EligibilityArgs): Promise<
     ownerOf.set(id, owner ?? id);
     if (emailNormalized && !owner) idsByEmail.set(emailNormalized, id);
   }
+  // Les anciennes fiches d'une adresse ne comptent que pour les messages qu'elle a déjà reçus.
+  const formerOwner = new Map(
+    former.flatMap(({ id, emailNormalized }) => {
+      const owner = emailNormalized ? idsByEmail.get(emailNormalized) : undefined;
+      return owner ? [[id, owner] as const] : [];
+    }),
+  );
   const idByPhone = new Map(
     customers.flatMap(({ id, phone }) =>
-      customerPhoneLookupValues(phone).map((value) => [value, id] as const),
+      (phone ? customerPhoneLookupValues(phone) : []).map((value) => [value, id] as const),
     ),
   );
   const ownersOfBooking = (row: (typeof reservations)[number]) => {
@@ -280,7 +303,10 @@ export async function checkRecipientEligibility(args: EligibilityArgs): Promise<
     eligibleIds: [...new Set([...kept.values()].map((id) => ownerOf.get(id)!))],
     contacts: contacts.map((contact) => ({
       ...contact,
-      customerId: ownerOf.get(contact.customerId) ?? contact.customerId,
+      customerId:
+        ownerOf.get(contact.customerId) ??
+        formerOwner.get(contact.customerId) ??
+        contact.customerId,
     })),
     sendAt,
   });
@@ -300,7 +326,9 @@ export async function checkRecipientEligibility(args: EligibilityArgs): Promise<
     } else eligible.push(id);
   }
   const idsByOwner = new Map<string, string[]>();
-  for (const [id, owner] of ownerOf) idsByOwner.set(owner, [...(idsByOwner.get(owner) ?? []), id]);
+  for (const [id, owner] of [...ownerOf, ...formerOwner]) {
+    idsByOwner.set(owner, [...(idsByOwner.get(owner) ?? []), id]);
+  }
   const sameAddress = new Map(
     args.customerIds.map((id) => [id, idsByOwner.get(ownerOf.get(id) ?? id) ?? [id]]),
   );

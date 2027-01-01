@@ -150,12 +150,17 @@ describeIntegration('Marketing automations — PostgreSQL dedupe and batch split
     await evaluateMarketingAutomation({ automation, now: NOW });
     const fresh = await createHonouredCustomer(restaurantId, 'emma');
     const candidate = (item: {
-      customer: { id: string; name: string | null; phone: string; emailNormalized: string | null };
+      customer: {
+        id: string;
+        name: string | null;
+        phone: string | null;
+        emailNormalized: string | null;
+      };
       sourceId: string;
     }) => ({
       customerId: item.customer.id,
       name: item.customer.name,
-      phone: item.customer.phone,
+      phone: item.customer.phone!,
       emailNormalized: item.customer.emailNormalized,
       triggerKey: `first-honored:${item.sourceId}`,
       occurredAt: HONOURED_AT,

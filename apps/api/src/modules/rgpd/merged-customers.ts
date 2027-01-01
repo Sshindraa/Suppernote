@@ -3,7 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 export interface CustomerRef {
   id: string;
   restaurantId?: string;
-  phone: string;
+  phone: string | null;
 }
 
 type CustomerFinder = Pick<PrismaClient['customer'], 'findMany'>;

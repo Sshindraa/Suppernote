@@ -1,6 +1,7 @@
 import { Prisma, CustomerGroupConsentStatus } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { db } from '../../shared/db/client';
+import { hasPhone } from '../customers/has-phone';
 
 const GROUP_SELECT = {
   id: true,
@@ -570,6 +571,8 @@ function activeAccountCustomers(accountId: string): Prisma.CustomerWhereInput {
     restaurant: { accountId, siteStatus: { notIn: ['ARCHIVED', 'SUSPENDED'] } },
     archivedAt: null,
     mergedIntoId: null,
+    // Un abonné sans numéro ne se recoupe pas d'un établissement à l'autre.
+    phone: { not: null },
     NOT: { phone: { startsWith: 'erased:' } },
   };
 }
@@ -594,7 +597,10 @@ export async function listCustomerGroupSuggestions(input: {
   });
   if (shared.length === 0) return [];
   const customers = await db.customer.findMany({
-    where: { ...activeAccountCustomers(accountId), phone: { in: shared.map((row) => row.phone) } },
+    where: {
+      ...activeAccountCustomers(accountId),
+      phone: { in: shared.flatMap((row) => row.phone ?? []) },
+    },
     orderBy: [{ phone: 'asc' }, { createdAt: 'asc' }],
     select: {
       id: true,
@@ -605,8 +611,8 @@ export async function listCustomerGroupSuggestions(input: {
       groupMemberships: { where: { accountId }, select: { groupProfileId: true } },
     },
   });
-  const byPhone = new Map<string, typeof customers>();
-  for (const customer of customers) {
+  const byPhone = new Map<string, Array<(typeof customers)[number] & { phone: string }>>();
+  for (const customer of customers.filter(hasPhone)) {
     byPhone.set(customer.phone, [...(byPhone.get(customer.phone) ?? []), customer]);
   }
   const suggestions: CustomerGroupSuggestion[] = [];

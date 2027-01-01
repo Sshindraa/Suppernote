@@ -428,7 +428,7 @@ function serializeGrant(
     redemptionNote: row.redemptionNote,
     benefit: row.benefit,
     customerName: row.customer.name,
-    phoneLast4: maskPhone(row.customer.phone),
+    phoneLast4: maskPhone(row.customer.phone ?? ''),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...(mutation ?? {}),

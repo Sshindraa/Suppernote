@@ -61,7 +61,7 @@ export type MarketingAutomationConfig = {
 export type MarketingAutomationCandidate = {
   customerId: string;
   name: string | null;
-  phone: string;
+  phone: string | null;
   emailNormalized: string | null;
   triggerKey: string;
   occurredAt: Date;
@@ -277,7 +277,7 @@ async function collectAutomationCandidates(args: {
     ) as Array<{
       id: string;
       name: string | null;
-      phone: string;
+      phone: string | null;
       emailNormalized: string | null;
       timelineEvents: Array<{ id: string; sourceId: string | null; occurredAt: Date }>;
     }>;
@@ -319,7 +319,7 @@ async function collectAutomationCandidates(args: {
     ) as Array<{
       id: string;
       name: string | null;
-      phone: string;
+      phone: string | null;
       emailNormalized: string | null;
       metricSnapshot: { lastHonoredAt: Date | null; nextReservationAt: Date | null } | null;
     }>;
@@ -372,7 +372,7 @@ async function collectAutomationCandidates(args: {
   ) as Array<{
     id: string;
     name: string | null;
-    phone: string;
+    phone: string | null;
     emailNormalized: string | null;
     birthMonth: number | null;
     birthDay: number | null;

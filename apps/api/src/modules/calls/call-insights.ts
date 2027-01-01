@@ -11,6 +11,7 @@ import {
   normalizeCustomerPhone,
 } from '../customers/customer-crm.service';
 import { isTestCallRecordingEnabled } from '../voice/call-recording.service';
+import { hasPhone } from '../customers/has-phone';
 
 export type CallsIntentFilter = CallIntent | 'unknown';
 export type CallsResultFilter = CallOutcome | 'unknown';
@@ -431,12 +432,13 @@ export async function buildCallWhere(
           archivedAt: null,
           mergedIntoId: null,
           name: { contains: rawQuery, mode: 'insensitive' },
+          phone: { not: null },
         },
         select: { phone: true },
       });
       const exactForms = new Set<string>();
       const digitForms = new Set<string>();
-      for (const customer of customers) {
+      for (const customer of customers.filter(hasPhone)) {
         for (const form of customerPhoneLookupValues(customer.phone)) exactForms.add(form);
         const normalized = normalizeCustomerPhone(customer.phone);
         if (normalized) digitForms.add(normalized.replace(/\D/g, ''));

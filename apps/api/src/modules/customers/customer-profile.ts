@@ -53,7 +53,7 @@ export async function saveCustomerProfile(
     async (tx) => {
       const previous = id
         ? await tx.customer.findFirst({
-            where: { restaurantId, id, archivedAt: null, mergedIntoId: null },
+            where: { restaurantId, id, archivedAt: null, mergedIntoId: null, phone: { not: null } },
             select: { phone: true, emailNormalized: true, updatedAt: true },
           })
         : null;
@@ -89,6 +89,8 @@ export async function saveCustomerProfile(
           where: {
             restaurantId,
             emailNormalized: email,
+            // L'adresse d'un abonné ne bloque pas celle d'un client : aucun lien n'est déduit d'elle.
+            phone: { not: null },
             archivedAt: null,
             ...(id ? { id: { not: id } } : {}),
           },
@@ -112,7 +114,7 @@ export async function saveCustomerProfile(
             restaurantId,
             customerId: customer.id,
             type: 'PHONE',
-            normalizedValue: { in: customerPhoneLookupValues(previous.phone) },
+            normalizedValue: { in: customerPhoneLookupValues(previous.phone ?? '') },
           },
         });
         channels.push('SMS', 'WHATSAPP');

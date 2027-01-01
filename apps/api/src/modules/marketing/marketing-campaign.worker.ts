@@ -340,7 +340,7 @@ async function eligibility(
   deps: MarketingCampaignWorkerDependencies,
   args: {
     restaurantId: string;
-    customer: { id: string; phone: string; emailNormalized: string | null };
+    customer: { id: string; phone: string | null; emailNormalized: string | null };
     requireExplicitOptIn?: boolean;
     channel: MarketingChannelCode;
     now: Date;
@@ -398,6 +398,7 @@ async function eligibility(
     !args.requireExplicitOptIn &&
     args.channel !== 'WHATSAPP' &&
     !permission &&
+    !!args.customer.phone &&
     (await legacyOptedIn(deps, args.restaurantId, args.customer.phone));
   const resolved = resolveMarketingPermission({
     channel: args.channel,
@@ -414,7 +415,7 @@ async function eligibility(
   const allowlist = marketingRecipientAllowlist();
   if (allowlist) {
     const contact =
-      args.channel === 'EMAIL' ? args.customer.emailNormalized : args.customer.phone.trim();
+      args.channel === 'EMAIL' ? args.customer.emailNormalized : args.customer.phone?.trim();
     if (!contact || !allowlist.has(contact.toLowerCase())) {
       return { allowed: false, reason: 'NOT_IN_TEST_ALLOWLIST' };
     }
@@ -442,7 +443,12 @@ async function sendOne(
   message: {
     id: string;
     customerId: string;
-    customer: { id: string; name: string | null; phone: string; emailNormalized: string | null };
+    customer: {
+      id: string;
+      name: string | null;
+      phone: string | null;
+      emailNormalized: string | null;
+    };
   },
   now: Date,
 ): Promise<{ result: NotificationSendResult; renderedBody: string }> {
@@ -482,6 +488,7 @@ async function sendOne(
   };
 
   if (campaign.channel === 'SMS') {
+    if (!message.customer.phone) throw new Error('NO_CONTACT');
     return {
       result: normalizeNotificationSendResult(
         await deps.sendSms(message.customer.phone, rendered, usage),
@@ -525,6 +532,7 @@ async function sendOne(
   if (process.env.MARKETING_WHATSAPP_ENABLED !== 'true') {
     throw new Error('WHATSAPP_MARKETING_DISABLED');
   }
+  if (!message.customer.phone) throw new Error('NO_CONTACT');
   return {
     result: normalizeNotificationSendResult(
       await deps.sendWhatsApp(message.customer.phone, rendered, usage),
@@ -907,7 +915,7 @@ export async function processMarketingCampaignJob(
         restaurantId: campaign.restaurantId,
         campaignId: campaign.id,
         messageId: message.id,
-        customerIds: verdict.sameAddress.get(currentCustomer.id) ?? [currentCustomer.id],
+        customerIds: latestCheck.sameAddress.get(currentCustomer.id) ?? [currentCustomer.id],
       });
       if (claim === 'LOST') continue;
       processed++;

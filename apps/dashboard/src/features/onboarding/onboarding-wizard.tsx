@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, LockKeyhole } from 'lucide-react';
 import { SuppernoteLogo } from '@/components/SuppernoteLogo';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { OnboardingChannels } from './onboarding-channels';
 import { OnboardingPlan } from './onboarding-plan';
 import { useOnboarding } from './onboarding-provider';
 import { clearStoredPlanChoice, isPlanPromptDismissed } from './pending-plan';
+import { TrialNeededContext } from './use-trial-needed';
 import { STEP_COMPONENTS } from './steps';
 import { LineStep } from './steps/LineStep';
 import {
@@ -28,7 +29,7 @@ import {
   type OnboardingTrack,
   type OnboardingView,
 } from './tracks';
-import { getVisibleOnboardingState, type OnboardingTaskKey } from './types';
+import { getVisibleOnboardingState, isDashboardOpen, type OnboardingTaskKey } from './types';
 
 const COPY: Record<OnboardingTaskKey, { title: string; body: string; label: string }> = {
   restaurant: {
@@ -107,6 +108,10 @@ const PLAN_COPY = {
   label: 'Votre formule',
 };
 
+/** Essai obligatoire : l'écran ne se reporte pas. */
+const TRIAL_REQUIRED_BODY =
+  'Choisissez la formule à essayer. Vos 14 jours commencent quand vous démarrez l’essai, pas avant.';
+
 const LINE_COPY = {
   title: 'Votre ligne',
   body: 'Vos clients continuent d’appeler votre restaurant. Suppernote répond à leur place.',
@@ -162,6 +167,7 @@ export function OnboardingWizard({ footerControls }: { footerControls?: ReactNod
   const [selected, setSelected] = useState<OnboardingView | null>(null);
   const [requestedStepLoaded, setRequestedStepLoaded] = useState(false);
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const needsTrial = useContext(TrialNeededContext);
   const heading = useRef<HTMLHeadingElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const visibleSteps = state ? getVisibleOnboardingState(state).steps : [];
@@ -171,7 +177,13 @@ export function OnboardingWizard({ footerControls }: { footerControls?: ReactNod
   const requested = selected ?? resumeView(visibleSteps);
   const redirected =
     Boolean(state) && !socle.done && (!isTaskView(requested) || trackOf(requested) !== 'socle');
-  const view: OnboardingView = redirected ? socle.target : requested;
+  const setupDone =
+    Boolean(state) && isDashboardOpen(visibleSteps, state!.restaurant.phoneAssigned !== false);
+  const view: OnboardingView = redirected
+    ? socle.target
+    : needsTrial && setupDone && !isLineView(requested)
+      ? PLAN_VIEW
+      : requested;
   const channels = isChannelsView(view);
   const planView = isPlanView(view);
   const lineView = isLineView(view);
@@ -254,7 +266,8 @@ export function OnboardingWizard({ footerControls }: { footerControls?: ReactNod
     const remaining = groupSteps.find((item) => item.key !== key && item.status !== 'completed');
     if (remaining) return navigate(remaining.key);
     // Le téléphone est prêt : on propose la formule, une fois (« Plus tard » la fait taire).
-    const proposePlan = track === 'phone' && state && !isPlanPromptDismissed(state.restaurant.id);
+    const proposePlan =
+      track === 'phone' && state && (needsTrial || !isPlanPromptDismissed(state.restaurant.id));
     navigate(proposePlan ? PLAN_VIEW : CHANNELS_VIEW);
   }
 
@@ -288,7 +301,10 @@ export function OnboardingWizard({ footerControls }: { footerControls?: ReactNod
       : track && track !== 'socle'
         ? { view: CHANNELS_VIEW, label: 'Vos canaux' }
         : planView
-          ? { view: 'phone', label: 'Étape précédente' }
+          ? // Essai obligatoire et mise en route finie : aucun écran vers lequel revenir.
+            needsTrial && setupDone
+            ? null
+            : { view: 'phone', label: 'Étape précédente' }
           : lineView
             ? { view: PLAN_VIEW, label: 'Votre formule' }
             : channels
@@ -305,7 +321,11 @@ export function OnboardingWizard({ footerControls }: { footerControls?: ReactNod
   ];
   const screenCopy = lineView ? LINE_COPY : planView ? PLAN_COPY : CHANNELS_COPY;
   const title = key ? COPY[key].title : screenCopy.title;
-  const body = key ? COPY[key].body : screenCopy.body;
+  const body = key
+    ? COPY[key].body
+    : planView && needsTrial
+      ? TRIAL_REQUIRED_BODY
+      : screenCopy.body;
 
   return (
     <div
@@ -484,7 +504,16 @@ export function OnboardingWizard({ footerControls }: { footerControls?: ReactNod
                 onContinue={() => navigate(LINE_VIEW)}
               />
             ) : lineView ? (
-              <LineStep onContinue={() => navigate(CHANNELS_VIEW)} />
+              <LineStep
+                onContinue={() =>
+                  // Essai démarré après la mise en route : plus rien à configurer ensuite.
+                  needsTrial && setupDone
+                    ? // Rechargement voulu : l'état de facturation doit être relu.
+                      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+                      window.location.assign('/dashboard')
+                    : navigate(CHANNELS_VIEW)
+                }
+              />
             ) : (
               <OnboardingChannels
                 steps={visibleSteps}

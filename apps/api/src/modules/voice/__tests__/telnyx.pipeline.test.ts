@@ -510,6 +510,33 @@ describe('POST /voice/telnyx — call.initiated', () => {
     expect(CallSessionManager.getInstance().get('cc-1')).toBeUndefined();
   });
 
+  it('n’ouvre pas de session vocale pour un compte sans essai démarré', async () => {
+    mockLoadContext.mockResolvedValue(makeRestaurantCtx());
+    mockIsVoicePipelineEnabled.mockResolvedValue(true);
+    mockGetBillingStatus.mockResolvedValueOnce({
+      suspended: false,
+      accessClosed: true,
+      currentPeriodEnd: null,
+    } as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValueOnce({
+      siteStatus: 'ACTIVE',
+      phoneE164: '+33123456789',
+      managerPhone: null,
+    } as never);
+    vi.mocked(db.restaurant.findMany).mockResolvedValueOnce([] as never);
+
+    await app.inject({ method: 'POST', url: '/voice/telnyx', payload: makeInitiatedPayload() });
+
+    expect(mockRecordMonthlyCall).not.toHaveBeenCalled();
+    expect(CallSessionManager.getInstance().get('cc-1')).toBeUndefined();
+    // Seulement décroché pour le message de repli : jamais transféré sans abonnement.
+    const answer = JSON.parse(
+      (mockTelnyxFetch.mock.calls[0] as [string, { body: string }])[1].body,
+    );
+    const state = JSON.parse(Buffer.from(answer.client_state, 'base64').toString('utf8'));
+    expect(state).toEqual({ kind: 'billing_suspended_call', name: 'Le Bistrot' });
+  });
+
   it('répond à un abonnement expiré sans créer de session, puis annonce et transfère', async () => {
     mockLoadContext.mockResolvedValue(makeRestaurantCtx());
     mockRecordMonthlyCall.mockResolvedValue(undefined);

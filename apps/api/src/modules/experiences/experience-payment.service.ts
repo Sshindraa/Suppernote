@@ -17,6 +17,7 @@ import {
   retrieveExperienceCheckoutSession,
 } from '../gift-cards/stripe.service';
 import { normalizeCustomerPhone } from '../customers/customer-crm.service';
+import { isSubscriptionMissing, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
 
 const CHECKOUT_HOLD_MS = 35 * 60 * 1_000;
 const PUBLIC_EXPERIENCE_LIMIT = 100;
@@ -64,6 +65,7 @@ async function experienceRestaurantBySlug(slug: string) {
     experienceStripeAccountId: true,
     giftCardStripeAccountId: true,
     experienceCommissionRate: true,
+    account: SUBSCRIPTION_ACCESS_SELECT,
   } as const;
   const alias = getDemoSlugAlias(slug);
   return (
@@ -225,7 +227,9 @@ export async function createPublicExperienceCheckout(input: {
 }) {
   const now = input.now ?? new Date();
   const restaurant = await publicRestaurant(input.slug);
-  if (!restaurant) throw new ExperienceCheckoutError('EXPERIENCE_NOT_FOUND', 404);
+  if (!restaurant || isSubscriptionMissing(restaurant.account)) {
+    throw new ExperienceCheckoutError('EXPERIENCE_NOT_FOUND', 404);
+  }
   const stripeAccountId =
     restaurant.experienceStripeAccountId ?? restaurant.giftCardStripeAccountId;
   const commissionRate = restaurant.experienceCommissionRate?.toNumber();

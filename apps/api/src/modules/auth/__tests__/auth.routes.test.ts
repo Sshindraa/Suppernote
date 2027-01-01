@@ -113,7 +113,12 @@ describe('auth.routes - POST /api/auth/sync', () => {
     });
     expect(db.restaurantAccount.upsert).toHaveBeenCalledWith({
       where: { clerkOrganizationId: 'test-rest-1' },
-      create: { clerkOrganizationId: 'test-rest-1', name: 'Le Bistrot' },
+      // Inscription autonome : le produit attend l'essai.
+      create: {
+        clerkOrganizationId: 'test-rest-1',
+        name: 'Le Bistrot',
+        subscriptionRequired: true,
+      },
       update: { name: 'Le Bistrot' },
     });
     expect(db.restaurantAccountMembership.findFirst).toHaveBeenCalledWith({

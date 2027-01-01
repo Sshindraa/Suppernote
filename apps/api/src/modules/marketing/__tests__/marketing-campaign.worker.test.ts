@@ -121,6 +121,7 @@ function mockEmailCampaign(
     scheduledAt?: Date | null;
     legacyReactivation?: { createdAt: Date };
     audienceCount?: number;
+    restaurant?: Record<string, unknown>;
   } = {},
 ) {
   vi.mocked(db.marketingPermission.findUnique).mockResolvedValue({ status: 'OPTED_IN' } as never);
@@ -182,6 +183,23 @@ describe('marketing campaign worker', () => {
       processed: 0,
     });
     expect(sendSms).not.toHaveBeenCalled();
+  });
+
+  it('n’envoie rien quand le compte à essai obligatoire n’a plus d’abonnement', async () => {
+    const { db, deps } = makeDependencies();
+    mockEmailCampaign(db, 'restaurant@example.test', {
+      restaurant: {
+        name: 'Chez Essai',
+        account: { subscriptionRequired: true, billing: { subscriptionStatus: 'canceled' } },
+      },
+    });
+    expect((await processMarketingCampaignJob(makeJob(), deps)).processed).toBe(0);
+    expect(deps.sendEmail).not.toHaveBeenCalled();
+    expect(db.marketingCampaign.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: 'PAUSED', lastErrorCode: 'SUBSCRIPTION_REQUIRED' },
+      }),
+    );
   });
 
   it('bloque une campagne VIP SMS déjà en file', async () => {

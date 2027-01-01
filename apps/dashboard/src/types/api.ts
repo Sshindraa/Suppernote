@@ -27,6 +27,10 @@ export interface BillingStatus {
   accountScoped: boolean;
   /** True once a subscription ended: the phone assistant no longer answers. */
   suspended?: boolean;
+  /** Compte créé par inscription autonome : le produit exige un essai ou un abonnement. */
+  subscriptionRequired?: boolean;
+  /** Essai obligatoire sans essai ni abonnement en cours : espace en lecture seule. */
+  accessClosed?: boolean;
   /** Present while the subscription is in its free trial. */
   trial?: BillingTrial;
 }

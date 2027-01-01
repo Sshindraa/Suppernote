@@ -17,6 +17,7 @@ import { GiftCardService } from './gift-card.service';
 import { GiftCardSlotsService } from './gift-card-slots.service';
 import { GiftCardBookResult } from './gift-card.types.js';
 import { MINUTES_TO_MS, DAY_SECONDS } from '../../shared/constants/time.js';
+import { isSubscriptionMissing, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
 
 export class GiftCardBookError extends Error {
   constructor(message: string) {
@@ -85,12 +86,16 @@ export class GiftCardBookService {
     const [restaurant, settings] = await Promise.all([
       this.prisma.restaurant.findUnique({
         where: { id: cardWithPack.restaurantId },
-        select: { timezone: true },
+        select: { timezone: true, account: SUBSCRIPTION_ACCESS_SELECT },
       }),
       this.prisma.restaurantExposureSettings.findUnique({
         where: { restaurantId: cardWithPack.restaurantId },
       }),
     ]);
+
+    if (isSubscriptionMissing(restaurant?.account)) {
+      throw new GiftCardBookError('La réservation en ligne est indisponible pour ce restaurant');
+    }
 
     const timeZone = restaurant?.timezone ?? 'Europe/Paris';
     const serviceDurationMinutes = resolveServiceDurationMinutes(

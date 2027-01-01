@@ -1,0 +1,467 @@
+/**
+ * Essai obligatoire pour les nouveaux établissements — vraies routes, vraie base PostgreSQL
+ * jetable, Stripe et Clerk simulés. Aucune opération externe.
+ *
+ *   TRIAL_GATE_TEST_DATABASE_URL=postgresql://localhost/sokar_trial_gate_x \
+ *     npx vitest run src/modules/billing/__tests__/trial-gate.postgres.integration.test.ts
+ */
+import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+
+vi.unmock('@prisma/client');
+
+const fake = vi.hoisted(() => {
+  const url = process.env.TRIAL_GATE_TEST_DATABASE_URL;
+  if (url) {
+    const target = new URL(url);
+    if (
+      !['localhost', '127.0.0.1'].includes(target.hostname) ||
+      !/^\/sokar_trial_gate_[a-z0-9_]+$/.test(target.pathname)
+    ) {
+      throw new Error('Trial gate tests require a dedicated local database');
+    }
+    Object.assign(process.env, {
+      DATABASE_URL: url,
+      DATABASE_DIRECT_URL: url,
+      CLERK_PUBLISHABLE_KEY: 'pk_test_fake',
+      CLERK_SECRET_KEY: 'sk_test_fake',
+      STRIPE_SECRET_KEY: 'sk_test_fake',
+      STRIPE_PRICE_ESSENTIAL_MONTHLY: 'price_essential_m',
+      STRIPE_PRICE_PRO_MONTHLY: 'price_pro_m',
+      STRIPE_PRICE_PRO_ANNUAL: 'price_pro_a',
+    });
+    delete process.env.DEMO_RESTAURANT_ID;
+    delete process.env.DEMO_STAGING;
+  }
+  // Stripe simulé : clients et abonnements en mémoire, clés d'idempotence comprises.
+  return {
+    url,
+    mode: 'ok' as 'ok' | 'unavailable' | 'lost-response',
+    customers: new Map<string, { id: string; email?: string }>(),
+    subscriptions: [] as Array<Record<string, any>>,
+    idempotency: new Map<string, any>(),
+    creations: 0,
+  };
+});
+
+vi.mock('stripe', () => {
+  const once = <T>(key: string | undefined, make: () => T): T => {
+    if (key && fake.idempotency.has(key)) return fake.idempotency.get(key) as T;
+    const value = make();
+    if (key) fake.idempotency.set(key, value);
+    return value;
+  };
+  const up = () => {
+    if (fake.mode === 'unavailable') throw new Error('Stripe unavailable');
+  };
+  class Stripe {
+    customers = {
+      create: async (params: { email?: string }, options?: { idempotencyKey?: string }) => {
+        up();
+        return once(options?.idempotencyKey, () => {
+          const customer = { id: `cus_${crypto.randomUUID()}`, email: params.email };
+          fake.customers.set(customer.id, customer);
+          return customer;
+        });
+      },
+      retrieve: async (id: string) => (up(), fake.customers.get(id)),
+      update: async (id: string) => (up(), fake.customers.get(id)),
+    };
+    subscriptions = {
+      list: async ({ customer }: { customer: string }) => {
+        up();
+        return {
+          data: fake.subscriptions.filter((s) => s.customer === customer),
+          has_more: false,
+        };
+      },
+      retrieve: async (id: string) => (up(), fake.subscriptions.find((s) => s.id === id)),
+      create: async (params: Record<string, any>, options?: { idempotencyKey?: string }) => {
+        up();
+        const subscription = once(options?.idempotencyKey, () => {
+          fake.creations += 1;
+          const now = Math.floor(Date.now() / 1000);
+          const created = {
+            id: `sub_${crypto.randomUUID()}`,
+            customer: params.customer,
+            status: 'trialing',
+            created: now,
+            trial_start: now,
+            trial_end: now + params.trial_period_days * 86400,
+            current_period_end: now + params.trial_period_days * 86400,
+            cancel_at_period_end: false,
+            metadata: params.metadata,
+            items: { data: [{ price: { id: params.items[0].price }, quantity: 1 }] },
+          };
+          fake.subscriptions.push(created);
+          return created;
+        });
+        if (fake.mode === 'lost-response') throw new Error('socket hang up');
+        return subscription;
+      },
+    };
+    checkout = { sessions: { list: async () => ({ data: [], has_more: false }) } };
+  }
+  return { default: Stripe };
+});
+
+vi.mock('@clerk/fastify', () => ({
+  clerkPlugin: async () => {},
+  getAuth: (req: { headers: Record<string, string> }) => ({
+    orgId: req.headers['x-org'],
+    userId: req.headers['x-user'],
+  }),
+  clerkClient: {
+    organizations: {
+      getOrganization: async ({ organizationId }: { organizationId: string }) => ({
+        name: 'Chez Essai',
+        slug: organizationId,
+        createdBy: `user-${organizationId}`,
+      }),
+    },
+    users: {
+      getUser: async () => ({ primaryEmailAddress: null, emailAddresses: [] }),
+    },
+  },
+}));
+
+describe.skipIf(!fake.url)('essai obligatoire (PostgreSQL)', () => {
+  let app: FastifyInstance;
+  let db: typeof import('../../../shared/db/client').db;
+
+  beforeAll(async () => {
+    db = (await import('../../../shared/db/client')).db;
+    const { buildApp } = await import('../../../main');
+    app = await buildApp();
+    await app.ready();
+  }, 60000);
+
+  afterEach(() => {
+    fake.mode = 'ok';
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await db?.$disconnect();
+  });
+
+  const call = (
+    org: string,
+    method: 'GET' | 'POST' | 'PATCH',
+    url: string,
+    payload?: Record<string, unknown>,
+    headers: Record<string, string> = {},
+  ) =>
+    app.inject({
+      method,
+      url,
+      payload,
+      headers: { 'x-org': org, 'x-user': `user-${org}`, ...headers },
+    });
+
+  const signUp = async () => {
+    const org = `org_${randomUUID().replace(/-/g, '')}`;
+    const res = await call(org, 'POST', '/api/auth/sync', {});
+    expect(res.statusCode, res.body).toBeLessThan(300);
+    return org;
+  };
+
+  const week = Object.fromEntries(
+    ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((day) => [
+      day,
+      { open: '12:00', close: '22:00' },
+    ]),
+  );
+
+  /** Horaires, salle, règles et page publiée : ce que fait l'inscription avant la formule. */
+  const completeSetup = async (restaurantId: string) => {
+    const slug = `essai-${restaurantId.slice(-12)}`;
+    await db.restaurant.update({
+      where: { id: restaurantId },
+      data: {
+        openingHours: week,
+        slug,
+        publishedAt: new Date(),
+        agenticOptIn: true,
+      },
+    });
+    const settings = {
+      connectPublished: true,
+      mcpEnabled: true,
+      maxPartySize: 8,
+      minLeadTimeMinutes: 0,
+      capacitySpecials: { serviceDurationMinutes: 90 },
+    };
+    await db.restaurantExposureSettings.upsert({
+      where: { restaurantId },
+      create: { restaurantId, ...settings },
+      update: settings,
+    });
+    const plan =
+      (await db.floorPlan.findFirst({ where: { restaurantId, isActive: true } })) ??
+      (await db.floorPlan.create({ data: { restaurantId, name: 'Salle', isActive: true } }));
+    await db.table.create({ data: { floorPlanId: plan.id, name: 'T1', capacity: 4 } });
+    return slug;
+  };
+
+  const holdBody = () => ({
+    date: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10),
+    time: '19:00',
+    partySize: 2,
+  });
+  const hold = (slug: string) =>
+    app.inject({ method: 'POST', url: `/public/r/${slug}/hold`, payload: holdBody() });
+
+  const startTrial = (org: string) =>
+    call(org, 'POST', '/billing/trial', { plan: 'pro', billing: 'monthly' });
+  const staffBooking = (org: string) => call(org, 'POST', '/reservations/staff', {});
+  const status = async (org: string) => (await call(org, 'GET', '/billing/status')).json();
+  const setSubscription = async (org: string, subscriptionStatus: string) => {
+    const account = await db.restaurantAccount.findUniqueOrThrow({
+      where: { clerkOrganizationId: org },
+    });
+    await db.restaurantAccountBilling.update({
+      where: { accountId: account.id },
+      data: { subscriptionStatus },
+    });
+  };
+
+  it('inscription abandonnée puis reprise : aucun essai consommé, rien d’ouvert', async () => {
+    const org = await signUp();
+    const creations = fake.creations;
+    // Reprise sur un autre appareil : même établissement, toujours sans essai.
+    expect((await call(org, 'POST', '/api/auth/sync', {})).statusCode).toBeLessThan(300);
+
+    expect(fake.creations).toBe(creations);
+    expect(await status(org)).toMatchObject({
+      subscriptionStatus: null,
+      subscriptionRequired: true,
+      accessClosed: true,
+    });
+    const refused = await staffBooking(org);
+    expect(refused.statusCode, refused.body).toBe(402);
+    expect(refused.json().error).toBe('SUBSCRIPTION_REQUIRED');
+    // La configuration reste ouverte, la lecture aussi.
+    expect((await call(org, 'PATCH', '/restaurant/onboarding', {})).statusCode).not.toBe(402);
+    expect((await call(org, 'GET', '/restaurant/onboarding')).statusCode).toBe(200);
+    // Aucun second établissement pour contourner.
+    const site = await call(org, 'POST', '/restaurants/sites', { name: 'Bis' });
+    expect(site.statusCode, site.body).toBe(402);
+    expect(site.json().error).toBe('SUBSCRIPTION_REQUIRED');
+  });
+
+  it('l’essai ne démarre pas avant la configuration : aucun jour perdu', async () => {
+    const org = await signUp();
+    const creations = fake.creations;
+    const res = await startTrial(org);
+    expect(res.statusCode, res.body).toBe(409);
+    expect(res.json().error).toBe('BILLING_SETUP_INCOMPLETE');
+    expect(fake.creations).toBe(creations);
+  });
+
+  it('réservation publique et IA fermées sans essai, ouvertes dès l’essai', async () => {
+    const org = await signUp();
+    const slug = await completeSetup(org);
+
+    expect((await hold(slug)).statusCode).toBe(404);
+    const waiting = await app.inject({
+      method: 'POST',
+      url: `/public/r/${slug}/waiting-list`,
+      payload: {
+        ...holdBody(),
+        customer: { firstName: 'A', lastName: 'B', phone: '+33612345678' },
+      },
+    });
+    expect(waiting.statusCode, waiting.body).toBe(404);
+    const { SUBSCRIPTION_ACCESS_WHERE } = await import('../subscription-access');
+    const visible = () =>
+      db.restaurant.count({ where: { id: org, AND: [SUBSCRIPTION_ACCESS_WHERE] } });
+    expect(await visible()).toBe(0);
+
+    const trial = await startTrial(org);
+    expect(trial.statusCode, trial.body).toBe(200);
+    const days = (Date.parse(trial.json().trialEndsAt) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(13.9);
+    expect(days).toBeLessThanOrEqual(14);
+
+    expect((await status(org)).accessClosed).toBe(false);
+    const held = await hold(slug);
+    expect(held.statusCode, held.body).toBeLessThan(300);
+    expect(await visible()).toBe(1);
+    expect((await staffBooking(org)).statusCode).not.toBe(402);
+  });
+
+  it('IA, cartes cadeaux : rien de neuf sans abonnement', async () => {
+    const org = await signUp();
+    // Les outils IA n'acceptent qu'un identifiant UUID : un second établissement du compte.
+    const { accountId } = await db.restaurant.findUniqueOrThrow({ where: { id: org } });
+    const { id: siteId } = await db.restaurant.create({
+      data: {
+        accountId,
+        name: 'Second',
+        phoneNumber: `audit-${randomUUID()}`,
+        managerPhone: '',
+        managerEmail: '',
+        openingHours: {},
+      },
+    });
+    await completeSetup(siteId);
+    await db.restaurant.update({ where: { id: siteId }, data: { giftCardEnabled: true } });
+    const { McpToolRegistry } = await import('../../agentic-reservations/mcp/tools/registry');
+    const { GiftCardCheckoutService } = await import('../../gift-cards/gift-card-checkout.service');
+    const registry = new McpToolRegistry(db, {
+      check: async () => ({ allowed: true }),
+    } as never);
+    const ai = () =>
+      registry.createReservation(
+        {
+          restaurantId: siteId,
+          partySize: 2,
+          startsAt: `${holdBody().date}T19:00:00+01:00`,
+          endsAt: `${holdBody().date}T20:30:00+01:00`,
+          customerName: 'Alice',
+          customerPhone: '+33612345678',
+          idempotencyKey: randomUUID(),
+          consents: { reservationProcessing: true },
+        },
+        {
+          scopes: ['mcp:reserve'],
+          clientId: 'test',
+          actor: 'mcp:test',
+          restaurantId: null,
+        } as never,
+      );
+    const giftCard = () =>
+      new GiftCardCheckoutService(db).purchase({
+        restaurantId: siteId,
+        amount: 50,
+        idempotencyKey: randomUUID(),
+      } as never);
+
+    expect(await ai()).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    await expect(giftCard()).rejects.toThrow('Cartes cadeaux non disponibles');
+
+    const trial = await call(org, 'POST', '/billing/trial', {}, { 'x-suppernote-site-id': siteId });
+    expect(trial.statusCode, trial.body).toBe(200);
+    expect(await ai()).not.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(giftCard()).rejects.not.toThrow('Cartes cadeaux non disponibles');
+  });
+
+  it('activation simultanée depuis deux appareils : un seul abonnement', async () => {
+    const org = await signUp();
+    await completeSetup(org);
+    const creations = fake.creations;
+    const [first, second] = await Promise.all([startTrial(org), startTrial(org)]);
+    expect([first.statusCode, second.statusCode], `${first.body} ${second.body}`).toContain(200);
+    expect(fake.creations).toBe(creations + 1);
+  });
+
+  it('Stripe indisponible puis réponse perdue : rien d’ouvert, puis un seul essai', async () => {
+    const org = await signUp();
+    await completeSetup(org);
+    const creations = fake.creations;
+
+    fake.mode = 'unavailable';
+    expect((await startTrial(org)).statusCode).toBe(502);
+    expect((await staffBooking(org)).statusCode).toBe(402);
+
+    fake.mode = 'lost-response';
+    expect((await startTrial(org)).statusCode).toBe(502);
+    expect((await staffBooking(org)).statusCode).toBe(402);
+
+    fake.mode = 'ok';
+    const retried = await startTrial(org);
+    expect(retried.statusCode, retried.body).toBe(200);
+    expect(fake.creations).toBe(creations + 1);
+    expect((await staffBooking(org)).statusCode).not.toBe(402);
+  });
+
+  it('essai consommé et terminé : lecture seule, pas de second essai', async () => {
+    const org = await signUp();
+    const slug = await completeSetup(org);
+    expect((await startTrial(org)).statusCode).toBe(200);
+    const subscription = fake.subscriptions.at(-1)!;
+    subscription.status = 'canceled';
+    await setSubscription(org, 'canceled');
+
+    expect(await status(org)).toMatchObject({ suspended: true, accessClosed: true });
+    expect((await staffBooking(org)).statusCode).toBe(402);
+    expect((await hold(slug)).statusCode).toBe(404);
+    expect((await call(org, 'GET', '/reservations')).statusCode).toBe(200);
+    // Les réservations déjà prises restent gérables.
+    const noShow = await call(org, 'POST', `/reservations/${randomUUID()}/no-show`, {});
+    expect(noShow.statusCode).not.toBe(402);
+    const again = await startTrial(org);
+    expect(again.statusCode, again.body).toBe(409);
+    expect(again.json().error).toBe('BILLING_TRIAL_ALREADY_USED');
+
+    // Paiement en retard : Stripe relance, l'accès reste ouvert.
+    await setSubscription(org, 'past_due');
+    expect((await staffBooking(org)).statusCode).not.toBe(402);
+  });
+
+  it('plusieurs établissements : les droits suivent le compte', async () => {
+    const org = await signUp();
+    await completeSetup(org);
+    const { accountId } = await db.restaurant.findUniqueOrThrow({ where: { id: org } });
+    const other = await db.restaurant.create({
+      data: {
+        accountId,
+        name: 'Second',
+        phoneNumber: `audit-${randomUUID()}`,
+        managerPhone: '',
+        managerEmail: '',
+        openingHours: {},
+      },
+    });
+    const onOther = () =>
+      call(org, 'POST', '/reservations/staff', {}, { 'x-suppernote-site-id': other.id });
+
+    expect((await onOther()).statusCode).toBe(402);
+    expect((await startTrial(org)).statusCode).toBe(200);
+    expect((await onOther()).statusCode).not.toBe(402);
+    const second = await call(
+      org,
+      'POST',
+      '/billing/trial',
+      {},
+      {
+        'x-suppernote-site-id': other.id,
+      },
+    );
+    expect(second.statusCode, second.body).toBe(409);
+    expect(fake.subscriptions.filter((s) => s.metadata.accountId === accountId)).toHaveLength(1);
+  });
+
+  it('compte existant sans abonnement (pilote, historique) : rien ne change', async () => {
+    const tag = `org_${randomUUID().replace(/-/g, '')}`;
+    const account = await db.restaurantAccount.create({
+      data: { clerkOrganizationId: tag, name: 'Pilote' },
+    });
+    await db.restaurant.create({
+      data: {
+        id: tag,
+        accountId: account.id,
+        isPrimary: true,
+        name: 'Pilote',
+        phoneNumber: `audit-${tag}`,
+        managerPhone: '',
+        managerEmail: '',
+        openingHours: {},
+      },
+    });
+    await db.restaurantAccountMembership.create({
+      data: { accountId: account.id, clerkUserId: `user-${tag}`, role: 'OWNER' },
+    });
+    const slug = await completeSetup(tag);
+
+    expect(await status(tag)).toMatchObject({
+      subscriptionRequired: false,
+      accessClosed: false,
+      suspended: false,
+    });
+    expect((await staffBooking(tag)).statusCode).not.toBe(402);
+    expect((await hold(slug)).statusCode).toBeLessThan(300);
+  });
+});

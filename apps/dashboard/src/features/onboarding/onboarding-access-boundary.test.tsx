@@ -10,7 +10,10 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   pathname: '/dashboard',
   replace: vi.fn(),
+  get: vi.fn(),
 }));
+const api = vi.hoisted(() => ({ get: null as unknown }));
+vi.mock('@/lib/api', () => ({ useApi: () => api }));
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
   useRouter: () => ({ replace: mocks.replace }),
@@ -39,6 +42,8 @@ beforeEach(() => {
   mocks.loading = false;
   mocks.pathname = '/dashboard';
   vi.clearAllMocks();
+  api.get = mocks.get;
+  mocks.get.mockResolvedValue({ accessClosed: false, subscriptionStatus: null });
 });
 it('ne monte pas les fonctionnalités même si les indicateurs globaux annoncent une complétion', () => {
   mount();
@@ -234,4 +239,32 @@ it.each([
   mount();
   expect(screen.queryByText('Réservations accessibles')).toBeNull();
   await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/onboarding'));
+});
+
+const NEVER_STARTED = { accessClosed: true, subscriptionStatus: null };
+
+it('renvoie vers la formule un compte configuré sans essai démarré', async () => {
+  mocks.get.mockResolvedValue(NEVER_STARTED);
+  mocks.state = stateWith('completed');
+  mount();
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/onboarding?step=formule'));
+  expect(screen.queryByText('Réservations accessibles')).not.toBeInTheDocument();
+});
+
+it('garde ce compte dans le parcours, sans le renvoyer au dashboard', async () => {
+  mocks.get.mockResolvedValue(NEVER_STARTED);
+  mocks.state = stateWith('completed');
+  mocks.pathname = '/onboarding';
+  mount();
+  expect(await screen.findByText('Parcours de configuration')).toBeInTheDocument();
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+
+it('laisse lire le dashboard après la fin de l’essai', async () => {
+  mocks.get.mockResolvedValue({ accessClosed: true, subscriptionStatus: 'canceled' });
+  mocks.state = stateWith('completed');
+  mount();
+  await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('billing/status'));
+  expect(screen.getByText('Réservations accessibles')).toBeInTheDocument();
+  expect(mocks.replace).not.toHaveBeenCalled();
 });

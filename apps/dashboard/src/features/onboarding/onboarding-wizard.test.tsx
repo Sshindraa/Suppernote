@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getVisibleOnboardingState, ONBOARDING_TASK_KEYS } from './types';
 import type { OnboardingState, OnboardingStep, OnboardingTaskKey } from './types';
 import { OnboardingWizard } from './onboarding-wizard';
+import { TrialNeededContext } from './use-trial-needed';
 
 const mocks = vi.hoisted(() => ({
   state: null as OnboardingState | null,
@@ -520,4 +521,16 @@ it('confirme le paiement au retour de Stripe, sur l’écran des canaux', () => 
 
   expect(screen.getByText('Merci, votre paiement a bien été pris en compte.')).toBeInTheDocument();
   expect(window.localStorage.getItem('sokar:onboarding:plan-choice')).toBeNull();
+});
+
+it('présente la formule, sans report, à un compte prêt qui n’a pas démarré son essai', () => {
+  mocks.state = withCompleted([...createState().steps.map((step) => step.key)]);
+  render(
+    <TrialNeededContext.Provider value>
+      <OnboardingWizard />
+    </TrialNeededContext.Provider>,
+  );
+  expect(screen.getByRole('heading', { name: 'Choisissez votre formule' })).toBeInTheDocument();
+  expect(screen.queryByText(/revenez-y plus tard/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Étape précédente' })).not.toBeInTheDocument();
 });

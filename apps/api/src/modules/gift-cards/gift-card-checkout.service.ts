@@ -8,6 +8,7 @@ import {
 import { giftCardAmountCents, giftCardHash } from './gift-card-finance.util';
 import type { PurchaseWithPaymentInput } from './gift-card-payment.service';
 import type { ContributeInput } from './gift-card.types';
+import { isSubscriptionMissing, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
 
 export type GiftCardCheckoutInput = Omit<PurchaseWithPaymentInput, 'paymentIntentId'> & {
   idempotencyKey?: string;
@@ -22,12 +23,13 @@ export class GiftCardCheckoutService {
       where: { id: input.restaurantId },
       select: {
         giftCardEnabled: true,
+        account: SUBSCRIPTION_ACCESS_SELECT,
         giftCardMinimumAmount: true,
         giftCardCommissionRate: true,
         giftCardStripeAccountId: true,
       },
     });
-    if (!restaurant?.giftCardEnabled)
+    if (!restaurant?.giftCardEnabled || isSubscriptionMissing(restaurant.account))
       throw new Error('Cartes cadeaux non disponibles pour ce restaurant');
     const stripeAccountId = await this.readyAccount(restaurant.giftCardStripeAccountId);
     const pack = input.packId
@@ -89,11 +91,12 @@ export class GiftCardCheckoutService {
       where: { id: card.restaurantId },
       select: {
         giftCardEnabled: true,
+        account: SUBSCRIPTION_ACCESS_SELECT,
         giftCardCommissionRate: true,
         giftCardStripeAccountId: true,
       },
     });
-    if (!restaurant?.giftCardEnabled)
+    if (!restaurant?.giftCardEnabled || isSubscriptionMissing(restaurant.account))
       throw new Error('Cartes cadeaux non disponibles pour ce restaurant');
     const stripeAccountId = await this.readyAccount(restaurant.giftCardStripeAccountId);
     const { accessToken, idempotencyKey, ...details } = input;

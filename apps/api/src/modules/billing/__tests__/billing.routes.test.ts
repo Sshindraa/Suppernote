@@ -103,6 +103,8 @@ describe('billing.routes - checkout, portail et statut', () => {
       entitledSiteCount: 1,
       accountScoped: true,
       suspended: false,
+      subscriptionRequired: false,
+      accessClosed: false,
     });
     expect(JSON.stringify(response.json())).not.toContain('cus_private');
     expect(JSON.stringify(response.json())).not.toContain('sub_private');

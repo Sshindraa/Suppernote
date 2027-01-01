@@ -29,6 +29,7 @@ import {
   isPublicConnectPage,
   priceRangeToSymbol,
 } from './connect.types';
+import { isSubscriptionMissing, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
 
 const CACHE_TTL_SECONDS = 60;
 const CACHE_KEY_PREFIX = 'connect:restaurant:';
@@ -45,7 +46,13 @@ export class ConnectService {
    */
   async getPublishedBySlug(
     slug: string,
-    options?: { preview?: boolean; fresh?: boolean; forBooking?: boolean },
+    options?: {
+      preview?: boolean;
+      fresh?: boolean;
+      forBooking?: boolean;
+      /** Engage une nouvelle réservation : refusé à un compte à essai obligatoire sans essai. */
+      requireSubscription?: boolean;
+    },
   ): Promise<PublicRestaurantDto | null> {
     const isPreview = options?.preview === true;
     // forBooking : nouvelle réservation (hold, confirm, disponibilités, file d'attente).
@@ -70,6 +77,7 @@ export class ConnectService {
 
     const include = {
       exposureSettings: true,
+      account: SUBSCRIPTION_ACCESS_SELECT,
       images: {
         orderBy: [{ isCover: 'desc' }, { position: 'asc' }],
       },
@@ -96,6 +104,9 @@ export class ConnectService {
       isBooking &&
       (restaurant.siteStatus === 'SUSPENDED' || restaurant.siteStatus === 'ARCHIVED')
     ) {
+      return null;
+    }
+    if (options?.requireSubscription && isSubscriptionMissing(restaurant.account)) {
       return null;
     }
 

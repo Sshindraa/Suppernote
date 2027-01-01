@@ -37,7 +37,14 @@ function planHighlights(item: (typeof PLANS)[number]): string[] {
 const ACTIVE_STATUSES = ['active', 'trialing', 'past_due'];
 const DEFAULT_PLAN: PlanSlug = 'pro';
 
-type BillingStatus = { plan?: string | null; subscriptionStatus?: string | null };
+type BillingStatus = {
+  plan?: string | null;
+  subscriptionStatus?: string | null;
+  subscriptionRequired?: boolean;
+};
+
+const frenchDay = (date: Date) =>
+  date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/^1 /, '1er ');
 
 /** Espace insécable entre le montant et l'unité, comme sur la page Tarifs. */
 const euros = (amount: string | number, unit: string) => `${amount} €/${unit}`;
@@ -93,6 +100,7 @@ export function OnboardingPlan({
 
   const subscribed = ACTIVE_STATUSES.includes(status?.subscriptionStatus ?? '');
   const yearly = billing === 'annual';
+  const planLabel = PLANS.find((item) => SLUG_BY_LABEL[item.label] === plan)?.label;
 
   async function handleStartTrial() {
     if (startingTrial) return;
@@ -105,9 +113,9 @@ export function OnboardingPlan({
         ...(plan === 'multi-site' ? { siteCount } : {}),
       });
     } catch (reason: unknown) {
-      const status = (reason as { status?: number }).status;
+      const { status, code } = reason as { status?: number; code?: string };
       // 409 : un abonnement ou un essai existe déjà. Rien à démarrer, on continue.
-      if (status !== 409) {
+      if (status !== 409 || code === 'BILLING_SETUP_INCOMPLETE') {
         setError(
           reason instanceof Error && reason.message
             ? reason.message
@@ -253,8 +261,14 @@ export function OnboardingPlan({
         <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
           Comment se passe l’essai
         </p>
-        <TrialStartTimeline totalDays={TRIAL_DAYS} />
+        <TrialStartTimeline totalDays={TRIAL_DAYS} closesAccess={status?.subscriptionRequired} />
       </div>
+
+      <p className="max-w-xl text-sm text-foreground">
+        Essai de la formule {planLabel}, du {frenchDay(new Date())} au{' '}
+        {frenchDay(new Date(Date.now() + TRIAL_DAYS * 86_400_000))}. Pour continuer ensuite, ajoutez
+        une carte dans Abonnement.
+      </p>
 
       {error && (
         <p

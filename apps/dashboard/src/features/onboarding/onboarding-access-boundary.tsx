@@ -8,6 +8,7 @@ import { useOnboarding } from './onboarding-provider';
 import { capturePlanChoice } from './pending-plan';
 import { isDashboardOpen } from './types';
 import { TRACK_STEPS } from './tracks';
+import { TrialNeededContext, useTrialNeeded } from './use-trial-needed';
 
 /** Un parcours reporté ou un état indisponible ne déverrouille jamais le dashboard. */
 export function OnboardingAccessBoundary({
@@ -42,6 +43,9 @@ export function OnboardingAccessBoundary({
     ),
   );
 
+  // Essai obligatoire : un compte prêt qui n'a rien démarré passe par l'écran de la formule.
+  const needsTrial = useTrialNeeded(enforceAccess && Boolean(state), Boolean(open));
+
   // La formule choisie sur la page Tarifs arrive dans l'adresse, que la redirection ci-dessous
   // efface : on la garde pour l'écran « Choisissez votre formule » de l'inscription.
   useEffect(() => {
@@ -50,18 +54,35 @@ export function OnboardingAccessBoundary({
 
   useEffect(() => {
     if (!enforceAccess || loading) return;
-    if (complete && pathname === '/onboarding') {
+    if (needsTrial && open && pathname.startsWith('/dashboard')) {
+      router.replace('/onboarding?step=formule');
+    } else if (complete && needsTrial === false && pathname === '/onboarding') {
       router.replace('/dashboard');
     } else if (!open && !testRestaurant && !crmQualification && pathname.startsWith('/dashboard')) {
       router.replace('/onboarding');
     }
-  }, [complete, open, testRestaurant, crmQualification, enforceAccess, loading, pathname, router]);
+  }, [
+    complete,
+    open,
+    needsTrial,
+    testRestaurant,
+    crmQualification,
+    enforceAccess,
+    loading,
+    pathname,
+    router,
+  ]);
 
   if (!enforceAccess) return <>{children}</>;
 
-  if (!loading && (open || testRestaurant || crmQualification) && pathname !== '/onboarding')
+  // Statut pas encore lu : le dashboard s'affiche comme avant, sans ralentir les comptes existants.
+  if (
+    !loading &&
+    ((open && !needsTrial) || testRestaurant || crmQualification) &&
+    pathname !== '/onboarding'
+  )
     return <>{children}</>;
-  if (!loading && complete && pathname === '/onboarding') {
+  if (!loading && complete && !needsTrial && pathname === '/onboarding') {
     return (
       <main
         role="status"
@@ -94,7 +115,9 @@ export function OnboardingAccessBoundary({
             </Button>
           </div>
         ) : (
-          onboarding
+          <TrialNeededContext.Provider value={needsTrial === true}>
+            {onboarding}
+          </TrialNeededContext.Provider>
         )}
       </div>
     </main>

@@ -87,7 +87,7 @@ export const DIRECTION_ONLY_RULES: readonly Rule[] = [
   { path: '/marketing/fill-suggestions', below: true },
 ];
 
-function matches(rule: Rule, method: string, route: string): boolean {
+export function matches(rule: Rule, method: string, route: string): boolean {
   if (rule.methods && !rule.methods.includes(method)) return false;
   return rule.below
     ? route === rule.path || route.startsWith(`${rule.path}/`)

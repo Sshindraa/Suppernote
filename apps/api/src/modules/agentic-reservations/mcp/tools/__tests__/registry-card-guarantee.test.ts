@@ -44,13 +44,14 @@ const input = {
   consents: { reservationProcessing: true },
 };
 
-describe('McpToolRegistry.createReservation et empreinte bancaire', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-11-13T10:00:00.000Z'));
-  });
-  afterEach(() => vi.useRealTimers());
+// Dates fixes : tout le fichier vit avant la réservation du 31/12/2026.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-13T10:00:00.000Z'));
+});
+afterEach(() => vi.useRealTimers());
 
+describe('McpToolRegistry.createReservation et empreinte bancaire', () => {
   it('renvoie vers la page du restaurant sans rien créer', async () => {
     guarantee.terms.mockResolvedValue({ policyId: 'policy-1', totalAmount: '120.00' });
     const registry = new McpToolRegistry(makePrisma(), {

@@ -10,6 +10,7 @@ import {
   BillingNotConfiguredError,
   BillingCustomerNotFoundError,
   BillingRestaurantNotFoundError,
+  BillingSetupIncompleteError,
   BillingTrialAlreadyUsedError,
   PUBLIC_BILLING_PLANS,
   createBillingPortalSession,
@@ -209,6 +210,12 @@ export async function billingRoutes(app: FastifyInstance) {
         return reply.status(400).send({
           error: 'INVALID_SITE_COUNT',
           message: 'Choisissez entre 1 et 100 établissements pour la formule Multi-restaurant.',
+        });
+      }
+      if (error instanceof BillingSetupIncompleteError) {
+        return reply.status(409).send({
+          error: 'BILLING_SETUP_INCOMPLETE',
+          message: 'Ajoutez vos horaires, vos tables et vos règles avant de démarrer l’essai.',
         });
       }
       if (error instanceof BillingTrialAlreadyUsedError) {

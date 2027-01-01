@@ -11,6 +11,11 @@ import {
   READ_ONLY_MESSAGE,
   ROLE_FORBIDDEN_MESSAGE,
 } from '../modules/restaurants/role-policy';
+import {
+  isAllowedWithoutSubscription,
+  lacksSubscription,
+  SUBSCRIPTION_REQUIRED_MESSAGE,
+} from '../modules/billing/subscription-access';
 import { db } from '../shared/db/client';
 
 export function isClerkConfigured() {
@@ -138,6 +143,15 @@ export function requireOrg() {
           message:
             decision.code === 'READ_ONLY_ACCESS' ? READ_ONLY_MESSAGE : ROLE_FORBIDDEN_MESSAGE,
         });
+      }
+      // Essai obligatoire : lecture et mise en route ouvertes, le reste attend l'abonnement.
+      if (
+        !isAllowedWithoutSubscription(req.method, req.routeOptions?.url) &&
+        (await lacksSubscription(context.accountId))
+      ) {
+        return reply
+          .status(402)
+          .send({ error: 'SUBSCRIPTION_REQUIRED', message: SUBSCRIPTION_REQUIRED_MESSAGE });
       }
     } catch (error) {
       if (error instanceof RestaurantContextError) {

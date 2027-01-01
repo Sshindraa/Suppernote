@@ -64,6 +64,7 @@ import {
   type GetReservationStatusInput,
   type SearchRestaurantsInput,
 } from './schemas';
+import { SUBSCRIPTION_ACCESS_WHERE } from '../../../billing/subscription-access';
 import {
   DEFAULT_MCP_SEARCH_DURATION_MINUTES,
   DEFAULT_MCP_TIMEZONE,
@@ -1063,7 +1064,12 @@ export class McpToolRegistry {
         id: restaurantId,
         agenticOptIn: true,
         exposureSettings: { is: { mcpEnabled: true } },
-        ...(options?.booking ? { siteStatus: { notIn: ['ARCHIVED', 'SUSPENDED'] } } : {}),
+        ...(options?.booking
+          ? {
+              siteStatus: { notIn: ['ARCHIVED', 'SUSPENDED'] },
+              AND: [SUBSCRIPTION_ACCESS_WHERE],
+            }
+          : {}),
       },
       select: {
         timezone: true,

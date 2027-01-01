@@ -10,6 +10,9 @@ import { resolveAccountOwnerEmail } from '../restaurants/account-email.service';
 import type { BillingNotificationJobData } from './billing-notification.worker';
 import type { ActivityRecap } from './billing-notification-emails';
 import { loadActivityRecap } from './billing-activity';
+import { isSubscriptionMissing } from './subscription-access';
+import { computeReservationReadiness } from '../restaurants/onboarding.service';
+import { loadFloorStats } from '../restaurants/onboarding-floor.service';
 
 export const PUBLIC_BILLING_PLANS = ['essential', 'pro', 'multi-site'] as const;
 export type PublicBillingPlan = (typeof PUBLIC_BILLING_PLANS)[number];
@@ -227,6 +230,10 @@ export interface BillingStatus {
   accountScoped: boolean;
   /** True once a subscription existed and ended: the voice agent no longer answers. */
   suspended: boolean;
+  /** Compte à essai obligatoire : créé par inscription autonome. */
+  subscriptionRequired: boolean;
+  /** Essai obligatoire sans essai ni abonnement en cours : le produit est fermé. */
+  accessClosed: boolean;
   /** Present while the subscription is in its free trial. */
   trial?: BillingTrial;
 }
@@ -264,7 +271,7 @@ export async function getBillingStatus(input: {
 }): Promise<BillingStatus> {
   const restaurant = await db.restaurant.findUnique({
     where: { id: input.restaurantId },
-    select: { plan: true, accountId: true },
+    select: { plan: true, accountId: true, account: { select: { subscriptionRequired: true } } },
   });
   if (!restaurant) throw new BillingRestaurantNotFoundError();
 
@@ -309,6 +316,11 @@ export async function getBillingStatus(input: {
         : 1,
     accountScoped: Boolean(accountId && accountBilling),
     suspended: isSuspendedProjection(projection),
+    subscriptionRequired: restaurant.account?.subscriptionRequired === true,
+    accessClosed: isSubscriptionMissing({
+      subscriptionRequired: restaurant.account?.subscriptionRequired,
+      billing: projection,
+    }),
     ...(projection?.subscriptionStatus === 'trialing' && periodEnd instanceof Date
       ? {
           trial: await buildTrial(billingAnchorId, periodEnd, input.includeTrialRecap === true),
@@ -460,6 +472,13 @@ async function ensureStripeCustomer(input: {
   return { customerId: customer.id, emailChanged: false };
 }
 
+export class BillingSetupIncompleteError extends Error {
+  constructor() {
+    super('Restaurant setup incomplete');
+    this.name = 'BillingSetupIncompleteError';
+  }
+}
+
 export class BillingTrialAlreadyUsedError extends Error {
   constructor() {
     super('Free trial already used for this account');
@@ -551,7 +570,13 @@ async function startTrialLocked(
     throw new BillingNotConfiguredError();
   }
 
-  const restaurant = await db.restaurant.findUnique({ where: { id: input.restaurantId } });
+  const restaurant = await db.restaurant.findUnique({
+    where: { id: input.restaurantId },
+    include: {
+      account: { select: { subscriptionRequired: true } },
+      exposureSettings: { select: { capacitySpecials: true } },
+    },
+  });
   if (!restaurant) throw new BillingRestaurantNotFoundError();
   const accountId = restaurant.accountId ?? input.accountId;
   const accountBilling = accountId
@@ -597,6 +622,16 @@ async function startTrialLocked(
   // One free trial per account, as for Checkout.
   if (accountBilling?.stripeSubscriptionId || billing?.stripeSubscriptionId) {
     throw new BillingTrialAlreadyUsedError();
+  }
+  // Les quatorze jours ne commencent qu'une fois le restaurant réservable.
+  if (
+    restaurant.account?.subscriptionRequired &&
+    !computeReservationReadiness({
+      ...restaurant,
+      floorStats: await loadFloorStats(db, restaurant.id),
+    }).ready
+  ) {
+    throw new BillingSetupIncompleteError();
   }
 
   const { customerId } = await ensureStripeCustomer({

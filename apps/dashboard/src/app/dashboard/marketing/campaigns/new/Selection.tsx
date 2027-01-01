@@ -22,6 +22,7 @@ export type SelectionPreview = {
   excluded: Array<{ key: string; label: string; count: number }>;
   limits: string[];
   holdout: number;
+  replyAddressNeeded?: boolean;
 };
 
 type Person = { id: string; name: string | null; fact: string };

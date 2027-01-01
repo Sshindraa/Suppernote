@@ -180,6 +180,8 @@ export type Dish = {
   price: string | null;
   /** Le même prix en euros, pour les faits de l'annonce. */
   amount?: number;
+  /** Prix écrit à la carte mais non repris : on ne sait pas ce qu'il couvre. */
+  heldPrice?: string;
   image: string;
 };
 
@@ -214,6 +216,7 @@ export function publishedDishes(design: ConnectDesign | null | undefined): Dish[
           description: dish.description.trim(),
           price: !ambiguous && cents ? formatPrice(cents) : null,
           ...(!ambiguous && cents && { amount: cents / 100 }),
+          ...(ambiguous && cents && { heldPrice: formatPrice(cents) }),
           image: dish.image,
         },
       ];

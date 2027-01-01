@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHouseProfile } from '@suppernote/shared';
 import { toApiError } from '@/lib/api-error';
 import { nextSendSlot, previewHtml, publishedDishes } from './announce';
+import { differences, rebase } from './rebase';
 import AnnounceDishPage from './page';
 
 const api = vi.hoisted(() => ({
@@ -119,11 +120,11 @@ async function confirmSend() {
 }
 
 async function confirmReady() {
-  const open = await screen.findByRole('button', { name: 'Envoyer l’annonce' });
+  const open = await screen.findByRole('button', { name: /^Envoyer/ });
   await waitFor(() => expect(open).toBeEnabled());
   fireEvent.click(open);
   expect(await screen.findByText('Envoyer à 12 clients ?')).toBeInTheDocument();
-  fireEvent.click(screen.getAllByRole('button', { name: 'Envoyer l’annonce' }).at(-1)!);
+  fireEvent.click(screen.getAllByRole('button', { name: /^Envoyer/ }).at(-1)!);
 }
 
 describe('annoncer un plat', () => {
@@ -154,7 +155,7 @@ describe('annoncer un plat', () => {
     render(<AnnounceDishPage />);
     await confirmSend();
     expect(await screen.findByLabelText('Adresse de réponse')).toHaveValue('chef@maison-essai.fr');
-    expect(screen.getByRole('button', { name: 'Envoyer l’annonce' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Envoyer/ })).toBeDisabled();
   });
 
   it('propose le prochain départ à 8 h hors des heures d’envoi', () => {
@@ -185,11 +186,11 @@ describe('annoncer un plat', () => {
     fireEvent.change(screen.getByLabelText('Date du service'), {
       target: { value: '2027-01-08' },
     });
-    const open = await screen.findByRole('button', { name: 'Programmer demain à 8 h' });
+    const open = await screen.findByRole('button', { name: /^Programmer demain à 8 h/ });
     await waitFor(() => expect(open).toBeEnabled());
     fireEvent.click(open);
     expect(await screen.findByText('Programmer l’envoi à 12 clients ?')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Programmer demain à 8 h' }).at(-1)!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Programmer demain à 8 h/ }).at(-1)!);
 
     expect(await screen.findByText('Envoi programmé')).toBeInTheDocument();
     expect(calls('marketing/campaigns/campaign-1/schedule')[0][1]).toEqual({
@@ -256,7 +257,7 @@ describe('annoncer un plat', () => {
     render(<AnnounceDishPage />);
     await pickDish();
     expect(await screen.findByText(/Renseignez votre plan de salle/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Envoyer l’annonce' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Envoyer/ })).toBeNull();
   });
   it('ne reprend ni un prix ambigu ni une carte masquée', () => {
     expect(publishedDishes(design as never).map((item) => item.price)).toEqual(['17\u00a0€', null]);
@@ -287,7 +288,7 @@ describe('annoncer un plat', () => {
     );
     render(<AnnounceDishPage />);
     expect(await screen.findByText(/Plusieurs plats s’appellent « Saumon »/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Envoyer l’annonce' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Envoyer/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Saumon.*22/ }));
     const save = await screen.findByRole('button', { name: 'Enregistrer en brouillon' });
     await waitFor(() => expect(save).toBeEnabled());
@@ -298,6 +299,161 @@ describe('annoncer un plat', () => {
       category: 'Plats',
       price: 22,
     });
+  });
+
+  /** Deux « Saumon » : une entrée à 14 €, un plat à 22 €. */
+  function twinDishes(draft?: object) {
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    const menu = [
+      { name: 'Entrées', image: '', dishes: [dish('Saumon', '14')] },
+      { name: 'Plats', image: '', dishes: [dish('Saumon', '22')] },
+    ];
+    api.get.mockImplementation(async (path: string) =>
+      path.endsWith('connect/site')
+        ? { published: { ...design, menu } }
+        : path === 'marketing/recipients/draft/campaign-9'
+          ? { data: draft }
+          : answer(path),
+    );
+  }
+  const savedTwin = {
+    id: 'campaign-9',
+    status: 'DRAFT',
+    subject: 'Mon objet',
+    bodyTemplate: 'Avec des pommes de terre.\n\n{{unsubscribeUrl}}',
+    targetServiceStart: '2027-01-09T19:00:00.000Z',
+    updatedAt: '2027-01-07T08:00:00.000Z',
+    photo: 'data:image/jpeg;base64,PLAT',
+    house: { headline: 'Saumon', source: { dish: { name: 'Saumon', category: 'Plats' } } },
+    segmentId: null,
+    recipients: ['c1'],
+  };
+  const textbox = () =>
+    screen.getByRole('textbox', { name: /Votre message/ }) as HTMLTextAreaElement;
+  const switchTo = (price: number) => {
+    fireEvent.click(screen.getByRole('button', { name: /Changer$/ }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Saumon\\s*${price}`) }));
+  };
+
+  it('deux plats du même nom ne partagent ni texte ni précisions', async () => {
+    twinDishes();
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Saumon\s*22/ }));
+    fireEvent.change(screen.getByLabelText('Date du service'), {
+      target: { value: '2027-01-09' },
+    });
+    fireEvent.change(textbox(), {
+      target: { value: `Accompagné de pommes de terre.\n\n${textbox().value}` },
+    });
+
+    switchTo(14);
+    expect(textbox().value).not.toContain('pommes de terre');
+    // Ni même proposé : ces mots parlaient de l'autre plat.
+    expect(screen.queryByRole('button', { name: 'Reprendre ces précisions' })).toBeNull();
+    switchTo(22);
+    expect(textbox().value).toContain('pommes de terre');
+
+    switchTo(14);
+    const save = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await screen.findByText('Brouillon enregistré');
+    const [, sent] = calls('marketing/recipients/draft')[0];
+    expect(sent.bodyTemplate).not.toContain('pommes de terre');
+    expect(sent.houseDraft).toMatchObject({ category: 'Entrées', price: 14 });
+  });
+
+  it('brouillon repris : son texte et sa photo restent au plat de sa rubrique', async () => {
+    twinDishes(savedTwin);
+    // Sur cet appareil, le gérant était passé à l'entrée sans toucher au message.
+    window.localStorage.setItem(
+      'suppernote.annonce.org_1',
+      JSON.stringify({
+        dish: 'Saumon',
+        category: 'Entrées',
+        date: '2027-01-09',
+        meal: 'soir',
+        groupId: '',
+        changed: ['dish'],
+        draft: { id: 'campaign-9', updatedAt: savedTwin.updatedAt },
+      }),
+    );
+    window.history.replaceState(null, '', '?id=campaign-9');
+    render(<AnnounceDishPage />);
+    await screen.findByRole('textbox', { name: /Votre message/ });
+    expect(textbox().value).not.toContain('pommes de terre');
+    expect(screen.queryByRole('button', { name: 'Reprendre ces précisions' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Photo de l’annonce' })).toBeNull();
+    // Le prix enregistré était celui de l'autre plat : rien à signaler sur celui-ci.
+    expect(screen.queryByText(/Votre carte indique maintenant/)).toBeNull();
+
+    switchTo(22);
+    expect(textbox().value).toContain('pommes de terre');
+  });
+
+  it('brouillon repris après un changement de service : son texte est proposé, pas réappliqué', async () => {
+    twinDishes(savedTwin);
+    window.localStorage.setItem(
+      'suppernote.annonce.org_1',
+      JSON.stringify({
+        dish: 'Saumon',
+        category: 'Plats',
+        date: '2027-01-09',
+        meal: 'midi',
+        groupId: '',
+        changed: ['service'],
+        draft: { id: 'campaign-9', updatedAt: savedTwin.updatedAt },
+      }),
+    );
+    window.history.replaceState(null, '', '?id=campaign-9');
+    render(<AnnounceDishPage />);
+    await screen.findByRole('textbox', { name: /Votre message/ });
+    expect(textbox().value).not.toContain('pommes de terre');
+    fireEvent.click(screen.getByRole('button', { name: 'Reprendre ces précisions' }));
+    expect(textbox().value).toContain('pommes de terre');
+  });
+
+  it('en conflit, mon texte reste au plat pour lequel il a été écrit', () => {
+    const mine = {
+      dish: 'Saumon',
+      category: 'Plats',
+      date: '2027-01-09',
+      meal: 'soir' as const,
+      groupId: '',
+      body: 'Avec des pommes de terre.',
+      changed: ['body' as const],
+    };
+    const theirs = {
+      ...savedTwin,
+      house: { headline: 'Saumon', source: { dish: { name: 'Saumon', category: 'Entrées' } } },
+    };
+    expect(rebase(mine, theirs as never)).toMatchObject({ category: 'Plats', body: mine.body });
+    expect(differences(mine, theirs as never)).toContainEqual({
+      label: 'Plat',
+      mine: 'Saumon (Plats)',
+      theirs: 'Saumon (Entrées)',
+    });
+    // Sans texte à moi, le sien reste à son plat et n'est pas recopié comme le mien.
+    expect(rebase({ ...mine, body: undefined, changed: ['dish'] }, theirs as never).body).toBe(
+      undefined,
+    );
+  });
+
+  it('photo prise avant de départager deux homonymes : elle va au premier choisi, lui seul', async () => {
+    window.history.replaceState(null, '', '?id=campaign-9');
+    // Sans rubrique enregistrée, le brouillon ne dit pas lequel des deux il montre.
+    twinDishes({ ...savedTwin, house: { headline: 'Saumon' } });
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Saumon\s*22/ }));
+    expect(textbox().value).toContain('pommes de terre');
+    expect(await screen.findByRole('img', { name: 'Photo de l’annonce' })).toHaveAttribute(
+      'src',
+      'data:image/jpeg;base64,PLAT',
+    );
+    switchTo(14);
+    expect(textbox().value).not.toContain('pommes de terre');
+    expect(screen.queryByRole('img', { name: 'Photo de l’annonce' })).toBeNull();
   });
 
   it('écart avec la carte à l’envoi : rien ne part sans que le gérant le maintienne', async () => {
@@ -354,6 +510,122 @@ describe('annoncer un plat', () => {
       'Votre carte indique maintenant 19',
     );
     expect(message).toHaveValue('Joue de porc à 17 €, comme chez nous.');
+  });
+
+  it('prix écarté : le dit près du plat, et ajoute au message les mots du gérant', async () => {
+    mockApi();
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Formule du midi/ }));
+    fireEvent.change(screen.getByLabelText('Date du service'), {
+      target: { value: '2027-01-07' },
+    });
+
+    expect(
+      await screen.findByText(/Le prix de 21\s€ n’est pas dans l’annonce/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Préciser ce prix' }));
+    fireEvent.change(screen.getByLabelText(/Ce que vous servez pour 21\s€/), {
+      target: { value: 'entrée, plat et café.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter au message' }));
+
+    expect(screen.queryByText(/n’est pas dans l’annonce/)).toBeNull();
+    const message = screen.getByRole('textbox', { name: /Votre message/ }) as HTMLTextAreaElement;
+    // Avant le lien de réservation, et sans mot que la carte n'a pas dit.
+    expect(message.value).toMatch(/21\s€ : entrée, plat et café\.\n\n«Lien de réservation»/);
+    expect(screen.getByText(/Ajouté au message/)).toBeInTheDocument();
+
+    // Un autre montant écrit pour ce plat : on le fait vérifier, sans proposer d'en ajouter un second.
+    fireEvent.change(message, { target: { value: '19 € ce midi.' } });
+    expect(screen.getByText(/Vérifiez le montant dans le message/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Préciser ce prix' })).toBeNull();
+  });
+
+  it('un plat sans prix à la carte : rien à préciser', () => {
+    const [plat] = publishedDishes({
+      ...design,
+      menu: [{ name: 'Plats', image: '', dishes: [dish('Menu du marché', '')] }],
+    } as never);
+    expect(plat.heldPrice).toBeUndefined();
+  });
+
+  it('le bouton d’envoi dit à combien de clients, sur téléphone seulement', async () => {
+    mockApi();
+    render(<AnnounceDishPage />);
+    await pickDish();
+    const send = await screen.findByRole('button', { name: /^Envoyer/ });
+    const count = within(send).getByText(/à 12 clients/);
+    expect(count).toHaveClass('lg:hidden');
+    expect(within(send).getByText('l’annonce')).toHaveClass('hidden', 'lg:inline');
+  });
+
+  it('premier envoi : l’adresse se confirme à la relecture, le brouillon reste possible', async () => {
+    mockApi();
+    const preview = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string, body?: unknown) => {
+      const answer = await preview(path, body);
+      return path === 'marketing/recipients/preview'
+        ? { data: { ...answer.data, replyAddressNeeded: true } }
+        : answer;
+    });
+    let verified: string | null = null;
+    const read = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === 'marketing/reply-address'
+        ? { data: { open: true, suggested: 'chef@maison-essai.fr', verified, pending: null } }
+        : read(path),
+    );
+    api.put.mockResolvedValue({
+      data: {
+        open: true,
+        suggested: null,
+        verified: null,
+        pending: { email: 'chef@maison-essai.fr', expired: false },
+      },
+    });
+    render(<AnnounceDishPage />);
+    await pickDish();
+
+    // Demandée avant tout clic sur « Envoyer », qui attend.
+    expect(await screen.findByLabelText('Adresse de réponse')).toHaveValue('chef@maison-essai.fr');
+    const send = screen.getByRole('button', { name: /^Envoyer/ });
+    expect(send).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Enregistrer en brouillon' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Recevoir le lien de confirmation' }));
+    expect(await screen.findByText('En attente')).toBeInTheDocument();
+    // Retour depuis la messagerie.
+    verified = 'chef@maison-essai.fr';
+    fireEvent.focus(window);
+    await waitFor(() => expect(send).toBeEnabled());
+    expect(screen.queryByText('En attente')).toBeNull();
+    expect(screen.getByText(/Joue de porc/, { selector: 'button span' })).toBeInTheDocument();
+    expect(calls('marketing/campaigns/campaign-1/send')).toHaveLength(0);
+  });
+
+  it('après un changement de service, propose les précisions sans les remettre seules', async () => {
+    mockApi();
+    render(<AnnounceDishPage />);
+    await pickDish();
+    const message = () =>
+      screen.getByRole('textbox', { name: /Votre message/ }) as HTMLTextAreaElement;
+    fireEvent.change(message(), {
+      target: { value: `Seulement à midi, au comptoir.\n\n${message().value}` },
+    });
+    fireEvent.change(screen.getByLabelText('Date du service'), {
+      target: { value: '2027-01-08' },
+    });
+
+    expect(message().value).not.toContain('au comptoir');
+    expect(screen.getByText('Seulement à midi, au comptoir.')).toBeInTheDocument();
+    expect(screen.getByText(/Vos précisions pour jeudi 7 janvier, soir/)).toBeInTheDocument();
+    // Gardé si la page se recharge, le temps d'aller confirmer son adresse par exemple.
+    await waitFor(() =>
+      expect(window.localStorage.getItem('suppernote.annonce.org_1')).toContain('"previous"'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Reprendre ces précisions' }));
+    expect(message().value).toContain('Seulement à midi, au comptoir.');
+    expect(screen.queryByRole('button', { name: 'Reprendre ces précisions' })).toBeNull();
   });
 
   it('envoie l’annonce du plat choisi, liée à son service', async () => {
@@ -419,7 +691,7 @@ describe('annoncer un plat', () => {
     render(<AnnounceDishPage />);
     await pickDish();
     expect(await screen.findByText(/Envois désactivés/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Envoyer l’annonce' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Envoyer/ })).toBeNull();
     expect(calls('marketing/recipients/draft')).toHaveLength(0);
   });
   it('ne promet aucun départ tant que les envois ne sont pas vérifiés', async () => {
@@ -449,7 +721,7 @@ describe('annoncer un plat', () => {
     readiness = Promise.resolve({ data: { sendsEnabled: true } });
     fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(
-      await screen.findByRole('button', { name: 'Programmer demain à 8 h' }),
+      await screen.findByRole('button', { name: /^Programmer demain à 8 h/ }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Après votre confirmation/)).toBeInTheDocument();
     expect(screen.getByLabelText('Date du service')).toHaveValue('2027-01-09');
@@ -485,7 +757,7 @@ describe('annoncer un plat', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText('Envoi lancé')).not.toBeInTheDocument();
     expect(calls('marketing/recipients/draft')).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Envoyer l’annonce' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Envoyer/ })).toBeNull();
   });
 
   it('part d’une photo et envoie exactement la version affichée', async () => {
@@ -583,7 +855,7 @@ describe('annoncer un plat', () => {
     const preview = await screen.findByTitle('Aperçu de « Joue de porc »');
     expect(preview.getAttribute('srcdoc')).toContain('Joue de porc');
     expect(preview.getAttribute('srcdoc')).not.toMatch(/jeudi|janvier|dîner/i);
-    expect(screen.queryByRole('button', { name: 'Envoyer l’annonce' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Envoyer/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Enregistrer en brouillon' })).toBeDisabled();
   });
 
@@ -608,7 +880,7 @@ describe('annoncer un plat', () => {
     await pickDish();
     const save = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
     await waitFor(() => expect(save).toBeEnabled());
-    expect(screen.queryByRole('button', { name: 'Envoyer l’annonce' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Envoyer/ })).toBeNull();
     fireEvent.click(save);
 
     expect(await screen.findByText('Brouillon enregistré')).toBeInTheDocument();

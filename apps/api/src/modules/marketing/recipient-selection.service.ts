@@ -50,6 +50,7 @@ import {
   type Profile,
   type SelectionGoal,
 } from './recipient-selection';
+import { isRealRecipient, verifiedReplyAddress } from './reply-address';
 
 export type SelectionInput = {
   restaurantId: string;
@@ -113,6 +114,8 @@ export type RecipientSelection = {
   places: { free: number; expected: number } | null;
   /** Clients retenus qui ne recevront rien, pour mesurer l'effet (remplissage seulement). */
   holdout: number;
+  /** Un client réel est proposé et aucune adresse de réponse n'est confirmée : l'envoi la réclamera. */
+  replyAddressNeeded: boolean;
 };
 
 const EXCLUSION_LABELS: Record<ExclusionKey, string> = {
@@ -531,8 +534,20 @@ export async function previewRecipientSelection(
       );
     }
   }
+  // Dit dès la relecture ; `assertReplyAddressReady` reste seul juge au départ.
+  const replyAddressNeeded =
+    input.channel === 'EMAIL' &&
+    picks.length > 0 &&
+    !(await verifiedReplyAddress(input.restaurantId)) &&
+    (
+      await db.customer.findMany({
+        where: { restaurantId: input.restaurantId, id: { in: picks.map((pick) => pick.id) } },
+        select: { emailNormalized: true },
+      })
+    ).some((customer) => isRealRecipient(customer.emailNormalized));
   return {
     advice: { ...advice, blocking: BLOCKING_ADVICE.has(advice.code) },
+    replyAddressNeeded,
     knowledge,
     timeZone,
     count: chosen,

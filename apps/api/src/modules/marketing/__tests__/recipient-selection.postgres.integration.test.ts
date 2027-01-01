@@ -224,6 +224,19 @@ describe.skipIf(!run)('Sélection des destinataires sur PostgreSQL', () => {
     await prisma.$disconnect();
   });
 
+  it('annonce dès la relecture qu’une adresse de réponse sera réclamée', async () => {
+    await client();
+    expect((await preview()).replyAddressNeeded).toBe(false); // adresses fictives seulement
+
+    await client({ email: 'jeanne@maison-essai.fr' });
+    expect((await preview()).replyAddressNeeded).toBe(true);
+
+    await prisma.restaurantReplyAddress.create({
+      data: { restaurantId, verifiedEmail: 'contact@maison-essai.fr' },
+    });
+    expect((await preview()).replyAddressNeeded).toBe(false);
+  });
+
   it('écarte désinscrits, opposés, sans accord et adresses invalides, même s’ils sont habitués', async () => {
     const ok = await client({ visits: thursdays });
     await client({ visits: thursdays, status: 'OPTED_OUT' });

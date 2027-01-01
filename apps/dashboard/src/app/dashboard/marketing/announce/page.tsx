@@ -60,6 +60,7 @@ import { differences, parisParts, rebase, type Field, type Saved, type Work } fr
 import { DishPhoto } from './DishPhoto';
 import { AdjustPresentation, type House } from './AdjustPresentation';
 import { PhotoRightsBox, usePhotoRight } from './PhotoRights';
+import { PriceCoverage } from './PriceCoverage';
 import { useSender } from './useSender';
 import { useWorkOwner } from './useWorkOwner';
 import { ReplyAddress } from '../ReplyAddress';
@@ -385,32 +386,51 @@ function Composer({
   const [date, setDate] = useState(() => work?.date ?? stored?.date ?? asked?.date ?? '');
   const [meal, setMeal] = useState<Meal>(work?.meal ?? stored?.meal ?? asked?.meal ?? 'soir');
   const [groupId, setGroupId] = useState(work?.groupId ?? saved?.segmentId ?? '');
+  // Un plat s'identifie par sa rubrique et son nom (`dishId`). Tant que deux homonymes sont à
+  // départager, le nom seul garde la place, et le premier choisi l'adopte.
+  const current = dish ? dishId(dish) : wanted;
+  const savedId = (() => {
+    const name = saved?.house?.headline;
+    if (!name) return current;
+    const item = pickDish(dishes, name, saved.house?.source?.dish?.category);
+    if (item) return dishId(item);
+    const onCard = dishes.some((entry) => entry.name.slice(0, 120) === name);
+    return onCard ? name : dishId({ category: '', name });
+  })();
   const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>(() => {
-    const subject = work?.subject ?? (saved?.subject ? readable(saved.subject) : undefined);
-    const body = work?.body ?? (saved ? readable(saved.bodyTemplate).trim() : undefined);
-    // Le texte gardé attend le choix du plat s'il reste à départager.
-    const name = dish?.name ?? wanted;
-    return name && (subject !== undefined || body !== undefined)
-      ? { [`${name}|${date}|${meal}`]: { subject, body } }
-      : {};
+    const text: Record<string, { subject?: string; body?: string }> = {};
+    if (work?.previous) text[work.previous.key] = { body: work.previous.body };
+    // Le texte enregistré vaut pour son plat et son service, pas pour ceux affichés.
+    if (saved && savedId) {
+      text[`${savedId}|${stored?.date ?? date}|${stored?.meal ?? meal}`] = {
+        ...(saved.subject && { subject: readable(saved.subject) }),
+        body: readable(saved.bodyTemplate).trim(),
+      };
+    }
+    if (current && (work?.subject !== undefined || work?.body !== undefined)) {
+      const at = `${current}|${date}|${meal}`;
+      text[at] = {
+        ...text[at],
+        ...(work.subject !== undefined && { subject: work.subject }),
+        ...(work.body !== undefined && { body: work.body }),
+      };
+    }
+    return text;
   });
   // Par plat : une chaîne vide dit « sans photo », l'absence laisse celle de la carte.
   const [sources, setSources] = useState<Record<string, string>>({});
-  const [photos, setPhotos] = useState<Record<string, string>>(
-    (work ? work.photo === '' : saved && !saved.photo) && dish ? { [dishId(dish)]: '' } : {},
-  );
+  const [photos, setPhotos] = useState<Record<string, string>>(() => ({
+    ...(saved && !saved.photo && savedId && { [savedId]: '' }),
+    ...(work?.photo === '' && current && { [current]: '' }),
+  }));
   // La photo du gérant passe devant celle de la carte, pour le plat qu'elle montre seulement.
   const [ownShot, setShot] = useState<(Shot & { dish?: string }) | undefined>(() => {
-    const kept = work ? work.photo : saved?.photo;
-    const of = dish ? dishId(dish) : (work?.dish ?? saved?.house?.headline);
-    return kept ? { original: kept, advice: '', dish: of } : undefined;
+    const mine = work?.photo !== undefined;
+    const kept = mine ? work.photo : saved?.photo;
+    return kept ? { original: kept, advice: '', dish: mine ? current : savedId } : undefined;
   });
   const shot =
-    ownShot &&
-    (!ownShot.dish ||
-      (dish && (ownShot.dish === dishId(dish) || ownShot.dish === dish.name.slice(0, 120))))
-      ? ownShot
-      : undefined;
+    ownShot && (!ownShot.dish || (dish && ownShot.dish === dishId(dish))) ? ownShot : undefined;
   const [taste, setTaste] = useState<Preferences>(
     () => work?.taste ?? saved?.house?.source?.taste ?? {},
   );
@@ -470,6 +490,12 @@ function Composer({
     sendAt: slot?.at.toISOString() ?? null,
     active: !!dish && validDate && !readOnly,
   });
+  // Gardé pendant un recalcul des destinataires, pour ne pas effacer l'adresse en cours de saisie.
+  const [addressNeeded, setAddressNeeded] = useState(false);
+  const required = selection.data?.replyAddressNeeded;
+  useEffect(() => {
+    if (required !== undefined) setAddressNeeded(required);
+  }, [required]);
   const restored = useRef(false);
   const { keepOnly, data: proposed } = selection;
   useEffect(() => {
@@ -479,7 +505,7 @@ function Composer({
     keepOnly(kept);
   }, [proposed, saved, work, keepOnly]);
   // Le texte suit le plat et le service : une retouche ne vaut que pour ceux qu'elle cite.
-  const draftKey = `${dish?.name}|${date}|${meal}`;
+  const draftKey = `${current}|${date}|${meal}`;
   const restaurant = useSender(design.title);
   const photoOf = (own: Shot | undefined) =>
     own ? (!original && own.corrected) || own.original : dish ? photos[dishId(dish)] : undefined;
@@ -504,9 +530,19 @@ function Composer({
       : { subject: '', body: '' };
   const subject = edits[draftKey]?.subject ?? proposal.subject;
   const body = edits[draftKey]?.body ?? proposal.body;
-  const earlier = edits[draftKey]
-    ? undefined
-    : Object.entries(edits).find(([key]) => key.startsWith(`${dish?.name}|`))?.[1];
+  // Le message proposé ne cite ni la date ni le service : ce qui s'en écarte vient du gérant, et a
+  // pu ne valoir que pour le service d'avant. On le montre, il décide.
+  const offered = new Set(proposal.body.split('\n\n'));
+  const added = (text = '') =>
+    text.split('\n\n').filter((block) => block.trim() && !offered.has(block));
+  const previous =
+    dish && validDate && composed.ok && edits[draftKey]?.body === undefined
+      ? Object.entries(edits)
+          .filter(([key, edit]) => key.startsWith(`${dishId(dish)}|`) && added(edit.body).length)
+          .pop()
+      : undefined;
+  const previousKey = previous?.[0];
+  const previousBody = previous?.[1].body;
   const state = useServiceCheck(date, meal, validDate);
   // Sans plan de salle, le serveur retient une invitation qui porte un lien de réservation.
   const closed =
@@ -533,6 +569,7 @@ function Composer({
       photo,
       taste,
       ...own,
+      ...(previousKey && { previous: { key: previousKey, body: previousBody! } }),
       changed,
       ...(draftId && { draft: { id: draftId, updatedAt: draftVersion! } }),
     });
@@ -546,6 +583,8 @@ function Composer({
     photo,
     taste,
     own,
+    previousKey,
+    previousBody,
     changed,
     draftId,
     draftVersion,
@@ -554,6 +593,23 @@ function Composer({
 
   const cardImage = dish?.image;
   const dishKey = dish && dishId(dish);
+  // Texte et photo gardés sous le nom seul, faute de savoir lequel : ils vont au plat choisi.
+  useEffect(() => {
+    if (!dish) return;
+    const name = dish.name.slice(0, 120);
+    setShot((own) => (own?.dish === name ? { ...own, dish: dishId(dish) } : own));
+    setEdits((all) => {
+      const waiting = Object.keys(all).filter((at) => at.startsWith(`${name}|`));
+      if (!waiting.length) return all;
+      const next = { ...all };
+      for (const at of waiting) {
+        const to = `${dishId(dish)}${at.slice(name.length)}`;
+        next[to] = { ...next[at], ...next[to] };
+        delete next[at];
+      }
+      return next;
+    });
+  }, [dishKey]);
   useEffect(() => {
     if (!dishKey || !cardImage) return;
     let current = true;
@@ -644,7 +700,8 @@ function Composer({
   const repriced =
     !!dish?.amount &&
     savedPrice !== undefined &&
-    saved?.house?.headline === dish.name.slice(0, 120) &&
+    !!saved?.house?.headline &&
+    (savedId === dishId(dish) || savedId === dish.name.slice(0, 120)) &&
     savedPrice !== dish.amount;
   const lock = featureLockFromError(error);
 
@@ -859,8 +916,10 @@ function Composer({
     !lock &&
     right.state !== 'checking';
   const canSend = sendable && sends === 'open';
-  // Le serveur a refusé l'envoi : on confirme l'adresse de réponse avant de réessayer.
-  const needsAddress = error instanceof ApiError && error.code === 'REPLY_ADDRESS_UNVERIFIED';
+  // Annoncé dès la relecture ; le serveur la réclame encore s'il refuse l'envoi.
+  const needsAddress =
+    sends === 'open' &&
+    (addressNeeded || (error instanceof ApiError && error.code === 'REPLY_ADDRESS_UNVERIFIED'));
   // Un brouillon garde aussi un travail sans public ; il lui faut seulement l'avoir vérifié.
   const canSave = !saveProblem && !!selection.data && !reading && !sending && !lock;
 
@@ -968,7 +1027,13 @@ function Composer({
         paper={paper}
         name={dish?.name ?? 'Votre annonce'}
         recipient={body.includes('«Prénom»') ? 'Camille' : null}
-        className="h-[clamp(8.5rem,calc(100svh-34rem),34rem)] lg:h-[clamp(24rem,calc(100vh-18rem),44rem)]"
+        // La note sur le prix écarté prend sa place sur l'aperçu, pas sur le bouton d'envoi.
+        className={cn(
+          dish?.heldPrice
+            ? 'h-[clamp(8.5rem,calc(100svh-38rem),34rem)]'
+            : 'h-[clamp(8.5rem,calc(100svh-34rem),34rem)]',
+          'lg:h-[clamp(24rem,calc(100vh-18rem),44rem)]',
+        )}
       />
       {body.includes('«Prénom»') && (
         <p className="mt-2 text-xs text-muted-foreground">Exemple avec le prénom « Camille ».</p>
@@ -1040,6 +1105,18 @@ function Composer({
               : 'Vérifiez le message, ou remettez votre carte en ligne dans Connect.'}
           </p>
         )}
+        {dish?.heldPrice && validDate && (
+          <PriceCoverage
+            key={dish.key}
+            price={dish.heldPrice}
+            dish={dish.name}
+            others={dishes.map((item) => item.name).filter((other) => other !== dish.name)}
+            subject={subject}
+            body={body}
+            setBody={(value) => update({ body: value })}
+            readOnly={readOnly}
+          />
+        )}
         {homonyms && (
           <p role="status" className="text-sm font-medium">
             Plusieurs plats s’appellent « {wanted} » : choisissez celui que vous annoncez.
@@ -1072,6 +1149,24 @@ function Composer({
                 {dateProblem}
               </p>
             )}
+            {previousKey && !locked && (
+              <div role="status" className="space-y-1 text-sm">
+                <p className="text-muted-foreground">
+                  Vos précisions pour {previousService(previousKey)}, ne sont pas reprises :
+                </p>
+                <p className="whitespace-pre-line border-l-2 border-border pl-3 [overflow-wrap:anywhere]">
+                  {added(previousBody).join('\n')}
+                </p>
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto min-h-11 px-0 underline underline-offset-4"
+                  onClick={() => update({ body: previousBody })}
+                >
+                  Reprendre ces précisions
+                </Button>
+              </div>
+            )}
           </>
         )}
       </fieldset>
@@ -1093,17 +1188,6 @@ function Composer({
             value={readOnly ? 'Voir le message' : 'Modifier le message et la photo'}
             open={!!contentProblem}
           >
-            {!dish.price && dish.key !== 'saved' && (
-              <p className="text-sm text-muted-foreground">
-                La carte ne dit pas ce que couvre le prix : ajoutez-le au message si vous le
-                souhaitez.
-              </p>
-            )}
-            {earlier && (
-              <Button type="button" variant="outline" onClick={() => update(earlier)}>
-                Reprendre mon texte précédent
-              </Button>
-            )}
             <MessageEditor
               channel="EMAIL"
               subject={subject}
@@ -1204,14 +1288,26 @@ function Composer({
             <Button
               variant="outline"
               className="min-h-11"
-              disabled={sending || !canSend}
+              disabled={sending || !canSend || needsAddress}
               onClick={() => void send(nextSendSlot(), error.card!)}
             >
               {slot ? `Maintenir et programmer ${slot.label}` : 'Maintenir et envoyer'}
             </Button>
           )}
           {needsAddress && (
-            <ReplyAddress variant="needed" onConfirmed={() => setError(undefined)} />
+            <>
+              <p role="status" className="text-sm font-medium">
+                Avant d’envoyer, confirmez l’adresse où vos clients vous répondront. Votre annonce
+                reste ici ; le brouillon s’enregistre sans elle.
+              </p>
+              <ReplyAddress
+                variant="needed"
+                onConfirmed={() => {
+                  setAddressNeeded(false);
+                  setError(undefined);
+                }}
+              />
+            </>
           )}
           {/* Une seule action principale : envoyer quand c'est possible, sinon garder. */}
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -1223,7 +1319,23 @@ function Composer({
                 onClick={() => setConfirming({ slot: nextSendSlot() })}
               >
                 {sending && <Loader2 className="animate-spin" />}
-                {slot ? `Programmer ${slot.label}` : 'Envoyer l’annonce'}
+                <span>
+                  {slot ? `Programmer ${slot.label}` : 'Envoyer'}
+                  {/* Sur téléphone les destinataires sont plus bas : le bouton dit combien. Une
+                      annonce déjà préparée garde sa liste, que ce décompte ne relit pas. */}
+                  {!created?.prepared && (
+                    <span className="lg:hidden">
+                      {slot ? ' · ' : ' à '}
+                      {count} client{count > 1 ? 's' : ''}
+                    </span>
+                  )}
+                  {!slot && (
+                    <span className={created?.prepared ? undefined : 'hidden lg:inline'}>
+                      {' '}
+                      l’annonce
+                    </span>
+                  )}
+                </span>
               </Button>
             )}
             {!created?.prepared && (
@@ -1308,6 +1420,12 @@ function Composer({
       />
     </div>
   );
+}
+
+/** « jeudi 7 janvier, soir », depuis la clé `plat|date|service` d'une retouche. */
+function previousService(key: string) {
+  const [date, meal] = key.split('|').slice(-2);
+  return `${dayLabel(date!).toLowerCase()}, ${meal}`;
 }
 
 /** Un réglage replié : ce qu'il vaut se lit sans l'ouvrir. */

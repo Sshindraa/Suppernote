@@ -38,6 +38,7 @@ import {
   updateExperience,
   updateExperienceSession,
 } from './experience.service';
+import { RESTAURANT_ID_PATTERN } from '../../shared/restaurant-id';
 
 const ExperienceParamsSchema = z.object({ id: z.string().trim().min(1).max(128) });
 const SessionParamsSchema = z.object({
@@ -104,7 +105,7 @@ const PublicExperienceCheckoutStatusQuerySchema = z.object({
   session_id: z.string().trim().min(1).max(255),
 });
 const ExperiencePaymentCommissionSchema = z.object({
-  restaurantId: z.string().trim().guid(),
+  restaurantId: z.string().trim().regex(RESTAURANT_ID_PATTERN),
   commissionRate: z.number().min(0).max(1).nullable(),
 });
 

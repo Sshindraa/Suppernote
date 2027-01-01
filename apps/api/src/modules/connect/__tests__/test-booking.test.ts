@@ -43,6 +43,19 @@ describe('test-booking token', () => {
     expect(verifyTestBookingToken(token, restaurantId)).toBe(true);
   });
 
+  it('couvre le premier établissement d’un compte, identifié par son organisation Clerk', () => {
+    const orgId = 'org_2NNEqL2nrIRdJ194ndJqAHwEfxC';
+    const token = issueTestBookingToken(orgId);
+    expect(token).toMatch(TEST_BOOKING_TOKEN_PATTERN);
+    expect(verifyTestBookingToken(token, orgId)).toBe(true);
+    expect(verifyTestBookingToken(token, 'org_2NNEqL2nrIRdJ194ndJqAHwEfxD')).toBe(false);
+    expect(verifyTestBookingToken(token, restaurantId)).toBe(false);
+  });
+
+  it('refuse un identifiant mal formé', () => {
+    expect(() => issueTestBookingToken('abc')).toThrow('restaurantId invalide');
+  });
+
   it('refuse un autre restaurant', () => {
     const token = issueTestBookingToken(restaurantId);
     expect(verifyTestBookingToken(token, randomUUID())).toBe(false);

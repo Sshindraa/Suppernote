@@ -60,6 +60,7 @@ import { differences, parisParts, rebase, type Field, type Saved, type Work } fr
 import { DishPhoto } from './DishPhoto';
 import { AdjustPresentation, type House } from './AdjustPresentation';
 import { PhotoRightsBox, usePhotoRight } from './PhotoRights';
+import { PriceCoverage } from './PriceCoverage';
 import { useSender } from './useSender';
 import { useWorkOwner } from './useWorkOwner';
 import { ReplyAddress } from '../ReplyAddress';
@@ -968,7 +969,13 @@ function Composer({
         paper={paper}
         name={dish?.name ?? 'Votre annonce'}
         recipient={body.includes('«Prénom»') ? 'Camille' : null}
-        className="h-[clamp(8.5rem,calc(100svh-34rem),34rem)] lg:h-[clamp(24rem,calc(100vh-18rem),44rem)]"
+        // La note sur le prix écarté prend sa place sur l'aperçu, pas sur le bouton d'envoi.
+        className={cn(
+          dish?.heldPrice
+            ? 'h-[clamp(8.5rem,calc(100svh-38rem),34rem)]'
+            : 'h-[clamp(8.5rem,calc(100svh-34rem),34rem)]',
+          'lg:h-[clamp(24rem,calc(100vh-18rem),44rem)]',
+        )}
       />
       {body.includes('«Prénom»') && (
         <p className="mt-2 text-xs text-muted-foreground">Exemple avec le prénom « Camille ».</p>
@@ -1040,6 +1047,18 @@ function Composer({
               : 'Vérifiez le message, ou remettez votre carte en ligne dans Connect.'}
           </p>
         )}
+        {dish?.heldPrice && validDate && (
+          <PriceCoverage
+            key={dish.key}
+            price={dish.heldPrice}
+            dish={dish.name}
+            others={dishes.map((item) => item.name).filter((other) => other !== dish.name)}
+            subject={subject}
+            body={body}
+            setBody={(value) => update({ body: value })}
+            readOnly={readOnly}
+          />
+        )}
         {homonyms && (
           <p role="status" className="text-sm font-medium">
             Plusieurs plats s’appellent « {wanted} » : choisissez celui que vous annoncez.
@@ -1093,12 +1112,6 @@ function Composer({
             value={readOnly ? 'Voir le message' : 'Modifier le message et la photo'}
             open={!!contentProblem}
           >
-            {!dish.price && dish.key !== 'saved' && (
-              <p className="text-sm text-muted-foreground">
-                La carte ne dit pas ce que couvre le prix : ajoutez-le au message si vous le
-                souhaitez.
-              </p>
-            )}
             {earlier && (
               <Button type="button" variant="outline" onClick={() => update(earlier)}>
                 Reprendre mon texte précédent
@@ -1223,7 +1236,23 @@ function Composer({
                 onClick={() => setConfirming({ slot: nextSendSlot() })}
               >
                 {sending && <Loader2 className="animate-spin" />}
-                {slot ? `Programmer ${slot.label}` : 'Envoyer l’annonce'}
+                <span>
+                  {slot ? `Programmer ${slot.label}` : 'Envoyer'}
+                  {/* Sur téléphone les destinataires sont plus bas : le bouton dit combien. Une
+                      annonce déjà préparée garde sa liste, que ce décompte ne relit pas. */}
+                  {!created?.prepared && (
+                    <span className="lg:hidden">
+                      {slot ? ' · ' : ' à '}
+                      {count} client{count > 1 ? 's' : ''}
+                    </span>
+                  )}
+                  {!slot && (
+                    <span className={created?.prepared ? undefined : 'hidden lg:inline'}>
+                      {' '}
+                      l’annonce
+                    </span>
+                  )}
+                </span>
               </Button>
             )}
             {!created?.prepared && (

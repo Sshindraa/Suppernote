@@ -73,8 +73,15 @@ Décision du 16 octobre 2026 : un premier abonnement commence par **14 jours off
   `SUBSCRIPTION_REQUIRED`, liste des exceptions dans `billing/subscription-access.ts`), pas de
   réservation en ligne, MCP, carte cadeau, expérience, campagne ni appel pris par Léa. La
   configuration, le test signé, l'annulation et le RGPD restent ouverts. `POST /billing/trial` répond
-  409 `BILLING_SETUP_INCOMPLETE` tant qu'horaires, tables et règles manquent. Les comptes existants
-  gardent `false`. Pour exempter un compte (pilote) : remettre la colonne à `false`.
+  409 `BILLING_SETUP_INCOMPLETE` tant qu'horaires, tables et règles manquent, et
+  `POST /billing/checkout-session` de même quand il accorderait l'essai (règle commune
+  `assertTrialCanStart`). La page publique garde ses informations mais ne montre aucun créneau
+  (`acceptsReservations: false`). Les comptes existants gardent `false`. Pour exempter un compte
+  (pilote) : remettre la colonne à `false`.
+- **Échéance sans webhook** : un essai ou un abonnement résilié ferme à la date de fin enregistrée,
+  même si Stripe n'a pas prévenu (24 h de marge pour la fin d'essai non résiliée). `past_due` et un
+  abonnement actif sans résiliation restent ouverts. Réservations existantes, facturation et
+  réactivation restent accessibles ; rien n'est supprimé.
 - Réactivation : un nouveau Checkout depuis `/pricing`, sans nouvel essai. Le webhook repasse le
   compte `active` et l'agent décroche à nouveau.
 - Échec de lecture du statut : le service continue (fail-open), un appel n'est jamais coupé à cause

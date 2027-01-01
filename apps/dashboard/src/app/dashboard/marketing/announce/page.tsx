@@ -386,33 +386,51 @@ function Composer({
   const [date, setDate] = useState(() => work?.date ?? stored?.date ?? asked?.date ?? '');
   const [meal, setMeal] = useState<Meal>(work?.meal ?? stored?.meal ?? asked?.meal ?? 'soir');
   const [groupId, setGroupId] = useState(work?.groupId ?? saved?.segmentId ?? '');
+  // Un plat s'identifie par sa rubrique et son nom (`dishId`). Tant que deux homonymes sont à
+  // départager, le nom seul garde la place, et le premier choisi l'adopte.
+  const current = dish ? dishId(dish) : wanted;
+  const savedId = (() => {
+    const name = saved?.house?.headline;
+    if (!name) return current;
+    const item = pickDish(dishes, name, saved.house?.source?.dish?.category);
+    if (item) return dishId(item);
+    const onCard = dishes.some((entry) => entry.name.slice(0, 120) === name);
+    return onCard ? name : dishId({ category: '', name });
+  })();
   const [edits, setEdits] = useState<Record<string, { subject?: string; body?: string }>>(() => {
-    const subject = work?.subject ?? (saved?.subject ? readable(saved.subject) : undefined);
-    const body = work?.body ?? (saved ? readable(saved.bodyTemplate).trim() : undefined);
-    // Le texte gardé attend le choix du plat s'il reste à départager.
-    const name = dish?.name ?? wanted;
-    const earlier = work?.previous && { [work.previous.key]: { body: work.previous.body } };
-    return name && (subject !== undefined || body !== undefined)
-      ? { ...earlier, [`${name}|${date}|${meal}`]: { subject, body } }
-      : { ...earlier };
+    const text: Record<string, { subject?: string; body?: string }> = {};
+    if (work?.previous) text[work.previous.key] = { body: work.previous.body };
+    // Le texte enregistré vaut pour son plat et son service, pas pour ceux affichés.
+    if (saved && savedId) {
+      text[`${savedId}|${stored?.date ?? date}|${stored?.meal ?? meal}`] = {
+        ...(saved.subject && { subject: readable(saved.subject) }),
+        body: readable(saved.bodyTemplate).trim(),
+      };
+    }
+    if (current && (work?.subject !== undefined || work?.body !== undefined)) {
+      const at = `${current}|${date}|${meal}`;
+      text[at] = {
+        ...text[at],
+        ...(work.subject !== undefined && { subject: work.subject }),
+        ...(work.body !== undefined && { body: work.body }),
+      };
+    }
+    return text;
   });
   // Par plat : une chaîne vide dit « sans photo », l'absence laisse celle de la carte.
   const [sources, setSources] = useState<Record<string, string>>({});
-  const [photos, setPhotos] = useState<Record<string, string>>(
-    (work ? work.photo === '' : saved && !saved.photo) && dish ? { [dishId(dish)]: '' } : {},
-  );
+  const [photos, setPhotos] = useState<Record<string, string>>(() => ({
+    ...(saved && !saved.photo && savedId && { [savedId]: '' }),
+    ...(work?.photo === '' && current && { [current]: '' }),
+  }));
   // La photo du gérant passe devant celle de la carte, pour le plat qu'elle montre seulement.
   const [ownShot, setShot] = useState<(Shot & { dish?: string }) | undefined>(() => {
-    const kept = work ? work.photo : saved?.photo;
-    const of = dish ? dishId(dish) : (work?.dish ?? saved?.house?.headline);
-    return kept ? { original: kept, advice: '', dish: of } : undefined;
+    const mine = work?.photo !== undefined;
+    const kept = mine ? work.photo : saved?.photo;
+    return kept ? { original: kept, advice: '', dish: mine ? current : savedId } : undefined;
   });
   const shot =
-    ownShot &&
-    (!ownShot.dish ||
-      (dish && (ownShot.dish === dishId(dish) || ownShot.dish === dish.name.slice(0, 120))))
-      ? ownShot
-      : undefined;
+    ownShot && (!ownShot.dish || (dish && ownShot.dish === dishId(dish))) ? ownShot : undefined;
   const [taste, setTaste] = useState<Preferences>(
     () => work?.taste ?? saved?.house?.source?.taste ?? {},
   );
@@ -487,7 +505,7 @@ function Composer({
     keepOnly(kept);
   }, [proposed, saved, work, keepOnly]);
   // Le texte suit le plat et le service : une retouche ne vaut que pour ceux qu'elle cite.
-  const draftKey = `${dish?.name}|${date}|${meal}`;
+  const draftKey = `${current}|${date}|${meal}`;
   const restaurant = useSender(design.title);
   const photoOf = (own: Shot | undefined) =>
     own ? (!original && own.corrected) || own.original : dish ? photos[dishId(dish)] : undefined;
@@ -520,7 +538,7 @@ function Composer({
   const previous =
     dish && validDate && composed.ok && edits[draftKey]?.body === undefined
       ? Object.entries(edits)
-          .filter(([key, edit]) => key.startsWith(`${dish.name}|`) && added(edit.body).length)
+          .filter(([key, edit]) => key.startsWith(`${dishId(dish)}|`) && added(edit.body).length)
           .pop()
       : undefined;
   const previousKey = previous?.[0];
@@ -575,6 +593,23 @@ function Composer({
 
   const cardImage = dish?.image;
   const dishKey = dish && dishId(dish);
+  // Texte et photo gardés sous le nom seul, faute de savoir lequel : ils vont au plat choisi.
+  useEffect(() => {
+    if (!dish) return;
+    const name = dish.name.slice(0, 120);
+    setShot((own) => (own?.dish === name ? { ...own, dish: dishId(dish) } : own));
+    setEdits((all) => {
+      const waiting = Object.keys(all).filter((at) => at.startsWith(`${name}|`));
+      if (!waiting.length) return all;
+      const next = { ...all };
+      for (const at of waiting) {
+        const to = `${dishId(dish)}${at.slice(name.length)}`;
+        next[to] = { ...next[at], ...next[to] };
+        delete next[at];
+      }
+      return next;
+    });
+  }, [dishKey]);
   useEffect(() => {
     if (!dishKey || !cardImage) return;
     let current = true;
@@ -665,7 +700,8 @@ function Composer({
   const repriced =
     !!dish?.amount &&
     savedPrice !== undefined &&
-    saved?.house?.headline === dish.name.slice(0, 120) &&
+    !!saved?.house?.headline &&
+    (savedId === dishId(dish) || savedId === dish.name.slice(0, 120)) &&
     savedPrice !== dish.amount;
   const lock = featureLockFromError(error);
 

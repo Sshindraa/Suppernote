@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHouseProfile } from '@suppernote/shared';
 import { toApiError } from '@/lib/api-error';
 import { nextSendSlot, previewHtml, publishedDishes } from './announce';
+import { differences, rebase } from './rebase';
 import AnnounceDishPage from './page';
 
 const api = vi.hoisted(() => ({
@@ -298,6 +299,161 @@ describe('annoncer un plat', () => {
       category: 'Plats',
       price: 22,
     });
+  });
+
+  /** Deux « Saumon » : une entrée à 14 €, un plat à 22 €. */
+  function twinDishes(draft?: object) {
+    mockApi();
+    const answer = api.get.getMockImplementation()!;
+    const menu = [
+      { name: 'Entrées', image: '', dishes: [dish('Saumon', '14')] },
+      { name: 'Plats', image: '', dishes: [dish('Saumon', '22')] },
+    ];
+    api.get.mockImplementation(async (path: string) =>
+      path.endsWith('connect/site')
+        ? { published: { ...design, menu } }
+        : path === 'marketing/recipients/draft/campaign-9'
+          ? { data: draft }
+          : answer(path),
+    );
+  }
+  const savedTwin = {
+    id: 'campaign-9',
+    status: 'DRAFT',
+    subject: 'Mon objet',
+    bodyTemplate: 'Avec des pommes de terre.\n\n{{unsubscribeUrl}}',
+    targetServiceStart: '2027-01-09T19:00:00.000Z',
+    updatedAt: '2027-01-07T08:00:00.000Z',
+    photo: 'data:image/jpeg;base64,PLAT',
+    house: { headline: 'Saumon', source: { dish: { name: 'Saumon', category: 'Plats' } } },
+    segmentId: null,
+    recipients: ['c1'],
+  };
+  const textbox = () =>
+    screen.getByRole('textbox', { name: /Votre message/ }) as HTMLTextAreaElement;
+  const switchTo = (price: number) => {
+    fireEvent.click(screen.getByRole('button', { name: /Changer$/ }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Saumon\\s*${price}`) }));
+  };
+
+  it('deux plats du même nom ne partagent ni texte ni précisions', async () => {
+    twinDishes();
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Saumon\s*22/ }));
+    fireEvent.change(screen.getByLabelText('Date du service'), {
+      target: { value: '2027-01-09' },
+    });
+    fireEvent.change(textbox(), {
+      target: { value: `Accompagné de pommes de terre.\n\n${textbox().value}` },
+    });
+
+    switchTo(14);
+    expect(textbox().value).not.toContain('pommes de terre');
+    // Ni même proposé : ces mots parlaient de l'autre plat.
+    expect(screen.queryByRole('button', { name: 'Reprendre ces précisions' })).toBeNull();
+    switchTo(22);
+    expect(textbox().value).toContain('pommes de terre');
+
+    switchTo(14);
+    const save = screen.getByRole('button', { name: 'Enregistrer en brouillon' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await screen.findByText('Brouillon enregistré');
+    const [, sent] = calls('marketing/recipients/draft')[0];
+    expect(sent.bodyTemplate).not.toContain('pommes de terre');
+    expect(sent.houseDraft).toMatchObject({ category: 'Entrées', price: 14 });
+  });
+
+  it('brouillon repris : son texte et sa photo restent au plat de sa rubrique', async () => {
+    twinDishes(savedTwin);
+    // Sur cet appareil, le gérant était passé à l'entrée sans toucher au message.
+    window.localStorage.setItem(
+      'suppernote.annonce.org_1',
+      JSON.stringify({
+        dish: 'Saumon',
+        category: 'Entrées',
+        date: '2027-01-09',
+        meal: 'soir',
+        groupId: '',
+        changed: ['dish'],
+        draft: { id: 'campaign-9', updatedAt: savedTwin.updatedAt },
+      }),
+    );
+    window.history.replaceState(null, '', '?id=campaign-9');
+    render(<AnnounceDishPage />);
+    await screen.findByRole('textbox', { name: /Votre message/ });
+    expect(textbox().value).not.toContain('pommes de terre');
+    expect(screen.queryByRole('button', { name: 'Reprendre ces précisions' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Photo de l’annonce' })).toBeNull();
+    // Le prix enregistré était celui de l'autre plat : rien à signaler sur celui-ci.
+    expect(screen.queryByText(/Votre carte indique maintenant/)).toBeNull();
+
+    switchTo(22);
+    expect(textbox().value).toContain('pommes de terre');
+  });
+
+  it('brouillon repris après un changement de service : son texte est proposé, pas réappliqué', async () => {
+    twinDishes(savedTwin);
+    window.localStorage.setItem(
+      'suppernote.annonce.org_1',
+      JSON.stringify({
+        dish: 'Saumon',
+        category: 'Plats',
+        date: '2027-01-09',
+        meal: 'midi',
+        groupId: '',
+        changed: ['service'],
+        draft: { id: 'campaign-9', updatedAt: savedTwin.updatedAt },
+      }),
+    );
+    window.history.replaceState(null, '', '?id=campaign-9');
+    render(<AnnounceDishPage />);
+    await screen.findByRole('textbox', { name: /Votre message/ });
+    expect(textbox().value).not.toContain('pommes de terre');
+    fireEvent.click(screen.getByRole('button', { name: 'Reprendre ces précisions' }));
+    expect(textbox().value).toContain('pommes de terre');
+  });
+
+  it('en conflit, mon texte reste au plat pour lequel il a été écrit', () => {
+    const mine = {
+      dish: 'Saumon',
+      category: 'Plats',
+      date: '2027-01-09',
+      meal: 'soir' as const,
+      groupId: '',
+      body: 'Avec des pommes de terre.',
+      changed: ['body' as const],
+    };
+    const theirs = {
+      ...savedTwin,
+      house: { headline: 'Saumon', source: { dish: { name: 'Saumon', category: 'Entrées' } } },
+    };
+    expect(rebase(mine, theirs as never)).toMatchObject({ category: 'Plats', body: mine.body });
+    expect(differences(mine, theirs as never)).toContainEqual({
+      label: 'Plat',
+      mine: 'Saumon (Plats)',
+      theirs: 'Saumon (Entrées)',
+    });
+    // Sans texte à moi, le sien reste à son plat et n'est pas recopié comme le mien.
+    expect(rebase({ ...mine, body: undefined, changed: ['dish'] }, theirs as never).body).toBe(
+      undefined,
+    );
+  });
+
+  it('photo prise avant de départager deux homonymes : elle va au premier choisi, lui seul', async () => {
+    window.history.replaceState(null, '', '?id=campaign-9');
+    // Sans rubrique enregistrée, le brouillon ne dit pas lequel des deux il montre.
+    twinDishes({ ...savedTwin, house: { headline: 'Saumon' } });
+    render(<AnnounceDishPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Saumon\s*22/ }));
+    expect(textbox().value).toContain('pommes de terre');
+    expect(await screen.findByRole('img', { name: 'Photo de l’annonce' })).toHaveAttribute(
+      'src',
+      'data:image/jpeg;base64,PLAT',
+    );
+    switchTo(14);
+    expect(textbox().value).not.toContain('pommes de terre');
+    expect(screen.queryByRole('img', { name: 'Photo de l’annonce' })).toBeNull();
   });
 
   it('écart avec la carte à l’envoi : rien ne part sans que le gérant le maintienne', async () => {

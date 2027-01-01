@@ -79,13 +79,20 @@ function theirsAsWork(saved: Saved, fallback: Work): Work {
   };
 }
 
+const aboutMyDish = (changed: Set<Field>) =>
+  changed.has('dish') || changed.has('subject') || changed.has('body');
+
 /** Mes changements reposés sur la version récente : un champ que je n'ai pas touché garde le sien. */
 export function rebase(mine: Work, saved: Saved): Work {
   const changed = new Set(mine.changed);
   const theirs = theirsAsWork(saved, mine);
   return {
     ...theirs,
-    ...(changed.has('dish') && { dish: mine.dish, category: mine.category }),
+    // Son texte reste au brouillon : la page le relit à son plat et à son service, sans le recopier
+    // sur les miens. Le mien parle du plat sur lequel je l'ai écrit : ce plat le suit.
+    subject: undefined,
+    body: undefined,
+    ...(aboutMyDish(changed) && { dish: mine.dish, category: mine.category }),
     ...(changed.has('service') && { date: mine.date, meal: mine.meal }),
     ...(changed.has('group') && { groupId: mine.groupId }),
     ...(changed.has('subject') && { subject: mine.subject }),
@@ -106,8 +113,15 @@ const service = ({ date, meal }: Work) =>
 export function differences(mine: Work, saved: Saved): Difference[] {
   const changed = new Set(mine.changed);
   const theirs = theirsAsWork(saved, mine);
+  // Deux homonymes : le nom seul ne dirait pas qu'il s'agit de deux plats.
+  const twins =
+    mine.dish === theirs.dish &&
+    !!mine.category &&
+    !!theirs.category &&
+    mine.category !== theirs.category;
+  const plate = ({ dish, category }: Work) => (twins ? `${dish} (${category})` : dish);
   const list: Array<[Field, string, string, string]> = [
-    ['dish', 'Plat', mine.dish, theirs.dish],
+    ['dish', 'Plat', plate(mine), plate(theirs)],
     ['service', 'Service', service(mine), service(theirs)],
     ['subject', 'Objet', mine.subject ?? '', theirs.subject ?? ''],
     ['body', 'Message', (mine.body ?? '').trim(), theirs.body ?? ''],
@@ -122,7 +136,7 @@ export function differences(mine: Work, saved: Saved): Difference[] {
   ];
   return list
     .filter(([field, , a, b]) => {
-      if (!changed.has(field)) return false;
+      if (!(field === 'dish' ? aboutMyDish(changed) : changed.has(field))) return false;
       if (field === 'photo') return (mine.photo ?? '') !== theirs.photo;
       if (field === 'group') return mine.groupId !== theirs.groupId;
       if (field === 'recipients')

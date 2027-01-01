@@ -61,6 +61,7 @@ import {
   loadMinLeadTimeMinutes,
 } from '../../shared/reservations/lead-time';
 import { getReservationAddition } from '../pos/pos-check-spend';
+import { isBookingClosed, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
 
 // --- auth/public split ---
 // Les routes GET/PATCH/DELETE nécessitent une organisation (dashboard manager).
@@ -341,6 +342,17 @@ export async function reservationRoutes(app: FastifyInstance) {
   app.get('/restaurants/:id/availability', async (req, reply) => {
     const { id } = req.params as { id: string };
     const query = AvailabilityQuerySchema.parse(req.query);
+    // tenant-scoping: global — route publique ; seul l'état d'abonnement est lu.
+    const restaurant = await db.restaurant.findUnique({
+      where: { id },
+      select: { id: true, account: SUBSCRIPTION_ACCESS_SELECT },
+    });
+    if (
+      restaurant &&
+      isBookingClosed(restaurant, (req.query as { testBooking?: unknown }).testBooking)
+    ) {
+      return reply.status(404).send({ error: 'Restaurant not found or not published' });
+    }
     // Page /book : surface en ligne, donc soumise au délai minimum du restaurant.
     const availability = await ReservationService.availability(id, query.date, query.partySize, {
       minLeadTimeMinutes: await loadMinLeadTimeMinutes(db, id),

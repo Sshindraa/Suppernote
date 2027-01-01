@@ -169,12 +169,13 @@ export async function fetchWidgetRestaurant(
  */
 export async function fetchAvailability(
   slug: string,
-  args: { date: string; partySize: number },
+  args: { date: string; partySize: number; testBooking?: string },
 ): Promise<AvailabilityDto | null> {
   try {
     const params = new URLSearchParams({
       date: args.date,
       partySize: String(args.partySize),
+      ...(args.testBooking !== undefined && { testBooking: args.testBooking }),
     });
     const res = await fetch(`${await getApiUrl()}/public/r/${slug}/availability?${params}`, {
       cache: 'no-store',

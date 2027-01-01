@@ -285,9 +285,17 @@ export default async function RestaurantPage({
   const previewPartySize =
     !isDemo && typeof party === 'string' && /^[1-8]$/.test(party) ? Number(party) : 2;
   let date = validDate ? requested : today;
-  const canBook = restaurant.acceptsReservations;
+  // Sans abonnement l'API ferme la réservation, sauf au lien de test du restaurateur. Son aperçu
+  // garde la mise en page (aucun créneau ne lui est servi).
+  const canBook = restaurant.acceptsReservations || isTestBooking || isPreview;
   const [availability, experiences, widget] = await Promise.all([
-    canBook ? fetchAvailability(restaurant.slug, { date, partySize: previewPartySize }) : null,
+    canBook
+      ? fetchAvailability(restaurant.slug, {
+          date,
+          partySize: previewPartySize,
+          testBooking: testBookingToken,
+        })
+      : null,
     isDemo ? null : fetchPublicExperiences(restaurant.slug).catch(() => null),
     restaurant.site || editor ? fetchWidgetRestaurant(restaurant.slug).catch(() => null) : null,
   ]);
@@ -318,6 +326,7 @@ export default async function RestaurantPage({
       const upcoming = await fetchAvailability(restaurant.slug, {
         date: next,
         partySize: previewPartySize,
+        testBooking: testBookingToken,
       });
       const options = upcoming?.slots.filter((slot) => slot.available).map((slot) => slot.time);
       if (options?.length) {
@@ -427,6 +436,7 @@ export default async function RestaurantPage({
       restaurantSlug={restaurant.slug}
       source={sp.source}
       track={trackVisit}
+      testBooking={testBookingToken}
     />
   ) : (
     <section className={styles.booking}>

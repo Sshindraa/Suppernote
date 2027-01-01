@@ -30,6 +30,10 @@ const fake = vi.hoisted(() => {
       STRIPE_PRICE_ESSENTIAL_MONTHLY: 'price_essential_m',
       STRIPE_PRICE_PRO_MONTHLY: 'price_pro_m',
       STRIPE_PRICE_PRO_ANNUAL: 'price_pro_a',
+      TEST_BOOKING_ENABLED: 'true',
+      TEST_BOOKING_SECRET: 'ab'.repeat(32),
+      EXPERIENCES_ENABLED: 'true',
+      EXPERIENCE_BOOKING_ENABLED: 'true',
     });
     delete process.env.DEMO_RESTAURANT_ID;
     delete process.env.DEMO_STAGING;
@@ -42,6 +46,7 @@ const fake = vi.hoisted(() => {
     subscriptions: [] as Array<Record<string, any>>,
     idempotency: new Map<string, any>(),
     creations: 0,
+    checkouts: [] as Array<Record<string, any>>,
   };
 });
 
@@ -101,7 +106,17 @@ vi.mock('stripe', () => {
         return subscription;
       },
     };
-    checkout = { sessions: { list: async () => ({ data: [], has_more: false }) } };
+    checkout = {
+      sessions: {
+        list: async () => (up(), { data: [], has_more: false }),
+        create: async (params: Record<string, any>) => {
+          up();
+          fake.checkouts.push(params);
+          const id = `cs_${crypto.randomUUID()}`;
+          return { id, url: `https://checkout.stripe.com/${id}` };
+        },
+      },
+    };
   }
   return { default: Stripe };
 });
@@ -215,6 +230,8 @@ describe.skipIf(!fake.url)('essai obligatoire (PostgreSQL)', () => {
 
   const startTrial = (org: string) =>
     call(org, 'POST', '/billing/trial', { plan: 'pro', billing: 'monthly' });
+  const checkout = (org: string) =>
+    call(org, 'POST', '/billing/checkout-session', { plan: 'pro', billing: 'monthly' });
   const staffBooking = (org: string) => call(org, 'POST', '/reservations/staff', {});
   const status = async (org: string) => (await call(org, 'GET', '/billing/status')).json();
   const setSubscription = async (org: string, subscriptionStatus: string) => {
@@ -223,6 +240,10 @@ describe.skipIf(!fake.url)('essai obligatoire (PostgreSQL)', () => {
     });
     await db.restaurantAccountBilling.update({
       where: { accountId: account.id },
+      data: { subscriptionStatus },
+    });
+    await db.restaurantBilling.updateMany({
+      where: { restaurantId: org },
       data: { subscriptionStatus },
     });
   };
@@ -260,6 +281,33 @@ describe.skipIf(!fake.url)('essai obligatoire (PostgreSQL)', () => {
     expect(fake.creations).toBe(creations);
   });
 
+  it('Checkout suit la même règle : pas d’essai avant la configuration', async () => {
+    const org = await signUp();
+    const sessions = fake.checkouts.length;
+    const refused = await checkout(org);
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect(refused.json().error).toBe('BILLING_SETUP_INCOMPLETE');
+    expect(fake.checkouts).toHaveLength(sessions);
+
+    await completeSetup(org);
+    const ready = await checkout(org);
+    expect(ready.statusCode, ready.body).toBe(200);
+    expect(fake.checkouts.at(-1)!.subscription_data.trial_period_days).toBe(14);
+  });
+
+  it('Checkout sans essai à donner : souscrire reste possible, configuration finie ou non', async () => {
+    const org = await signUp();
+    await completeSetup(org);
+    expect((await startTrial(org)).statusCode).toBe(200);
+    fake.subscriptions.at(-1)!.status = 'canceled';
+    await setSubscription(org, 'canceled');
+    await db.restaurant.update({ where: { id: org }, data: { openingHours: {} } });
+
+    const again = await checkout(org);
+    expect(again.statusCode, again.body).toBe(200);
+    expect(fake.checkouts.at(-1)!.subscription_data.trial_period_days).toBeUndefined();
+  });
+
   it('réservation publique et IA fermées sans essai, ouvertes dès l’essai', async () => {
     const org = await signUp();
     const slug = await completeSetup(org);
@@ -290,6 +338,117 @@ describe.skipIf(!fake.url)('essai obligatoire (PostgreSQL)', () => {
     expect(held.statusCode, held.body).toBeLessThan(300);
     expect(await visible()).toBe(1);
     expect((await staffBooking(org)).statusCode).not.toBe(402);
+  });
+
+  it('sans essai : la page publique reste, aucun créneau n’est montré aux clients', async () => {
+    const org = await signUp();
+    // Le lien de réservation test n'accepte qu'un identifiant UUID : un second établissement.
+    const { accountId } = await db.restaurant.findUniqueOrThrow({ where: { id: org } });
+    const { id: siteId } = await db.restaurant.create({
+      data: {
+        accountId,
+        name: 'Second',
+        phoneNumber: `audit-${randomUUID()}`,
+        managerPhone: '',
+        managerEmail: '',
+        openingHours: {},
+      },
+    });
+    const slug = await completeSetup(siteId);
+    await db.restaurant.update({ where: { id: siteId }, data: { giftCardEnabled: true } });
+    const { date } = holdBody();
+    const startsAt = new Date(`${date}T18:00:00Z`);
+    const experience = await db.experience.create({
+      data: {
+        restaurantId: siteId,
+        key: 'menu',
+        name: 'Menu du chef',
+        durationMinutes: 90,
+        priceCents: 5000,
+        capacity: 4,
+        status: 'ACTIVE',
+        createdByHash: 'test',
+      },
+    });
+    await db.experienceSession.create({
+      data: {
+        restaurantId: siteId,
+        experienceId: experience.id,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 5_400_000),
+      },
+    });
+    const giftCard = await db.giftCard.create({
+      data: {
+        restaurantId: siteId,
+        amount: 50,
+        remainingAmount: 50,
+        suppernoteCommissionAmount: 0,
+        stripePaymentStatus: 'succeeded',
+      },
+    });
+
+    const get = async (url: string) => await app.inject({ method: 'GET', url });
+    const views = async (token?: string) => {
+      const test = token ? `&testBooking=${token}` : '';
+      const query = `date=${date}&partySize=2${test}`;
+      const page = (await get(`/public/r/${slug}`)).json();
+      const gift = await app.inject({
+        method: 'POST',
+        url: `/public/gift-cards/${giftCard.code}/slots`,
+        payload: {},
+      });
+      return {
+        name: page.name,
+        acceptsReservations: page.acceptsReservations,
+        connectSlots: (await get(`/public/r/${slug}/availability?${query}`)).statusCode,
+        bookSlots: (await get(`/restaurants/${siteId}/availability?${query}`)).statusCode,
+        widget: (await get(`/public/widget/${slug}?x=1${test}`)).json().bookingEnabled,
+        widgetById: (await get(`/restaurants/${siteId}/public?x=1${test}`)).json().bookingEnabled,
+        experiences: (await get(`/public/r/${slug}/experiences`)).json().data.experiences.length,
+        giftSlots: gift.json().slots.length > 0,
+      };
+    };
+    const closed = {
+      name: 'Second',
+      acceptsReservations: false,
+      connectSlots: 404,
+      bookSlots: 404,
+      widget: false,
+      widgetById: false,
+      experiences: 0,
+      giftSlots: false,
+    };
+    const open = {
+      name: 'Second',
+      acceptsReservations: true,
+      connectSlots: 200,
+      bookSlots: 200,
+      widget: true,
+      widgetById: true,
+      experiences: 1,
+      giftSlots: true,
+    };
+    expect(await views()).toEqual(closed);
+    // Un jeton de test invalide n'ouvre rien.
+    // (le lien abîmé est refusé comme à la réservation).
+    expect(await views('a'.repeat(27) + '.' + 'b'.repeat(43))).toEqual({
+      ...closed,
+      connectSlots: 403,
+    });
+    // Le restaurateur, lui, peut essayer son parcours avant de démarrer l'essai.
+    const { issueTestBookingToken } = await import('../../connect/test-booking');
+    expect(await views(issueTestBookingToken(siteId))).toMatchObject({
+      connectSlots: 200,
+      bookSlots: 200,
+      widget: true,
+      widgetById: true,
+    });
+
+    const trial = await call(org, 'POST', '/billing/trial', {}, { 'x-suppernote-site-id': siteId });
+    expect(trial.statusCode, trial.body).toBe(200);
+    // Ouvert dès l'essai, sans attendre l'expiration d'un cache.
+    expect(await views()).toEqual(open);
   });
 
   it('IA, cartes cadeaux : rien de neuf sans abonnement', async () => {

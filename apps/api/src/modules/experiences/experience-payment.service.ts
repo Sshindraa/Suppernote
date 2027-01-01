@@ -150,6 +150,10 @@ export async function getExperiencePaymentReadiness(restaurantId: string) {
 export async function listPublicExperiences(slug: string, now = new Date()) {
   const restaurant = await publicRestaurant(slug);
   if (!restaurant) throw new ExperienceCheckoutError('EXPERIENCE_NOT_FOUND', 404);
+  // Sans abonnement, le paiement est refusé : ne proposer aucune séance.
+  if (isSubscriptionMissing(restaurant.account)) {
+    return { restaurant: { name: restaurant.name }, experiences: [] };
+  }
   const rows = await db.experience.findMany({
     where: {
       restaurantId: restaurant.id,

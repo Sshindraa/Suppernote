@@ -113,7 +113,8 @@ export class ConnectService {
     const dto = this.toPublicDto(restaurant);
 
     // Cache write (best-effort, uniquement hors preview)
-    if (!isPreview && !options?.fresh) {
+    // Un restaurant fermé n'est jamais mis en cache : il doit rouvrir dès le début de l'essai.
+    if (!isPreview && !options?.fresh && dto.acceptsReservations) {
       try {
         await this.redis.set(cacheKey, JSON.stringify(dto), 'EX', CACHE_TTL_SECONDS);
       } catch (err) {
@@ -145,6 +146,7 @@ export class ConnectService {
       },
       include: {
         exposureSettings: true,
+        account: SUBSCRIPTION_ACCESS_SELECT,
         images: {
           orderBy: [{ isCover: 'desc' }, { position: 'asc' }],
         },
@@ -184,6 +186,7 @@ export class ConnectService {
         where,
         include: {
           exposureSettings: true,
+          account: SUBSCRIPTION_ACCESS_SELECT,
           images: {
             orderBy: [{ isCover: 'desc' }, { position: 'asc' }],
           },
@@ -262,7 +265,7 @@ export class ConnectService {
       ambiance: r.ambiance.length > 0 ? r.ambiance : undefined,
       dietary: r.dietary.length > 0 ? r.dietary : undefined,
       noiseLevel: r.noiseLevel ?? undefined,
-      acceptsReservations: true,
+      acceptsReservations: !isSubscriptionMissing(r.account),
       // Un aperçu peut précéder la première publication.
       publishedAt: r.publishedAt?.toISOString() ?? '',
       timezone: r.timezone ?? undefined,
@@ -284,6 +287,7 @@ export class ConnectService {
 /** Type du résultat Prisma findUnique avec les includes qu'on a demandés */
 export type PublicRestaurantSource = {
   id: string;
+  account?: Parameters<typeof isSubscriptionMissing>[0];
   slug: string | null;
   name: string;
   description: string | null;

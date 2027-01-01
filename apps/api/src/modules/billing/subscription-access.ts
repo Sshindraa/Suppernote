@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { matches, type Rule } from '../restaurants/role-policy';
+import { testBookingMode } from '../connect/test-booking';
 import { db } from '../../shared/db/client';
 
 /**
@@ -23,6 +24,19 @@ export function isSubscriptionMissing(account: AccessAccount): boolean {
     account?.subscriptionRequired === true &&
     !LIVE_STATUSES.includes(account.billing?.subscriptionStatus ?? '')
   );
+}
+
+/**
+ * Créneaux et bouton « Réserver » montrés au public : fermés sans abonnement, sauf lien de test
+ * signé, pour que le restaurateur essaie son parcours avant de démarrer son essai.
+ */
+export function isBookingClosed(
+  restaurant: { id: string; account?: AccessAccount },
+  testBookingToken?: unknown,
+): boolean {
+  if (!isSubscriptionMissing(restaurant.account)) return false;
+  const token = typeof testBookingToken === 'string' ? testBookingToken : undefined;
+  return testBookingMode(token, restaurant.id) !== true;
 }
 
 /** La même règle en requête, pour les listes publiques et MCP. À placer dans un `AND`. */

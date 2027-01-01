@@ -32,6 +32,8 @@ export const AvailabilityQuerySchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD'),
   partySize: z.coerce.number().int().min(1).max(50),
   preferredSectionId: z.string().guid().optional(),
+  /** Jeton de réservation test : le restaurateur essaie son parcours avant son essai. */
+  testBooking: z.string().max(100).optional(),
 });
 export type AvailabilityQuery = z.infer<typeof AvailabilityQuerySchema>;
 

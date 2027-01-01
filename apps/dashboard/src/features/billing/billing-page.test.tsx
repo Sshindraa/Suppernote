@@ -247,6 +247,18 @@ describe('Mon abonnement', () => {
     );
     expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/test');
   });
+  it('says what is missing when the trial cannot start before setup', async () => {
+    status.subscriptionStatus = null;
+    details.subscription = null;
+    mocks.post.mockRejectedValue(
+      Object.assign(new Error('Ajoutez vos horaires, vos tables et vos règles.'), {
+        code: 'BILLING_SETUP_INCOMPLETE',
+      }),
+    );
+    render(<BillingPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Choisir Pro/ }));
+    expect(await screen.findByText(/Ajoutez vos horaires/)).toBeInTheDocument();
+  });
   it('handles action errors and permits a retry', async () => {
     mocks.post.mockRejectedValueOnce(new Error('failed'));
     render(<BillingPage />);

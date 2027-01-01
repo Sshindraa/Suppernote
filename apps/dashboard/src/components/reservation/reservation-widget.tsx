@@ -352,6 +352,8 @@ export default function ReservationWidget({
   // The API rejects it; never fall back to creating a real reservation.
   const testBookingToken = searchParams.get('testBooking');
   const testBooking = testBookingToken !== null;
+  // Avant l'essai, l'API n'ouvre ses lectures qu'à ce jeton.
+  const testQuery = testBooking ? `testBooking=${encodeURIComponent(testBookingToken)}` : '';
   const colors = widgetStyles(searchParams);
   const qrSupport = searchParams.get('support');
   const connectVisit =
@@ -534,12 +536,15 @@ export default function ReservationWidget({
       try {
         let data: RestaurantPublic;
         try {
-          data = await publicApiFetch<RestaurantPublic>('GET', `public/widget/${restaurantId}`);
+          data = await publicApiFetch<RestaurantPublic>(
+            'GET',
+            `public/widget/${restaurantId}${testQuery && `?${testQuery}`}`,
+          );
         } catch (slugErr: unknown) {
           // Fallback : on tente avec l'id direct (rétrocompat avec les URLs /widget/{uuid})
           data = await publicApiFetch<RestaurantPublic>(
             'GET',
-            `restaurants/${restaurantId}/public`,
+            `restaurants/${restaurantId}/public${testQuery && `?${testQuery}`}`,
           );
         }
         if (data.bookingEnabled === false) {
@@ -557,7 +562,7 @@ export default function ReservationWidget({
         setLoading(false);
       }
     })();
-  }, [restaurantId, requestedDateParam, modification]);
+  }, [restaurantId, requestedDateParam, modification, testQuery]);
 
   const visit = useRef<{ slug: string; token?: string } | null>(null);
   const bookingSlug = restaurant?.slug || restaurantId;
@@ -690,7 +695,7 @@ export default function ReservationWidget({
           ? { slots: choices.slots.map((slot) => slot.time) }
           : await publicApiFetch<AvailabilityResponse>(
               'GET',
-              `restaurants/${resolvedId}/availability?date=${date}&partySize=${partySize}`,
+              `restaurants/${resolvedId}/availability?date=${date}&partySize=${partySize}${testQuery && `&${testQuery}`}`,
             );
         if (!cancelled && choices) {
           setModificationSlots(choices.slots);
@@ -736,6 +741,7 @@ export default function ReservationWidget({
       cancelled = true;
     };
   }, [
+    testQuery,
     restaurant,
     selectedDate,
     partySize,

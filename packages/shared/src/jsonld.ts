@@ -98,6 +98,8 @@ export type BuildPublicRestaurantJsonLdInput = {
     priceRange?: string;
     openingHours: Array<{ day: string; open: string; close: string }>;
     reservationUrl: string;
+    /** `false` : la réservation en ligne est fermée, les données structurées ne la proposent pas. */
+    acceptsReservations?: boolean;
     images: { cover?: string; gallery: string[] };
     connectAgentic: boolean;
     lat?: number;
@@ -133,6 +135,7 @@ export function buildPublicRestaurantJsonLd(
   const conf = attributesConfidence ?? {};
   const now = new Date();
   const gate = attributesConfidence !== undefined;
+  const closed = restaurant.acceptsReservations === false;
 
   const publicUrl = input.publicUrl ?? `${siteUrl}/restaurant/${restaurant.slug}`;
   const jsonLd: RestaurantJsonLd = {
@@ -154,8 +157,8 @@ export function buildPublicRestaurantJsonLd(
           now,
         )
       : restaurant.cuisineTypes,
-    acceptsReservations: restaurant.reservationUrl,
-    bookingUrl: restaurant.reservationUrl,
+    acceptsReservations: closed ? false : restaurant.reservationUrl,
+    ...(closed ? {} : { bookingUrl: restaurant.reservationUrl }),
     address: {
       '@type': 'PostalAddress',
       streetAddress: restaurant.address.line1,
@@ -198,7 +201,7 @@ export function buildPublicRestaurantJsonLd(
   if (restaurant.images.gallery.length > 0) images.push(...restaurant.images.gallery);
   if (images.length > 0) jsonLd.image = images;
 
-  if (restaurant.connectAgentic) {
+  if (restaurant.connectAgentic && !closed) {
     jsonLd.potentialAction = {
       '@type': 'ReserveAction',
       target: {

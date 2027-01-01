@@ -63,6 +63,8 @@ const shortDay = (date: string) =>
     day: 'numeric',
     month: 'short',
   });
+const HELD = ['CARD_CHANGED', 'PHOTO_RIGHTS'];
+
 /** Une page d'historique. Les annonces en cours, elles, sont toutes lues. */
 const HISTORY = 20;
 /** Où l'on était avant de partir annoncer, remplir ou composer : on y revient. */
@@ -1027,11 +1029,14 @@ export function Atelier({ version = 'v2' }: { version?: 'v1' | 'v2' }) {
       : [
           c.status === 'SCHEDULED' && c.scheduledAt
             ? when(c.scheduledAt)
-            : sent
-              ? when(c.completedAt!)
-              : service
-                ? `Pour ${shortDay(service.date)} ${service.service}`
-                : 'Sans date',
+            : // Retenue au départ : la date prévue reste lisible.
+              c.status === 'READY' && c.scheduledAt && HELD.includes(c.lastErrorCode ?? '')
+              ? `Retenue, prévue ${when(c.scheduledAt)}`
+              : sent
+                ? when(c.completedAt!)
+                : service
+                  ? `Pour ${shortDay(service.date)} ${service.service}`
+                  : 'Sans date',
           c.status === 'CANCELLED'
             ? 'Annulée'
             : reading && unverifiedOf(reading, c.id)

@@ -10,6 +10,7 @@ import {
   versionedHouse,
 } from './house/house-mail-state';
 import { CardCheckError, cardIssue } from './card-check';
+import { photoAllowed, PhotoRightsError } from './photo-rights';
 import { bookingOnline } from './house/house.service';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -1497,12 +1498,15 @@ export async function assertCampaignCanLaunch(
   if (!withinSendHours(campaign.timezone, timezone, sendAt)) {
     throw new Error(CAMPAIGN_OUTSIDE_HOURS);
   }
-  const house = await db.marketingCampaignVisual.findUnique({
+  const visual = await db.marketingCampaignVisual.findUnique({
     where: { campaignId: campaign.id },
-    select: { house: true },
+    select: { house: true, photoDataUrl: true },
   });
-  const issue = await cardIssue(db, { ...campaign, visual: house });
+  const issue = await cardIssue(db, { ...campaign, visual });
   if (issue) throw new CardCheckError(issue);
+  if (!(await photoAllowed(db, campaign.restaurantId, visual?.photoDataUrl))) {
+    throw new PhotoRightsError();
+  }
   // En dernier : on ne demande de confirmer une adresse que pour un envoi qui partirait.
   await assertReplyAddressReady(campaign);
 }

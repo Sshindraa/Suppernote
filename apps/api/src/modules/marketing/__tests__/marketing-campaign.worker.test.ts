@@ -69,6 +69,7 @@ function makeDependencies() {
     },
     connectSite: { findUnique: vi.fn().mockResolvedValue(null) },
     marketingStudioDecision: { findMany: vi.fn().mockResolvedValue([]) },
+    marketingPhotoRight: { findUnique: vi.fn().mockResolvedValue({ revokedAt: null }) },
     usageEvent: { count: vi.fn().mockResolvedValue(0) },
     restaurantReplyAddress: {
       findUnique: vi.fn().mockResolvedValue({ verifiedEmail: 'contact@maison-essai.fr' }),

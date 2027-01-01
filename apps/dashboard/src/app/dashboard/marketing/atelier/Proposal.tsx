@@ -31,11 +31,13 @@ import {
   readChoice,
   readWork,
   toEmailImage,
+  fingerprint,
   writeChoice,
   type Choice,
   type Dish,
 } from '../announce/announce';
 import type { House } from '../announce/AdjustPresentation';
+import { usePhotoRight } from '../announce/PhotoRights';
 import { useSender } from '../announce/useSender';
 import { useWorkOwner } from '../announce/useWorkOwner';
 import type { Meal } from '../campaigns/new/campaign';
@@ -188,7 +190,18 @@ function DishPiece({
 
   const image = useEmailImage(dish.image || undefined, 'jpeg');
   const logo = useEmailImage(design.logo || undefined, 'png');
-  const photo = work?.photo ?? image;
+  // La photo, même celle de la carte, ne paraît qu'une fois ses droits confirmés.
+  const [mark, setMark] = useState<{ src: string; value?: string }>();
+  useEffect(() => {
+    const src = dish.image;
+    if (src) void fingerprint(src).then((value) => setMark({ src, value }));
+  }, [dish.image]);
+  const candidate = work?.photo ?? image;
+  const right = usePhotoRight(
+    candidate || undefined,
+    !work?.photo && mark?.src === dish.image ? mark.value : undefined,
+  );
+  const photo = right.state === 'granted' ? candidate : '';
   // La composition de la maison, telle que la relecture et l'enregistrement la reprendront.
   const composed = composeAnnouncement(house.profile, {
     ...announcementFacts(dish, chosen ? when : '', service, logo, work?.taste ?? {}),
@@ -233,6 +246,11 @@ function DishPiece({
           className={PREVIEW}
         />
         <p className="text-xs text-muted-foreground">Exemple avec le prénom « {SAMPLE} ».</p>
+        {right.state === 'missing' && (
+          <p className="text-xs text-muted-foreground">
+            Sans photo pour l’instant : vous pourrez confirmer ses droits à la relecture.
+          </p>
+        )}
       </div>
       <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-2">
         {!work && (

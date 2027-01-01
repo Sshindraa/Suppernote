@@ -72,7 +72,7 @@ const STOP_REASONS: Record<string, string> = {
 };
 
 const NOT_COVERED = [
-  'Droits de la photo : aucune donnée ne les enregistre.',
+  'Droits de la photo : la confirmation du gérant est enregistrée, la licence n’est pas vérifiée.',
   'Plat annoncé : lu dans l’habillage de l’e-mail et comparé à la carte en ligne, pas à la cuisine.',
   'Jour d’une annonce sans service (nouvelle carte, fermeture, soirée) : aucun champ ne le garde.',
   'Visites réelles : la règle de présence (PR 945) n’est pas branchée, aucune visite n’est affichée.',

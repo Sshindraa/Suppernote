@@ -13,6 +13,13 @@ import {
   readHouse,
 } from '../house/house.service';
 import { CardCheckError } from '../card-check';
+import {
+  chooseCampaignPhoto,
+  grantPhoto,
+  photoRight,
+  PhotoRightsError,
+  revokePhoto,
+} from '../photo-rights';
 import { reviewHouseMail } from '../house/house-mail-state';
 import {
   createMarketingCampaign,
@@ -320,6 +327,59 @@ describe.skipIf(!run)('Carte, annonce et départ, sur PostgreSQL', () => {
 
     expect(await depart(id)).toMatchObject({ status: 'READY', lastErrorCode: 'CARD_CHANGED' });
     expect(sent).toHaveLength(0);
+  });
+
+  it('photo : rien ne part sans confirmation, une seule suffit, le retrait retient', async () => {
+    const { house, card, dish, message } = CARDS[0]!;
+    const customer = await open(house, card);
+    const photo = 'data:image/jpeg;base64,cGhvdG8=';
+    const lighter = 'data:image/jpeg;base64,Y2xhaXJl';
+    const source = 'a'.repeat(64);
+    const withPhoto = async (image: string) => {
+      vi.setSystemTime(NOW);
+      const { id } = await createMarketingCampaign({
+        restaurantId,
+        name: 'Annonce',
+        objective: 'Test',
+        channel: 'EMAIL',
+        subject: dish,
+        bodyTemplate: `${message}\n\n{{unsubscribeUrl}}`,
+        photo: image,
+        members: [{ customerId: customer, inclusionReason: 'CHANNEL_OPT_IN', snapshot: {} }],
+      });
+      return id;
+    };
+
+    await expect(schedule(await withPhoto(photo))).rejects.toThrow(PhotoRightsError);
+
+    const first = await grantPhoto(restaurantId, photo, 'user_gerant', source);
+    expect(first).toMatchObject({ grantedBy: 'user_gerant', scope: 'ANNONCES_EMAIL' });
+    // Le même fichier, réduit autrement par un autre appareil : reconnu, sans nouvelle question.
+    expect(await photoRight(restaurantId, lighter)).toBeNull();
+    expect(await photoRight(restaurantId, lighter, source)).toMatchObject({
+      grantedBy: 'user_gerant',
+      grantedAt: first.grantedAt,
+    });
+    // Un autre établissement n'hérite de rien.
+    expect(await photoRight('autre-' + restaurantId, photo, source)).toBeNull();
+
+    const planned = await withPhoto(lighter);
+    await schedule(planned);
+    await revokePhoto(restaurantId, photo, 'user_gerant');
+
+    expect(await depart(planned)).toMatchObject({
+      status: 'READY',
+      lastErrorCode: 'PHOTO_RIGHTS',
+      scheduledAt: SEND_AT,
+    });
+    expect(sent).toHaveLength(0);
+
+    // « Sans photo » : l'annonce part, la photo retirée de la campagne.
+    vi.setSystemTime(NOW);
+    await chooseCampaignPhoto({ restaurantId, campaignId: planned, choice: 'remove', by: 'x' });
+    await schedule(planned);
+    expect(await depart(planned)).toMatchObject({ status: 'SENT' });
+    expect(sent[0]).not.toContain('cid:photo');
   });
 
   it('campagnes antérieures et fermeture : ni rattachement forcé ni confirmation', async () => {

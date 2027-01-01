@@ -170,10 +170,25 @@ export async function toEmailImage(src: string, type: 'jpeg' | 'png' = 'jpeg'): 
 }
 
 /** Une photo prise ou choisie par le gérant : la version d'origine et, si utile, la corrigée. */
-export type Shot = { original: string; corrected?: string; advice: string };
+export type Shot = { original: string; corrected?: string; advice: string; source?: string };
+
+/** L'empreinte du fichier importé : la même photo est reconnue quel que soit l'appareil. */
+export async function fingerprint(src: string): Promise<string | undefined> {
+  try {
+    const bytes = await (await fetch(src)).arrayBuffer();
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join(
+      '',
+    );
+  } catch {
+    // Sans empreinte du fichier, l'image envoyée reste reconnue telle quelle.
+    return undefined;
+  }
+}
 
 export async function readShot(src: string): Promise<Shot> {
   const original = await toEmailImage(src);
+  const source = await fingerprint(src);
   try {
     const image = await load(original);
     const small = draw(image, 900);
@@ -189,10 +204,10 @@ export async function readShot(src: string): Promise<Shot> {
       context.putImageData(pixels, 0, 0);
       corrected = encode(canvas, 'jpeg', 400_000);
     }
-    return { original, corrected, advice: advice(stats) };
+    return { original, corrected, advice: advice(stats), source };
   } catch {
     // La correction est un confort : sans elle, la photo part telle quelle.
-    return { original, advice: '' };
+    return { original, advice: '', source };
   }
 }
 

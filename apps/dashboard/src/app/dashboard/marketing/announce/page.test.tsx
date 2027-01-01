@@ -98,6 +98,7 @@ function mockApi(send: () => Promise<unknown> = async () => ({ data: {} })) {
       };
     if (path === 'marketing/fill-service/preview') return { data: { status: 'PLANNED' } };
     if (path === 'marketing/recipients/draft') return { data: { id: 'campaign-1' } };
+    if (path.startsWith('marketing/photo-rights')) return { data: { granted: true } };
     if (path.startsWith('marketing/house')) return { data: house };
     if (path.endsWith('/send')) return send();
     return { data: {} };
@@ -114,6 +115,10 @@ async function pickDish(date = '2027-01-07') {
 
 async function confirmSend() {
   await pickDish();
+  await confirmReady();
+}
+
+async function confirmReady() {
   const open = await screen.findByRole('button', { name: 'Envoyer l’annonce' });
   await waitFor(() => expect(open).toBeEnabled());
   fireEvent.click(open);
@@ -509,6 +514,61 @@ describe('annoncer un plat', () => {
     expect(await screen.findByText('Brouillon enregistré')).toBeInTheDocument();
     expect(calls('marketing/recipients/draft')[0][1].photo).toBe('data:image/jpeg;base64,AVANT');
     vi.unstubAllGlobals();
+  });
+
+  it('photo non autorisée : l’annonce part sans elle, une case suffit à la joindre', async () => {
+    mockApi();
+    let granted = false;
+    const answer = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string, body: unknown) => {
+      if (path === 'marketing/photo-rights') granted = true;
+      return path.startsWith('marketing/photo-rights')
+        ? { data: { granted, ...(granted && { grantedAt: '2027-01-07T11:00:00Z' }) } }
+        : answer(path, body);
+    });
+    readShot.mockResolvedValue({
+      original: 'data:image/jpeg;base64,AVANT',
+      advice: '',
+      source: 'a'.repeat(64),
+    });
+    URL.createObjectURL = () => 'blob:photo';
+    URL.revokeObjectURL = () => {};
+    render(<AnnounceDishPage />);
+    fireEvent.change(await screen.findByLabelText('Choisir une photo'), {
+      target: { files: [new File(['x'], 'plat.jpg', { type: 'image/jpeg' })] },
+    });
+    await pickDish();
+    const box = await screen.findByRole('checkbox', { name: /J’ai le droit d’utiliser/ });
+    expect(box).not.toBeChecked();
+
+    await confirmReady();
+    await waitFor(() => expect(calls('marketing/campaigns/campaign-1/send')).toHaveLength(1));
+    expect(calls('marketing/recipients/draft')[0][1]).not.toHaveProperty('photo');
+  });
+
+  it('confirmer une fois rattache la photo, sans autre question ensuite', async () => {
+    mockApi();
+    let granted = false;
+    const answer = api.post.getMockImplementation()!;
+    api.post.mockImplementation(async (path: string, body: unknown) => {
+      if (path === 'marketing/photo-rights') granted = true;
+      return path.startsWith('marketing/photo-rights')
+        ? { data: { granted, ...(granted && { grantedAt: '2027-01-07T11:00:00Z' }) } }
+        : answer(path, body);
+    });
+    readShot.mockResolvedValue({ original: 'data:image/jpeg;base64,AVANT', advice: '' });
+    URL.createObjectURL = () => 'blob:photo';
+    URL.revokeObjectURL = () => {};
+    render(<AnnounceDishPage />);
+    fireEvent.change(await screen.findByLabelText('Choisir une photo'), {
+      target: { files: [new File(['x'], 'plat.jpg', { type: 'image/jpeg' })] },
+    });
+    await pickDish();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /J’ai le droit d’utiliser/ }));
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: /J’ai le droit/ })).toBeNull(),
+    );
+    expect(await screen.findByText(/Droits confirmés le 07\/01\/2027/)).toBeInTheDocument();
   });
 
   it('sans service choisi, n’annonce aucun jour et ne permet ni envoi ni brouillon', async () => {

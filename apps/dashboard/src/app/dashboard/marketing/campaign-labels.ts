@@ -8,6 +8,7 @@ export function campaignErrorLabel(code: string): string {
     AUTOMATION_ALREADY_DISPATCHED: 'Campagne déjà envoyée pour cette règle',
     NO_CONTACT_OR_UNAVAILABLE: 'Aucun destinataire consentant joignable',
     LEGACY_REACTIVATION_AUDIENCE_EMPTY: 'Aucun destinataire consentant joignable',
+    PHOTO_RIGHTS: 'Photo à autoriser : confirmez ses droits, ou envoyez sans elle',
     CARD_CHANGED: 'Votre carte a changé : relisez l’annonce, puis programmez-la à nouveau',
     TARGET_SERVICE_FULL: 'Votre service est complet : les messages restants ne sont pas partis',
     CAMPAIGN_OUTSIDE_HOURS: 'Les campagnes partent entre 8 h et 20 h : relancez dans ce créneau',

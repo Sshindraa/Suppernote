@@ -3,6 +3,7 @@ import {
   buildMarketingConsentLabel,
   newsSignupConsentLabel,
 } from '@suppernote/shared';
+import { houseFont, type House } from './news-signup.page';
 import type { MarketingChannelCode } from './marketing-permission.service';
 
 const CHANNEL_LABEL: Record<MarketingChannelCode, string> = {
@@ -20,7 +21,10 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-function page(title: string, body: string): string {
+/** Avec `house`, la page prend les couleurs du restaurant ; sans lui, une page neutre. */
+function page(title: string, body: string, house?: House): string {
+  const paper = house ? escapeHtml(house.paper) : '#ffffff';
+  const ink = house ? escapeHtml(house.accent) : '#1c2733';
   return `<!doctype html>
 <html lang="fr">
 <head>
@@ -29,15 +33,17 @@ function page(title: string, body: string): string {
 <meta name="robots" content="noindex">
 <title>${escapeHtml(title)}</title>
 <style>
-body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:48px 16px;background:#f5f7fa;color:#1c2733}
-main{max-width:480px;margin:0 auto;background:#fff;border-radius:12px;padding:32px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
-h1{font-size:20px;margin:0 0 16px}
-p{line-height:1.5;margin:0 0 16px}
-button{font:inherit;background:#1c2733;color:#fff;border:0;border-radius:8px;padding:12px 20px;cursor:pointer}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:40px 24px;background:${paper};color:${ink}}
+main{max-width:420px;margin:0 auto}
+.house{font:600 28px/1.2 ${house ? houseFont(house) : 'inherit'};padding-bottom:16px;margin-bottom:24px;border-bottom:2px solid ${ink};overflow-wrap:anywhere}
+h1{font-size:20px;margin:0 0 12px}
+p{line-height:1.55;margin:0 0 16px;overflow-wrap:anywhere}
+button{font:600 16px system-ui,sans-serif;width:100%;min-height:52px;background:${ink};color:${paper};border:0;border-radius:999px;cursor:pointer;margin-top:8px}
 </style>
 </head>
 <body>
 <main>
+${house ? `<p class="house">${escapeHtml(house.name)}</p>` : ''}
 ${body}
 </main>
 </body>
@@ -45,7 +51,7 @@ ${body}
 }
 
 /** Étape de confirmation : un simple affichage du lien ne désinscrit personne. */
-export function renderUnsubscribeConfirmPage(token: string): string {
+export function renderUnsubscribeConfirmPage(token: string, house?: House): string {
   return page(
     'Désinscription',
     `<h1>Ne plus recevoir ces messages ?</h1>
@@ -54,14 +60,16 @@ export function renderUnsubscribeConfirmPage(token: string): string {
 <input type="hidden" name="token" value="${escapeHtml(token)}">
 <button type="submit">Me désinscrire</button>
 </form>`,
+    house,
   );
 }
 
-export function renderUnsubscribeDonePage(channel: MarketingChannelCode): string {
+export function renderUnsubscribeDonePage(channel: MarketingChannelCode, house?: House): string {
   return page(
     'Désinscription confirmée',
     `<h1>Vous êtes désinscrit</h1>
 <p>Vous ne recevrez plus de messages promotionnels de ce restaurant ${CHANNEL_LABEL[channel]}. Vos confirmations de réservation ne sont pas concernées.</p>`,
+    house,
   );
 }
 
@@ -118,23 +126,25 @@ export function renderConsentDonePage(
 }
 
 /** Confirmation d'une inscription aux nouvelles : l'ouverture du lien n'enregistre rien. */
-export function renderNewsConfirmPage(args: { token: string; restaurantName: string }): string {
+export function renderNewsConfirmPage(args: { token: string; house: House }): string {
   return page(
     'Confirmer votre inscription',
     `<h1>Confirmer votre inscription ?</h1>
-<p>${escapeHtml(newsSignupConsentLabel(args.restaurantName))} ${escapeHtml(NEWS_SIGNUP_PROMISE)}</p>
+<p>${escapeHtml(newsSignupConsentLabel(args.house.name))} ${escapeHtml(NEWS_SIGNUP_PROMISE)}</p>
 <form method="post">
 <input type="hidden" name="token" value="${escapeHtml(args.token)}">
 <button type="submit">Confirmer</button>
 </form>`,
+    args.house,
   );
 }
 
-export function renderNewsDonePage(restaurantName: string): string {
+export function renderNewsDonePage(house: House): string {
   return page(
     'Inscription confirmée',
     `<h1>C’est noté</h1>
-<p>${escapeHtml(restaurantName)} vous écrira quand il y aura du nouveau. Chaque e-mail contient un lien pour arrêter.</p>`,
+<p>Nous vous écrirons quand il y aura du nouveau. Chaque e-mail contient un lien pour arrêter.</p>`,
+    house,
   );
 }
 

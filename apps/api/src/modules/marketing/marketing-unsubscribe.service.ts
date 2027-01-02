@@ -110,8 +110,11 @@ function parseToken(
 }
 
 /** Vérifie signature et expiration sans modifier aucune permission. */
-export function verifyMarketingUnsubscribeToken(token: string, now = new Date()): void {
-  parseToken(token, now);
+export function verifyMarketingUnsubscribeToken(
+  token: string,
+  now = new Date(),
+): { restaurantId: string } {
+  return { restaurantId: parseToken(token, now).restaurantId };
 }
 
 export function defaultUnsubscribeExpiry(issuedAt = new Date()): Date {

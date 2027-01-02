@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { requireOrg } from '../../plugins/clerk';
+import { audienceOpen } from '../marketing/audience-access';
 import {
   EntitlementPlanInvalidError,
   EntitlementRestaurantNotFoundError,
@@ -9,7 +10,14 @@ import {
 export async function entitlementRoutes(app: FastifyInstance) {
   app.get('/entitlements', { preHandler: requireOrg() }, async (request, reply) => {
     try {
-      return reply.send(await getEffectiveEntitlements(request.restaurantId));
+      const entitlements = await getEffectiveEntitlements(request.restaurantId);
+      return reply.send({
+        ...entitlements,
+        capabilities: {
+          ...entitlements.capabilities,
+          'audience.signup': audienceOpen(request.restaurantId!),
+        },
+      });
     } catch (error) {
       if (error instanceof EntitlementRestaurantNotFoundError) {
         return reply.status(404).send({ error: error.code, message: 'Restaurant introuvable.' });

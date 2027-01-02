@@ -63,7 +63,7 @@ export type NavEntry = {
   // Sélecteur Copilot / Salle : la barre latérale seule l'affiche, ni onglets ni menu Plus.
   spaceSwitch?: boolean;
   /** Shown only when the server grants this capability (fail closed while unknown). */
-  capability?: 'pos.connect';
+  capability?: 'pos.connect' | 'audience.signup';
 };
 
 export type NavSection = {
@@ -136,8 +136,9 @@ export const navSections: NavSection[] = [
     icon: Megaphone,
     entries: [
       { href: '/dashboard/marketing', key: 'marketing', icon: Megaphone },
-      // Tous les forfaits : constituer son audience commence le premier jour.
-      { href: '/dashboard/audience', key: 'audience', icon: Mail },
+      // Tous les forfaits : constituer son audience commence le premier jour. Ouvert restaurant par
+      // restaurant, côté serveur.
+      { href: '/dashboard/audience', key: 'audience', icon: Mail, capability: 'audience.signup' },
       { href: '/dashboard/reputation', key: 'reputation', icon: Star },
     ],
   },

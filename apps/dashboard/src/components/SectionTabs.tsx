@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { useSiteSelection } from '@/features/sites/site-context';
+import { useCapabilities } from '@/lib/use-capabilities';
 import { canOpenNavEntry, findNavSection, isNavEntryActive } from '@/features/navigation/sections';
 
 // Liens texte de la section courante, en haut de chaque page de section.
@@ -12,11 +13,15 @@ export function SectionTabs() {
   const pathname = usePathname();
   const tNav = useTranslations('nav');
   const { activeSite } = useSiteSelection();
+  const capabilities = useCapabilities();
   const section = findNavSection(pathname);
   if (!section) return null;
 
   const entries = section.entries.filter(
-    (entry) => !entry.spaceSwitch && canOpenNavEntry(entry, activeSite?.role),
+    (entry) =>
+      !entry.spaceSwitch &&
+      (!entry.capability || capabilities?.[entry.capability] === true) &&
+      canOpenNavEntry(entry, activeSite?.role),
   );
   if (entries.length < 2) return null;
 

@@ -13,9 +13,13 @@ import {
   confirmNewsSignup,
   ensureAudienceAddress,
   listSubscribers,
+  removeSubscriber,
   requestNewsSignup,
 } from '../news-signup.service';
-import { previewRecipientSelection } from '../recipient-selection.service';
+import {
+  createRecipientSelectionDraft,
+  previewRecipientSelection,
+} from '../recipient-selection.service';
 
 const mail = vi.hoisted(() => ({ sent: [] as Array<{ to: string; html: string }> }));
 const counters = vi.hoisted(() => new Map<string, number>());
@@ -23,6 +27,7 @@ const counters = vi.hoisted(() => new Map<string, number>());
 vi.unmock('@prisma/client');
 // Fournisseur simulé : rien ne part, le lien envoyé est relu dans le message.
 vi.mock('../../../shared/email', () => ({
+  emailSender: () => 'Suppernote <noreply@recette.localhost>',
   sendEmail: vi.fn(async (message: { to: string; html: string }) => {
     mail.sent.push(message);
     return { outcome: 'success', provider: 'resend', channel: 'email' };
@@ -57,9 +62,12 @@ describe.skipIf(!run)('Premier abonné, sur PostgreSQL', () => {
   let restaurantId: string;
   let address: string;
 
+  const open = (ids: string[]) => vi.stubEnv('AUDIENCE_RESTAURANT_IDS', ids.join(','));
+
   async function restaurant(name = 'La Table d’Éloïse') {
     const id = 'inscription-it-' + randomUUID();
     created.push(id);
+    open(created);
     // Comme à la création d'un compte : ni adresse publique, ni site publié.
     await prisma.restaurant.create({
       data: {
@@ -78,6 +86,7 @@ describe.skipIf(!run)('Premier abonné, sur PostgreSQL', () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
     vi.stubEnv('MARKETING_OPTOUT_HASH_SECRET', 'o'.repeat(40));
+    vi.stubEnv('MARKETING_ATTRIBUTION_SECRET', 'a'.repeat(40));
     mail.sent.length = 0;
     counters.clear();
     await prisma.restaurantAccount.upsert({
@@ -226,5 +235,82 @@ describe.skipIf(!run)('Premier abonné, sur PostgreSQL', () => {
     });
     await purgeMarketingRetention(prisma, new Date('2020-01-02'));
     expect(await prisma.identityVerificationOtp.count({ where: { destination: value } })).toBe(0);
+  });
+
+  it('coupée, n’inscrit plus personne mais laisse partir qui le demande', async () => {
+    const kept = email();
+    await ask(kept);
+    await confirmNewsSignup(confirmToken());
+    vi.setSystemTime(new Date(NOW.getTime() + 120_000));
+    await ask(email(), '203.0.113.2');
+    const pending = confirmToken();
+
+    open([]);
+    await expect(ask(email(), '203.0.113.3')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(confirmNewsSignup(pending)).rejects.toMatchObject({ code: 'LINK_EXPIRED' });
+    expect(await viewSubscriptions(prisma, kept)).toMatchObject([{ subscribed: true }]);
+    expect(await unsubscribeEverywhere(prisma, kept)).toBe(1);
+    expect(await listSubscribers(restaurantId)).toEqual([]);
+  });
+
+  it('retire un abonné à sa demande, jamais la fiche d’un autre restaurant', async () => {
+    await ask(email());
+    await confirmNewsSignup(confirmToken());
+    const [subscriber] = await listSubscribers(restaurantId);
+    const other = await restaurant('Maison voisine');
+
+    expect(await removeSubscriber(other, subscriber!.id)).toBe(false);
+    expect(await removeSubscriber(restaurantId, subscriber!.id)).toBe(true);
+    expect(await listSubscribers(restaurantId)).toEqual([]);
+  });
+
+  it('prépare des nouvelles sans carte, salle ni réservation en ligne, aux seuls abonnés', async () => {
+    const value = email();
+    await ask(value);
+    await confirmNewsSignup(confirmToken());
+    await prisma.customer.create({
+      data: {
+        restaurantId,
+        phone: '+33639980555',
+        emailNormalized: email(),
+        marketingPermissions: {
+          create: {
+            restaurantId,
+            channel: 'EMAIL',
+            status: 'OPTED_IN',
+            source: 'BOOKING',
+            consentedAt: NOW,
+          },
+        },
+      },
+    });
+    const input = { restaurantId, goal: 'subscribers', channel: 'EMAIL', now: new Date() } as const;
+    const preview = await previewRecipientSelection(input);
+    expect([preview.advice.code, preview.count]).toEqual(['OK', 1]);
+    expect(preview.excluded).toEqual([]);
+
+    const draft = (bodyTemplate: string) =>
+      createRecipientSelectionDraft({
+        ...input,
+        recipients: preview.groups.flatMap((group) => group.ids),
+        name: 'Fermeture',
+        objective: 'Donner des nouvelles',
+        subject: 'Nous fermons lundi',
+        bodyTemplate,
+      });
+    const { campaign } = await draft('Bonjour,\n\n{{unsubscribeUrl}}');
+    expect(campaign.audienceCount).toBe(1);
+    // Proposer de réserver garde la protection : sans page en ligne, le lien ne mènerait nulle part.
+    await expect(draft('{{reservationLink}}\n\n{{unsubscribeUrl}}')).rejects.toMatchObject({
+      advice: { code: 'PAGE_OFFLINE' },
+    });
+  });
+
+  it('arrête les confirmations au plafond du jour, commun à tous les restaurants', async () => {
+    for (let i = 0; i < 20; i++) await ask(email(), `203.0.113.${i + 10}`);
+    const other = await restaurant('Maison voisine');
+    const at = await ensureAudienceAddress(other);
+    await expect(ask(email(), '203.0.113.99', at)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    expect(mail.sent).toHaveLength(20);
   });
 });

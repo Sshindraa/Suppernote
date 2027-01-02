@@ -11,9 +11,10 @@ import { usePathname } from 'next/navigation';
 
 export function Footer() {
   const pathname = usePathname();
-  if (pathname?.startsWith('/widget/')) return null;
+  // L'inscription aux nouvelles appartient au restaurant : pas de pied de page Suppernote.
+  if (pathname?.startsWith('/widget/') || pathname?.endsWith('/nouvelles')) return null;
   // Même bleu nuit que la page au-dessus.
-  const night = pathname === '/mes-donnees' || pathname?.endsWith('/nouvelles');
+  const night = pathname === '/mes-donnees';
 
   return (
     <footer

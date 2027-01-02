@@ -31,6 +31,7 @@ import {
   RESUMED_FROM,
   validateMarketingTemplate,
   type CampaignChannelCode,
+  usesReservationLink,
 } from './marketing-campaign.service';
 import {
   avoidRuleFor,
@@ -63,6 +64,8 @@ export type SelectionInput = {
   /** Départ envisagé pour juger la sélection ; ne programme rien. */
   sendAt?: Date;
   now?: Date;
+  /** Le message porte le lien de réservation (abonnés : seul cas où la page doit être en ligne). */
+  withBookingLink?: boolean;
 };
 
 export type AdviceCode =
@@ -151,6 +154,11 @@ const ADVICE: Record<Exclude<AdviceCode, 'OK'>, string> = {
   NOBODY_LATE:
     'Vos clients joignables réservent à leur rythme habituel : personne à relancer aujourd’hui.',
   NOBODY_LEFT: 'Il ne reste aucun client à inviter une fois ces exclusions faites.',
+};
+const SUBSCRIBER_ADVICE: Partial<Record<AdviceCode, string>> = {
+  NO_CONTACT: 'Aucun abonné à qui écrire pour le moment.',
+  ALL_SOLICITED: 'Vos abonnés ont reçu un e-mail il y a moins de 7 jours. Mieux vaut patienter.',
+  NOBODY_LEFT: 'Aucun abonné à qui écrire pour le moment.',
 };
 /** Rien ne sert d'insister : le client ne pourrait pas réserver, ou une protection manque. */
 export const BLOCKING_ADVICE: ReadonlySet<AdviceCode> = new Set([
@@ -259,6 +267,7 @@ async function loadProfiles(input: SelectionInput, now: Date, sendAt: Date) {
     channel,
     now: sendAt,
     ...(goal === 'group' ? { segmentId } : { allCustomers: true }),
+    subscribersOnly: goal === 'subscribers',
   });
   const ids = audience.members.map((member) => member.customerId);
   const occasion = goal === 'occasion';
@@ -418,7 +427,8 @@ async function prepare(input: SelectionInput) {
   const sendAt = input.sendAt && input.sendAt > now ? input.sendAt : nextSendAt(now, timeZone);
   const [booking, loaded] = await Promise.all([
     // Un groupe choisi à la main peut servir un message sans réservation : la page n'est pas exigée.
-    input.goal === 'group'
+    // Des nouvelles aux abonnés non plus, sauf si elles proposent de réserver.
+    input.goal === 'group' || (input.goal === 'subscribers' && !input.withBookingLink)
       ? { advice: null, places: null }
       : bookingAdvice(input, now, sendAt, timeZone),
     loadProfiles(input, now, sendAt),
@@ -468,6 +478,9 @@ async function prepare(input: SelectionInput) {
       message: `Aucun client ${who}ne peut recevoir cette invitation avant ${day} ${meal}.`,
     };
   }
+  // Des abonnés ne sont pas des « clients » : peut-être qu'aucun n'a encore réservé.
+  const forSubscribers = input.goal === 'subscribers' && advice && SUBSCRIBER_ADVICE[advice.code];
+  if (forSubscribers) advice = { ...advice!, message: forSubscribers };
   // Pour un groupe choisi, « personne » parle de ce groupe, pas de toute la clientèle.
   if (input.goal === 'group' && advice?.code === 'NO_CONTACT') {
     advice = {
@@ -519,7 +532,9 @@ export async function previewRecipientSelection(
   const { picks, chosen, advice, knowledge, places, excluded, sendAt, timeZone } =
     await prepare(input);
   const limits: string[] = [];
-  if (knowledge === 'AUCUNE' && chosen > 0) {
+  if (input.goal === 'subscribers') {
+    // Une inscription dit tout : aucune supposition sur les habitudes.
+  } else if (knowledge === 'AUCUNE' && chosen > 0) {
     limits.push(
       'Suppernote ne connaît encore aucune réservation de ces clients : la sélection ne dit rien de leurs habitudes.',
     );
@@ -606,7 +621,10 @@ type DraftInput = SelectionInput & {
  * quand même : le départ reste refusé tant que la liste est vide.
  */
 async function draftMembers(input: DraftInput) {
-  const { picks, advice, snapshots, segmentKey } = await prepare(input);
+  const { picks, advice, snapshots, segmentKey } = await prepare({
+    ...input,
+    withBookingLink: usesReservationLink(input.bodyTemplate),
+  });
   const asked = new Set(input.recipients);
   const selected = picks.filter((pick) => asked.has(pick.id));
   if (asked.size > 0) {

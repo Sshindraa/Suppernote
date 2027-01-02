@@ -1,3 +1,4 @@
+import { NEWS_SIGNUP_SOURCE } from './recipient-selection';
 import { type HouseMail, staleInvitation } from '@suppernote/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -333,15 +334,24 @@ export async function buildAudience(args: {
   definition?: unknown;
   /** Moteur de remplissage : tous les clients du restaurant, sans filtre de segment. */
   allCustomers?: boolean;
+  /** Avec `allCustomers` : seulement les fiches nées d'une inscription aux nouvelles. */
+  subscribersOnly?: boolean;
   now?: Date;
   sampleLimit?: number;
 }): Promise<CampaignAudiencePreview> {
   const now = args.now ?? new Date();
   if (Number.isNaN(now.getTime())) throw new Error('now must be a valid date');
   const channel = normalizeChannel(args.channel);
-  const segmentWhere = args.allCustomers
-    ? {}
-    : compileCustomerSegmentWhere((await resolveSegmentDefinition(args)).definition, now);
+  const segmentWhere = args.subscribersOnly
+    ? {
+        phone: null,
+        marketingPermissions: {
+          some: { restaurantId: args.restaurantId, channel, source: NEWS_SIGNUP_SOURCE },
+        },
+      }
+    : args.allCustomers
+      ? {}
+      : compileCustomerSegmentWhere((await resolveSegmentDefinition(args)).definition, now);
   const where: Prisma.CustomerWhereInput = {
     restaurantId: args.restaurantId,
     archivedAt: null,

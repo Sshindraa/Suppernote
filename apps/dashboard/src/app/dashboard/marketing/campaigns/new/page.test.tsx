@@ -11,6 +11,9 @@ const apiMocks = vi.hoisted(() => ({
   orgId: 'org_test_123' as string | undefined,
 }));
 
+vi.mock('@/lib/use-capabilities', () => ({
+  useCapabilities: () => ({ 'audience.signup': true }),
+}));
 vi.mock('@/lib/api', () => ({
   useApi: () => ({
     orgId: apiMocks.orgId,
@@ -149,6 +152,23 @@ describe('NewMarketingCampaignPage', () => {
     fireEvent.click(choice);
     await chosen();
   }
+
+  it('depuis « Abonnés », il reste à écrire : ni réservation, ni clients, ni autre canal', async () => {
+    window.history.replaceState(null, '', '/dashboard/marketing/campaigns/new?pour=abonnes');
+    render(<NewMarketingCampaignPage />);
+
+    const message = await screen.findByLabelText('Votre message');
+    expect(message).toHaveValue('');
+    expect(message).toHaveAttribute('placeholder', 'Écrivez vos nouvelles…');
+    expect(screen.queryByRole('button', { name: /Prénom/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Mode de contact' })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(apiMocks.post).toHaveBeenCalledWith(
+        'marketing/recipients/preview',
+        expect.objectContaining({ goal: 'subscribers', channel: 'EMAIL' }),
+      ),
+    );
+  });
 
   it('propose un objectif et un aperçu avant de demander des données', () => {
     render(<NewMarketingCampaignPage />);

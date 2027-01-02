@@ -8,7 +8,7 @@
 
 ## TODOs actifs
 
-- [ ] Audience : avant tout déploiement de l’inscription publique (`claude/audience-inscription`), valider les mentions et la condition d’âge.
+- [ ] Audience (PR 970, 971 en brouillon) : valider mentions et âge avant de renseigner `AUDIENCE_RESTAURANT_IDS`.
 
 ### À finir
 

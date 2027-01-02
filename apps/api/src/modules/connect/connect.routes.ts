@@ -34,6 +34,7 @@ import {
   readConnectDesign,
 } from '@suppernote/shared';
 import { DEFAULT_MAX_PARTY_SIZE } from '@suppernote/config';
+import { audienceOpen } from '../marketing/audience-access';
 import { db } from '../../shared/db/client';
 import { redisCache } from '../../shared/redis/client';
 import { logger } from '../../shared/logger/pino';
@@ -305,6 +306,7 @@ export async function connectRoutes(app: FastifyInstance): Promise<void> {
         ...restaurant,
         ...(site?.published ? { site: readConnectDesign(site.published) } : {}),
         whatsappReminderOptInEnabled: process.env.WHATSAPP_CONSENT_ENABLED === 'true',
+        ...(audienceOpen(restaurant.id) ? { newsSignup: true } : {}),
       });
     },
   );

@@ -77,7 +77,13 @@ import {
 import { houseSchema, photoDataUrl } from './marketing-email';
 import { getMarketingProviderReadiness } from './marketing-provider.service';
 import { marketingSendsOpen } from './marketing-pilot';
-import { NewsSignupError, confirmNewsSignup, readNewsSignup } from './news-signup.service';
+import {
+  NewsSignupError,
+  confirmNewsSignup,
+  readNewsSignup,
+  defaultHouse,
+  findHouse,
+} from './news-signup.service';
 import { serviceWindow } from './fill-forecast';
 import { createServiceFillDraft, previewServiceFill } from './fill-service.service';
 import {
@@ -1217,7 +1223,8 @@ export async function marketingRoutes(app: FastifyInstance) {
     try {
       const result = await consumeMarketingUnsubscribeToken({ token: candidate.data });
       if (fromBrowserForm) {
-        return sendUnsubscribePage(reply, 200, renderUnsubscribeDonePage(result.channel));
+        const house = await findHouse(result.restaurantId);
+        return sendUnsubscribePage(reply, 200, renderUnsubscribeDonePage(result.channel, house));
       }
       return reply.send({ data: { unsubscribed: true, channel: result.channel } });
     } catch (error) {
@@ -1244,15 +1251,17 @@ export async function marketingRoutes(app: FastifyInstance) {
     if (!candidate.success) {
       return sendUnsubscribePage(reply, 400, renderUnsubscribeInvalidPage());
     }
+    let restaurantId: string | undefined;
     try {
-      verifyMarketingUnsubscribeToken(candidate.data);
+      restaurantId = verifyMarketingUnsubscribeToken(candidate.data)?.restaurantId;
     } catch (error) {
       if (isUnsubscribeTokenError(error)) {
         return sendUnsubscribePage(reply, 400, renderUnsubscribeInvalidPage());
       }
       throw error;
     }
-    return sendUnsubscribePage(reply, 200, renderUnsubscribeConfirmPage(candidate.data));
+    const house = restaurantId ? await findHouse(restaurantId) : undefined;
+    return sendUnsubscribePage(reply, 200, renderUnsubscribeConfirmPage(candidate.data, house));
   });
 
   // Confirmation d'une inscription aux nouvelles : le GET n'enregistre rien.
@@ -1260,17 +1269,15 @@ export async function marketingRoutes(app: FastifyInstance) {
     const candidate = UnsubscribeTokenSchema.safeParse(token);
     try {
       if (!candidate.success) throw new NewsSignupError('LINK_EXPIRED');
-      if (confirm) {
-        const { restaurantName } = await confirmNewsSignup(candidate.data);
-        return sendUnsubscribePage(reply, 200, renderNewsDonePage(restaurantName));
-      }
-      const { record, restaurantName } = await readNewsSignup(candidate.data);
+      const read = confirm ? null : await readNewsSignup(candidate.data);
+      const request = read ?? (await confirmNewsSignup(candidate.data));
+      const house = (await findHouse(request.restaurantId)) ?? defaultHouse(request.restaurantName);
       return sendUnsubscribePage(
         reply,
         200,
-        record.consumedAt
-          ? renderNewsDonePage(restaurantName)
-          : renderNewsConfirmPage({ token: candidate.data, restaurantName }),
+        read && !read.record.consumedAt
+          ? renderNewsConfirmPage({ token: candidate.data, house })
+          : renderNewsDonePage(house),
       );
     } catch (error) {
       if (error instanceof NewsSignupError) {

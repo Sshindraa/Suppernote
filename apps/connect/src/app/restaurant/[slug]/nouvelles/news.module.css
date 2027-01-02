@@ -1,0 +1,170 @@
+/* La page appartient au restaurant : ses deux couleurs (contraste garanti à la publication). */
+@font-face {
+  font-family: Signature;
+  src: url('../../../fonts/fraunces-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Yellowtail;
+  src: url('../../../fonts/yellowtail.ttf') format('truetype');
+  font-display: swap;
+}
+.page {
+  --name: Signature, Georgia, serif;
+  --line: color-mix(in srgb, var(--accent) 35%, var(--paper));
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--paper);
+  color: var(--accent);
+}
+.page[data-font='Moderne'] {
+  --name: var(--font-display), sans-serif;
+}
+.page[data-font='Manuscrite'] {
+  --name: Yellowtail, cursive;
+}
+.page :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.cover {
+  width: 100%;
+  height: clamp(140px, 24vh, 240px);
+  object-fit: cover;
+}
+.main {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+}
+.logo {
+  max-width: 220px;
+  max-height: 96px;
+  object-fit: contain;
+  object-position: left;
+  align-self: flex-start;
+}
+.name {
+  font: 500 clamp(2.1rem, 9vw, 2.75rem) / 1.1 var(--name);
+  overflow-wrap: anywhere;
+}
+.signature {
+  margin-top: 8px;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.lead {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 2px solid var(--accent);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.title {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 2px solid var(--accent);
+  font: 500 1.6rem/1.2 var(--name);
+}
+.form {
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.input {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  transition: border-color 200ms;
+}
+.input:focus {
+  border-color: var(--accent);
+}
+.button {
+  min-height: 52px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--paper);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 200ms;
+}
+.button:hover {
+  opacity: 0.9;
+}
+.button:disabled {
+  opacity: 0.6;
+}
+.link {
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.text {
+  margin-top: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.error {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.data {
+  margin-top: 32px;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.data summary {
+  min-height: 44px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.data p {
+  margin-bottom: 8px;
+}
+.data a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 900px) {
+  .page[data-cover] {
+    grid-template: none / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .page[data-cover] .cover {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+  .page:not([data-cover]) {
+    align-content: center;
+    grid-template-rows: auto;
+  }
+  .page[data-cover] .main {
+    align-self: center;
+    padding: 48px 32px;
+  }
+}

@@ -5,6 +5,7 @@ import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
 import { requireOrg } from '../../plugins/clerk';
 import { publicReadMax } from '../../plugins/rate-limit';
+import { audienceOpen } from './audience-access';
 import { evaluateCapability } from '../entitlements/entitlement.service';
 import { requireCapability } from '../entitlements/entitlement.guard';
 import { marketingSendsOpen } from './marketing-pilot';
@@ -14,7 +15,9 @@ import {
   findSignupRestaurant,
   listSubscribers,
   newsSignupPageUrl,
+  removeSubscriber,
   requestNewsSignup,
+  restaurantHouse,
 } from './news-signup.service';
 
 const Params = z.object({ address: z.string().min(1).max(80) });
@@ -23,6 +26,12 @@ const Body = z.strictObject({
   /** Champ invisible : un automate le remplit, une personne non. */
   website: z.string().max(200).optional(),
 });
+
+const AudienceQuery = z.object({
+  q: z.string().trim().max(254).optional(),
+  limit: z.coerce.number().int().min(1).max(1000).default(50),
+});
+const Subscriber = z.object({ customerId: z.string().min(1).max(128) });
 
 const STATUS: Record<NewsSignupError['code'], number> = {
   NOT_FOUND: 404,
@@ -49,7 +58,7 @@ export async function newsSignupRoutes(app: FastifyInstance) {
       const params = Params.safeParse(req.params);
       const restaurant = params.success ? await findSignupRestaurant(params.data.address) : null;
       if (!restaurant) return reply.status(404).send({ code: 'NOT_FOUND' });
-      return reply.send({ name: restaurant.name });
+      return reply.send(await restaurantHouse(restaurant.id, restaurant.name));
     },
   );
 
@@ -77,34 +86,58 @@ export async function newsSignupRoutes(app: FastifyInstance) {
   );
 
   // Tous les forfaits : constituer son audience commence le premier jour. Envoyer reste Pro.
-  app.get(
-    '/marketing/audience',
-    { preHandler: [requireOrg(), requireCapability('customers.basic')] },
-    async (req, reply) => {
-      const restaurantId = req.restaurantId as string;
-      try {
-        const [address, subscribers, campaigns, restaurant] = await Promise.all([
-          ensureAudienceAddress(restaurantId),
-          listSubscribers(restaurantId),
-          evaluateCapability(restaurantId, 'marketing.campaigns'),
-          db.restaurant.findUnique({
-            where: { id: restaurantId },
-            select: { name: true, siteStatus: true },
-          }),
-        ]);
-        return reply.header('Cache-Control', 'no-store').send({
-          data: {
-            name: restaurant?.name ?? '',
-            open: restaurant?.siteStatus === 'ACTIVE',
-            url: newsSignupPageUrl(address),
-            subscribers,
-            announcementsIncluded: campaigns.allowed,
-            sendsEnabled: marketingSendsOpen(restaurantId),
-          },
-        });
-      } catch (error) {
-        return refuse(reply, error);
-      }
-    },
-  );
+  const audience = { preHandler: [requireOrg(), requireCapability('customers.basic')] };
+
+  app.get('/marketing/audience', audience, async (req, reply) => {
+    const restaurantId = req.restaurantId as string;
+    const query = AudienceQuery.safeParse(req.query ?? {});
+    if (!query.success) return reply.status(400).send({ code: 'INVALID_QUERY' });
+    try {
+      const enabled = audienceOpen(restaurantId);
+      const [address, subscribers, campaigns, restaurant] = await Promise.all([
+        // Inscriptions coupées : aucune adresse publique n'est réservée.
+        enabled ? ensureAudienceAddress(restaurantId) : null,
+        listSubscribers(restaurantId),
+        evaluateCapability(restaurantId, 'marketing.campaigns'),
+        db.restaurant.findUnique({
+          where: { id: restaurantId },
+          select: { name: true, siteStatus: true },
+        }),
+      ]);
+      const week = Date.now() - 7 * 86_400_000;
+      const search = query.data.q?.toLowerCase();
+      // shortcut: tri et recherche en mémoire ; paginer en base au-delà de 10 000 abonnés.
+      const found = search
+        ? subscribers.filter((row) => row.email.toLowerCase().includes(search))
+        : subscribers;
+      return reply.header('Cache-Control', 'no-store').send({
+        data: {
+          name: restaurant?.name ?? '',
+          enabled,
+          open: enabled && restaurant?.siteStatus === 'ACTIVE',
+          url: address ? newsSignupPageUrl(address) : null,
+          total: subscribers.length,
+          recent: subscribers.filter((row) => (row.subscribedAt?.getTime() ?? 0) > week).length,
+          matching: found.length,
+          subscribers: found.slice(0, query.data.limit),
+          announcementsIncluded: campaigns.allowed,
+          sendsEnabled: marketingSendsOpen(restaurantId),
+        },
+      });
+    } catch (error) {
+      return refuse(reply, error);
+    }
+  });
+
+  app.post('/marketing/audience/:customerId/unsubscribe', audience, async (req, reply) => {
+    const params = Subscriber.safeParse(req.params);
+    if (!params.success) return reply.status(404).send({ code: 'NOT_FOUND' });
+    try {
+      const removed = await removeSubscriber(req.restaurantId as string, params.data.customerId);
+      if (!removed) return reply.status(404).send({ code: 'NOT_FOUND' });
+      return reply.send({ ok: true });
+    } catch (error) {
+      return refuse(reply, error);
+    }
+  });
 }

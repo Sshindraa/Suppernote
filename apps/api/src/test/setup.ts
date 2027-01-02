@@ -699,11 +699,19 @@ const stripeMocks = vi.hoisted(() => ({
   billingPortalSessionCreate: vi
     .fn()
     .mockResolvedValue({ url: 'https://billing.stripe.test/portal' }),
+  billingPortalConfigurationList: vi.fn().mockResolvedValue({ data: [] }),
+  billingPortalConfigurationCreate: vi.fn().mockResolvedValue({ id: 'bpc_test' }),
+  invoiceCreatePreview: vi.fn().mockResolvedValue({ amount_due: 19900, currency: 'eur' }),
+  priceRetrieve: vi.fn(async (id: string) => ({ id, product: `prod_of_${id}` })),
 }));
 (globalThis as Record<string, unknown>).__stripeCheckoutSessionCreate =
   stripeMocks.checkoutSessionCreate;
 (globalThis as Record<string, unknown>).__stripeBillingPortalSessionCreate =
   stripeMocks.billingPortalSessionCreate;
+(globalThis as Record<string, unknown>).__stripeBillingPortalConfigurationList =
+  stripeMocks.billingPortalConfigurationList;
+(globalThis as Record<string, unknown>).__stripeBillingPortalConfigurationCreate =
+  stripeMocks.billingPortalConfigurationCreate;
 (globalThis as Record<string, unknown>).__stripeCustomerCreate = stripeMocks.customerCreate;
 (globalThis as Record<string, unknown>).__stripeCustomerUpdate = stripeMocks.customerUpdate;
 (globalThis as Record<string, unknown>).__stripeSubscriptionCreate = stripeMocks.subscriptionCreate;
@@ -719,6 +727,7 @@ const stripeMocks = vi.hoisted(() => ({
   customer: stripeMocks.customerRetrieve,
   subscription: stripeMocks.subscriptionRetrieve,
   invoices: stripeMocks.invoiceList,
+  preview: stripeMocks.invoiceCreatePreview,
 };
 
 vi.mock('stripe', () => {
@@ -744,8 +753,16 @@ vi.mock('stripe', () => {
       sessions: {
         create: stripeMocks.billingPortalSessionCreate,
       },
+      configurations: {
+        list: stripeMocks.billingPortalConfigurationList,
+        create: stripeMocks.billingPortalConfigurationCreate,
+      },
     };
-    invoices = { list: stripeMocks.invoiceList };
+    prices = { retrieve: stripeMocks.priceRetrieve };
+    invoices = {
+      list: stripeMocks.invoiceList,
+      createPreview: stripeMocks.invoiceCreatePreview,
+    };
     paymentIntents = {
       create: vi.fn().mockResolvedValue({ id: 'pi_test', client_secret: 'pi_t_s' }),
       retrieve: vi.fn().mockResolvedValue({ id: 'pi_test', status: 'succeeded' }),

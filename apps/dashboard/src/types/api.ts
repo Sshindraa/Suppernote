@@ -48,6 +48,14 @@ export interface BillingDetails {
     intervalCount: number | null;
     cancelAtPeriodEnd: boolean;
     currentPeriodEnd: string | null;
+    /** Prochain débit annoncé par Stripe (proratas compris) ; null s'il n'y en aura pas. */
+    nextPayment?: { amount: number; date: string } | null;
+    /** Changement de formule déjà programmé pour l'échéance. */
+    scheduledChange?: {
+      plan: 'essential' | 'pro' | 'multi-site' | null;
+      interval: string | null;
+      date: string;
+    } | null;
   } | null;
   paymentMethod: { brand: string; last4: string; expMonth: number; expYear: number } | null;
   invoices: {

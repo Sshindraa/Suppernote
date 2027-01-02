@@ -10,6 +10,7 @@ import { resolveAccountOwnerEmail } from '../restaurants/account-email.service';
 import type { BillingNotificationJobData } from './billing-notification.worker';
 import type { ActivityRecap } from './billing-notification-emails';
 import { loadActivityRecap } from './billing-activity';
+import { portalConfigurationId } from './portal-settings';
 import { isSubscriptionMissing } from './subscription-access';
 import { computeReservationReadiness } from '../restaurants/onboarding.service';
 import { loadFloorStats } from '../restaurants/onboarding-floor.service';
@@ -1027,6 +1028,14 @@ export interface BillingDetails {
     intervalCount: number | null;
     cancelAtPeriodEnd: boolean;
     currentPeriodEnd: string | null;
+    /** Prochain débit annoncé par Stripe (proratas compris) ; null s'il n'y en aura pas. */
+    nextPayment: { amount: number; date: string } | null;
+    /** Changement de formule déjà programmé pour l'échéance. */
+    scheduledChange: {
+      plan: PublicBillingPlan | null;
+      interval: string | null;
+      date: string;
+    } | null;
   } | null;
   paymentMethod: { brand: string; last4: string; expMonth: number; expYear: number } | null;
   invoices: {
@@ -1039,6 +1048,21 @@ export interface BillingDetails {
     hostedUrl: string | null;
   }[];
   hasMoreInvoices: boolean;
+}
+
+/** Première phase à venir d'un changement programmé depuis le portail. */
+function scheduledChange(subscription: Stripe.Subscription) {
+  const schedule = subscription.schedule;
+  if (!schedule || typeof schedule === 'string') return null;
+  const next = schedule.phases.find((phase) => phase.start_date * 1000 > Date.now());
+  const priceId = stripeObjectId(next?.items[0]?.price);
+  if (!next || !priceId) return null;
+  const interval = getBillingIntervalFromPriceId(priceId);
+  return {
+    plan: getPublicPlanFromPriceId(priceId),
+    interval: interval ? (interval === 'annual' ? 'year' : 'month') : null,
+    date: new Date(next.start_date * 1000).toISOString(),
+  };
 }
 
 /** A bounded, read-only Stripe view. Full card/customer objects never leave the API. */
@@ -1060,7 +1084,9 @@ export async function getBillingDetails(input: {
   const [customer, subscription, invoices] = await Promise.all([
     stripe.customers.retrieve(customerId, { expand: ['invoice_settings.default_payment_method'] }),
     subscriptionId
-      ? stripe.subscriptions.retrieve(subscriptionId, { expand: ['default_payment_method'] })
+      ? stripe.subscriptions.retrieve(subscriptionId, {
+          expand: ['default_payment_method', 'schedule'],
+        })
       : null,
     stripe.invoices.list({ customer: customerId, limit: 20 }),
   ]);
@@ -1068,6 +1094,18 @@ export async function getBillingDetails(input: {
   // Do not display invoices or payment details if the stored subscription belongs elsewhere.
   if (subscription && stripeObjectId(subscription.customer) !== customerId)
     throw new BillingCustomerNotFoundError();
+  const periodEnd = subscription ? subscriptionPeriodEnd(subscription) : null;
+  const billedAgain =
+    subscription &&
+    !subscription.cancel_at_period_end &&
+    ['trialing', 'active', 'past_due'].includes(subscription.status);
+  // Un aperçu indisponible ne doit pas masquer la page : le montant récurrent reste affiché.
+  const preview =
+    billedAgain && periodEnd
+      ? await stripe.invoices
+          .createPreview({ customer: customerId, subscription: subscription.id })
+          .catch(() => null)
+      : null;
   const payment =
     subscription?.default_payment_method ?? customer.invoice_settings.default_payment_method;
   const card = payment && typeof payment !== 'string' ? payment.card : null;
@@ -1103,7 +1141,12 @@ export async function getBillingDetails(input: {
           interval: first?.recurring?.interval ?? null,
           intervalCount: first?.recurring?.interval_count ?? null,
           cancelAtPeriodEnd: subscription.cancel_at_period_end,
-          currentPeriodEnd: subscriptionPeriodEnd(subscription)?.toISOString() ?? null,
+          currentPeriodEnd: periodEnd?.toISOString() ?? null,
+          nextPayment:
+            preview && periodEnd
+              ? { amount: preview.amount_due, date: periodEnd.toISOString() }
+              : null,
+          scheduledChange: scheduledChange(subscription),
         }
       : null,
     paymentMethod: card
@@ -1162,8 +1205,15 @@ export async function createBillingPortalSession(input: {
     };
   }
   try {
+    const configuration = await portalConfigurationId(
+      getStripe(),
+      (['essential', 'pro'] as const)
+        .flatMap((plan) => (['monthly', 'annual'] as const).map((b) => resolvePriceId(plan, b)))
+        .filter((id): id is string => Boolean(id)),
+    );
     const session = await getStripe().billingPortal.sessions.create({
       customer: customerId,
+      configuration,
       return_url: returnUrl,
       locale: 'fr',
       ...(flow ? { flow_data: flow } : {}),
@@ -1539,6 +1589,23 @@ async function handleCheckoutCompleted(
   return true;
 }
 
+/** Un abonnement mort (ancien, ou jamais payé) ne remplace jamais l'abonnement en cours. */
+async function isOutdatedSubscription(
+  restaurantId: string,
+  subscriptionId: string,
+  deleted: boolean,
+  status: string,
+  tx: Prisma.TransactionClient,
+): Promise<boolean> {
+  if (!deleted && status !== 'incomplete' && status !== 'incomplete_expired') return false;
+  const stored = await tx.restaurantBilling.findUnique({ where: { restaurantId } });
+  return Boolean(
+    stored?.stripeSubscriptionId &&
+    stored.stripeSubscriptionId !== subscriptionId &&
+    ['trialing', 'active', 'past_due'].includes(stored.subscriptionStatus ?? ''),
+  );
+}
+
 async function handleSubscriptionEvent(
   event: Stripe.Event,
   eventType:
@@ -1572,6 +1639,9 @@ async function handleSubscriptionEvent(
   if (order === 'stale') return true;
   const current = order === 'tie' ? await retrieveLiveSubscription(subscription.id) : subscription;
   const deleted = eventType === 'customer.subscription.deleted' || current.status === 'canceled';
+  if (await isOutdatedSubscription(restaurantId, current.id, deleted, current.status, tx)) {
+    return true;
+  }
   await applySubscriptionSnapshot(restaurantId, current, deleted, eventCheckpoint(event), tx);
   queueNotification(restaurantId, subscription);
   return true;
@@ -1777,6 +1847,16 @@ type InvoiceBillingRecord = {
   subscriptionCancelAtPeriodEnd?: boolean;
 };
 
+/** L'API Stripe 2025-03 a déplacé l'abonnement d'une facture sous `parent`. */
+function invoiceSubscriptionId(invoice: InvoiceObject): string | null {
+  const parent = (
+    invoice as unknown as {
+      parent?: { subscription_details?: { subscription?: string | { id: string } | null } | null };
+    }
+  ).parent;
+  return stripeObjectId(parent?.subscription_details?.subscription ?? invoice.subscription);
+}
+
 function invoicePrice(invoice: InvoiceObject): {
   id: string;
   recurring?: { interval?: string | null } | null;
@@ -1815,7 +1895,7 @@ async function findBillingForInvoice(
   invoice: InvoiceObject,
   tx: Prisma.TransactionClient = db,
 ): Promise<{ billing: InvoiceBillingRecord | null; restaurantId: string } | null> {
-  const subscriptionId = stripeObjectId(invoice.subscription);
+  const subscriptionId = invoiceSubscriptionId(invoice);
   const customerId = stripeObjectId(invoice.customer);
   let billing = subscriptionId
     ? ((await tx.restaurantBilling.findUnique({
@@ -1861,14 +1941,24 @@ async function handleInvoiceEvent(
   if (!resolved) return false;
 
   const { billing } = resolved;
+  const subscriptionId = invoiceSubscriptionId(invoice);
+  // Seule une facture de l'abonnement en cours change l'accès : une facture ponctuelle ou d'un
+  // ancien abonnement est acquittée sans effet.
+  if (
+    !subscriptionId ||
+    (billing?.stripeSubscriptionId && billing.stripeSubscriptionId !== subscriptionId)
+  ) {
+    return true;
+  }
   const restaurantId = await billingAnchorId(tx, resolved.restaurantId);
   const order = await compareStripeEvent(restaurantId, event, tx);
   if (order === 'stale') return true;
+  // Résiliation définitive : un règlement tardif ne réactive rien. À la même seconde, l'état lu
+  // chez Stripe fait foi (plus bas).
+  if (order === 'newer' && billing?.subscriptionStatus === 'canceled') return true;
 
   const metadata = (invoice.metadata ?? {}) as Record<string, string>;
   const customerId = stripeObjectId(invoice.customer) ?? billing?.stripeCustomerId ?? null;
-  const subscriptionId =
-    stripeObjectId(invoice.subscription) ?? billing?.stripeSubscriptionId ?? null;
   const priceId = invoicePriceId(invoice) ?? billing?.subscriptionPriceId ?? null;
   const billingInterval =
     invoiceBillingInterval(invoice) ?? storedBillingInterval(billing?.subscriptionBillingInterval);
@@ -1879,13 +1969,16 @@ async function handleInvoiceEvent(
   const siteCount =
     metadataSiteCountOrUndefined(metadata) ?? accountBilling?.entitledSiteCount ?? 1;
   const paid = eventType !== 'invoice.payment_failed';
-  // A trial opens with a zero invoice marked paid: the subscription is still `trialing`.
-  const trialStartInvoice =
-    paid && invoice.billing_reason === 'subscription_create' && invoice.amount_paid === 0;
+  // A trial opens with a zero invoice marked paid, and a plan change during the trial creates
+  // another one: the subscription is still `trialing`.
+  const trialInvoice =
+    paid &&
+    invoice.amount_paid === 0 &&
+    (invoice.billing_reason === 'subscription_create' ||
+      billing?.subscriptionStatus === 'trialing');
   // Same second as the last applied event: the invoice alone cannot tell which state is current,
   // so the subscription status comes from Stripe (see compareStripeEvent).
-  const live =
-    order === 'tie' && subscriptionId ? await retrieveLiveSubscription(subscriptionId) : null;
+  const live = order === 'tie' ? await retrieveLiveSubscription(subscriptionId) : null;
   if (live) {
     await applySubscriptionSnapshot(
       restaurantId,
@@ -1896,7 +1989,7 @@ async function handleInvoiceEvent(
     );
     return true;
   }
-  const status = trialStartInvoice ? 'trialing' : paid ? 'active' : 'past_due';
+  const status = trialInvoice ? 'trialing' : paid ? 'active' : 'past_due';
   const periodEnd = invoicePeriodEnd(invoice) ?? billing?.subscriptionCurrentPeriodEnd ?? null;
   const cancelAtPeriodEnd = billing?.subscriptionCancelAtPeriodEnd ?? false;
 

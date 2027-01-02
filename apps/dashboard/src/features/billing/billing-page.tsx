@@ -46,6 +46,43 @@ const date = (iso: string) =>
   new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 const money = (cents: number, currency = 'eur') =>
   new Intl.NumberFormat('fr-FR', { style: 'currency', currency }).format(cents / 100);
+const SUPPORT = 'hello@suppernote.com';
+
+/** Ce qui est dû maintenant, puis le montant et la date du prochain débit. */
+function paymentSummary(details: BillingDetails) {
+  const current = details.subscription!;
+  const due = details.invoices
+    .filter((invoice) => invoice.status === 'open')
+    .reduce((total, invoice) => total + invoice.total, 0);
+  const overdue = ['past_due', 'unpaid', 'incomplete'].includes(current.status);
+  const today = !overdue
+    ? 'Rien à payer'
+    : due
+      ? `${money(due, current.currency)} à régler`
+      : 'Un paiement à régulariser';
+
+  const billedAgain =
+    !current.cancelAtPeriodEnd && ['trialing', 'active', 'past_due'].includes(current.status);
+  if (!billedAgain) return { today, next: 'Aucun prélèvement à venir', detail: '' };
+  const payment = current.nextPayment;
+  if (!payment)
+    return {
+      today,
+      next: current.currentPeriodEnd
+        ? `Le ${date(current.currentPeriodEnd)}`
+        : 'Échéance indisponible',
+      detail: '',
+    };
+  const when = `le ${date(payment.date)}`;
+  const usual = current.recurringAmount;
+  const detail =
+    current.status === 'trialing' && !details.hasPaymentMethod
+      ? `${when}, si vous ajoutez une carte. Sans carte, l’essai s’arrête et rien n’est débité.`
+      : !current.scheduledChange && usual != null && usual !== payment.amount
+        ? `${when}, puis ${money(usual, current.currency)} par ${current.interval === 'year' ? 'an' : 'mois'}`
+        : when;
+  return { today, next: money(payment.amount, current.currency), detail };
+}
 // Invoice URLs are credentials scoped to the owner's invoice, supplied by Stripe only.
 export function stripeDocumentUrl(value: string | null): string | undefined {
   if (!value) return undefined;
@@ -104,7 +141,7 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
       ? ''
       : result === 'canceled'
         ? 'La souscription n’a pas été finalisée.'
-        : 'Retour de Stripe : les informations ont été actualisées. La confirmation de votre formule peut prendre quelques instants.';
+        : 'Vos informations sont à jour. Un changement de formule peut mettre quelques instants à apparaître.';
   });
   const live = useRef(true);
   const actionPending = useRef(false);
@@ -167,7 +204,7 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
       .catch(() => {
         if (alive) {
           setDetails(null);
-          setDetailsError('Les informations Stripe sont momentanément indisponibles.');
+          setDetailsError('Vos informations de paiement sont momentanément indisponibles.');
         }
       })
       .finally(() => {
@@ -187,6 +224,8 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
   const canceling = current?.cancelAtPeriodEnd ?? status?.cancelAtPeriodEnd;
   const subscribed = Boolean(state && !['canceled', 'incomplete_expired'].includes(state));
   const trial = state === 'trialing' ? status?.trial : undefined;
+  const summary = details?.subscription ? paymentSummary(details) : null;
+  const scheduled = current?.scheduledChange;
 
   async function openPortal(
     intent: 'manage' | 'payment_method' | 'subscription_update' | 'subscription_cancel',
@@ -202,10 +241,11 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
       });
       if (!live.current) return;
       if (!result.url.startsWith('https://billing.stripe.com/'))
-        throw new Error('Le portail Stripe est indisponible.');
+        throw new Error('Adresse de paiement inattendue.');
       window.location.assign(result.url);
     } catch {
-      if (live.current) setActionError('Impossible d’ouvrir Stripe. Réessayez dans un instant.');
+      if (live.current)
+        setActionError('Impossible d’ouvrir la page de paiement. Réessayez dans un instant.');
     } finally {
       actionPending.current = false;
       if (live.current) setBusy(null);
@@ -226,7 +266,7 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
       });
       if (!live.current) return;
       if (!result.url.startsWith('https://checkout.stripe.com/'))
-        throw new Error('La page Stripe est indisponible.');
+        throw new Error('Adresse de paiement inattendue.');
       window.location.assign(result.url);
     } catch (reason) {
       const { code, message } = reason as { code?: string; message?: string };
@@ -255,15 +295,7 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
           Réglages
         </Link>
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
-              Votre espace Suppernote
-            </p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight">Mon abonnement</h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Votre formule, vos échéances et vos factures, au même endroit.
-            </p>
-          </div>
+          <h1 className="text-3xl font-semibold tracking-tight">Mon abonnement</h1>
           <Button variant="outline" onClick={retry} disabled={Boolean(busy)}>
             Actualiser
           </Button>
@@ -301,7 +333,7 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
                     : 'bg-muted text-foreground',
                 )}
               >
-                {state ? (STATUS[state] ?? 'Statut à vérifier') : 'Aucun abonnement Stripe'}
+                {state ? (STATUS[state] ?? 'Statut à vérifier') : 'Aucun abonnement'}
               </span>
             </div>
             <div>
@@ -324,26 +356,36 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
                   </span>
                 </p>
               )}
-              {current?.recurringAmount != null && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Tarif récurrent avant remises, taxes et ajustements. Le montant facturé figure sur
-                  chaque facture.
-                </p>
-              )}
             </div>
-            <dl className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-              <div>
-                <dt className="text-xs text-muted-foreground">
-                  {canceling
-                    ? 'Fin de l’accès'
-                    : state === 'trialing'
-                      ? 'Fin de l’essai'
-                      : 'Fin de période en cours'}
-                </dt>
-                <dd className="mt-1 text-sm font-medium">
-                  {periodEnd ? date(periodEnd) : 'Aucune échéance disponible'}
-                </dd>
-              </div>
+            <dl className="grid gap-4 border-t border-border pt-5 sm:grid-cols-3">
+              {summary ? (
+                <>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Aujourd’hui</dt>
+                    <dd className="mt-1 text-sm font-medium">{summary.today}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Prochain paiement</dt>
+                    <dd className="mt-1 text-sm font-medium">{summary.next}</dd>
+                    {summary.detail && (
+                      <dd className="mt-1 text-xs text-muted-foreground">{summary.detail}</dd>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-muted-foreground">
+                    {canceling
+                      ? 'Fin de l’accès'
+                      : state === 'trialing'
+                        ? 'Fin de l’essai'
+                        : 'Fin de période en cours'}
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium">
+                    {periodEnd ? date(periodEnd) : 'Aucune échéance disponible'}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt className="text-xs text-muted-foreground">Établissements inclus</dt>
                 <dd className="mt-1 text-sm font-medium">{status?.entitledSiteCount ?? 1}</dd>
@@ -355,18 +397,10 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
                 <TrialRecap trial={trial} />
               </>
             )}
-            {state === 'trialing' && (
-              <p className="text-sm text-muted-foreground">
-                {detailsLoading
-                  ? 'Vérification du moyen de paiement…'
-                  : details?.hasPaymentMethod
-                    ? 'Un moyen de paiement est enregistré pour la fin de l’essai.'
-                    : 'Ajoutez un moyen de paiement avant la fin de l’essai pour continuer à utiliser Suppernote.'}
-              </p>
-            )}
             {state === 'past_due' && (
               <p role="alert" className="text-sm text-destructive">
-                Le dernier paiement a échoué. Mettez à jour votre moyen de paiement dans Stripe.
+                Le dernier paiement a échoué. Mettez à jour votre moyen de paiement pour conserver
+                votre accès.
               </p>
             )}
             {status?.suspended && !['active', 'trialing'].includes(state ?? '') && (
@@ -388,8 +422,16 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
             )}
             {canceling && (
               <p className="text-sm text-muted-foreground">
-                Votre résiliation est programmée. Vous pouvez vérifier les conditions et les options
-                disponibles dans Stripe.
+                Votre résiliation est programmée : votre accès reste ouvert
+                {periodEnd ? ` jusqu’au ${date(periodEnd)}` : ' jusqu’à l’échéance'}, sans autre
+                prélèvement.
+              </p>
+            )}
+            {scheduled && (
+              <p className="text-sm text-muted-foreground">
+                Votre formule passera à {scheduled.plan ? LABELS[scheduled.plan] : 'une autre'},{' '}
+                {scheduled.interval === 'year' ? 'payée à l’année' : 'payée au mois'}, le{' '}
+                {date(scheduled.date)}.
               </p>
             )}
             {owner && details?.hasCustomer && (
@@ -440,7 +482,7 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
                 ) : (
                   <p className="text-sm text-muted-foreground">
                     {details?.hasPaymentMethod
-                      ? 'Un moyen de paiement est enregistré dans Stripe.'
+                      ? 'Un moyen de paiement est enregistré.'
                       : 'Aucun moyen de paiement enregistré.'}
                   </p>
                 )}
@@ -459,7 +501,8 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
             )}
             <p className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
               <ShieldCheck size={16} className="shrink-0" />
-              Les données bancaires sont saisies et conservées chez Stripe.
+              Vos données bancaires sont saisies et conservées chez Stripe, notre prestataire de
+              paiement.
             </p>
           </CardContent>
         </Card>
@@ -570,20 +613,19 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
         </section>
       )}
       <section aria-labelledby="plans-title" className="space-y-5">
-        {subscribed && current && !current.canUpdatePlan && (
+        {subscribed && current && !current.canUpdatePlan && !scheduled && (
           <p className="rounded-2xl bg-muted/40 p-4 text-sm text-muted-foreground">
-            La modification de cette formule nécessite l’intervention de l’équipe Suppernote,
-            notamment lorsqu’elle regroupe plusieurs établissements. Vous pouvez toujours consulter
-            son contrat et gérer son paiement dans Stripe.
+            Pour changer de formule ou de nombre d’établissements, écrivez à{' '}
+            <a className="underline" href={`mailto:${SUPPORT}`}>
+              {SUPPORT}
+            </a>
+            .
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 id="plans-title" className="text-xl font-semibold">
-              Une formule pour chaque étape
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">Comparez les offres Suppernote.</p>
-          </div>
+          <h2 id="plans-title" className="text-xl font-semibold">
+            Les formules
+          </h2>
           <div
             role="group"
             aria-label="Cadence de facturation"
@@ -679,39 +721,49 @@ function BillingWorkspace({ owner }: { owner: boolean }) {
                       />
                     </label>
                   )}
-                  {owner && (
+                  {owner && !subscribed && (
                     <Button
                       variant={slug === 'pro' ? 'default' : 'outline'}
                       disabled={Boolean(busy) || detailsLoading || Boolean(detailsError) || !status}
-                      onClick={() =>
-                        void (subscribed
-                          ? openPortal(current?.canUpdatePlan ? 'subscription_update' : 'manage')
-                          : checkout(slug))
-                      }
+                      onClick={() => void checkout(slug)}
                     >
                       {busy === slug ? <Loader2 size={14} className="animate-spin" /> : null}
-                      {subscribed
-                        ? current?.canUpdatePlan
-                          ? 'Comparer dans Stripe'
-                          : 'Gérer dans Stripe'
-                        : `Choisir ${item.label}`}
+                      Choisir {item.label}
                       <ArrowUpRight size={14} />
                     </Button>
                   )}
+                  {owner && subscribed && slug !== plan && slug === 'multi-site' && (
+                    <Button asChild variant="outline">
+                      <a href={`mailto:${SUPPORT}`}>Nous écrire</a>
+                    </Button>
+                  )}
+                  {owner &&
+                    subscribed &&
+                    current?.canUpdatePlan &&
+                    slug !== plan &&
+                    slug !== 'multi-site' && (
+                      <Button
+                        variant="outline"
+                        disabled={Boolean(busy)}
+                        onClick={() => void openPortal('subscription_update')}
+                      >
+                        Passer à {item.label}
+                        <ArrowUpRight size={14} />
+                      </Button>
+                    )}
                 </CardContent>
               </Card>
             );
           })}
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {VAT_MENTION}. Le paiement annuel engage douze mois. Les montants exacts, proratas et
-          conditions sont présentés dans Stripe avant toute confirmation. Pour un abonnement
-          existant, les formules et cadences autorisées dépendent de votre contrat.
+          {VAT_MENTION}. Le paiement annuel engage douze mois. Le montant à payer est affiché avant
+          toute confirmation.
         </p>
       </section>
       {owner && details?.hasCustomer && subscribed && (
         <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6 text-sm text-muted-foreground">
-          <p>Besoin de résilier ? Vérifiez les modalités et la date d’effet avant de confirmer.</p>
+          <p>La résiliation prend effet à la fin de la période en cours.</p>
           <Button
             variant="ghost"
             disabled={Boolean(busy)}

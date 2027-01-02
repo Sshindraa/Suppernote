@@ -15,6 +15,8 @@ export default defineConfig({
     // 153 fichiers jsdom sur une machine partagée : 4 workers gardent la suite verte
     // à charge 40, en 150 s.
     maxWorkers: 4,
+    // Au-dessus de l'attente des écrans (test/setup.ts), pour que son message d'erreur reste lisible.
+    testTimeout: 20_000,
   },
   resolve: {
     alias: {

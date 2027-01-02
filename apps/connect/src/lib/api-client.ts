@@ -32,6 +32,8 @@ async function getApiUrl(): Promise<string> {
 }
 
 export type PublicRestaurantDto = {
+  /** Présent quand le restaurant recueille des abonnés. */
+  newsSignup?: boolean;
   site?: import('@suppernote/shared').ConnectDesign;
   lat?: number;
   lng?: number;

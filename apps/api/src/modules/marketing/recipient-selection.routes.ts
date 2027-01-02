@@ -24,7 +24,7 @@ const TargetSchema = z.object({ date: z.iso.date(), service: z.enum(['midi', 'so
 const Id = z.string().min(1).max(128);
 const GroupSchema = z.enum(Object.keys(INTEREST) as [GroupKey, ...GroupKey[]]);
 const SelectionSchema = z.object({
-  goal: z.enum(['service', 'return', 'occasion', 'group']),
+  goal: z.enum(['service', 'return', 'occasion', 'group', 'subscribers']),
   channel: z.enum(CAMPAIGN_CHANNELS),
   segmentId: Id.optional(),
   target: TargetSchema.optional(),

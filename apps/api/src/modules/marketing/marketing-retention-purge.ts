@@ -115,5 +115,15 @@ export async function purgeMarketingRetention(
     where: { permissionId: null, occurredAt: { lt: proofCutoff } },
   });
 
+  // Un abonné aux nouvelles n'a que son accord : sans lui, son adresse n'a plus de raison d'être.
+  // tenant-scoping: global — purge système des fiches sans numéro ni permission.
+  await db.customer.deleteMany({
+    where: { phone: null, marketingPermissions: { none: {} }, createdAt: { lt: prospectCutoff } },
+  });
+  // Demandes d'inscription et liens « Mes données » périmés : ils contiennent une adresse.
+  await db.identityVerificationOtp.deleteMany({
+    where: { intent: { in: ['news_signup', 'subscriber_data'] }, expiresAt: { lt: now } },
+  });
+
   return { prospectFiles, withdrawnPermissions, orphanEvents: orphans.count };
 }

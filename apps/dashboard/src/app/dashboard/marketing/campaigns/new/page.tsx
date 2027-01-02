@@ -14,6 +14,7 @@ import {
   CalendarDays,
   Check,
   Loader2,
+  Mail,
   PenLine,
   UsersRound,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import { takeCampaignDraft } from '@/features/companion/campaign-draft';
 import { useSiteSelection } from '@/features/sites/site-context';
 import { toast } from 'sonner';
 import { useApi } from '@/lib/api';
+import { useCapabilities } from '@/lib/use-capabilities';
 import { ApiError, featureLockFromError } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { parisToday } from '@/lib/paris-date';
@@ -36,7 +38,7 @@ import { SavedDraft } from './SavedDraft';
 import { ServicePicker } from './ServicePicker';
 import { useServiceCheck } from './useServiceCheck';
 import { MailPreview } from '../../announce/MailPreview';
-import { Selection, SelectionNotices, useSelection } from './Selection';
+import { Selection, SelectionNotices, useSelection, people } from './Selection';
 import { channelChoices } from '../../offered-channels';
 import {
   CHANNEL_LABELS,
@@ -61,6 +63,7 @@ import {
 
 const steps = ['Objectif', 'Clients', 'Message', 'Vérification'];
 const choices = [
+  { id: 'news', icon: Mail, info: 'Fermeture, soirée, nouvelle carte : à vos abonnés.' },
   { id: 'service', icon: CalendarDays, info: 'Proposer les tables disponibles.' },
   { id: 'return', icon: UsersRound, info: 'Retrouver ceux qui ne viennent plus.' },
   { id: 'menu', icon: BookOpen, info: 'Nouvelle carte, soirée, atelier.' },
@@ -94,6 +97,7 @@ export default function NewMarketingCampaignPage() {
 function Composer() {
   const router = useRouter();
   const { get, post, patch, orgId } = useApi();
+  const capabilities = useCapabilities();
   const { activeSite } = useSiteSelection();
   const [step, setStep] = useState(0);
   const [goal, setGoal] = useState<Goal>('service');
@@ -137,7 +141,14 @@ function Composer() {
 
   useEffect(() => {
     if (!orgId) return;
-    const id = new URLSearchParams(window.location.search).get('id');
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id');
+    // Depuis « Abonnés » : le destinataire est choisi, il reste à écrire.
+    if (!id && params.get('pour') === 'abonnes') {
+      setGoal('news');
+      setChannel('EMAIL');
+      setStep(2);
+    }
     if (!id) return;
     let current = true;
     setLoadingCampaign(true);
@@ -247,11 +258,13 @@ function Composer() {
   const selection = useSelection({
     goal: !automatic
       ? 'group'
-      : goal === 'menu'
-        ? 'occasion'
-        : goal === 'return'
-          ? 'return'
-          : 'service',
+      : goal === 'news'
+        ? 'subscribers'
+        : goal === 'menu'
+          ? 'occasion'
+          : goal === 'return'
+            ? 'return'
+            : 'service',
     target,
     segmentId: automatic ? undefined : audience.segment?.id,
     channel,
@@ -314,7 +327,11 @@ function Composer() {
   const subject = draft.subject ?? template.subject;
   const name =
     draft.name ??
-    (manual ? 'Invitation · ' + template.when : fill ? 'Service · ' + template.when : GOALS[goal]);
+    (manual
+      ? 'Invitation · ' + template.when
+      : fill
+        ? 'Service · ' + template.when
+        : (goal === 'news' && subject.slice(0, 100)) || GOALS[goal]);
   const objective = draft.objective ?? GOALS[goal];
   const subjectValue = channel === 'EMAIL' ? serialize(subject) : null;
   const messageError = messageProblem(body, subjectValue, channel);
@@ -344,6 +361,10 @@ function Composer() {
     .filter(Boolean)
     .join(' · ');
   // Sans plan de salle, le serveur retient une invitation qui porte un lien de réservation.
+  // Des nouvelles ne partent qu'aux abonnés, y compris quand on rouvre le brouillon : ni
+  // « clients », ni prénom à insérer (un abonné n'a qu'une adresse).
+  const toSubscribers = campaign ? campaign.objective === GOALS.news : goal === 'news';
+  const stepLabels = steps.map((label, i) => (toSubscribers && i === 1 ? 'Abonnés' : label));
   const movedProblem =
     movedCheck !== NO_FLOOR_PLAN || serialize(body).includes('{{reservationLink}}')
       ? movedCheck
@@ -541,7 +562,7 @@ function Composer() {
         </p>
       )}
       <nav aria-label="Étapes de création" className="grid grid-cols-4 border-b border-border">
-        {steps.map((label, index) => (
+        {stepLabels.map((label, index) => (
           <button
             key={label}
             disabled={saving}
@@ -602,42 +623,46 @@ function Composer() {
             ) : (
               <>
                 <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
-                  {choices.map(({ id, icon: Icon, info }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={goal === id}
-                      onClick={() => {
-                        if (goal !== id) {
-                          setGoal(id);
-                          setManual(false);
-                          setSelectedId('');
-                          setSchedule('');
-                        }
-                      }}
-                      className={cn(
-                        'relative flex items-center gap-3 rounded-xl border p-3 pr-9 text-left transition-all duration-200 sm:flex-col sm:items-start sm:justify-start sm:gap-2 sm:p-4',
-                        goal === id
-                          ? 'border-foreground bg-muted/60'
-                          : 'border-border bg-card hover:border-foreground/50',
-                      )}
-                    >
-                      <Icon className="size-5 shrink-0" />
-                      {goal === id && (
-                        <span className="absolute right-3 top-3 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground">
-                          <Check className="size-3.5" />
+                  {choices
+                    .filter(({ id }) => id !== 'news' || capabilities?.['audience.signup'])
+                    .map(({ id, icon: Icon, info }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={goal === id}
+                        onClick={() => {
+                          if (goal !== id) {
+                            setGoal(id);
+                            setManual(false);
+                            setSelectedId('');
+                            setSchedule('');
+                            if (id === 'news') setChannel('EMAIL');
+                          }
+                        }}
+                        className={cn(
+                          id === 'news' && 'col-span-full',
+                          'relative flex items-center gap-3 rounded-xl border p-3 pr-9 text-left transition-all duration-200 sm:flex-col sm:items-start sm:justify-start sm:gap-2 sm:p-4',
+                          goal === id
+                            ? 'border-foreground bg-muted/60'
+                            : 'border-border bg-card hover:border-foreground/50',
+                        )}
+                      >
+                        <Icon className="size-5 shrink-0" />
+                        {goal === id && (
+                          <span className="absolute right-3 top-3 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground">
+                            <Check className="size-3.5" />
+                          </span>
+                        )}
+                        <span className="block">
+                          <span className="block text-sm font-semibold sm:text-base">
+                            {GOALS[id]}
+                          </span>
+                          <span className="mt-1 hidden text-sm text-muted-foreground sm:block">
+                            {info}
+                          </span>
                         </span>
-                      )}
-                      <span className="block">
-                        <span className="block text-sm font-semibold sm:text-base">
-                          {GOALS[id]}
-                        </span>
-                        <span className="mt-1 hidden text-sm text-muted-foreground sm:block">
-                          {info}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
+                      </button>
+                    ))}
                 </div>
                 {(fill || goal === 'menu') && (
                   <ServicePicker
@@ -655,7 +680,7 @@ function Composer() {
                 {dateProblem && <p role="alert">Choisissez une date à partir d’aujourd’hui.</p>}
               </>
             ))}
-          {step < 3 && channelChoices(channel).length > 1 && (
+          {step < 3 && goal !== 'news' && channelChoices(channel).length > 1 && (
             <div className="space-y-2">
               {step === 0 && <p className="text-sm font-medium">Mode de contact</p>}
               <ChannelPicker
@@ -698,7 +723,7 @@ function Composer() {
                       ? 'Choisir un groupe sans vérifier les places'
                       : 'Choisir un groupe moi-même'
                   }
-                  onChooseGroup={automatic ? () => setManual(true) : undefined}
+                  onChooseGroup={automatic && goal !== 'news' ? () => setManual(true) : undefined}
                 />
               </>
             ))}
@@ -706,6 +731,7 @@ function Composer() {
             <>
               <MessageEditor
                 {...messageProps}
+                toSubscribers={toSubscribers}
                 setBody={(value) => update({ body: value })}
                 setSubject={(value) => update({ subject: value })}
               />
@@ -728,11 +754,13 @@ function Composer() {
                     : selection.ready
                       ? [
                           !automatic && audience.segment && groupName(audience.segment),
-                          `${selection.count} ${selection.count > 1 ? 'clients sélectionnés' : 'client sélectionné'}`,
+                          `${people(selection.count, selection.request.goal)} ${selection.count > 1 ? 'sélectionnés' : 'sélectionné'}`,
                         ]
                           .filter(Boolean)
                           .join(' · ')
-                      : 'Choisir les clients',
+                      : goal === 'news'
+                        ? 'Voir les destinataires'
+                        : 'Choisir les clients',
                   CHANNEL_LABELS[channel],
                 ].map((value, index) => (
                   <div key={index} className="flex items-center justify-between gap-2 py-3 text-sm">
@@ -740,7 +768,7 @@ function Composer() {
                     <Button
                       variant="link"
                       size="sm"
-                      aria-label={'Modifier · ' + steps[index]}
+                      aria-label={'Modifier · ' + stepLabels[index]}
                       onClick={() => go(index)}
                     >
                       Modifier
@@ -927,7 +955,7 @@ function Composer() {
               >
                 {
                   [
-                    fill ? 'Voir les destinataires' : 'Choisir les clients',
+                    fill || goal === 'news' ? 'Voir les destinataires' : 'Choisir les clients',
                     'Rédiger le message',
                     'Vérifier la campagne',
                   ][step]
@@ -965,7 +993,8 @@ function Composer() {
         </section>
         <div className="min-w-0 scroll-mt-24 outline-none" ref={previewRef} tabIndex={-1}>
           {step === 3 && !dirty && mail ? (
-            <MailPreview {...mail} composed />
+            // Des nouvelles partent sans habillage : la note « viennent de votre site » mentirait.
+            <MailPreview {...mail} composed house={!toSubscribers} />
           ) : (
             <MessagePreview {...messageProps} restaurant={activeSite?.name || 'Votre restaurant'} />
           )}

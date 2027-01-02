@@ -135,8 +135,9 @@ export const TIMEZONES: Array<[string, string]> = [
   ['Pacific/Noumea', 'Nouvelle-Calédonie'],
 ];
 
-export type Goal = 'service' | 'return' | 'menu' | 'custom';
+export type Goal = 'news' | 'service' | 'return' | 'menu' | 'custom';
 export const GOALS = {
+  news: 'Donner des nouvelles',
   service: 'Remplir un service',
   return: 'Faire revenir des clients',
   menu: 'Annoncer une occasion',
@@ -223,6 +224,7 @@ export function suggestion(goal: Goal, date: string, meal: Meal, channel: Market
   const mealName = meal === 'midi' ? 'déjeuner' : 'dîner';
   const when = day ? 'le ' + mealName + ' du ' + day : 'ce ' + mealName;
   const [subject, text] = {
+    news: ['', ''],
     service: [
       'Une table pour ' + when + ' ?',
       'Nous serions ravis de vous accueillir pour ' + when + '. Vous serez des nôtres ?',

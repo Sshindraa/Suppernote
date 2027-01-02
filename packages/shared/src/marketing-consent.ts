@@ -103,8 +103,19 @@ export const MARKETING_CONSENT_SOURCE_LABELS: Record<string, string> = {
   DASHBOARD_WITHDRAWAL: 'Retiré par le restaurant',
   UNSUBSCRIBE_LINK: 'Lien de désinscription',
   UNSUBSCRIBE: 'Retrait enregistré',
+  NEWS_SIGNUP: 'Inscription aux nouvelles, confirmée par e-mail',
 };
 
 export function describeMarketingConsentSource(source: string): string {
   return MARKETING_CONSENT_SOURCE_LABELS[source] ?? source;
 }
+
+export const NEWS_SIGNUP_CONSENT_VERSION = 'news-signup-2027-01-01';
+
+/** Le texte lu au moment de s'inscrire et de confirmer : il est conservé comme preuve. */
+export function newsSignupConsentLabel(restaurantName: string): string {
+  return `Recevoir les nouvelles et les offres du restaurant ${restaurantName} par e-mail.`;
+}
+
+/** Ce que le serveur garantit : un e-mail marketing au plus par adresse sur sept jours. */
+export const NEWS_SIGNUP_PROMISE = 'Au plus un e-mail par semaine. Désinscription à tout moment.';

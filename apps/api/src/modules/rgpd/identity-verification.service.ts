@@ -32,6 +32,8 @@ const OTP_MAX_ATTEMPTS = 5;
 const EMAIL_LINK_TTL_MINUTES = 30;
 /** Intent of an email-link proof: the only one it can be used for. */
 export const EMAIL_LINK_INTENT = 'withdraw_marketing';
+/** Link sent to a news subscriber: it opens their subscriptions only, never a phone record. */
+export const SUBSCRIBER_LINK_INTENT = 'subscriber_data';
 
 const RATE_LIMIT_WINDOW_MIN = 15;
 const RATE_LIMIT_MAX_REQUESTS = 5;
@@ -336,6 +338,90 @@ export class IdentityVerificationService {
       'email',
     );
     return { verificationToken, subject: record.subject };
+  }
+
+  // ─── Subscriber link (news signups, no phone) ─────────────
+
+  /**
+   * Sends a link only if this address is subscribed somewhere without a phone number. The answer
+   * is the same either way.
+   */
+  async requestSubscriberLink(input: {
+    email: string;
+    ip?: string;
+    captchaToken?: string;
+  }): Promise<void> {
+    if (this.isCaptchaRequired()) {
+      await this.verifyTurnstileToken('rgpd_' + SUBSCRIBER_LINK_INTENT, input.captchaToken);
+    }
+    const email = normalizeCustomerEmail(input.email);
+    if (!email) return;
+    await this.checkEmailRateLimit(SUBSCRIBER_LINK_INTENT + ':' + email, input.ip);
+    // tenant-scoping: global — the person asks about their own address, in every restaurant.
+    const subscribed = await this.prisma.customer.findFirst({
+      where: { emailNormalized: email, phone: null },
+      select: { id: true },
+    });
+    if (!subscribed) return;
+    const token = crypto.randomBytes(32).toString('base64url');
+    const row = {
+      otpHash: hashOtp(token),
+      channel: 'email',
+      destination: email,
+      expiresAt: new Date(Date.now() + EMAIL_LINK_TTL_MINUTES * 60 * 1000),
+    };
+    await this.prisma.identityVerificationOtp.upsert({
+      where: { subject_intent: { subject: email, intent: SUBSCRIBER_LINK_INTENT } },
+      create: { subject: email, intent: SUBSCRIBER_LINK_INTENT, attempts: 0, ...row },
+      update: { ...row, attempts: 0, consumedAt: null },
+    });
+    // Not awaited: same delay and same answer whether or not the address is known.
+    this.sendSubscriberLink(email, token).catch(() => undefined);
+  }
+
+  /** The verified address behind a subscriber link, usable until it expires or is consumed. */
+  async readSubscriberLink(token: string): Promise<string> {
+    const record = await this.prisma.identityVerificationOtp.findFirst({
+      where: {
+        otpHash: hashOtp(token),
+        intent: SUBSCRIBER_LINK_INTENT,
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { destination: true },
+    });
+    if (!record) throw new IdentityVerificationError('EXPIRED', 'Link already used or expired');
+    return record.destination;
+  }
+
+  private async sendSubscriberLink(email: string, token: string): Promise<void> {
+    const href = `${dataRightsPageUrl()}#a=${token}`;
+    try {
+      await sendEmail({
+        to: email,
+        subject: 'Vos inscriptions aux nouvelles',
+        html: emailLayout({
+          title: 'Vos inscriptions',
+          hero: emailHero({
+            badge: 'Données personnelles',
+            eyebrow: 'Suppernote',
+            title: 'Vos inscriptions',
+          }),
+          body:
+            emailParagraph(
+              'Ce lien ouvre vos inscriptions aux nouvelles des restaurants : les consulter, les télécharger, les arrêter ou les effacer. Il est valable 30 minutes.',
+            ) +
+            emailButton({ label: 'Voir mes inscriptions', href }) +
+            emailParagraph('Vous n’avez rien demandé ? Ignorez cet e-mail.'),
+          footer: { type: 'none' },
+        }),
+      });
+    } catch (err) {
+      logger.error(
+        { err: err instanceof Error ? err.name : 'unknown' },
+        'Failed to send subscriber link',
+      );
+    }
   }
 
   // ─── Verification token (one-shot) ────────────────────────

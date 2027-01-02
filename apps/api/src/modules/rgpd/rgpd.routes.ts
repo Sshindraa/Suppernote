@@ -22,6 +22,12 @@ import { RECORDING_REVIEW, RECORDING_UNAVAILABLE } from '../voice/call-recording
 import { ErasureService, ErasureSubjectNotFoundError } from './erasure.service';
 import { ExportService, ExportSubjectNotFoundError } from './export.service';
 import { withdrawSubjectMarketing } from './marketing-withdrawal.service';
+import {
+  eraseSubscriptions,
+  exportSubscriptions,
+  unsubscribeEverywhere,
+  viewSubscriptions,
+} from './subscriber-data.service';
 import { PRIVACY_POLICY_TEXT, PRIVACY_POLICY_SUMMARY } from './privacy-policy';
 import {
   EMAIL_LINK_INTENT,
@@ -69,6 +75,13 @@ const ConfirmVerificationSchema = z
     { message: 'subject and code required (SMS), or token (email link)' },
   );
 
+const SubscriberLinkSchema = z.strictObject({
+  email: z.string().email().max(254),
+  captchaToken: z.string().max(2048).optional(),
+});
+
+const SubscriberTokenSchema = z.strictObject({ token: z.string().min(20).max(200) });
+
 const EraseSchema = z.object({
   subject: z.string().min(8).max(254),
   reason: z.string().max(500).optional(),
@@ -87,7 +100,8 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
   // never relays them, even for an owner presenting a valid personal token.
   app.addHook('onRequest', async (req, reply) => {
     if (
-      req.routeOptions.url?.startsWith('/api/rgpd/') &&
+      (req.routeOptions.url?.startsWith('/api/rgpd/') ||
+        req.routeOptions.url?.startsWith('/public/subscriber-data/')) &&
       req.method === 'POST' &&
       req.headers['x-suppernote-dashboard']
     ) {
@@ -438,7 +452,61 @@ export async function rgpdRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // ─── 8. Privacy policy (public) ─────────────────────────
+  // ─── 8. News subscribers, proven by their e-mail address ─
+  // Under /public/: nginx refuses unknown /api/rgpd/ paths.
+
+  app.post(
+    '/public/subscriber-data/link',
+    { config: { rateLimit: rgpdRateLimit(RATE_LIMIT_REQUEST_VERIFICATION_MAX) } },
+    async (req, reply) => {
+      const parse = SubscriberLinkSchema.safeParse(req.body);
+      if (!parse.success) return reply.status(400).send({ error: 'Invalid payload' });
+      try {
+        await verificationService.requestSubscriberLink({ ...parse.data, ip: req.ip });
+        return reply.send({ ok: true });
+      } catch (err) {
+        if (err instanceof IdentityVerificationError) return verificationError(reply, err);
+        logger.error(
+          { err: err instanceof Error ? err.name : 'unknown' },
+          'subscriber link failed',
+        );
+        return reply.status(500).send({ error: 'Internal error' });
+      }
+    },
+  );
+
+  const subscriberActions = {
+    view: async (email: string) => ({ subscriptions: await viewSubscriptions(db, email) }),
+    export: (email: string) => exportSubscriptions(db, email),
+    unsubscribe: async (email: string) => ({ files: await unsubscribeEverywhere(db, email) }),
+    erase: async (email: string) => ({ files: await eraseSubscriptions(db, email) }),
+  };
+  for (const [action, run] of Object.entries(subscriberActions)) {
+    app.post(
+      `/public/subscriber-data/${action}`,
+      { config: { rateLimit: rgpdRateLimit(RATE_LIMIT_EXPORT_MAX) } },
+      async (req, reply) => {
+        const parse = SubscriberTokenSchema.safeParse(req.body);
+        if (!parse.success) return reply.status(400).send({ error: 'Invalid payload' });
+        try {
+          const email = await verificationService.readSubscriberLink(parse.data.token);
+          return reply.header('Cache-Control', 'no-store').send(await run(email));
+        } catch (err) {
+          if (err instanceof IdentityVerificationError) {
+            return reply.status(410).send({ code: err.code });
+          }
+          logger.error(
+            { err: err instanceof Error ? err.name : 'unknown', action },
+            'subscriber request failed',
+          );
+          // Replayable: the link stays valid and every step is idempotent.
+          return reply.status(503).send({ code: 'UNAVAILABLE' });
+        }
+      },
+    );
+  }
+
+  // ─── 9. Privacy policy (public) ─────────────────────────
 
   app.get('/api/rgpd/privacy-policy', async (_req, reply) => {
     return reply.send({

@@ -1617,3 +1617,13 @@ body {
     repeating-linear-gradient(45deg, hsl(var(--foreground) / 0.035) 0 1px, transparent 1px 28px),
     repeating-linear-gradient(-45deg, hsl(var(--foreground) / 0.035) 0 1px, transparent 1px 28px);
 }
+
+/* Affiche du QR code des abonnés : à l'impression, elle seule reste. */
+@media print {
+  body:has(> .print-sheet) {
+    background: white;
+  }
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none;
+  }
+}

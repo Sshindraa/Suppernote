@@ -448,6 +448,11 @@ const EnvSchema = z
     MARKETING_PILOT_RESTAURANT_ID: z.string().optional(),
     // Établissements (ids séparés par des virgules) qui voient la nouvelle page Marketing. Vide : aucun.
     MARKETING_STUDIO_RESTAURANT_IDS: z.string().optional(),
+    // Établissements qui recueillent des abonnés (ids séparés par des virgules). Vide : aucun.
+    AUDIENCE_RESTAURANT_IDS: z.string().optional(),
+    // E-mails de confirmation d'inscription par jour, toute la plateforme. Ils partagent le quota
+    // Resend avec les confirmations de réservation.
+    NEWS_SIGNUP_EMAIL_DAILY_BUDGET: z.coerce.number().int().min(0).default(20),
     // Ouverture des envois à tous les établissements. Sans elle ni essai, personne n'envoie.
     MARKETING_SENDS_ALL_RESTAURANTS: z.enum(['true', 'false']).default('false'),
     // Expéditeur dédié aux e-mails marketing (jamais EMAIL_FROM) et budget quotidien global.

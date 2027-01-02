@@ -38,7 +38,7 @@ type Decisions = {
 const NONE: Decisions = { choices: {}, removed: {} };
 
 type Asked = {
-  goal: 'service' | 'return' | 'occasion' | 'group';
+  goal: 'service' | 'return' | 'occasion' | 'group' | 'subscribers';
   target: { date: string; service: Meal } | null;
   segmentId?: string;
   channel: MarketingChannel;
@@ -54,7 +54,9 @@ const INTEREST = {
   INCONNU: 'Aucune information',
 };
 
-const clients = (n: number) => `${n} ${n > 1 ? 'clients' : 'client'}`;
+/** « 3 clients », ou « 3 abonnés » quand l'annonce ne part qu'à eux. */
+export const people = (n: number, goal: Asked['goal']) =>
+  `${n} ${goal === 'subscribers' ? 'abonné' : 'client'}${n > 1 ? 's' : ''}`;
 
 /**
  * Destinataires préparés par Suppernote, et les décisions du gérant. Les décisions vivent à part de
@@ -189,9 +191,11 @@ export function SelectionNotices({ selection }: { selection: State }) {
   const { added, gone, lapsed } = selection;
   const removed = Object.keys(selection.removed).length;
   if (!selection.data || (!added && !gone && !lapsed.length && !removed)) return null;
+  const { goal } = selection.request;
+  const noun = goal === 'subscribers' ? 'abonné' : 'client';
   const changes = [
-    added && `${clients(added)} de plus`,
-    gone && `${clients(gone)} de moins`,
+    added && `${people(added, goal)} de plus`,
+    gone && `${people(gone, goal)} de moins`,
   ].filter(Boolean);
   return (
     <div role="status" className="space-y-1 text-sm text-muted-foreground">
@@ -199,8 +203,10 @@ export function SelectionNotices({ selection }: { selection: State }) {
       {removed > 0 && (
         <p>
           {removed > 1
-            ? `Les ${removed} clients que vous avez retirés restent écartés.`
-            : 'Le client que vous avez retiré reste écarté.'}
+            ? `Les ${removed} ${noun}s que vous avez retirés restent écartés.`
+            : goal === 'subscribers'
+              ? 'L’abonné que vous avez retiré reste écarté.'
+              : 'Le client que vous avez retiré reste écarté.'}
         </p>
       )}
       {lapsed.map((label) => (
@@ -472,15 +478,17 @@ export function Selection({
           {!bare && (
             <p className="text-sm font-medium">
               <span className="mr-1 text-2xl font-semibold">{count}</span>{' '}
-              {count > 1 ? 'clients sélectionnés' : 'client sélectionné'}
+              {people(count, selection.request.goal).replace(/^\d+ /, '')}{' '}
+              {count > 1 ? 'sélectionnés' : 'sélectionné'}
             </p>
           )}
-          {!bare && main && count > 0 && (
+          {!bare && main && count > 0 && selection.request.goal !== 'subscribers' && (
             <p className="text-sm">Groupe principal : {main.label}.</p>
           )}
           {solicited > 0 && (
             <p className="text-sm text-muted-foreground">
-              {clients(solicited)} déjà invités récemment : laissés tranquilles.
+              {people(solicited, selection.request.goal)} déjà invités récemment : laissés
+              tranquilles.
             </p>
           )}
           {booked > 0 && (

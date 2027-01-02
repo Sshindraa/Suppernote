@@ -29,7 +29,7 @@ export const SELECTION_THRESHOLDS = {
 } as const;
 
 /** `group` : le gérant a choisi un groupe, Suppernote ne fait qu'en écarter qui doit l'être. */
-export type SelectionGoal = 'service' | 'return' | 'occasion' | 'group';
+export type SelectionGoal = 'service' | 'return' | 'occasion' | 'group' | 'subscribers';
 export type Interest = 'OBSERVE' | 'POSSIBLE' | 'INCONNU';
 export type GroupKey =
   | 'CRENEAU'
@@ -116,6 +116,7 @@ const GROUP_ORDER: Record<SelectionGoal, GroupKey[]> = {
     'TRES_ANCIENS',
   ],
   group: ['GROUPE_CHOISI'],
+  subscribers: ['ABONNES'],
 };
 
 const RECOMMENDED: Record<SelectionGoal, GroupKey[]> = {
@@ -123,6 +124,7 @@ const RECOMMENDED: Record<SelectionGoal, GroupKey[]> = {
   occasion: ['EVENEMENT', 'INVITATION', 'ACTUELS', 'ABONNES', 'NOUVEAUX'],
   return: ['RYTHME_ROMPU', 'PEU_VENUS'],
   group: ['GROUPE_CHOISI'],
+  subscribers: ['ABONNES'],
 };
 
 /** Ajoutés quand l'historique est trop mince pour préférer quelqu'un. */
@@ -131,6 +133,7 @@ const RECOMMENDED_WITHOUT_HISTORY: Record<SelectionGoal, GroupKey[]> = {
   occasion: ['SANS_HISTORIQUE'],
   return: [],
   group: [],
+  subscribers: [],
 };
 
 export const INTEREST: Record<GroupKey, Interest> = {
@@ -333,6 +336,14 @@ function classify(
     rank,
   });
 
+  if (goal === 'subscribers') {
+    const consent = profile.consentedAt;
+    return as(
+      'ABONNES',
+      consent ? `Inscription à vos nouvelles ${ago(consent, now)}` : 'Inscription à vos nouvelles',
+      consent?.getTime() ?? 0,
+    );
+  }
   if (goal === 'group') {
     return as(
       'GROUPE_CHOISI',
@@ -422,7 +433,23 @@ export function selectRecipients(
   if (knowledge !== 'SUFFISANTE') {
     for (const key of RECOMMENDED_WITHOUT_HISTORY[occasion.goal]) wanted.add(key);
   }
-  const classified = profiles.map((profile) => classify(profile, occasion));
+  const classified = profiles.map((profile) => {
+    const pick = classify(profile, occasion);
+    // Qui s'est inscrit aux nouvelles n'est jamais écarté parce que ses réservations datent ou
+    // tombent sur un autre service.
+    if (!profile.subscribed || wanted.has(pick.group)) return pick;
+    if (!RECOMMENDED[occasion.goal].includes('ABONNES')) return pick;
+    const consent = profile.consentedAt;
+    return {
+      ...pick,
+      habit: undefined,
+      group: 'ABONNES' as GroupKey,
+      fact: consent
+        ? `Inscription à vos nouvelles ${ago(consent, occasion.now)}`
+        : 'Inscription à vos nouvelles',
+      rank: consent?.getTime() ?? 0,
+    };
+  });
   // L'habitude du repas ne départage que les annonces datées dont le plafond laisse du monde
   // dehors : elle change l'ordre dans un groupe, jamais qui est éligible.
   const overCap = classified.filter((pick) => wanted.has(pick.group)).length > maxInvites;

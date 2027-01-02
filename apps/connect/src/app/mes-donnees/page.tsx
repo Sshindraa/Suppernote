@@ -23,7 +23,7 @@ const fraunces = localFont({
 export const metadata: Metadata = {
   title: 'Gérer mes données',
   description:
-    'Ne plus recevoir d’offres des restaurants ou demander l’effacement de vos données de réservation Suppernote.',
+    'Ne plus recevoir d’offres des restaurants, gérer vos inscriptions ou demander l’effacement de vos données Suppernote.',
   robots: { index: false, follow: false },
 };
 
@@ -63,8 +63,8 @@ export default function DataRightsPage() {
             Gérer mes données
           </h1>
           <p className="mt-5 text-base leading-7 text-muted-foreground">
-            Vous avez réservé dans un restaurant qui utilise Suppernote ? Vous pouvez ne plus
-            recevoir ses offres, ou demander l’effacement de vos données personnelles.
+            Vous avez réservé dans un restaurant qui utilise Suppernote, ou vous recevez ses
+            nouvelles ? Vous pouvez arrêter ses offres ou demander l’effacement de vos données.
           </p>
         </div>
         <DataRights siteKey={process.env.TURNSTILE_SITE_KEY?.trim()} />

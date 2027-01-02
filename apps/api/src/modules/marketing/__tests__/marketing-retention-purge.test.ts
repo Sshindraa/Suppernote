@@ -83,6 +83,8 @@ function fakeDb() {
         _max: { createdAt: lastReservation[args.where.customerId] ?? null },
       })),
     },
+    customer: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    identityVerificationOtp: { deleteMany: vi.fn(async () => ({ count: 0 })) },
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(db)),
   };
   return db;
@@ -123,5 +125,18 @@ describe('purgeMarketingRetention', () => {
       where: { permissionId: null, occurredAt: { lt: yearsAgo(5) } },
     });
     expect(result.orphanEvents).toBe(2);
+  });
+
+  it('efface les fiches sans numéro ni accord et les demandes périmées', async () => {
+    const db = fakeDb();
+
+    await purgeMarketingRetention(db as unknown as PrismaClient, NOW);
+
+    expect(db.customer.deleteMany).toHaveBeenCalledWith({
+      where: { phone: null, marketingPermissions: { none: {} }, createdAt: { lt: yearsAgo(3) } },
+    });
+    expect(db.identityVerificationOtp.deleteMany).toHaveBeenCalledWith({
+      where: { intent: { in: ['news_signup', 'subscriber_data'] }, expiresAt: { lt: NOW } },
+    });
   });
 });

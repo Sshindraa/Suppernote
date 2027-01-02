@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, MoreHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApi } from '@/lib/api';
+import { useCapabilities } from '@/lib/use-capabilities';
 import { featureLockFromError, type FeatureLock } from '@/lib/api-error';
 import { getErrorMessage } from '@/types/api';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -164,6 +165,7 @@ function launchable(campaign: Campaign): boolean {
 
 function ClassicMarketing() {
   const { get, post, orgId } = useApi();
+  const capabilities = useCapabilities();
   const [automations, setAutomations] = useState<Automation[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [reports, setReports] = useState<Record<string, CampaignReport>>({});
@@ -396,6 +398,14 @@ function ClassicMarketing() {
           <Card>
             <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
               <p className="text-sm font-medium">Aucune campagne préparée</p>
+              {capabilities?.['audience.signup'] && (
+                <Link
+                  href="/dashboard/audience"
+                  className="text-sm text-muted-foreground underline underline-offset-4 transition-all duration-200 hover:text-foreground"
+                >
+                  Pas encore de destinataires ? Obtenez vos premiers abonnés
+                </Link>
+              )}
             </CardContent>
           </Card>
         ) : (

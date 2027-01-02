@@ -62,7 +62,13 @@ export function MessageEditor({
   channel,
   setBody,
   setSubject,
-}: MessageProps & { setBody: (value: string) => void; setSubject: (value: string) => void }) {
+  toSubscribers,
+}: MessageProps & {
+  setBody: (value: string) => void;
+  setSubject: (value: string) => void;
+  /** Des abonnés : aucun nom à insérer, et un message d'information plutôt qu'une invitation. */
+  toSubscribers?: boolean;
+}) {
   const ref = useRef<HTMLTextAreaElement>(null);
   function insert(label: string) {
     const field = ref.current;
@@ -82,7 +88,11 @@ export function MessageEditor({
           <Input
             className="mt-2"
             value={subject}
-            placeholder="Une invitation à découvrir notre carte"
+            placeholder={
+              toSubscribers
+                ? 'Nous fermons du 3 au 10 août'
+                : 'Une invitation à découvrir notre carte'
+            }
             onChange={(event) => setSubject(readable(event.target.value))}
           />
         </label>
@@ -100,12 +110,12 @@ export function MessageEditor({
           id="message"
           ref={ref}
           value={body}
-          placeholder="Écrivez votre invitation…"
+          placeholder={toSubscribers ? 'Écrivez vos nouvelles…' : 'Écrivez votre invitation…'}
           onChange={(event) => setBody(readable(event.target.value))}
           className="min-h-32 sm:min-h-48 w-full rounded-xl border border-input bg-background p-4 text-base leading-relaxed transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
         />
         <div className="mt-2 flex flex-wrap gap-2">
-          {Object.keys(FIELDS).map((label) => (
+          {(toSubscribers ? ['«Lien de réservation»'] : Object.keys(FIELDS)).map((label) => (
             <Button
               key={label}
               size="sm"

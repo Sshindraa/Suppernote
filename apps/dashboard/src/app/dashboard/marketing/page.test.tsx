@@ -15,6 +15,9 @@ vi.mock('@/features/sites/site-context', () => ({
   useSiteSelection: () => ({ activeSite: { name: 'La Cantine' } }),
 }));
 
+vi.mock('@/lib/use-capabilities', () => ({
+  useCapabilities: () => ({ 'audience.signup': true }),
+}));
 vi.mock('@/lib/api', () => ({
   useApi: () => ({
     orgId: apiMocks.orgId,

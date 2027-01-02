@@ -65,12 +65,14 @@ function ChannelCard({
   progress,
   onOpen,
   awaitingNumber = false,
+  numberAfterPayment = false,
 }: {
   track: ChannelTrack;
   progress: TrackProgress;
   onOpen: (key: OnboardingTaskKey) => void;
   /** Téléphone : le numéro Suppernote n'est pas encore attribué ; consignes et démo restent faisables. */
   awaitingNumber?: boolean;
+  numberAfterPayment?: boolean;
 }) {
   const channel = CHANNELS[track];
   const Icon = channel.icon;
@@ -92,7 +94,11 @@ function ChannelCard({
         >
           {progress.done && <Check size={12} aria-hidden="true" />}
           {awaitingNumber && <Clock size={12} aria-hidden="true" className="shrink-0" />}
-          {awaitingNumber ? 'Numéro Suppernote en cours d’attribution' : statusLabel(progress)}
+          {!awaitingNumber
+            ? statusLabel(progress)
+            : numberAfterPayment
+              ? 'Après le premier paiement'
+              : 'Numéro Suppernote en cours d’attribution'}
         </span>
       </div>
       <div>
@@ -128,6 +134,7 @@ export function OnboardingChannels({
   steps,
   readiness,
   phoneAssigned,
+  numberAfterPayment,
   notice,
   onOpen,
 }: {
@@ -135,6 +142,8 @@ export function OnboardingChannels({
   readiness?: ReservationReadiness;
   /** Le restaurant a-t-il son numéro Suppernote ? Sans lui, l'étape Appels ne peut pas se terminer. */
   phoneAssigned: boolean;
+  /** Le numéro viendra avec le premier paiement : rien n'est en cours côté Suppernote. */
+  numberAfterPayment?: boolean;
   /** Message d'accueil, par exemple la confirmation d'un paiement au retour de Stripe. */
   notice?: string;
   onOpen: (key: OnboardingTaskKey) => void;
@@ -182,6 +191,7 @@ export function OnboardingChannels({
           progress={phone}
           onOpen={onOpen}
           awaitingNumber={awaitingNumber}
+          numberAfterPayment={numberAfterPayment}
         />
         <ChannelCard track="online" progress={online} onOpen={onOpen} />
       </div>
@@ -220,15 +230,19 @@ export function OnboardingChannels({
       </section>
 
       <p role="status" className="text-xs text-muted-foreground">
-        {awaitingNumber
+        {awaitingNumber && numberAfterPayment
           ? isDashboardOpen(steps, false)
-            ? 'Votre numéro Suppernote est en cours d’attribution. Votre espace est déjà ouvert, avec vos réservations en ligne.'
-            : 'Votre numéro Suppernote est en cours d’attribution. Vous n’avez pas à l’attendre pour ouvrir votre espace : terminez le reste.'
-          : remaining === 0
-            ? 'Vos canaux sont prêts.'
-            : remaining === 1
-              ? 'Encore un canal à activer pour ouvrir votre espace.'
-              : 'Activez vos deux canaux, dans l’ordre de votre choix, pour ouvrir votre espace.'}
+            ? 'Votre numéro Suppernote est attribué après votre premier paiement. Votre espace est déjà ouvert, avec vos réservations en ligne.'
+            : 'Votre numéro Suppernote est attribué après votre premier paiement. Terminez le reste pour ouvrir votre espace.'
+          : awaitingNumber
+            ? isDashboardOpen(steps, false)
+              ? 'Votre numéro Suppernote est en cours d’attribution. Votre espace est déjà ouvert, avec vos réservations en ligne.'
+              : 'Votre numéro Suppernote est en cours d’attribution. Vous n’avez pas à l’attendre pour ouvrir votre espace : terminez le reste.'
+            : remaining === 0
+              ? 'Vos canaux sont prêts.'
+              : remaining === 1
+                ? 'Encore un canal à activer pour ouvrir votre espace.'
+                : 'Activez vos deux canaux, dans l’ordre de votre choix, pour ouvrir votre espace.'}
       </p>
       {awaitingNumber && isDashboardOpen(steps, false) && (
         <Button asChild className="self-start rounded-full transition-all duration-200">

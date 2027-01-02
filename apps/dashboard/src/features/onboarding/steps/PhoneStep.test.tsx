@@ -250,6 +250,17 @@ describe('PhoneStep', () => {
     expect(screen.getByRole('button', { name: 'J’ai composé le code' })).toBeDisabled();
   });
 
+  it('annonce le numéro après le premier paiement quand rien n’est encore payé', () => {
+    const restaurant = onboardingMocks.state!.restaurant as Record<string, unknown>;
+    restaurant.phoneAssigned = false;
+    restaurant.numberAfterPayment = true;
+    restaurant.phoneNumber = '+0000000000';
+    render(<PhoneStep onComplete={vi.fn()} />);
+    expect(screen.getByText('Votre numéro vient avec votre abonnement')).toBeInTheDocument();
+    expect(document.body).toHaveTextContent('après votre premier paiement');
+    expect(document.body.textContent).not.toMatch(/doit vous attribuer|en préparation/);
+  });
+
   it('permet de revoir le renvoi sans perdre l’appel en attente de confirmation', async () => {
     apiMocks.post.mockResolvedValue({ ok: true, callControlId: 'pending-call' });
     render(<PhoneStep onComplete={vi.fn()} />);

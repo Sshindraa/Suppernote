@@ -108,11 +108,11 @@ const groups = [
 const questions = [
   [
     'Puis-je conserver mon numéro actuel ?',
-    'Un numéro Suppernote dédié est attribué à votre restaurant. Vous pouvez conserver votre numéro habituel et configurer un renvoi d’appel vers Suppernote avec votre opérateur. Le renvoi et un appel test sont vérifiés avant l’activation. Les éventuels frais de renvoi dépendent de votre opérateur.',
+    'Un numéro Suppernote dédié est attribué à votre restaurant après votre premier paiement. Vous pouvez conserver votre numéro habituel et configurer un renvoi d’appel vers Suppernote avec votre opérateur. Le renvoi et un appel test sont vérifiés avant l’activation. Les éventuels frais de renvoi dépendent de votre opérateur.',
   ],
   [
     'Comment se déroule la mise en service ?',
-    'Vous renseignez votre salle, vos horaires et vos règles de réservation, puis configurez vos canaux téléphone et en ligne. L’attribution du numéro et les tests précèdent l’ouverture de votre espace. Aucun délai automatique de mise en service n’est annoncé.',
+    'Vous renseignez votre salle, vos horaires et vos règles de réservation, puis configurez vos canaux téléphone et en ligne. Le numéro du téléphone est attribué après le premier paiement, puis le renvoi est testé. Aucun délai automatique de mise en service n’est annoncé.',
   ],
   [
     'Quel planning mon équipe utilise-t-elle ?',
@@ -136,7 +136,7 @@ const questions = [
   ],
   [
     'Quand suis-je débité et puis-je résilier ?',
-    `Les ${TRIAL_DAYS} premiers jours sont offerts, sans carte bancaire. Pour continuer ensuite, ajoutez une carte avant la fin de l’essai : sans carte, Léa cesse de répondre au téléphone. Le paiement est effectué par carte via Stripe. En mensuel, vous payez chaque mois et une résiliation prend effet à la fin de la période payée. En annuel, vous payez douze mois à l’avance avec ${ANNUAL_DISCOUNT_PERCENT} % de réduction. La résiliation conserve l’accès jusqu’à l’échéance ; aucun remboursement automatique en cours de période n’est prévu. ${VAT_MENTION} : les prix affichés sont les montants payés.`,
+    `Les ${TRIAL_DAYS} premiers jours sont offerts, sans carte bancaire. Pour continuer ensuite, ajoutez une carte avant la fin de l’essai : sans carte, rien n’est prélevé et votre espace passe en lecture seule. Le paiement est effectué par carte via Stripe. En mensuel, vous payez chaque mois et une résiliation prend effet à la fin de la période payée. En annuel, vous payez douze mois à l’avance avec ${ANNUAL_DISCOUNT_PERCENT} % de réduction. La résiliation conserve l’accès jusqu’à l’échéance ; aucun remboursement automatique en cours de période n’est prévu. ${VAT_MENTION} : les prix affichés sont les montants payés.`,
   ],
   [
     'Combien coûte un groupe de restaurants ?',

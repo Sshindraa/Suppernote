@@ -148,3 +148,24 @@ describe('e-mail de service suspendu', () => {
     expectSharedLayout(email.html, 'abonnement-termine-service-suspendu');
   });
 });
+
+describe('essai sans numéro : aucun e-mail ne promet le téléphone', () => {
+  const base = {
+    restaurantName: 'Le Bistrot',
+    trialEndsAt,
+    recap: silent,
+    dashboardUrl: 'https://suppernote.com',
+    numberAfterPayment: true,
+  };
+
+  it.each([
+    ['rappel', () => buildTrialEndingEmail(base)],
+    ['dernier jour', () => buildTrialLastDayEmail(base)],
+    ['service suspendu', () => buildServiceSuspendedEmail({ ...base, endedFromTrial: true })],
+  ])('%s', (_nom, build) => {
+    const email = build();
+    expect(email.html + email.subject).not.toMatch(/renvoi|renvoy|transfér|décroch|par téléphone/);
+    expect(email.html).toContain('après votre premier paiement');
+    expect(email.html).toContain('lecture seule');
+  });
+});

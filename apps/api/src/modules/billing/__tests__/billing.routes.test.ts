@@ -104,6 +104,7 @@ describe('billing.routes - checkout, portail et statut', () => {
       accountScoped: true,
       suspended: false,
       subscriptionRequired: false,
+      numberAfterPayment: false,
       accessClosed: false,
     });
     expect(JSON.stringify(response.json())).not.toContain('cus_private');
@@ -580,6 +581,32 @@ describe('billing.routes - checkout, portail et statut', () => {
       recap: { calls: 47, reservations: 18, covers: 52, phoneReservations: 15 },
     });
   });
+
+  it.each([
+    ['+000maison', 'trialing', true],
+    ['+33199004217', 'trialing', false],
+  ])(
+    'dit quand le numéro (%s) attend le premier paiement',
+    async (phoneNumber, status, expected) => {
+      vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+        id: 'test-rest-1',
+        plan: 'STARTER',
+        accountId: null,
+        phoneNumber,
+        account: { subscriptionRequired: true, billing: { subscriptionStatus: status } },
+      } as unknown as Awaited<ReturnType<typeof db.restaurant.findUnique>>);
+      vi.mocked(db.restaurantBilling.findUnique).mockResolvedValue(null);
+
+      const app = await getApp();
+      const response = await app.inject({
+        method: 'GET',
+        url: '/billing/status',
+        headers: { authorization: 'Bearer test' },
+      });
+
+      expect(response.json().numberAfterPayment).toBe(expected);
+    },
+  );
 
   describe('POST /billing/trial (« Plus tard » de l’onboarding)', () => {
     type CreateMock = { mock: { calls: unknown[][] } };

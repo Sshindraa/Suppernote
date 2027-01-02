@@ -9,6 +9,8 @@ import { isDashboardOpen } from './types';
 export function NumberPendingNotice() {
   const { state } = useOnboarding();
   if (!state || state.restaurant?.phoneAssigned !== false) return null;
+  // Avant paiement, rien n'est en attente : pas de bandeau à chaque page pendant l'essai.
+  if (state.restaurant.numberAfterPayment) return null;
   if (!isDashboardOpen(state.steps, false)) return null;
 
   return (

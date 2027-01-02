@@ -11,7 +11,13 @@ import type { BillingNotificationJobData } from './billing-notification.worker';
 import type { ActivityRecap } from './billing-notification-emails';
 import { loadActivityRecap } from './billing-activity';
 import { portalConfigurationId } from './portal-settings';
-import { isSubscriptionMissing } from './subscription-access';
+import {
+  awaitsFirstPayment,
+  isSubscriptionMissing,
+  SUBSCRIPTION_ACCESS_SELECT,
+} from './subscription-access';
+import { hasUsablePhone } from '../restaurants/onboarding.service';
+import { assignLinesAfterPayment } from '../provisioning/phone-pool.service';
 import { computeReservationReadiness } from '../restaurants/onboarding.service';
 import { loadFloorStats } from '../restaurants/onboarding-floor.service';
 
@@ -235,6 +241,8 @@ export interface BillingStatus {
   subscriptionRequired: boolean;
   /** Essai obligatoire sans essai ni abonnement en cours : le produit est fermé. */
   accessClosed: boolean;
+  /** Aucun numéro encore : il sera attribué après le premier paiement. */
+  numberAfterPayment: boolean;
   /** Present while the subscription is in its free trial. */
   trial?: BillingTrial;
 }
@@ -272,7 +280,7 @@ export async function getBillingStatus(input: {
 }): Promise<BillingStatus> {
   const restaurant = await db.restaurant.findUnique({
     where: { id: input.restaurantId },
-    select: { plan: true, accountId: true, account: { select: { subscriptionRequired: true } } },
+    select: { plan: true, accountId: true, phoneNumber: true, account: SUBSCRIPTION_ACCESS_SELECT },
   });
   if (!restaurant) throw new BillingRestaurantNotFoundError();
 
@@ -318,6 +326,8 @@ export async function getBillingStatus(input: {
     accountScoped: Boolean(accountId && accountBilling),
     suspended: isSuspendedProjection(projection),
     subscriptionRequired: restaurant.account?.subscriptionRequired === true,
+    numberAfterPayment:
+      !hasUsablePhone(restaurant.phoneNumber) && awaitsFirstPayment(restaurant.account),
     accessClosed: isSubscriptionMissing({
       subscriptionRequired: restaurant.account?.subscriptionRequired,
       billing: projection,
@@ -2163,6 +2173,18 @@ export async function handleBillingWebhook(event: Stripe.Event): Promise<boolean
       );
     }
     await markStripeEventProcessed(event);
+    // Un encaissement réel ouvre le droit au numéro ; l'attribution revérifie l'état du compte.
+    const collected =
+      (event.type === 'invoice.paid' || event.type === 'invoice.payment_succeeded') &&
+      (event.data.object as { amount_paid?: number }).amount_paid;
+    if (collected && restaurantId) {
+      await assignLinesAfterPayment(restaurantId).catch((err) =>
+        logger.error(
+          { restaurantId, err: err instanceof Error ? err.message : String(err) },
+          '[billing] Phone line assignment failed after payment',
+        ),
+      );
+    }
     return handled;
   } catch (error) {
     try {

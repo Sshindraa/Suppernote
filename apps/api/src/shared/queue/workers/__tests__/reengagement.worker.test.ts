@@ -92,9 +92,22 @@ describe('processReengagement', () => {
     });
   });
 
-  it('ne relance pas un restaurant qui attend son numéro Suppernote', async () => {
+  it('sans numéro, relance sur la seule page en ligne', async () => {
     vi.mocked(db.restaurant.findUnique).mockResolvedValue(
       restaurant(ROOM, { phoneNumber: '+000chez-sokar' }),
+    );
+
+    const outcome = await processReengagement({ restaurantId: 'rest-1', type: 'stalled' }, '42');
+
+    expect(outcome).toBe('sent');
+    expect(sendEmail.mock.calls[0][0].html).not.toContain('+000');
+  });
+
+  it('ne relance pas un restaurant qui n’attend plus que son numéro', async () => {
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue(
+      restaurant([...ROOM, 'connect-identity', 'connect-activation'], {
+        phoneNumber: '+000chez-sokar',
+      }),
     );
 
     const outcome = await processReengagement({ restaurantId: 'rest-1', type: 'stalled' }, '42');

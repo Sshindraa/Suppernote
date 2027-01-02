@@ -6,6 +6,7 @@ import {
   consumeLiveDemoTicket,
   issueLiveDemoTicket,
   liveDemoUnavailableReason,
+  refundLiveDemoTry,
   releaseLiveDemoSlot,
 } from '../live-demo';
 
@@ -82,7 +83,7 @@ describe('liveDemoUnavailableReason', () => {
 describe('tickets de démonstration', () => {
   it('un ticket ne sert qu’une fois et reste lié à son restaurant', async () => {
     const redis = fakeRedis();
-    const issued = await issueLiveDemoTicket(redis as never, 'rest-1');
+    const issued = await issueLiveDemoTicket(redis as never, 'rest-1', {});
     if (!issued.ok) throw new Error('ticket attendu');
 
     expect(await consumeLiveDemoTicket(redis as never, issued.ticket)).toBe('rest-1');
@@ -95,21 +96,46 @@ describe('tickets de démonstration', () => {
     expect(await consumeLiveDemoTicket(redis as never, '../../etc/passwd-aaaaaaaaaaaa')).toBeNull();
   });
 
-  it('plafonne les essais par jour et restaurant, sans consommer le quota refusé', async () => {
+  const day = new Date('2027-01-06T10:00:00Z');
+  const take = (redis: ReturnType<typeof fakeRedis>, site: string, owner = {}, now = day) =>
+    issueLiveDemoTicket(redis as never, site, owner, now);
+
+  it('limite à trois essais par jour, quel que soit l’établissement du compte', async () => {
     const redis = fakeRedis();
-    const now = new Date('2026-10-06T10:00:00Z');
-    for (let i = 0; i < LIVE_DEMO_DAILY_LIMIT; i++) {
-      expect((await issueLiveDemoTicket(redis as never, 'rest-1', now)).ok).toBe(true);
+    const owner = { accountId: 'acc-1', userId: 'user-1' };
+    expect(LIVE_DEMO_DAILY_LIMIT).toBe(3);
+    expect(await take(redis, 'rest-1', owner)).toMatchObject({ ok: true, remaining: 2 });
+    expect(await take(redis, 'rest-2', owner)).toMatchObject({ ok: true, remaining: 1 });
+    expect(await take(redis, 'rest-3', owner)).toMatchObject({ ok: true, remaining: 0 });
+    expect(await take(redis, 'rest-4', owner)).toEqual({ ok: false, reason: 'daily_limit' });
+    // Le lendemain repart de zéro.
+    const tomorrow = new Date('2027-01-07T10:00:00Z');
+    expect((await take(redis, 'rest-1', owner, tomorrow)).ok).toBe(true);
+  });
+
+  it('suit aussi la personne : créer d’autres comptes ne rend aucun essai', async () => {
+    const redis = fakeRedis();
+    for (const account of ['acc-1', 'acc-2', 'acc-3']) {
+      expect((await take(redis, account, { accountId: account, userId: 'user-1' })).ok).toBe(true);
     }
-    expect(await issueLiveDemoTicket(redis as never, 'rest-1', now)).toEqual({
-      ok: false,
-      reason: 'daily_limit',
+    expect((await take(redis, 'x', { accountId: 'acc-4', userId: 'user-1' })).ok).toBe(false);
+    // Le refus ne consomme rien : un collègue du quatrième compte garde ses trois essais.
+    expect(await take(redis, 'x', { accountId: 'acc-4', userId: 'user-2' })).toMatchObject({
+      ok: true,
+      remaining: 2,
     });
-    // Un autre restaurant, ou le lendemain, repart de zéro.
-    expect((await issueLiveDemoTicket(redis as never, 'rest-2', now)).ok).toBe(true);
-    expect(
-      (await issueLiveDemoTicket(redis as never, 'rest-1', new Date('2026-10-07T10:00:00Z'))).ok,
-    ).toBe(true);
+  });
+
+  it('rend l’essai d’un appel qui n’a pas démarré, une seule fois', async () => {
+    const redis = fakeRedis();
+    const owner = { accountId: 'acc-1', userId: 'user-1' };
+    const issued = await take(redis, 'rest-1', owner);
+    if (!issued.ok) throw new Error('ticket attendu');
+
+    await refundLiveDemoTry(redis as never, issued.ticket);
+    await refundLiveDemoTry(redis as never, issued.ticket);
+
+    expect(await take(redis, 'rest-1', owner)).toMatchObject({ ok: true, remaining: 2 });
   });
 });
 

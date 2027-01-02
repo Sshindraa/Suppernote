@@ -252,9 +252,10 @@ function RecapTile({
 
 /** What Suppernote did during the trial, in the dashboard's KPI style. */
 export function TrialRecap({ trial }: { trial: BillingTrial }) {
+  const noNumber = useBillingStatus().status?.numberAfterPayment;
   const recap = trial.recap;
   if (!recap) return null;
-  if (recap.calls === 0) {
+  if (!noNumber && recap.calls === 0) {
     return (
       <div className="flex gap-3 rounded-2xl border border-border bg-card p-4 text-sm">
         <PhoneOff size={18} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
@@ -269,8 +270,8 @@ export function TrialRecap({ trial }: { trial: BillingTrial }) {
     );
   }
   return (
-    <div className="grid grid-cols-3 gap-2 sm:gap-3">
-      <RecapTile icon={PhoneCall} label="Appels décrochés" value={recap.calls} />
+    <div className={cn('grid gap-2 sm:gap-3', noNumber ? 'grid-cols-2' : 'grid-cols-3')}>
+      {!noNumber && <RecapTile icon={PhoneCall} label="Appels décrochés" value={recap.calls} />}
       <RecapTile icon={CalendarCheck} label="Réservations" value={recap.reservations} />
       <RecapTile icon={Users} label="Couverts" value={recap.covers} />
     </div>
@@ -301,7 +302,7 @@ export function TrialTimeline({
       icon: CreditCard,
       when: formatDay(end),
       text: closesAccess
-        ? 'Fin de l’essai. Avec une carte enregistrée, votre formule démarre sans interruption. Sans carte, rien n’est prélevé : l’espace passe en lecture seule, les réservations en ligne et par téléphone se ferment. Pensez à désactiver le renvoi de votre ligne.'
+        ? 'Fin de l’essai. Avec une carte enregistrée, votre formule démarre et votre numéro Suppernote vous est attribué. Sans carte, rien n’est prélevé : l’espace passe en lecture seule et les réservations en ligne se ferment.'
         : 'Fin de l’essai. Avec une carte enregistrée, votre formule démarre sans interruption. Sans carte, l’assistant cesse de décrocher : pensez alors à désactiver le renvoi de votre ligne.',
       past: false,
     },
@@ -340,7 +341,9 @@ export function TrialStartTimeline({
     {
       icon: Sparkles,
       when: 'Aujourd’hui',
-      text: 'Votre essai démarre : l’assistant décroche pour vous, sans carte bancaire.',
+      text: closesAccess
+        ? 'Votre essai démarre sans carte bancaire : réservations en ligne et appels d’essai depuis votre navigateur.'
+        : 'Votre essai démarre : l’assistant décroche pour vous, sans carte bancaire.',
     },
     {
       icon: Mail,
@@ -351,7 +354,7 @@ export function TrialStartTimeline({
       icon: CreditCard,
       when: formatDay(end, false),
       text: closesAccess
-        ? 'Votre formule démarre si vous avez ajouté une carte. Sinon, rien n’est prélevé et votre espace passe en lecture seule.'
+        ? 'Avec une carte, votre formule démarre puis votre numéro Suppernote vous est attribué. Sinon, rien n’est prélevé et votre espace passe en lecture seule.'
         : 'Votre formule démarre si vous avez ajouté une carte. Sinon, rien n’est prélevé.',
     },
   ];
@@ -446,6 +449,7 @@ function TrialDialog({
   onOpenChange: (open: boolean) => void;
   canManageBilling: boolean;
 }) {
+  const noNumber = useBillingStatus().status?.numberAfterPayment;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg rounded-3xl p-6 sm:p-8">
@@ -458,7 +462,9 @@ function TrialDialog({
             {trialHeadline(trial.daysLeft)}
           </DialogTitle>
           <DialogDescription>
-            Votre assistant répond à vos clients jusqu’au {formatDay(trial.endsAt)}.
+            {noNumber
+              ? `Votre essai dure jusqu’au ${formatDay(trial.endsAt)}. Le téléphone s’active après votre premier paiement.`
+              : `Votre assistant répond à vos clients jusqu’au ${formatDay(trial.endsAt)}.`}
           </DialogDescription>
         </DialogHeader>
         <TrialPanel trial={trial} canManageBilling={canManageBilling} />
@@ -572,8 +578,9 @@ export function BillingNotice({ canManageBilling }: { canManageBilling: boolean 
           <div>
             <p className="font-semibold text-foreground">{trialHeadline(trial.daysLeft)}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Ajoutez une carte pour que l’assistant continue de répondre après le{' '}
-              {formatDay(trial.endsAt, false)}.
+              {status.numberAfterPayment
+                ? `Ajoutez une carte pour garder votre espace après le ${formatDay(trial.endsAt, false)} et recevoir votre numéro Suppernote.`
+                : `Ajoutez une carte pour que l’assistant continue de répondre après le ${formatDay(trial.endsAt, false)}.`}
             </p>
           </div>
         </div>

@@ -61,9 +61,13 @@ export function resolveReminderAction(
   const onlineOpen = firstOpen(state, ONLINE_STEPS);
   if (!phoneOpen && !onlineOpen) return { kind: 'complete' };
 
-  // Sans numéro Suppernote, le téléphone ne peut pas se terminer : le restaurateur attend l'équipe
-  // Suppernote, pas l'inverse. On ne le relance pas.
-  if (!hasUsablePhone(phoneNumber)) return { kind: 'waiting-number' };
+  // Sans numéro Suppernote (attribué après le premier paiement), le téléphone ne peut pas se
+  // terminer : seule la réservation en ligne se relance.
+  if (!hasUsablePhone(phoneNumber)) {
+    return onlineOpen
+      ? { kind: 'channels', remaining: ['online'], step: onlineOpen }
+      : { kind: 'waiting-number' };
+  }
 
   const remaining: ReminderChannel[] = [];
   if (phoneOpen) remaining.push('phone');

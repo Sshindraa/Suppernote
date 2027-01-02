@@ -165,3 +165,26 @@ describe('TrialStartTimeline', () => {
     expect(screen.getByText('30 octobre')).toBeInTheDocument();
   });
 });
+
+describe('essai sans numéro : le téléphone vient avec le premier paiement', () => {
+  const waiting = () => ({
+    ...trialing(9, 0),
+    subscriptionRequired: true,
+    numberAfterPayment: true,
+  });
+
+  it('le bilan ne promet ni appel ni renvoi', () => {
+    withStatus(waiting(), <TrialChip canManageBilling />);
+    fireEvent.click(screen.getByRole('button', { name: /Plus que 9 jours/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('après votre premier paiement');
+    expect(dialog.textContent).not.toMatch(/renvoi|décroch|Aucun appel|répond à vos clients/);
+    expect(screen.getByText('Couverts')).toBeInTheDocument();
+  });
+
+  it('le calendrier de départ annonce le numéro après le paiement', () => {
+    render(<TrialStartTimeline totalDays={14} closesAccess />);
+    expect(document.body).toHaveTextContent('numéro Suppernote vous est attribué');
+    expect(document.body.textContent).not.toMatch(/décroche pour vous/);
+  });
+});

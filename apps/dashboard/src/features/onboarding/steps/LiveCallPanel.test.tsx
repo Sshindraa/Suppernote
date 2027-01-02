@@ -224,3 +224,17 @@ describe('LiveCallPanel', () => {
     expect(current.dispose).toHaveBeenCalled();
   });
 });
+
+it('annonce la limite d’essais, puis ce qu’il reste aujourd’hui', async () => {
+  mocks.fetch.mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({ wsUrl: 'wss://api.test/voice/demo-stream/t', remainingToday: 2 }),
+  });
+  render(<LiveCallPanel />);
+  expect(document.body).toHaveTextContent('3 appels d’essai de 3 minutes par jour');
+  fireEvent.click(screen.getByRole('button', { name: 'Appeler Suppernote' }));
+  await screen.findByRole('button', { name: /Raccrocher/ });
+  fireEvent.click(screen.getByRole('button', { name: /Raccrocher/ }));
+  expect(document.body).toHaveTextContent('Encore 2 aujourd’hui');
+});

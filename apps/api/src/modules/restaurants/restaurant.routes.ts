@@ -114,11 +114,20 @@ import {
   ClerkMembershipVerificationError,
 } from './clerk-membership.service';
 import { ROLE_METADATA_KEY } from './team.service';
-import { isBookingClosed, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
+import {
+  awaitsFirstPayment,
+  isBookingClosed,
+  SUBSCRIPTION_ACCESS_SELECT,
+} from '../billing/subscription-access';
 
-type RestaurantWithIncludes = Prisma.RestaurantGetPayload<{
-  include: { personality: true; exposureSettings: true; images: true };
-}>;
+const ONBOARDING_INCLUDE = {
+  personality: true,
+  exposureSettings: true,
+  images: true,
+  account: SUBSCRIPTION_ACCESS_SELECT,
+} as const;
+
+type RestaurantWithIncludes = Prisma.RestaurantGetPayload<{ include: typeof ONBOARDING_INCLUDE }>;
 
 const ONBOARDING_EVENT_BY_ACTION: Partial<
   Record<z.infer<typeof UpdateOnboardingSchema>['action'], OnboardingAnalyticsEvent>
@@ -310,6 +319,8 @@ function onboardingPayload(
       googlePlaceId: restaurant.googlePlaceId,
       phoneNumber: restaurant.phoneNumber,
       phoneAssigned: hasUsablePhone(restaurant.phoneNumber),
+      numberAfterPayment:
+        !hasUsablePhone(restaurant.phoneNumber) && awaitsFirstPayment(restaurant.account),
       openingHours: restaurant.openingHours,
       personality: restaurant.personality,
       practicalInfo: normalizePracticalInfo(restaurant.practicalInfo),
@@ -339,11 +350,12 @@ function publicBookingLimits(restaurant: {
   phoneE164: string | null;
   phoneNumber: string;
 }) {
+  const line = hasUsablePhone(restaurant.phoneNumber) ? restaurant.phoneNumber : null;
   return {
     maxPartySize: restaurant.exposureSettings?.maxPartySize ?? DEFAULT_MAX_PARTY_SIZE,
-    contactPhone:
-      restaurant.phoneE164 ??
-      (hasUsablePhone(restaurant.phoneNumber) ? restaurant.phoneNumber : null),
+    contactPhone: restaurant.phoneE164 ?? line,
+    // Champ public historique : jamais le numéro provisoire.
+    phoneNumber: line ?? restaurant.phoneE164 ?? '',
   };
 }
 
@@ -402,7 +414,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
     const restaurantId = req.restaurantId;
     const restaurant = await app.db.restaurant.findUniqueOrThrow({
       where: { id: restaurantId },
-      include: { personality: true, exposureSettings: true, images: true },
+      include: ONBOARDING_INCLUDE,
     });
 
     const floorStats = await loadFloorStats(app.db, restaurantId);
@@ -420,7 +432,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
         onboardingCompletedAt: completedAt,
         onboardingLastSeenAt: new Date(),
       },
-      include: { personality: true, exposureSettings: true, images: true },
+      include: ONBOARDING_INCLUDE,
     });
 
     return reply.send(
@@ -433,7 +445,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
     const body = UpdateOnboardingSchema.parse(req.body ?? {});
     const restaurant = await app.db.restaurant.findUniqueOrThrow({
       where: { id: restaurantId },
-      include: { personality: true, exposureSettings: true, images: true },
+      include: ONBOARDING_INCLUDE,
     });
 
     if (body.action === 'first_call') {
@@ -557,7 +569,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
             : restaurant.testCallValidatedAt,
         onboardingLastSeenAt: now,
       },
-      include: { personality: true, exposureSettings: true, images: true },
+      include: ONBOARDING_INCLUDE,
     });
 
     const updatedState = computeOnboardingState({ ...updated, floorStats });
@@ -640,7 +652,8 @@ export async function restaurantRoutes(app: FastifyInstance) {
       },
     });
     return reply.send({
-      suppernotePhone: restaurant.phoneNumber,
+      // Le numéro provisoire n'est pas un numéro à composer.
+      suppernotePhone: hasUsablePhone(restaurant.phoneNumber) ? restaurant.phoneNumber : null,
       publicPhone: restaurant.phoneE164,
       lineType: isRestaurantLineType(restaurant.lineType) ? restaurant.lineType : null,
       forwardingCancelCode: FORWARDING_CANCEL_CODE,
@@ -683,6 +696,8 @@ export async function restaurantRoutes(app: FastifyInstance) {
   const postRestaurantLineVerify = async (req: FastifyRequest, reply: FastifyReply) => {
     const result = await requestForwardingVerification(req.restaurantId);
     switch (result.status) {
+      case 'no_assigned_line':
+        return reply.status(409).send({ code: 'NO_PHONE_ASSIGNED', ...result });
       case 'missing_public_number':
         return reply.status(409).send({ code: 'PUBLIC_PHONE_REQUIRED', ...result });
       case 'public_phone_is_suppernote_line':
@@ -1617,12 +1632,15 @@ export async function restaurantRoutes(app: FastifyInstance) {
       });
     }
 
-    const issued = await issueLiveDemoTicket(redisCache, restaurantId);
+    const issued = await issueLiveDemoTicket(redisCache, restaurantId, {
+      accountId: req.accountId,
+      userId: req.userId ?? undefined,
+    });
     if (!issued.ok) {
       return reply.status(429).send({
         code: 'LIVE_DEMO_DAILY_LIMIT',
         error:
-          "Vous avez atteint le nombre d'appels d'essai pour aujourd'hui. Réessayez demain ou écoutez l'aperçu pré-enregistré.",
+          'Vous avez utilisé vos 3 appels d’essai du jour. De nouveaux appels seront possibles demain.',
       });
     }
 
@@ -1639,6 +1657,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
       ticket: issued.ticket,
       wsUrl: buildLiveDemoWsUrl(publicUrl, issued.ticket),
       maxDurationSec: LIVE_DEMO_MAX_DURATION_SEC,
+      remainingToday: issued.remaining,
     });
   };
 

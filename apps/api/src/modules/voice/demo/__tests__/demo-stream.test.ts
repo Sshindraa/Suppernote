@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => {
         store.delete(key);
         return value;
       }),
+      decr: vi.fn(async () => 0),
       eval: vi.fn(async (_s: string, _n: number, key: string, owner: string) => {
         if (store.get(key) === owner) store.delete(key);
         return 1;
@@ -257,5 +258,26 @@ describe('handleLiveDemoConnection', () => {
 
     expect(socket.closeCode).toBe(LIVE_DEMO_CLOSE.unavailable);
     expect(mocks.store.has('live-demo:slot:rest-1')).toBe(false);
+  });
+
+  it('rend l’essai du jour quand l’appel n’a pas démarré', async () => {
+    mocks.store.set(`live-demo:quota:${TICKET}`, JSON.stringify(['live-demo:daily:account:a:d']));
+    const socket = connect();
+    await flush();
+    socket.emit('close');
+    await flush();
+
+    expect(mocks.redis.decr).toHaveBeenCalledWith('live-demo:daily:account:a:d');
+  });
+
+  it('garde l’essai compté dès que l’appel a démarré', async () => {
+    mocks.store.set(`live-demo:quota:${TICKET}`, JSON.stringify(['live-demo:daily:account:a:d']));
+    const socket = connect();
+    await flush();
+    socket.receive({ event: 'start' });
+    socket.emit('close');
+    await flush();
+
+    expect(mocks.redis.decr).not.toHaveBeenCalled();
   });
 });

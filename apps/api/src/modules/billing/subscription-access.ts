@@ -57,6 +57,14 @@ export function isSubscriptionMissing(account: AccessAccount, now = new Date()):
 }
 
 /**
+ * Numéro Suppernote : un compte inscrit seul ne l'obtient qu'une fois son abonnement payé, jamais à
+ * l'inscription, pendant l'essai ou avec un paiement en échec. Les autres comptes ne changent pas.
+ */
+export function awaitsFirstPayment(account: AccessAccount): boolean {
+  return account?.subscriptionRequired === true && account.billing?.subscriptionStatus !== 'active';
+}
+
+/**
  * Créneaux et bouton « Réserver » montrés au public : fermés sans abonnement, sauf lien de test
  * signé, pour que le restaurateur essaie son parcours avant de démarrer son essai.
  */

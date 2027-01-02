@@ -107,13 +107,68 @@ function sectionBreak(height: number): string {
   return `<div style="height:${height}px;line-height:${height}px">&nbsp;</div>`;
 }
 
+/**
+ * Compte sans numéro Suppernote (attribué après le premier paiement) : aucun de ces e-mails ne
+ * parle de renvoi ni d'appels.
+ */
+function noNumberEmail(args: {
+  restaurantName: string;
+  dashboardUrl: string;
+  subject: string;
+  title: string;
+  lead: string;
+  cta: { label: string; path: string };
+}): BillingEmail {
+  const base = args.dashboardUrl.replace(/\/+$/, '');
+  const logoUrl = `${base}/apple-touch-icon.png`;
+  return {
+    subject: args.subject,
+    html: emailLayout({
+      title: args.subject,
+      preheader: args.lead,
+      hero: emailHero({
+        logoUrl,
+        badge: 'Abonnement',
+        eyebrow: args.restaurantName,
+        title: args.title,
+        lead: args.lead,
+      }),
+      body: [
+        emailNote({
+          title: 'Sans carte, rien n’est prélevé',
+          text: 'Votre espace passe en lecture seule et les réservations en ligne se ferment. Vos réservations déjà prises, vos réglages, votre salle et votre fichier client sont conservés.',
+        }),
+        sectionBreak(12),
+        emailNote({
+          title: 'Et le téléphone ?',
+          text: 'Votre numéro Suppernote vous est attribué après votre premier paiement. L’assistant peut alors prendre vos appels.',
+        }),
+        emailButton({ label: args.cta.label, href: `${base}${args.cta.path}` }),
+      ].join(''),
+      footer: { type: 'none' },
+      logoUrl,
+    }),
+  };
+}
+
 export function buildTrialEndingEmail(args: {
   restaurantName: string;
   trialEndsAt: Date;
   recap: ActivityRecap;
   dashboardUrl: string;
   now?: Date;
+  numberAfterPayment?: boolean;
 }): BillingEmail {
+  if (args.numberAfterPayment) {
+    const endsOn = formatDate(args.trialEndsAt);
+    return noNumberEmail({
+      ...args,
+      subject: `${args.restaurantName} : votre essai Suppernote se termine ${endsOn}`,
+      title: 'Votre essai touche à sa fin',
+      lead: `Ajoutez une carte pour continuer après le ${endsOn}.`,
+      cta: { label: 'Ajouter ma carte', path: '/dashboard/settings#settings-plan' },
+    });
+  }
   const base = args.dashboardUrl.replace(/\/+$/, '');
   const logoUrl = `${base}/apple-touch-icon.png`;
   const endsOn = formatDate(args.trialEndsAt);
@@ -190,7 +245,17 @@ export function buildTrialLastDayEmail(args: {
   restaurantName: string;
   trialEndsAt: Date;
   dashboardUrl: string;
+  numberAfterPayment?: boolean;
 }): BillingEmail {
+  if (args.numberAfterPayment) {
+    return noNumberEmail({
+      ...args,
+      subject: `${args.restaurantName} : votre essai se termine demain`,
+      title: 'Votre essai se termine demain',
+      lead: `Fin de l’essai : ${formatDate(args.trialEndsAt)}. Ajoutez une carte pour continuer.`,
+      cta: { label: 'Ajouter une carte', path: '/dashboard/settings#settings-plan' },
+    });
+  }
   const base = args.dashboardUrl.replace(/\/+$/, '');
   const logoUrl = `${base}/apple-touch-icon.png`;
   const endsOn = formatDate(args.trialEndsAt);
@@ -246,7 +311,17 @@ export function buildServiceSuspendedEmail(args: {
   endedFromTrial: boolean;
   recap: ActivityRecap;
   dashboardUrl: string;
+  numberAfterPayment?: boolean;
 }): BillingEmail {
+  if (args.numberAfterPayment) {
+    return noNumberEmail({
+      ...args,
+      subject: `${args.restaurantName} : vos réservations en ligne sont fermées`,
+      title: 'Vos réservations en ligne sont fermées',
+      lead: `${args.endedFromTrial ? 'Votre essai gratuit' : 'Votre abonnement Suppernote'} est terminé. Votre espace est en lecture seule.`,
+      cta: { label: 'Choisir ma formule', path: '/pricing' },
+    });
+  }
   const base = args.dashboardUrl.replace(/\/+$/, '');
   const logoUrl = `${base}/apple-touch-icon.png`;
   const recap = recapSentence(args.recap);

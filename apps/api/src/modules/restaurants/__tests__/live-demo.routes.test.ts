@@ -31,7 +31,11 @@ describe('restaurant.routes — POST /restaurant/onboarding/live-demo', () => {
     process.env.PUBLIC_URL = 'https://api.suppernote.com';
     mocks.unavailableReason.mockReturnValue(null);
     mocks.voiceEnabled.mockResolvedValue(true);
-    mocks.issueTicket.mockResolvedValue({ ok: true, ticket: 'ticket-ticket-ticket-1' });
+    mocks.issueTicket.mockResolvedValue({
+      ok: true,
+      ticket: 'ticket-ticket-ticket-1',
+      remaining: 2,
+    });
   });
 
   afterAll(async () => {
@@ -52,8 +56,12 @@ describe('restaurant.routes — POST /restaurant/onboarding/live-demo', () => {
       ticket: 'ticket-ticket-ticket-1',
       wsUrl: 'wss://api.suppernote.com/voice/demo-stream/ticket-ticket-ticket-1',
       maxDurationSec: 180,
+      remainingToday: 2,
     });
-    expect(mocks.issueTicket).toHaveBeenCalledWith(expect.anything(), 'test-rest-1');
+    expect(mocks.issueTicket).toHaveBeenCalledWith(expect.anything(), 'test-rest-1', {
+      accountId: expect.anything(),
+      userId: expect.any(String),
+    });
   });
 
   it('répond 503 sans ticket quand les fournisseurs vocaux ne sont pas configurés', async () => {

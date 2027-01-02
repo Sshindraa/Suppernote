@@ -76,6 +76,7 @@ export function PhoneStep({ onComplete }: StepProps) {
 
   const phoneNumber = state?.restaurant.phoneNumber ?? '';
   const hasAssignedPhone = Boolean(state?.restaurant.phoneAssigned);
+  const numberAfterPayment = Boolean(state?.restaurant.numberAfterPayment);
   const dashboardOpen = Boolean(state && isDashboardOpen(state.steps, false));
   const restaurantPhone = state?.restaurant.phoneE164?.trim() ?? '';
   const persistedTestCallControlId = state?.steps.find((step) => step.key === 'phone')?.state
@@ -394,7 +395,11 @@ export function PhoneStep({ onComplete }: StepProps) {
               <div>
                 <p className="text-xs text-background/60">Suppernote répond</p>
                 <p className="whitespace-nowrap text-sm font-medium tabular-nums">
-                  {hasAssignedPhone ? toNationalDisplay(phoneNumber) : 'Numéro en attente'}
+                  {hasAssignedPhone
+                    ? toNationalDisplay(phoneNumber)
+                    : numberAfterPayment
+                      ? 'Après le premier paiement'
+                      : 'Numéro en attente'}
                 </p>
               </div>
             </div>
@@ -413,10 +418,14 @@ export function PhoneStep({ onComplete }: StepProps) {
                     <Phone size={18} aria-hidden />
                   </span>
                   <h3 className="text-lg font-semibold">
-                    Votre numéro Suppernote est en préparation
+                    {numberAfterPayment
+                      ? 'Votre numéro vient avec votre abonnement'
+                      : 'Votre numéro Suppernote est en préparation'}
                   </h3>
                   <p className="text-sm leading-6 text-muted-foreground">
-                    L’équipe Suppernote doit vous attribuer un numéro pour activer le renvoi.{' '}
+                    {numberAfterPayment
+                      ? 'Il vous est attribué après votre premier paiement ; vous réglerez alors le renvoi ici.'
+                      : 'L’équipe Suppernote doit vous attribuer un numéro pour activer le renvoi.'}{' '}
                     {dashboardOpen
                       ? 'Votre espace est déjà ouvert : vos réservations en ligne y arrivent.'
                       : 'Vous pouvez terminer les autres étapes en attendant.'}
@@ -597,7 +606,9 @@ export function PhoneStep({ onComplete }: StepProps) {
           <div className="flex flex-wrap items-center justify-end gap-3">
             <p id="phone-next-hint" className="max-w-60 text-xs leading-5 text-muted-foreground">
               {!hasAssignedPhone
-                ? 'En attente de votre numéro Suppernote.'
+                ? numberAfterPayment
+                  ? 'Numéro attribué après le premier paiement.'
+                  : 'En attente de votre numéro Suppernote.'
                 : showPhoneForm
                   ? phoneInput.trim()
                     ? 'Validez d’abord le numéro du restaurant.'

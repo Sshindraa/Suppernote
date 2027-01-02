@@ -68,7 +68,12 @@ vi.mock('stripe', () => {
   class Stripe {
     billingPortal = {
       sessions: { create: async () => (up(), { url: 'https://billing.stripe.com/p/test' }) },
+      configurations: {
+        list: async () => (up(), { data: [] }),
+        create: async () => (up(), { id: 'bpc_test' }),
+      },
     };
+    prices = { retrieve: async (id: string) => (up(), { id, product: `prod_${id}` }) };
     customers = {
       create: async (params: { email?: string }, options?: { idempotencyKey?: string }) => {
         up();

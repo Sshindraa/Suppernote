@@ -13,12 +13,13 @@
 3. Le dashboard appelle `POST /billing/checkout-session` avec `plan` (`essential`, `pro`, `multi-site`) et `billing` (`monthly`, `annual`). Pour un compte multi-site, seul `OWNER` peut lancer le Checkout.
 4. L'API crée (ou réutilise) le client Stripe au niveau du compte et renvoie l'URL Checkout hébergée. L'adresse vérifiée du propriétaire Clerk sert d'adresse de facturation ; `managerEmail` reste le repli pour les comptes historiques sans adresse propriétaire vérifiée. Si elle change, le client Stripe est synchronisé et toute session Checkout ouverte avec l'ancienne adresse est expirée. Une clé `Idempotency-Key` client est acceptée ; à défaut, Sokar en génère une au niveau du compte/formule/cadence sur une fenêtre de 24 heures. Les tentatives sont conservées sur le site principal.
 5. `checkout.session.completed` puis `customer.subscription.*` mettent à jour le plan, `RestaurantBilling` et la projection `RestaurantAccountBilling` (`siteCount`).
-6. Le propriétaire peut appeler `POST /billing/portal-session` pour ouvrir le portail Stripe hébergé et gérer la formule, les factures ou la résiliation.
+6. Le propriétaire peut appeler `POST /billing/portal-session` pour ouvrir le portail Stripe hébergé et gérer la formule, les factures ou la résiliation. Les réglages du portail sont tenus par le code (`billing/portal-settings.ts`), pas par le tableau de bord Stripe : essai conservé au changement de formule, quantité non modifiable, baisse de formule ou retour au mensuel à l'échéance, Multi-restaurant absent. La première ouverture crée la configuration chez Stripe ; après un changement de règle, incrémenter `VERSION`.
 7. Le dashboard appelle `GET /billing/status` pour afficher l'état de l'abonnement, la cadence, la prochaine échéance et une éventuelle période de grâce ou résiliation programmée. La réponse ne contient aucun identifiant Stripe.
 8. Les événements Stripe sont inscrits dans `StripeWebhookEvent` avant mutation ; un doublon traité est ignoré, un événement ancien est ignoré et un traitement concurrent provoque un retry Stripe.
 
 Les événements `invoice.payment_failed`, `invoice.paid` et
-`invoice.payment_succeeded` synchronisent aussi le statut d'abonnement. Un
+`invoice.payment_succeeded` synchronisent aussi le statut d'abonnement, seulement pour l'abonnement
+en cours (une facture ponctuelle ou d'un ancien abonnement est acquittée sans effet). Un
 échec passe le compte en `past_due` et conserve ses droits pendant la période
 de grâce configurée dans Stripe ; un paiement ultérieur repasse le compte en
 `active`. Une annulation demandée depuis le portail conserve

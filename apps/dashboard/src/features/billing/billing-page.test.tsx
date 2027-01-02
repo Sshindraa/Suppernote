@@ -55,6 +55,8 @@ beforeEach(() => {
       intervalCount: 1,
       cancelAtPeriodEnd: false,
       currentPeriodEnd: status.currentPeriodEnd,
+      nextPayment: { amount: 19900, date: '2026-11-21T00:00:00Z' },
+      scheduledChange: null,
     },
     paymentMethod: { brand: 'visa', last4: '4242', expMonth: 12, expYear: 2030 },
     invoices: [
@@ -90,6 +92,8 @@ function stubNavigation() {
   });
 }
 
+const row = (label: string) => screen.getByText(label, { selector: 'dt' }).parentElement!;
+
 describe('Mon abonnement', () => {
   it('shows real billing amount, masked card and downloadable invoice inside Suppernote', async () => {
     render(<BillingPage />);
@@ -100,7 +104,8 @@ describe('Mon abonnement', () => {
       'href',
       details.invoices[0].pdfUrl,
     );
-    expect(screen.getByText(/Tarif récurrent avant remises/)).toBeInTheDocument();
+    expect(row('Aujourd’hui')).toHaveTextContent('Rien à payer');
+    expect(row('Prochain paiement')).toHaveTextContent(/199,00\s€.*21 novembre 2026/);
     expect(screen.getByRole('button', { name: 'Annuel · −10 %' })).toBeInTheDocument();
   });
   it('renders the account summary while Stripe is still loading', async () => {
@@ -116,10 +121,58 @@ describe('Mon abonnement', () => {
   it('does not offer an unsupported plan change for a multi-item subscription', async () => {
     details.subscription!.canUpdatePlan = false;
     render(<BillingPage />);
-    await screen.findByRole('heading', { name: 'Mon abonnement' });
+    await screen.findByText('INV-001');
     expect(screen.queryByRole('button', { name: 'Modifier la formule' })).not.toBeInTheDocument();
-    expect(screen.getByText(/modification de cette formule nécessite/)).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /Gérer dans Stripe/ })).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: /Passer à/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'hello@suppernote.com' })).toHaveAttribute(
+      'href',
+      'mailto:hello@suppernote.com',
+    );
+  });
+  it('offers the other plan only, and never a dead end for several establishments', async () => {
+    stubNavigation();
+    render(<BillingPage />);
+    await screen.findByText('INV-001');
+    expect(screen.queryByRole('button', { name: /Passer à Essential/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Passer à Multi/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Nous écrire' })).toHaveAttribute(
+      'href',
+      'mailto:hello@suppernote.com',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Passer à Pro/ }));
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith('billing/portal-session', {
+        intent: 'subscription_update',
+        returnTo: 'billing',
+      }),
+    );
+  });
+  it('says what to pay today after a refused card', async () => {
+    details.subscription!.status = 'past_due';
+    details.invoices[0].status = 'open';
+    render(<BillingPage />);
+    await screen.findByText('INV-001');
+    expect(row('Aujourd’hui')).toHaveTextContent(/199,00\s€ à régler/);
+  });
+  it('announces no further debit once cancellation is scheduled', async () => {
+    details.subscription!.cancelAtPeriodEnd = true;
+    details.subscription!.nextPayment = null;
+    render(<BillingPage />);
+    await screen.findByText('INV-001');
+    expect(row('Prochain paiement')).toHaveTextContent('Aucun prélèvement à venir');
+    expect(screen.getByText(/jusqu’au 21 novembre 2026/)).toBeInTheDocument();
+  });
+  it('shows a plan change already scheduled instead of asking to contact the team', async () => {
+    details.subscription!.canUpdatePlan = false;
+    details.subscription!.scheduledChange = {
+      plan: 'pro',
+      interval: 'year',
+      date: '2026-11-21T00:00:00Z',
+    };
+    render(<BillingPage />);
+    await screen.findByText('INV-001');
+    expect(screen.getByText(/passera à Pro, payée à l’année, le 21 novembre 2026/)).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'hello@suppernote.com' })).not.toBeInTheDocument();
   });
   it('does not request or display private billing for a manager', async () => {
     mocks.role = 'MANAGER';
@@ -137,7 +190,7 @@ describe('Mon abonnement', () => {
     render(<BillingPage />);
     await screen.findByRole('heading', { name: 'Mon abonnement' });
     expect(
-      screen.getAllByText(/informations Stripe sont momentanément indisponibles/),
+      screen.getAllByText(/informations de paiement sont momentanément indisponibles/),
     ).toHaveLength(2);
     expect(screen.queryByText(/Vos factures apparaîtront/)).not.toBeInTheDocument();
     mocks.get.mockImplementation(async (path: string) =>
@@ -177,7 +230,9 @@ describe('Mon abonnement', () => {
     details.invoices = [];
     render(<BillingPage />);
     expect(await screen.findByText('Essai gratuit')).toBeInTheDocument();
-    expect(screen.getByText('4 novembre 2026')).toBeInTheDocument();
+    await screen.findByRole('button', { name: /Ajouter un moyen de paiement/ });
+    expect(row('Aujourd’hui')).toHaveTextContent('Rien à payer');
+    expect(row('Prochain paiement')).toHaveTextContent(/Sans carte.*rien n’est débité/);
     expect(
       screen.getByRole('button', { name: /Ajouter un moyen de paiement/ }),
     ).toBeInTheDocument();
@@ -263,7 +318,9 @@ describe('Mon abonnement', () => {
     mocks.post.mockRejectedValueOnce(new Error('failed'));
     render(<BillingPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Mettre à jour' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Impossible d’ouvrir Stripe');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Impossible d’ouvrir la page de paiement',
+    );
     expect(screen.getByRole('button', { name: 'Mettre à jour' })).toBeEnabled();
   });
 });

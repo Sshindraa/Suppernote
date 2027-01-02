@@ -132,6 +132,55 @@ describe('billing details, account isolation and portal flows', () => {
     subscription.items.data[1].price.recurring.interval = 'year';
     expect((await getBillingDetails(scope)).subscription?.recurringAmount).toBeNull();
   });
+  it('announces the next debit from the Stripe preview, at the end of the period', async () => {
+    read.preview.mockResolvedValueOnce({ amount_due: 25900, currency: 'eur' });
+    const details = await getBillingDetails(scope);
+    expect(details.subscription?.nextPayment).toEqual({
+      amount: 25900,
+      date: new Date(1800000000 * 1000).toISOString(),
+    });
+    expect(read.preview).toHaveBeenCalledWith({
+      customer: 'cus_account',
+      subscription: 'sub_account',
+    });
+  });
+  it.each([
+    ['canceled', false],
+    ['active', true],
+  ])('announces no debit for a %s subscription (cancelling: %s)', async (status, cancelling) => {
+    const subscription = await (read.subscription as unknown as () => Promise<object>)();
+    read.subscription.mockResolvedValueOnce({
+      ...subscription,
+      status,
+      cancel_at_period_end: cancelling,
+    });
+    expect((await getBillingDetails(scope)).subscription?.nextPayment).toBeNull();
+    expect(read.preview).not.toHaveBeenCalled();
+  });
+  it('still shows the page when the preview is unavailable', async () => {
+    read.preview.mockRejectedValueOnce(new Error('stripe down'));
+    expect((await getBillingDetails(scope)).subscription?.nextPayment).toBeNull();
+  });
+  it('reports a plan change scheduled for the end of the period', async () => {
+    process.env.STRIPE_PRICE_ESSENTIAL_MONTHLY = 'price_em';
+    const subscription = await (read.subscription as unknown as () => Promise<object>)();
+    read.subscription.mockResolvedValueOnce({
+      ...subscription,
+      schedule: {
+        phases: [
+          { start_date: 1700000000, items: [{ price: 'price_other' }] },
+          { start_date: 4100000000, items: [{ price: 'price_em' }] },
+        ],
+      },
+    });
+    const details = await getBillingDetails(scope);
+    expect(details.subscription?.scheduledChange).toEqual({
+      plan: 'essential',
+      interval: 'month',
+      date: new Date(4100000000 * 1000).toISOString(),
+    });
+    expect(details.subscription?.canUpdatePlan).toBe(false);
+  });
   it('does not fall back to another site customer when the account row has none', async () => {
     vi.mocked(db.restaurantAccountBilling.findUnique).mockResolvedValue({
       stripeCustomerId: null,

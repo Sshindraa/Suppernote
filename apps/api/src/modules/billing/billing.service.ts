@@ -1028,6 +1028,14 @@ export interface BillingDetails {
     intervalCount: number | null;
     cancelAtPeriodEnd: boolean;
     currentPeriodEnd: string | null;
+    /** Prochain débit annoncé par Stripe (proratas compris) ; null s'il n'y en aura pas. */
+    nextPayment: { amount: number; date: string } | null;
+    /** Changement de formule déjà programmé pour l'échéance. */
+    scheduledChange: {
+      plan: PublicBillingPlan | null;
+      interval: string | null;
+      date: string;
+    } | null;
   } | null;
   paymentMethod: { brand: string; last4: string; expMonth: number; expYear: number } | null;
   invoices: {
@@ -1040,6 +1048,21 @@ export interface BillingDetails {
     hostedUrl: string | null;
   }[];
   hasMoreInvoices: boolean;
+}
+
+/** Première phase à venir d'un changement programmé depuis le portail. */
+function scheduledChange(subscription: Stripe.Subscription) {
+  const schedule = subscription.schedule;
+  if (!schedule || typeof schedule === 'string') return null;
+  const next = schedule.phases.find((phase) => phase.start_date * 1000 > Date.now());
+  const priceId = stripeObjectId(next?.items[0]?.price);
+  if (!next || !priceId) return null;
+  const interval = getBillingIntervalFromPriceId(priceId);
+  return {
+    plan: getPublicPlanFromPriceId(priceId),
+    interval: interval ? (interval === 'annual' ? 'year' : 'month') : null,
+    date: new Date(next.start_date * 1000).toISOString(),
+  };
 }
 
 /** A bounded, read-only Stripe view. Full card/customer objects never leave the API. */
@@ -1061,7 +1084,9 @@ export async function getBillingDetails(input: {
   const [customer, subscription, invoices] = await Promise.all([
     stripe.customers.retrieve(customerId, { expand: ['invoice_settings.default_payment_method'] }),
     subscriptionId
-      ? stripe.subscriptions.retrieve(subscriptionId, { expand: ['default_payment_method'] })
+      ? stripe.subscriptions.retrieve(subscriptionId, {
+          expand: ['default_payment_method', 'schedule'],
+        })
       : null,
     stripe.invoices.list({ customer: customerId, limit: 20 }),
   ]);
@@ -1069,6 +1094,18 @@ export async function getBillingDetails(input: {
   // Do not display invoices or payment details if the stored subscription belongs elsewhere.
   if (subscription && stripeObjectId(subscription.customer) !== customerId)
     throw new BillingCustomerNotFoundError();
+  const periodEnd = subscription ? subscriptionPeriodEnd(subscription) : null;
+  const billedAgain =
+    subscription &&
+    !subscription.cancel_at_period_end &&
+    ['trialing', 'active', 'past_due'].includes(subscription.status);
+  // Un aperçu indisponible ne doit pas masquer la page : le montant récurrent reste affiché.
+  const preview =
+    billedAgain && periodEnd
+      ? await stripe.invoices
+          .createPreview({ customer: customerId, subscription: subscription.id })
+          .catch(() => null)
+      : null;
   const payment =
     subscription?.default_payment_method ?? customer.invoice_settings.default_payment_method;
   const card = payment && typeof payment !== 'string' ? payment.card : null;
@@ -1104,7 +1141,12 @@ export async function getBillingDetails(input: {
           interval: first?.recurring?.interval ?? null,
           intervalCount: first?.recurring?.interval_count ?? null,
           cancelAtPeriodEnd: subscription.cancel_at_period_end,
-          currentPeriodEnd: subscriptionPeriodEnd(subscription)?.toISOString() ?? null,
+          currentPeriodEnd: periodEnd?.toISOString() ?? null,
+          nextPayment:
+            preview && periodEnd
+              ? { amount: preview.amount_due, date: periodEnd.toISOString() }
+              : null,
+          scheduledChange: scheduledChange(subscription),
         }
       : null,
     paymentMethod: card

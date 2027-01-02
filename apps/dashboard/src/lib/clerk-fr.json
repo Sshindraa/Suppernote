@@ -451,5 +451,53 @@
         "wordByItself": "Les mots simples sont faciles à deviner."
       }
     }
+  },
+  "taskChooseOrganization": {
+    "title": "Votre restaurant",
+    "subtitle": "Indiquez le nom de votre restaurant pour continuer",
+    "signOut": {
+      "actionText": "Connecté avec {{identifier}}",
+      "actionLink": "Se déconnecter"
+    },
+    "createOrganization": {
+      "title": "Votre restaurant",
+      "subtitle": "Indiquez le nom de votre restaurant pour continuer",
+      "formButtonSubmit": "Continuer",
+      "formButtonReset": "Annuler",
+      "formFieldLabel__name": "Nom du restaurant",
+      "formFieldLabel__slug": "Identifiant de l’adresse",
+      "formFieldInputPlaceholder__name": "Nom du restaurant",
+      "formFieldInputPlaceholder__slug": "mon-restaurant"
+    },
+    "chooseOrganization": {
+      "title": "Choisissez votre restaurant",
+      "subtitle": "Rejoignez un restaurant existant ou créez le vôtre",
+      "subtitle__createOrganizationDisabled": "Rejoignez un restaurant existant",
+      "suggestionsAcceptedLabel": "En attente d’approbation",
+      "action__suggestionsAccept": "Demander à rejoindre",
+      "action__createOrganization": "Créer un restaurant",
+      "action__invitationAccept": "Rejoindre"
+    },
+    "organizationCreationDisabled": {
+      "title": "Vous devez rejoindre un restaurant",
+      "subtitle": "Demandez une invitation au responsable."
+    },
+    "alerts": {
+      "organizationAlreadyExists": "Un restaurant existe déjà pour {{organizationDomain}} ({{organizationName}})."
+    }
+  },
+  "userProfile": {
+    "profilePage": {
+      "imageFormSubtitle": "Importer",
+      "imageFormDestructiveActionSubtitle": "Supprimer",
+      "fileDropAreaHint": "Image carrée conseillée, 10 Mo maximum."
+    }
+  },
+  "organizationProfile": {
+    "start": {
+      "profileSection": {
+        "uploadAction__title": "Logo"
+      }
+    }
   }
 }

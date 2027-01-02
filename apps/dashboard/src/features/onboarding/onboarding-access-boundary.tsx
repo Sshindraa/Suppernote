@@ -42,6 +42,9 @@ export function OnboardingAccessBoundary({
     ),
   );
 
+  // Payer, résilier ou réactiver ne doit pas dépendre d'une mise en route terminée.
+  const billingPage = pathname === '/dashboard/billing';
+
   // La formule choisie sur la page Tarifs arrive dans l'adresse, que la redirection ci-dessous
   // efface : on la garde pour l'écran « Choisissez votre formule » de l'inscription.
   useEffect(() => {
@@ -52,14 +55,34 @@ export function OnboardingAccessBoundary({
     if (!enforceAccess || loading) return;
     if (complete && pathname === '/onboarding') {
       router.replace('/dashboard');
-    } else if (!open && !testRestaurant && !crmQualification && pathname.startsWith('/dashboard')) {
+    } else if (
+      !open &&
+      !testRestaurant &&
+      !crmQualification &&
+      !billingPage &&
+      pathname.startsWith('/dashboard')
+    ) {
       router.replace('/onboarding');
     }
-  }, [complete, open, testRestaurant, crmQualification, enforceAccess, loading, pathname, router]);
+  }, [
+    complete,
+    open,
+    testRestaurant,
+    crmQualification,
+    billingPage,
+    enforceAccess,
+    loading,
+    pathname,
+    router,
+  ]);
 
   if (!enforceAccess) return <>{children}</>;
 
-  if (!loading && (open || testRestaurant || crmQualification) && pathname !== '/onboarding')
+  if (
+    !loading &&
+    (open || testRestaurant || crmQualification || billingPage) &&
+    pathname !== '/onboarding'
+  )
     return <>{children}</>;
   if (!loading && complete && pathname === '/onboarding') {
     return (

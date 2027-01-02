@@ -10,6 +10,7 @@ import { resolveAccountOwnerEmail } from '../restaurants/account-email.service';
 import type { BillingNotificationJobData } from './billing-notification.worker';
 import type { ActivityRecap } from './billing-notification-emails';
 import { loadActivityRecap } from './billing-activity';
+import { portalConfigurationId } from './portal-settings';
 import { isSubscriptionMissing } from './subscription-access';
 import { computeReservationReadiness } from '../restaurants/onboarding.service';
 import { loadFloorStats } from '../restaurants/onboarding-floor.service';
@@ -1162,8 +1163,15 @@ export async function createBillingPortalSession(input: {
     };
   }
   try {
+    const configuration = await portalConfigurationId(
+      getStripe(),
+      (['essential', 'pro'] as const)
+        .flatMap((plan) => (['monthly', 'annual'] as const).map((b) => resolvePriceId(plan, b)))
+        .filter((id): id is string => Boolean(id)),
+    );
     const session = await getStripe().billingPortal.sessions.create({
       customer: customerId,
+      configuration,
       return_url: returnUrl,
       locale: 'fr',
       ...(flow ? { flow_data: flow } : {}),

@@ -9,6 +9,9 @@ const portal = (
   globalThis as unknown as { __stripeBillingPortalSessionCreate: ReturnType<typeof vi.fn> }
 ).__stripeBillingPortalSessionCreate;
 const scope = { restaurantId: 'test-rest-1', accountId: 'test-account-1' };
+const globals = globalThis as unknown as Record<string, ReturnType<typeof vi.fn>>;
+const listConfigurations = globals.__stripeBillingPortalConfigurationList;
+const createConfiguration = globals.__stripeBillingPortalConfigurationCreate;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -161,6 +164,58 @@ describe('billing details, account isolation and portal flows', () => {
       );
     },
   );
+  function catalogue() {
+    process.env.STRIPE_PRICE_ESSENTIAL_MONTHLY = 'price_em';
+    process.env.STRIPE_PRICE_ESSENTIAL_ANNUAL = 'price_ea';
+    process.env.STRIPE_PRICE_PRO_MONTHLY = 'price_pm';
+    process.env.STRIPE_PRICE_PRO_ANNUAL = 'price_pa';
+  }
+
+  it('opens the portal with Suppernote settings: trial kept, quantity locked, downgrades deferred', async () => {
+    catalogue();
+    await createBillingPortalSession({ ...scope, intent: 'subscription_update' });
+    const settings = createConfiguration.mock.calls[0][0];
+    expect(settings.features.subscription_update).toMatchObject({
+      default_allowed_updates: ['price'],
+      trial_update_behavior: 'continue_trial',
+      proration_behavior: 'create_prorations',
+      schedule_at_period_end: {
+        conditions: [{ type: 'decreasing_item_amount' }, { type: 'shortening_interval' }],
+      },
+    });
+    const products = settings.features.subscription_update.products;
+    expect(products.flatMap((product: { prices: string[] }) => product.prices)).toEqual([
+      'price_em',
+      'price_ea',
+      'price_pm',
+      'price_pa',
+    ]);
+    for (const product of products) {
+      expect(product.adjustable_quantity).toEqual({ enabled: false });
+    }
+    expect(portal).toHaveBeenCalledWith(expect.objectContaining({ configuration: 'bpc_test' }));
+  });
+
+  it('reuses the settings already created for the same prices', async () => {
+    catalogue();
+    await createBillingPortalSession(scope);
+    const { metadata } = createConfiguration.mock.calls[0][0];
+    createConfiguration.mockClear();
+    listConfigurations.mockResolvedValueOnce({ data: [{ id: 'bpc_existing', metadata }] });
+    await createBillingPortalSession(scope);
+    expect(createConfiguration).not.toHaveBeenCalled();
+    expect(portal).toHaveBeenLastCalledWith(
+      expect.objectContaining({ configuration: 'bpc_existing' }),
+    );
+  });
+
+  it('never opens the default portal when the settings cannot be prepared', async () => {
+    catalogue();
+    createConfiguration.mockRejectedValueOnce(new Error('stripe down'));
+    await expect(createBillingPortalSession(scope)).rejects.toThrow();
+    expect(portal).not.toHaveBeenCalled();
+  });
+
   it('uses the full portal when the subscription has its own payment method', async () => {
     read.subscription.mockResolvedValueOnce({ default_payment_method: 'pm_subscription' });
     await createBillingPortalSession({ ...scope, intent: 'payment_method', returnTo: 'billing' });

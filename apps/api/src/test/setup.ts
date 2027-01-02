@@ -699,11 +699,18 @@ const stripeMocks = vi.hoisted(() => ({
   billingPortalSessionCreate: vi
     .fn()
     .mockResolvedValue({ url: 'https://billing.stripe.test/portal' }),
+  billingPortalConfigurationList: vi.fn().mockResolvedValue({ data: [] }),
+  billingPortalConfigurationCreate: vi.fn().mockResolvedValue({ id: 'bpc_test' }),
+  priceRetrieve: vi.fn(async (id: string) => ({ id, product: `prod_of_${id}` })),
 }));
 (globalThis as Record<string, unknown>).__stripeCheckoutSessionCreate =
   stripeMocks.checkoutSessionCreate;
 (globalThis as Record<string, unknown>).__stripeBillingPortalSessionCreate =
   stripeMocks.billingPortalSessionCreate;
+(globalThis as Record<string, unknown>).__stripeBillingPortalConfigurationList =
+  stripeMocks.billingPortalConfigurationList;
+(globalThis as Record<string, unknown>).__stripeBillingPortalConfigurationCreate =
+  stripeMocks.billingPortalConfigurationCreate;
 (globalThis as Record<string, unknown>).__stripeCustomerCreate = stripeMocks.customerCreate;
 (globalThis as Record<string, unknown>).__stripeCustomerUpdate = stripeMocks.customerUpdate;
 (globalThis as Record<string, unknown>).__stripeSubscriptionCreate = stripeMocks.subscriptionCreate;
@@ -744,7 +751,12 @@ vi.mock('stripe', () => {
       sessions: {
         create: stripeMocks.billingPortalSessionCreate,
       },
+      configurations: {
+        list: stripeMocks.billingPortalConfigurationList,
+        create: stripeMocks.billingPortalConfigurationCreate,
+      },
     };
+    prices = { retrieve: stripeMocks.priceRetrieve };
     invoices = { list: stripeMocks.invoiceList };
     paymentIntents = {
       create: vi.fn().mockResolvedValue({ id: 'pi_test', client_secret: 'pi_t_s' }),

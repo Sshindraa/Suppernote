@@ -463,7 +463,9 @@ describe('phone pool service', () => {
         accountId: 'acc-1',
         account: account('active'),
       } as never);
-      vi.mocked(db.restaurant.findMany).mockResolvedValue([{ id: 'rest-1' }] as never);
+      vi.mocked(db.restaurant.findMany).mockResolvedValue([
+        { id: 'rest-1', phoneNumber: '+33999000001' },
+      ] as never);
       vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
         phoneNumber: '+33999000001',
         onboardingTasks: {},
@@ -474,11 +476,38 @@ describe('phone pool service', () => {
 
       expect(db.restaurant.findMany).toHaveBeenCalledWith({
         where: { accountId: 'acc-1', siteStatus: 'ACTIVE' },
-        select: { id: true },
+        select: { id: true, phoneNumber: true },
+        orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
       });
       // Numéro déjà présent : conservé tel quel.
       expect(db.$queryRaw).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['une formule à un établissement', null, ['+000a', '+000b'], 1],
+      ['Multi-restaurant à trois, dont un déjà servi', 3, ['+33999000001', '+000b', '+000c'], 2],
+      ['un établissement déjà servi couvre la formule', 1, ['+000a', '+33999000001'], 0],
+    ])(
+      'n’attribue que ce que la formule couvre : %s',
+      async (_cas, entitled, numbers, assigned) => {
+        vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+          accountId: 'acc-1',
+          account: account('active'),
+        } as never);
+        vi.mocked(db.restaurantAccountBilling.findUnique).mockResolvedValue(
+          (entitled ? { entitledSiteCount: entitled } : null) as never,
+        );
+        vi.mocked(db.restaurant.findMany).mockResolvedValue(
+          numbers.map((phoneNumber, index) => ({ id: `rest-${index}`, phoneNumber })) as never,
+        );
+        // La réservation elle-même est testée plus haut : ici seul compte le nombre de sites servis.
+        vi.mocked(db.$transaction).mockResolvedValue({ line: null, reason: null } as never);
+
+        await assignLinesAfterPayment('rest-0');
+
+        expect(db.$transaction).toHaveBeenCalledTimes(assigned);
+      },
+    );
 
     it('ne distribue rien à un compte existant au moment d’un paiement', async () => {
       vi.mocked(db.restaurant.findUnique).mockResolvedValue({

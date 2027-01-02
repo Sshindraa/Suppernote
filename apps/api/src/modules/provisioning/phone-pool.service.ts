@@ -321,11 +321,23 @@ export async function assignLinesAfterPayment(restaurantId: string): Promise<voi
   // Les comptes ouverts avant l'inscription autonome gardent leur attribution actuelle.
   if (!anchor?.accountId || !anchor.account?.subscriptionRequired) return;
 
-  const sites = await db.restaurant.findMany({
-    where: { accountId: anchor.accountId, siteStatus: 'ACTIVE' },
-    select: { id: true },
-  });
-  for (const site of sites) {
+  const [billing, sites] = await Promise.all([
+    db.restaurantAccountBilling.findUnique({
+      where: { accountId: anchor.accountId },
+      select: { entitledSiteCount: true },
+    }),
+    db.restaurant.findMany({
+      where: { accountId: anchor.accountId, siteStatus: 'ACTIVE' },
+      select: { id: true, phoneNumber: true },
+      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+    }),
+  ]);
+  // Après un retour à une formule plus petite, les établissements restent : on ne dépasse pas ses droits.
+  const covered =
+    (billing?.entitledSiteCount ?? 1) -
+    sites.filter((site) => hasUsablePhone(site.phoneNumber)).length;
+  const unserved = sites.filter((site) => !hasUsablePhone(site.phoneNumber));
+  for (const site of unserved.slice(0, Math.max(covered, 0))) {
     const reservation = await db.$transaction((tx: ReservationTransaction) =>
       reserveLine(tx, site.id),
     );

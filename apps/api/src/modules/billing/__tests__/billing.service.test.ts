@@ -455,6 +455,109 @@ describe('billing.service - Stripe subscription webhooks', () => {
   });
 });
 
+describe('billing.service - événements d’un autre abonnement ou hors séquence', () => {
+  function stored(overrides: Record<string, unknown>) {
+    vi.mocked(db.restaurantBilling.upsert).mockClear();
+    vi.mocked(db.stripeWebhookEvent.findUnique).mockResolvedValue(null);
+    vi.mocked(db.restaurantBilling.findUnique).mockImplementation((({ where }: never) => {
+      const row = {
+        restaurantId: 'test-rest-1',
+        stripeCustomerId: 'cus_test',
+        stripeSubscriptionId: 'sub_new',
+        subscriptionStatus: 'trialing',
+        lastStripeEventCreated: 100,
+        lastStripeEventId: 'evt_previous',
+        ...overrides,
+      };
+      const filter = where as { stripeSubscriptionId?: string };
+      return Promise.resolve(
+        filter.stripeSubscriptionId && filter.stripeSubscriptionId !== row.stripeSubscriptionId
+          ? null
+          : row,
+      );
+    }) as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({ accountId: null } as never);
+  }
+
+  // Forme réelle depuis l'API Stripe 2025-03 : l'abonnement n'est plus à la racine de la facture.
+  function invoiceEvent(type: string, subscription: string | null, extra = {}) {
+    return {
+      type,
+      id: `evt_${type}_${subscription}`,
+      created: 900,
+      data: {
+        object: {
+          customer: 'cus_test',
+          parent: subscription
+            ? { type: 'subscription_details', subscription_details: { subscription } }
+            : null,
+          billing_reason: 'subscription_cycle',
+          amount_paid: 19900,
+          metadata: {},
+          lines: { data: [] },
+          ...extra,
+        },
+      },
+    } as never;
+  }
+
+  it('ignore l’échec de paiement d’un ancien abonnement', async () => {
+    stored({});
+    await expect(
+      handleBillingWebhook(invoiceEvent('invoice.payment_failed', 'sub_old')),
+    ).resolves.toBe(true);
+    expect(db.restaurantBilling.upsert).not.toHaveBeenCalled();
+  });
+
+  it('ignore une facture ponctuelle sans abonnement', async () => {
+    stored({ subscriptionStatus: 'canceled' });
+    await handleBillingWebhook(invoiceEvent('invoice.paid', null));
+    expect(db.restaurantBilling.upsert).not.toHaveBeenCalled();
+  });
+
+  it('ne réactive pas un abonnement résilié avec une facture réglée en retard', async () => {
+    stored({ subscriptionStatus: 'canceled' });
+    await handleBillingWebhook(invoiceEvent('invoice.paid', 'sub_new'));
+    expect(db.restaurantBilling.upsert).not.toHaveBeenCalled();
+  });
+
+  it('reste en essai après une facture à 0 € créée par un changement de formule', async () => {
+    stored({});
+    await handleBillingWebhook(
+      invoiceEvent('invoice.paid', 'sub_new', {
+        billing_reason: 'subscription_update',
+        amount_paid: 0,
+      }),
+    );
+    expect(db.restaurantBilling.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({ subscriptionStatus: 'trialing' }),
+      }),
+    );
+  });
+
+  it('ne remplace pas l’abonnement en cours par la fin d’un ancien abonnement', async () => {
+    stored({ subscriptionStatus: 'active' });
+    await expect(
+      handleBillingWebhook({
+        type: 'customer.subscription.deleted',
+        id: 'evt_old_deleted',
+        created: 900,
+        data: {
+          object: {
+            id: 'sub_old',
+            customer: 'cus_test',
+            status: 'canceled',
+            metadata: { restaurantId: 'test-rest-1' },
+            items: { data: [] },
+          },
+        },
+      } as never),
+    ).resolves.toBe(true);
+    expect(db.restaurantBilling.upsert).not.toHaveBeenCalled();
+  });
+});
+
 describe('billing.service - e-mails de fin d’essai et de coupure', () => {
   const trialStart = 1_792_000_000;
   const trialEnd = trialStart + 14 * 24 * 60 * 60;

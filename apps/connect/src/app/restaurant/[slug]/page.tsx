@@ -653,6 +653,7 @@ export default async function RestaurantPage({
           <span>
             Réservations par <b>Suppernote</b>
           </span>
+          <a href={'/restaurant/' + restaurant.slug + '/nouvelles'}>Recevoir les nouvelles</a>
           <a href="/privacy">Confidentialité</a>
           <a href="#main-content" aria-label="Haut de page">
             <ArrowUp />

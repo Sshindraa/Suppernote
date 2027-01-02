@@ -7,6 +7,7 @@ import {
   Gift,
   Receipt,
   HeartHandshake,
+  Mail,
   Megaphone,
   PhoneCall,
   Radio,
@@ -36,6 +37,7 @@ export type NavKey =
   | 'reactivation'
   | 'caisse'
   | 'marketing'
+  | 'audience'
   | 'reputation'
   | 'experiences'
   | 'events'
@@ -134,6 +136,8 @@ export const navSections: NavSection[] = [
     icon: Megaphone,
     entries: [
       { href: '/dashboard/marketing', key: 'marketing', icon: Megaphone },
+      // Tous les forfaits : constituer son audience commence le premier jour.
+      { href: '/dashboard/audience', key: 'audience', icon: Mail },
       { href: '/dashboard/reputation', key: 'reputation', icon: Star },
     ],
   },

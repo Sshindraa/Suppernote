@@ -12,7 +12,13 @@ import {
   confirmErasureCode,
   confirmOppositionLink,
   eraseData,
+  eraseSubscriptions,
+  exportSubscriptions,
   requestErasureCode,
+  requestSubscriberLink,
+  unsubscribeSubscriptions,
+  viewSubscriptions,
+  type Subscription,
   requestOppositionLink,
   RgpdApiError,
   withdrawMarketing,
@@ -440,21 +446,236 @@ function Erasure({ siteKey }: { siteKey?: string }) {
   );
 }
 
+/** Inscriptions aux nouvelles : une adresse e-mail suffit, aucun numéro n'est demandé. */
+function SubscriptionsRequest({ siteKey }: { siteKey?: string }) {
+  const [email, setEmail] = useState('');
+  const [step, setStep] = useState<'form' | 'sending' | 'sent'>('form');
+  const [error, setError] = useState('');
+  const challenge = useChallenge(siteKey, 'rgpd_subscriber_data');
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (challenge.pending || step === 'sending') return;
+    setError('');
+    setStep('sending');
+    try {
+      await requestSubscriberLink(email.trim(), challenge.token);
+      setStep('sent');
+    } catch (err) {
+      setError(errorMessage(err));
+      setStep('form');
+    } finally {
+      challenge.reset();
+    }
+  }
+
+  return (
+    <section className="rounded-3xl border border-border bg-muted p-6 sm:p-8 md:col-span-2">
+      <h2 className="font-brand text-2xl font-medium tracking-tight">Mes inscriptions</h2>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Vous recevez les nouvelles d’un restaurant ? Un lien envoyé à votre adresse permet de les
+        consulter, les télécharger, les arrêter ou les effacer.
+      </p>
+      {step === 'sent' ? (
+        <div className="mt-4">
+          <Done>
+            Si des inscriptions existent pour cette adresse, un lien vient de vous être envoyé. Il
+            est valable 30 minutes.
+          </Done>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="mt-4 max-w-md space-y-3">
+          <label className="block text-sm">
+            Adresse e-mail inscrite
+            <input
+              className={INPUT}
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          {error && <Alert>{error}</Alert>}
+          {challenge.field}
+          <button
+            type="submit"
+            className={PRIMARY}
+            disabled={step === 'sending' || challenge.pending}
+          >
+            {step === 'sending' ? 'Envoi…' : 'Voir mes inscriptions'}
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function SubscriptionsFromLink({ token, onRestart }: { token: string; onRestart: () => void }) {
+  const [list, setList] = useState<Subscription[]>();
+  const [state, setState] = useState<'idle' | 'confirm' | 'busy' | 'stopped' | 'erased'>('idle');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    viewSubscriptions(token)
+      .then((result) => !cancelled && setList(result.subscriptions))
+      .catch((err: unknown) => !cancelled && setError(errorMessage(err)));
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  async function run(action: () => Promise<void>) {
+    setState('busy');
+    setError('');
+    try {
+      await action();
+    } catch (err) {
+      setError(errorMessage(err));
+      setState('idle');
+    }
+  }
+
+  const download = () =>
+    run(async () => {
+      const data = await exportSubscriptions(token);
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'mes-inscriptions.json';
+      link.click();
+      URL.revokeObjectURL(url);
+      setState('idle');
+    });
+  const stop = () =>
+    run(async () => {
+      await unsubscribeSubscriptions(token);
+      setList((current) => current?.map((item) => ({ ...item, subscribed: false })));
+      setState('stopped');
+    });
+  const erase = () =>
+    run(async () => {
+      await eraseSubscriptions(token);
+      setState('erased');
+    });
+  const secondary =
+    'rounded-full border border-border px-5 py-2.5 text-sm font-semibold transition-all duration-200 hover:border-foreground/40 disabled:opacity-50';
+
+  return (
+    <section className="rounded-3xl border border-border bg-muted p-6 sm:p-8">
+      <h2 className="font-brand text-2xl font-medium tracking-tight">Mes inscriptions</h2>
+      {!list && !error && (
+        <p role="status" className="mt-3 text-sm text-muted-foreground">
+          Vérification du lien…
+        </p>
+      )}
+      {error && <Alert>{error}</Alert>}
+      {state === 'erased' ? (
+        <div className="mt-4">
+          <Done>Vos inscriptions sont effacées : vous ne recevrez plus ces nouvelles.</Done>
+        </div>
+      ) : (
+        list && (
+          <>
+            <ul className="mt-4 divide-y divide-border text-sm">
+              {list.map((item, index) => (
+                <li key={index} className="flex justify-between gap-4 py-3">
+                  <span className="[overflow-wrap:anywhere]">{item.restaurant}</span>
+                  <span className="shrink-0 text-muted-foreground">
+                    {item.subscribed ? 'Abonnement actif' : 'Arrêté'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {state === 'stopped' && (
+              <Done>C’est fait : plus aucune nouvelle ne vous sera envoyée.</Done>
+            )}
+            <div className="mt-4 flex flex-wrap gap-3">
+              {list.some((item) => item.subscribed) && (
+                <button
+                  type="button"
+                  className={PRIMARY}
+                  disabled={state === 'busy'}
+                  onClick={stop}
+                >
+                  Arrêter les e-mails
+                </button>
+              )}
+              <button
+                type="button"
+                className={secondary}
+                disabled={state === 'busy'}
+                onClick={download}
+              >
+                Télécharger
+              </button>
+              {state === 'confirm' ? (
+                <button type="button" className={DANGER} onClick={erase}>
+                  Effacer définitivement
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={secondary}
+                  disabled={state === 'busy'}
+                  onClick={() => setState('confirm')}
+                >
+                  Effacer
+                </button>
+              )}
+            </div>
+            <p className="mt-4 text-sm text-muted-foreground">
+              Vos réservations ne sont pas concernées : elles se gèrent avec votre numéro.
+            </p>
+          </>
+        )
+      )}
+      <button
+        type="button"
+        onClick={onRestart}
+        className="mt-4 text-sm underline transition-all duration-200 hover:opacity-70"
+      >
+        Toutes les demandes
+      </button>
+    </section>
+  );
+}
+
 export function DataRights({ siteKey }: { siteKey?: string }) {
   const [script, setScript] = useState<'waiting' | 'loading' | 'ready' | 'error'>('waiting');
   const [linkToken, setLinkToken] = useState<string | null>(null);
+  const [subscriberToken, setSubscriberToken] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = new URLSearchParams(window.location.hash.slice(1)).get('t');
-    if (!token) {
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const token = hash.get('t');
+    const subscriber = hash.get('a');
+    if (subscriber) setSubscriberToken(subscriber);
+    else if (token) setLinkToken(token);
+    else {
       if (siteKey) setScript('loading');
       return;
     }
-    setLinkToken(token);
     // Le lien est à usage unique : on le retire de l'adresse et de l'historique.
     window.history.replaceState(null, '', window.location.pathname);
   }, [siteKey]);
 
+  if (subscriberToken) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <SubscriptionsFromLink
+          token={subscriberToken}
+          onRestart={() => {
+            setSubscriberToken(null);
+            setScript('loading');
+          }}
+        />
+      </div>
+    );
+  }
   if (linkToken) {
     return (
       <div className="mx-auto max-w-xl">
@@ -481,6 +702,7 @@ export function DataRights({ siteKey }: { siteKey?: string }) {
         <>
           <OppositionRequest siteKey={siteKey} />
           <Erasure siteKey={siteKey} />
+          <SubscriptionsRequest siteKey={siteKey} />
         </>
       ) : script === 'error' ? (
         <Alert>Vérification indisponible. Contactez {PRIVACY_DOCUMENT.contact}.</Alert>

@@ -68,6 +68,22 @@ describe('sélection des destinataires', () => {
     });
   });
 
+  describe('inscrits aux nouvelles', () => {
+    it('ne les écarte ni pour des visites anciennes ni pour un autre service', () => {
+      const old = client({ visitDates: [daysAgo(1500)], subscribed: true });
+      const otherSlot = client({ visitDates: [daysAgo(6, 12)], subscribed: true });
+      for (const subscriber of [old, otherSlot]) {
+        expect(pickOf(subscriber, jeudiSoir)).toMatchObject({
+          group: 'ABONNES',
+          recommended: true,
+        });
+        expect(pickOf(subscriber, { goal: 'occasion', now })).toMatchObject({ recommended: true });
+      }
+      // Une relance « retour » vise les habitudes rompues, pas l'inscription.
+      expect(pickOf(old, { goal: 'return', now }).recommended).toBe(false);
+    });
+  });
+
   describe('peu de données', () => {
     it('propose toute la base importée le premier jour, sans prétendre la connaître', () => {
       const imported = Array.from({ length: 50 }, () => client());

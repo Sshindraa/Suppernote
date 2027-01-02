@@ -666,7 +666,7 @@ function Composer({
     : count && !selection.data.advice.blocking
       ? [
           groups?.map((group) => group.label).join(', '),
-          solicited ? `${solicited} déjà invités récemment` : '',
+          solicited ? `${solicited} déjà invité${solicited > 1 ? 's' : ''} récemment` : '',
         ]
           .filter(Boolean)
           .join(' · ')

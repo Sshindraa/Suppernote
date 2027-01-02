@@ -21,7 +21,7 @@ export class RgpdApiError extends Error {
   }
 }
 
-async function post<T>(path: string, body: unknown, identityToken?: string): Promise<T> {
+export async function post<T>(path: string, body: unknown, identityToken?: string): Promise<T> {
   const res = await fetch(apiUrl(path), {
     method: 'POST',
     headers: {
@@ -68,6 +68,28 @@ export function confirmErasureCode(
 
 export function withdrawMarketing(subject: string, identityToken: string): Promise<unknown> {
   return post('/api/rgpd/withdraw-marketing', { subject }, identityToken);
+}
+
+export function requestSubscriberLink(email: string, captchaToken?: string): Promise<unknown> {
+  return post('/public/subscriber-data/link', { email, captchaToken });
+}
+
+export type Subscription = { restaurant: string; since: string; subscribed: boolean };
+
+export function viewSubscriptions(token: string): Promise<{ subscriptions: Subscription[] }> {
+  return post('/public/subscriber-data/view', { token });
+}
+
+export function exportSubscriptions(token: string): Promise<unknown> {
+  return post('/public/subscriber-data/export', { token });
+}
+
+export function unsubscribeSubscriptions(token: string): Promise<unknown> {
+  return post('/public/subscriber-data/unsubscribe', { token });
+}
+
+export function eraseSubscriptions(token: string): Promise<unknown> {
+  return post('/public/subscriber-data/erase', { token });
 }
 
 export function eraseData(subject: string, identityToken: string): Promise<unknown> {

@@ -332,6 +332,7 @@ export function RestaurantSite({
         <a className={s.logo} href="#main-content">
           {site.title}
         </a>
+        <a href={`/restaurant/${r.slug}/nouvelles`}>Recevoir les nouvelles</a>
         <a href="/privacy">Confidentialité</a>
         <span>Réservations par Suppernote</span>
         <a href="#main-content" aria-label="Haut de page">

@@ -396,6 +396,12 @@ function ClassicMarketing() {
           <Card>
             <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
               <p className="text-sm font-medium">Aucune campagne préparée</p>
+              <Link
+                href="/dashboard/audience"
+                className="text-sm text-muted-foreground underline underline-offset-4 transition-all duration-200 hover:text-foreground"
+              >
+                Pas encore de destinataires ? Obtenez vos premiers abonnés
+              </Link>
             </CardContent>
           </Card>
         ) : (

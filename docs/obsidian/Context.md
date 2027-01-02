@@ -8,6 +8,8 @@
 
 ## TODOs actifs
 
+- [ ] Audience : avant tout déploiement de l’inscription publique (`claude/audience-inscription`), valider les mentions et la condition d’âge.
+
 ### À finir
 
 - [ ] Pilotage V2 : livré et validé localement (`t_1ed737c4`, working tree `wip/connect-19-12`, aucun commit/push). Livrables `docs/design/reviews/pilotage-v2/` (5 docs, 160 captures après, 10 avant, planche contact). Reste : décision Hamza commit/PR + validation du champ additif `services[].indicators/arrivals` de `GET /dashboard/service-context` ; test utilisateur (compréhension < 5 s) ; arbitrage R1 (cibles 32–40 px à 820×1180 uniquement) ; réserves R2–R4 (fixtures/traçabilité/cosmétique). Confirmation depuis Pilotage, Salle et Réservations (22/12) : `POST /reservations/:id/confirm` (précondition obligatoire ; API puis dashboard, 404 sans écriture sinon). À traiter à part : `.latest-hash` non réécrit au rollback.

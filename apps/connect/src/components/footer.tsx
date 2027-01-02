@@ -13,7 +13,7 @@ export function Footer() {
   const pathname = usePathname();
   if (pathname?.startsWith('/widget/')) return null;
   // Même bleu nuit que la page au-dessus.
-  const night = pathname === '/mes-donnees';
+  const night = pathname === '/mes-donnees' || pathname?.endsWith('/nouvelles');
 
   return (
     <footer

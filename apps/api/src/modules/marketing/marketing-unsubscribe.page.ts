@@ -1,4 +1,8 @@
-import { buildMarketingConsentLabel } from '@suppernote/shared';
+import {
+  NEWS_SIGNUP_PROMISE,
+  buildMarketingConsentLabel,
+  newsSignupConsentLabel,
+} from '@suppernote/shared';
 import type { MarketingChannelCode } from './marketing-permission.service';
 
 const CHANNEL_LABEL: Record<MarketingChannelCode, string> = {
@@ -110,5 +114,42 @@ export function renderConsentDonePage(
     'Accord enregistré',
     `<h1>${outcome === 'RECORDED' ? 'Merci' : 'Vous êtes déjà inscrit'}</h1>
 <p>Vous recevrez les offres et actualités de ce restaurant par e-mail. Vous pouvez vous désinscrire à tout moment depuis le lien présent dans chaque message. Votre réservation n’est pas concernée.</p>`,
+  );
+}
+
+/** Confirmation d'une inscription aux nouvelles : l'ouverture du lien n'enregistre rien. */
+export function renderNewsConfirmPage(args: { token: string; restaurantName: string }): string {
+  return page(
+    'Confirmer votre inscription',
+    `<h1>Confirmer votre inscription ?</h1>
+<p>${escapeHtml(newsSignupConsentLabel(args.restaurantName))} ${escapeHtml(NEWS_SIGNUP_PROMISE)}</p>
+<form method="post">
+<input type="hidden" name="token" value="${escapeHtml(args.token)}">
+<button type="submit">Confirmer</button>
+</form>`,
+  );
+}
+
+export function renderNewsDonePage(restaurantName: string): string {
+  return page(
+    'Inscription confirmée',
+    `<h1>C’est noté</h1>
+<p>${escapeHtml(restaurantName)} vous écrira quand il y aura du nouveau. Chaque e-mail contient un lien pour arrêter.</p>`,
+  );
+}
+
+export function renderNewsLinkExpiredPage(): string {
+  return page(
+    'Lien expiré',
+    `<h1>Ce lien n’est plus valable</h1>
+<p>Inscrivez-vous à nouveau depuis le lien ou le code du restaurant.</p>`,
+  );
+}
+
+export function renderNewsRetryPage(): string {
+  return page(
+    'Inscription non terminée',
+    `<h1>Votre inscription n’a pas pu être terminée</h1>
+<p>Un incident technique est survenu. Réessayez dans quelques instants avec le même lien.</p>`,
   );
 }

@@ -5,7 +5,9 @@ import {
   confirmErasureCode,
   confirmOppositionLink,
   eraseData,
+  eraseSubscriptions,
   requestErasureCode,
+  viewSubscriptions,
   requestOppositionLink,
   RgpdApiError,
   withdrawMarketing,
@@ -24,7 +26,9 @@ vi.mock('@/lib/api/rgpd', async (importOriginal) => {
     confirmErasureCode: vi.fn(),
     confirmOppositionLink: vi.fn(),
     eraseData: vi.fn(),
+    eraseSubscriptions: vi.fn(),
     requestErasureCode: vi.fn(),
+    viewSubscriptions: vi.fn(),
     requestOppositionLink: vi.fn(),
     withdrawMarketing: vi.fn(),
   };
@@ -82,6 +86,23 @@ describe('Gérer mes données', () => {
     expect(confirmOppositionLink).toHaveBeenCalledWith('link-token-123');
     expect(withdrawMarketing).toHaveBeenCalledWith('+33600000001', 'vt');
     expect(window.location.hash).toBe('');
+  });
+
+  it('lien d’abonné : liste, puis n’efface qu’après un second geste', async () => {
+    window.history.replaceState(null, '', '/mes-donnees#a=subscriber-link');
+    vi.mocked(viewSubscriptions).mockResolvedValue({
+      subscriptions: [{ restaurant: 'Maison fictive', since: '2030-01-01', subscribed: true }],
+    });
+    vi.mocked(eraseSubscriptions).mockResolvedValue({});
+    render(<DataRights />);
+
+    expect(await screen.findByText('Maison fictive')).toBeInTheDocument();
+    expect(window.location.hash).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Effacer' }));
+    expect(eraseSubscriptions).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Effacer définitivement' }));
+    expect(await screen.findByText(/inscriptions sont effacées/)).toBeInTheDocument();
+    expect(eraseSubscriptions).toHaveBeenCalledWith('subscriber-link');
   });
 
   it('lien expiré : message clair et retour au formulaire', async () => {

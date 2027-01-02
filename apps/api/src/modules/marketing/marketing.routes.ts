@@ -64,6 +64,10 @@ import {
   renderUnsubscribeDonePage,
   renderUnsubscribeInvalidPage,
   renderUnsubscribeRetryPage,
+  renderNewsConfirmPage,
+  renderNewsDonePage,
+  renderNewsLinkExpiredPage,
+  renderNewsRetryPage,
 } from './marketing-unsubscribe.page';
 import {
   getMarketingCampaignReport,
@@ -73,6 +77,7 @@ import {
 import { houseSchema, photoDataUrl } from './marketing-email';
 import { getMarketingProviderReadiness } from './marketing-provider.service';
 import { marketingSendsOpen } from './marketing-pilot';
+import { NewsSignupError, confirmNewsSignup, readNewsSignup } from './news-signup.service';
 import { serviceWindow } from './fill-forecast';
 import { createServiceFillDraft, previewServiceFill } from './fill-service.service';
 import {
@@ -1249,6 +1254,44 @@ export async function marketingRoutes(app: FastifyInstance) {
     }
     return sendUnsubscribePage(reply, 200, renderUnsubscribeConfirmPage(candidate.data));
   });
+
+  // Confirmation d'une inscription aux nouvelles : le GET n'enregistre rien.
+  const newsPage = async (reply: FastifyReply, token: unknown, confirm: boolean) => {
+    const candidate = UnsubscribeTokenSchema.safeParse(token);
+    try {
+      if (!candidate.success) throw new NewsSignupError('LINK_EXPIRED');
+      if (confirm) {
+        const { restaurantName } = await confirmNewsSignup(candidate.data);
+        return sendUnsubscribePage(reply, 200, renderNewsDonePage(restaurantName));
+      }
+      const { record, restaurantName } = await readNewsSignup(candidate.data);
+      return sendUnsubscribePage(
+        reply,
+        200,
+        record.consumedAt
+          ? renderNewsDonePage(restaurantName)
+          : renderNewsConfirmPage({ token: candidate.data, restaurantName }),
+      );
+    } catch (error) {
+      if (error instanceof NewsSignupError) {
+        return sendUnsubscribePage(reply, 410, renderNewsLinkExpiredPage());
+      }
+      app.log.error(
+        { err: error instanceof Error ? error.name : 'unknown' },
+        'news signup confirmation failed',
+      );
+      // Le lien n'a pas été consommé : un nouvel essai suffit.
+      return sendUnsubscribePage(reply, 503, renderNewsRetryPage());
+    }
+  };
+
+  app.get('/marketing/news/confirm', publicTokenRouteOptions, (request, reply) =>
+    newsPage(reply, (request.query as { token?: unknown } | undefined)?.token, false),
+  );
+
+  app.post('/marketing/news/confirm', publicTokenRouteOptions, (request, reply) =>
+    newsPage(reply, (request.body as { token?: unknown } | undefined)?.token, true),
+  );
 
   // Consentement par lien, sur le modèle de la désinscription : le GET n'enregistre rien.
   // Seul un POST avec la case cochée enregistre l'accord.

@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import {
   activateReservedLine,
   alertPoolLevel,
+  assignLinesAfterPayment,
   reserveLine,
   runLineReconcilerOnce,
 } from '../phone-pool.service';
@@ -410,5 +411,84 @@ describe('phone pool service', () => {
     expect(dispatchAlert).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'phone_pool_empty', severity: 'warning' }),
     );
+  });
+
+  describe('un numéro seulement après le premier paiement', () => {
+    const account = (subscriptionStatus: string | null, subscriptionRequired = true) => ({
+      subscriptionRequired,
+      billing: subscriptionStatus ? { subscriptionStatus } : null,
+    });
+    const restaurantWith = (value: unknown) =>
+      vi.mocked(transaction.restaurant.findUniqueOrThrow).mockResolvedValue({
+        phoneNumber: '+000rest-1',
+        onboardingTasks: {},
+        account: value,
+      } as never);
+    const freeLine = () => {
+      vi.mocked(transaction.telnyxNumber.findUnique).mockResolvedValue(null);
+      vi.mocked(transaction.$queryRaw)
+        .mockResolvedValueOnce([] as never)
+        .mockResolvedValueOnce([
+          { phoneNumber: '+33123456789', telnyxPhoneNumberId: 'telnyx-1' },
+        ] as never);
+    };
+
+    it.each([null, 'trialing', 'past_due', 'incomplete', 'canceled'])(
+      'ne réserve rien pour un compte inscrit seul en état %s',
+      async (status) => {
+        restaurantWith(account(status));
+
+        const result = await reserveLine(transaction, 'rest-1');
+
+        expect(result).toEqual({ line: null, reason: null, skipped: true });
+        expect(transaction.$queryRaw).not.toHaveBeenCalled();
+        expect(transaction.restaurant.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['payé', account('active')],
+      ['ouvert à la main, avant l’inscription autonome', account(null, false)],
+    ])('réserve pour un compte %s', async (_label, value) => {
+      restaurantWith(value);
+      freeLine();
+
+      const result = await reserveLine(transaction, 'rest-1');
+
+      expect(result.line?.phoneNumber).toBe('+33123456789');
+    });
+
+    it('après un paiement, sert les établissements actifs sans numéro du compte', async () => {
+      vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+        accountId: 'acc-1',
+        account: account('active'),
+      } as never);
+      vi.mocked(db.restaurant.findMany).mockResolvedValue([{ id: 'rest-1' }] as never);
+      vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+        phoneNumber: '+33999000001',
+        onboardingTasks: {},
+        account: account('active'),
+      } as never);
+
+      await assignLinesAfterPayment('rest-1');
+
+      expect(db.restaurant.findMany).toHaveBeenCalledWith({
+        where: { accountId: 'acc-1', siteStatus: 'ACTIVE' },
+        select: { id: true },
+      });
+      // Numéro déjà présent : conservé tel quel.
+      expect(db.$queryRaw).not.toHaveBeenCalled();
+    });
+
+    it('ne distribue rien à un compte existant au moment d’un paiement', async () => {
+      vi.mocked(db.restaurant.findUnique).mockResolvedValue({
+        accountId: 'acc-1',
+        account: account('active', false),
+      } as never);
+
+      await assignLinesAfterPayment('rest-1');
+
+      expect(db.restaurant.findMany).not.toHaveBeenCalled();
+    });
   });
 });

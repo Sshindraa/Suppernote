@@ -30,6 +30,7 @@ import {
   LIVE_DEMO_MAX_DURATION_SEC,
   acquireLiveDemoSlot,
   consumeLiveDemoTicket,
+  refundLiveDemoTry,
   releaseLiveDemoSlot,
 } from './live-demo';
 
@@ -150,6 +151,12 @@ export function handleLiveDemoConnection(socket: WebSocket, ticket: string): voi
   let slotReleased = false;
   const teardown = (reason: string): void => {
     closed = true;
+    // Rien n'a été consommé avant `start` : l'essai du jour est rendu.
+    if (!started && restaurantId) {
+      refundLiveDemoTry(redisCache, ticket).catch((err) =>
+        log.error({ err, restaurantId }, '[live-demo] quota refund failed'),
+      );
+    }
     if (startTimer) clearTimeout(startTimer);
     if (durationTimer) clearTimeout(durationTimer);
     if (session && !sessionCleaned) {

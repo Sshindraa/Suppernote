@@ -8,6 +8,7 @@ import type { LineCheck } from '../../shared/health/watchtower';
 import { invalidateRestaurantContextCache } from '../restaurants/restaurant.service';
 import { hasUsablePhone, normalizeTasks } from '../restaurants/onboarding.service';
 import { requestGreetingWarm } from '../../shared/queue/greeting-warm';
+import { awaitsFirstPayment, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
 
 export type PhoneLinePendingReason = 'POOL_EMPTY' | 'LINE_NOT_READY' | 'LINE_CHECK_UNAVAILABLE';
 
@@ -27,6 +28,7 @@ type ReservationTransaction = PrismaTypes.TransactionClient;
 type RestaurantReservationState = {
   phoneNumber: string;
   onboardingTasks: unknown;
+  account?: Parameters<typeof awaitsFirstPayment>[0];
 };
 
 async function updatePendingStatus(
@@ -60,10 +62,10 @@ export async function reserveLine(
 ): Promise<ReserveLineResult> {
   const restaurant = (await tx.restaurant.findUniqueOrThrow({
     where: { id: restaurantId },
-    select: { phoneNumber: true, onboardingTasks: true },
+    select: { phoneNumber: true, onboardingTasks: true, account: SUBSCRIPTION_ACCESS_SELECT },
   })) as RestaurantReservationState;
 
-  if (hasUsablePhone(restaurant.phoneNumber)) {
+  if (hasUsablePhone(restaurant.phoneNumber) || awaitsFirstPayment(restaurant.account)) {
     return { line: null, reason: null, skipped: true };
   }
 
@@ -304,6 +306,35 @@ export async function activateReservedLine(restaurantId: string): Promise<void> 
     await notifyActivationFailure('critical', check.reason);
   } catch {
     await notifyActivationFailure('warning', 'erreur interne pendant la vérification de la ligne');
+  }
+}
+
+/**
+ * Après un encaissement : une ligne du pool pour chaque établissement actif du compte qui n'en a
+ * pas. Aucun numéro n'est acheté ; un pool vide alerte et le paiement suivant réessaie.
+ */
+export async function assignLinesAfterPayment(restaurantId: string): Promise<void> {
+  const anchor = await db.restaurant.findUnique({
+    where: { id: restaurantId },
+    select: { accountId: true, account: SUBSCRIPTION_ACCESS_SELECT },
+  });
+  // Les comptes ouverts avant l'inscription autonome gardent leur attribution actuelle.
+  if (!anchor?.accountId || !anchor.account?.subscriptionRequired) return;
+
+  const sites = await db.restaurant.findMany({
+    where: { accountId: anchor.accountId, siteStatus: 'ACTIVE' },
+    select: { id: true },
+  });
+  for (const site of sites) {
+    const reservation = await db.$transaction((tx: ReservationTransaction) =>
+      reserveLine(tx, site.id),
+    );
+    if (reservation.reason === 'POOL_EMPTY') {
+      await alertPhonePoolEmpty();
+    } else if (reservation.line) {
+      await activateReservedLine(site.id);
+      await alertPoolLevel();
+    }
   }
 }
 

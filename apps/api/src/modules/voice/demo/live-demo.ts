@@ -10,11 +10,12 @@ import type { Redis } from 'ioredis';
  *    l'émission du ticket, pas sur la socket) ;
  *  - une seule démonstration à la fois par restaurant ;
  *  - un plafond quotidien et une durée maximale, car chaque minute consomme STT + LLM + TTS.
+ *    Le plafond suit le compte (tous ses établissements) et la personne (tous ses comptes).
  */
 
 export const LIVE_DEMO_MAX_DURATION_SEC = 180;
 export const LIVE_DEMO_TICKET_TTL_SEC = 60;
-export const LIVE_DEMO_DAILY_LIMIT = 20;
+export const LIVE_DEMO_DAILY_LIMIT = 3;
 
 const DAY_SECONDS = 24 * 60 * 60;
 
@@ -37,28 +38,51 @@ export function liveDemoUnavailableReason(
 
 const ticketKey = (ticket: string) => `live-demo:ticket:${ticket}`;
 const slotKey = (restaurantId: string) => `live-demo:slot:${restaurantId}`;
-const dailyKey = (restaurantId: string, now: Date) =>
-  `live-demo:daily:${restaurantId}:${now.toISOString().slice(0, 10)}`;
+const quotaKey = (ticket: string) => `live-demo:quota:${ticket}`;
+const dailyKey = (scope: string, id: string, now: Date) =>
+  `live-demo:daily:${scope}:${id}:${now.toISOString().slice(0, 10)}`;
 
-export type IssueTicketResult = { ok: true; ticket: string } | { ok: false; reason: 'daily_limit' };
+export type LiveDemoCaller = { accountId?: string; userId?: string };
+
+export type IssueTicketResult =
+  | { ok: true; ticket: string; remaining: number }
+  | { ok: false; reason: 'daily_limit' };
 
 /** Émet un ticket à usage unique lié à un restaurant. Compte l'essai dans le plafond quotidien. */
 export async function issueLiveDemoTicket(
   redis: RedisLike,
   restaurantId: string,
+  { accountId, userId }: LiveDemoCaller,
   now: Date = new Date(),
 ): Promise<IssueTicketResult> {
-  const daily = dailyKey(restaurantId, now);
-  const count = await redis.incr(daily);
-  if (count === 1) await redis.expire(daily, DAY_SECONDS);
-  if (count > LIVE_DEMO_DAILY_LIMIT) {
-    await redis.decr(daily);
+  const keys = [dailyKey('account', accountId ?? restaurantId, now)];
+  if (userId) keys.push(dailyKey('user', userId, now));
+
+  const counts = await Promise.all(
+    keys.map(async (key) => {
+      const count = await redis.incr(key);
+      if (count === 1) await redis.expire(key, DAY_SECONDS);
+      return count;
+    }),
+  );
+  const used = Math.max(...counts);
+  if (used > LIVE_DEMO_DAILY_LIMIT) {
+    await Promise.all(keys.map((key) => redis.decr(key)));
     return { ok: false, reason: 'daily_limit' };
   }
 
   const ticket = randomBytes(24).toString('base64url');
   await redis.set(ticketKey(ticket), restaurantId, 'EX', LIVE_DEMO_TICKET_TTL_SEC);
-  return { ok: true, ticket };
+  // Gardé un peu plus que le ticket : l'essai est rendu si l'appel ne démarre pas.
+  await redis.set(quotaKey(ticket), JSON.stringify(keys), 'EX', LIVE_DEMO_TICKET_TTL_SEC * 2);
+  return { ok: true, ticket, remaining: LIVE_DEMO_DAILY_LIMIT - used };
+}
+
+/** Rend l'essai d'un appel qui n'a rien consommé (jamais démarré). Sans effet la seconde fois. */
+export async function refundLiveDemoTry(redis: RedisLike, ticket: string): Promise<void> {
+  const keys = await redis.getdel(quotaKey(ticket));
+  if (!keys) return;
+  await Promise.all((JSON.parse(keys) as string[]).map((key) => redis.decr(key)));
 }
 
 /** Consomme un ticket : il ne sert qu'une fois. Retourne l'id du restaurant, ou null. */

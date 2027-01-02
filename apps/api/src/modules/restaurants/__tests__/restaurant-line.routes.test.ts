@@ -432,4 +432,29 @@ describe('restaurant line routes', () => {
       expect(db.restaurant.updateMany).not.toHaveBeenCalled();
     },
   );
+
+  it('sans numéro attribué : ni numéro provisoire affiché, ni appel de vérification', async () => {
+    const app = await getApp();
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      id: 'test-rest-1',
+      phoneNumber: '+000maison',
+      phoneE164: PUBLIC_PHONE,
+      forwardingConfiguredAt: null,
+      forwardingVerifiedAt: null,
+      lineType: null,
+    } as never);
+
+    const line = await app.inject({ method: 'GET', url: '/restaurant/line', headers: AUTH });
+    const verify = await app.inject({
+      method: 'POST',
+      url: '/restaurant/line/verify',
+      headers: AUTH,
+      payload: {},
+    });
+
+    expect(line.json().suppernotePhone).toBeNull();
+    expect(verify.statusCode).toBe(409);
+    expect(verify.json().code).toBe('NO_PHONE_ASSIGNED');
+    expect(db.forwardingVerificationAttempt.create).not.toHaveBeenCalled();
+  });
 });

@@ -9,6 +9,9 @@ import {
   reconcileBillingFromStripe,
   resolveBillingIntervalForStatus,
 } from '../billing.service';
+import { assignLinesAfterPayment } from '../../provisioning/phone-pool.service';
+
+vi.mock('../../provisioning/phone-pool.service', () => ({ assignLinesAfterPayment: vi.fn() }));
 
 describe('billing.service - changement de catalogue', () => {
   it('ne réutilise pas la clé Checkout de l’ancienne grille', () => {
@@ -555,6 +558,57 @@ describe('billing.service - événements d’un autre abonnement ou hors séquen
       } as never),
     ).resolves.toBe(true);
     expect(db.restaurantBilling.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('billing.service - numéro après paiement', () => {
+  const invoice = (type: string, amountPaid: number, id: string) =>
+    handleBillingWebhook({
+      type,
+      id,
+      created: 700,
+      data: {
+        object: {
+          customer: 'cus_test',
+          subscription: 'sub_paid',
+          amount_paid: amountPaid,
+          metadata: {},
+          lines: { data: [] },
+        },
+      },
+    } as never);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(db.stripeWebhookEvent.findUnique).mockResolvedValue(null);
+    vi.mocked(db.restaurantBilling.findUnique).mockResolvedValue({
+      restaurantId: 'test-rest-1',
+      stripeCustomerId: 'cus_test',
+      stripeSubscriptionId: 'sub_paid',
+      subscriptionStatus: 'trialing',
+      lastStripeEventCreated: null,
+      lastStripeEventId: null,
+    } as never);
+    vi.mocked(db.restaurant.findUnique).mockResolvedValue({ accountId: null } as never);
+    vi.mocked(assignLinesAfterPayment).mockResolvedValue(undefined);
+  });
+
+  it('attribue la ligne quand une facture est réellement encaissée', async () => {
+    await invoice('invoice.paid', 19900, 'evt_paid');
+    expect(assignLinesAfterPayment).toHaveBeenCalledWith('test-rest-1');
+  });
+
+  it.each([
+    ['invoice.paid', 0],
+    ['invoice.payment_failed', 0],
+  ])('n’attribue rien sur %s à %i', async (type, amount) => {
+    await invoice(type, amount, 'evt_unpaid');
+    expect(assignLinesAfterPayment).not.toHaveBeenCalled();
+  });
+
+  it('garde le paiement enregistré si l’attribution échoue', async () => {
+    vi.mocked(assignLinesAfterPayment).mockRejectedValue(new Error('pool'));
+    await expect(invoice('invoice.paid', 19900, 'evt_paid_2')).resolves.toBe(true);
   });
 });
 

@@ -89,6 +89,7 @@ describe('GET /public/widget/:slug', () => {
     });
     expect(limited).toMatchObject({ maxPartySize: 4, contactPhone: '+33199004217' });
     expect(limited).not.toHaveProperty('phoneE164');
+    expect(limited.phoneNumber).toBe('+33199004217');
 
     const unset = await read({
       ...base,
@@ -96,7 +97,7 @@ describe('GET /public/widget/:slug', () => {
       phoneE164: null,
       phoneNumber: '+000maison',
     });
-    expect(unset).toMatchObject({ maxPartySize: 7, contactPhone: null });
+    expect(unset).toMatchObject({ maxPartySize: 7, contactPhone: null, phoneNumber: '' });
   });
 
   it('résout encore le slug legacy après la migration de la fiche stockée', async () => {

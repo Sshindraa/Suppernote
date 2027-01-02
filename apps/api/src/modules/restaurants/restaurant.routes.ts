@@ -1617,12 +1617,15 @@ export async function restaurantRoutes(app: FastifyInstance) {
       });
     }
 
-    const issued = await issueLiveDemoTicket(redisCache, restaurantId);
+    const issued = await issueLiveDemoTicket(redisCache, restaurantId, {
+      accountId: req.accountId,
+      userId: req.userId,
+    });
     if (!issued.ok) {
       return reply.status(429).send({
         code: 'LIVE_DEMO_DAILY_LIMIT',
         error:
-          "Vous avez atteint le nombre d'appels d'essai pour aujourd'hui. Réessayez demain ou écoutez l'aperçu pré-enregistré.",
+          'Vous avez utilisé vos 3 appels d’essai du jour. De nouveaux appels seront possibles demain.',
       });
     }
 
@@ -1639,6 +1642,7 @@ export async function restaurantRoutes(app: FastifyInstance) {
       ticket: issued.ticket,
       wsUrl: buildLiveDemoWsUrl(publicUrl, issued.ticket),
       maxDurationSec: LIVE_DEMO_MAX_DURATION_SEC,
+      remainingToday: issued.remaining,
     });
   };
 

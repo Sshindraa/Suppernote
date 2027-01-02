@@ -42,14 +42,17 @@ describe('resolveReminderAction', () => {
     expect(resolveReminderAction(state, phoneNumber)).toEqual({ kind: 'room', step: 'hours' });
   });
 
-  it('une salle sans numéro Suppernote n’est pas relancée : c’est à Suppernote d’agir', () => {
-    const { state, phoneNumber } = stateWith([...ROOM], '+000chez-sokar');
+  it('sans numéro et page en ligne faite, pas de relance : il ne lui reste rien à faire', () => {
+    const { state, phoneNumber } = stateWith([...ROOM, ...ONLINE], '+000chez-sokar');
     expect(resolveReminderAction(state, phoneNumber)).toEqual({ kind: 'waiting-number' });
   });
 
-  it('une salle prête sans numéro n’est pas relancée, même si la page en ligne reste à faire', () => {
+  it('une salle prête sans numéro est relancée sur la seule page en ligne', () => {
     const { state, phoneNumber } = stateWith([...ROOM, ...ONLINE.slice(0, 1)], '+000chez-sokar');
-    expect(resolveReminderAction(state, phoneNumber)).toEqual({ kind: 'waiting-number' });
+    expect(resolveReminderAction(state, phoneNumber)).toMatchObject({
+      kind: 'channels',
+      remaining: ['online'],
+    });
   });
 
   it('salle prête et numéro attribué : les deux canaux restent à activer', () => {

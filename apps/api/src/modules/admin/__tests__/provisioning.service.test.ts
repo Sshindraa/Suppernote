@@ -176,6 +176,20 @@ describe('ProvisioningService.assignPhoneNumber : lien avec l’application voix
     });
   });
 
+  it('refuse d’attribuer un numéro à un compte qui n’a encore rien payé', async () => {
+    vi.mocked(db.restaurant.findUniqueOrThrow).mockResolvedValue({
+      ...restaurant,
+      account: { subscriptionRequired: true, billing: { subscriptionStatus: 'trialing' } },
+    } as unknown as Row);
+
+    await expect(ProvisioningService.assignPhoneNumber('rest-1', '+33999000022')).rejects.toThrow(
+      'premier paiement',
+    );
+
+    expect(db.telnyxNumber.create).not.toHaveBeenCalled();
+    expect(db.telnyxNumber.update).not.toHaveBeenCalled();
+  });
+
   it('passe une entrée libre existante du pool en ASSIGNED lors de l’attribution manuelle', async () => {
     setEnv({ TELNYX_API_KEY: undefined, TELNYX_CONNECTION_ID: undefined });
     vi.mocked(db.telnyxNumber.findUnique).mockResolvedValue({

@@ -30,6 +30,7 @@ import {
   priceRangeToSymbol,
 } from './connect.types';
 import { isSubscriptionMissing, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
+import { hasUsablePhone } from '../restaurants/onboarding.service';
 
 const CACHE_TTL_SECONDS = 60;
 const CACHE_KEY_PREFIX = 'connect:restaurant:';
@@ -252,7 +253,7 @@ export class ConnectService {
         city,
         country,
       },
-      phone: r.phoneE164 ?? r.phoneNumber,
+      phone: r.phoneE164 ?? (hasUsablePhone(r.phoneNumber) ? r.phoneNumber : ''),
       cuisineTypes: r.cuisineType,
       priceRange: priceRangeToSymbol(r.priceRange),
       openingHours,

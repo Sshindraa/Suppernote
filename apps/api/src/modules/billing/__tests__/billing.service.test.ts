@@ -11,7 +11,9 @@ import {
 } from '../billing.service';
 import { assignLinesAfterPayment } from '../../provisioning/phone-pool.service';
 
-vi.mock('../../provisioning/phone-pool.service', () => ({ assignLinesAfterPayment: vi.fn() }));
+vi.mock('../../provisioning/phone-pool.service', () => ({
+  assignLinesAfterPayment: vi.fn(async () => undefined),
+}));
 
 describe('billing.service - changement de catalogue', () => {
   it('ne réutilise pas la clé Checkout de l’ancienne grille', () => {

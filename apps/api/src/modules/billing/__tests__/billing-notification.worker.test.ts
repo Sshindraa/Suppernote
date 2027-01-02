@@ -71,6 +71,17 @@ describe('processBillingNotification', () => {
     });
   });
 
+  it('sans numéro encore, le rappel ne demande aucun renvoi de ligne', async () => {
+    billingMocks.getBillingStatus.mockResolvedValue({
+      subscriptionStatus: 'trialing',
+      numberAfterPayment: true,
+    });
+
+    await processBillingNotification(trialJob, 'job-1');
+
+    expect(sendEmail.mock.calls[0][0].html).not.toContain('renvoi');
+  });
+
   it('part même quand le créneau du jour est déjà pris : un avis contractuel ne se supprime pas', async () => {
     billingMocks.getBillingStatus.mockResolvedValue({ subscriptionStatus: 'trialing' });
     claimLifecycleEmailSlot.mockResolvedValueOnce(false);

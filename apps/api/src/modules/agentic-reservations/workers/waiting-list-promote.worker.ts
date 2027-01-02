@@ -25,6 +25,7 @@ import {
 } from '../../../shared/queue/notification-idempotency';
 import { recordNotificationProviderResult } from '../../../shared/observability/metrics';
 import type { MessagingUsageContext } from '../../../modules/usage/messaging-usage.service';
+import { hasUsablePhone } from '../../restaurants/onboarding.service';
 
 export interface WaitingListPromoteJobData {
   entryId: string;
@@ -116,7 +117,8 @@ export async function processWaitingListPromoteJob(
     hour: '2-digit',
     minute: '2-digit',
   });
-  const restaurantPhone = (entry.restaurant.phoneNumber || entry.restaurant.phoneE164 || '').trim();
+  const line = entry.restaurant.phoneNumber;
+  const restaurantPhone = (hasUsablePhone(line) ? line : (entry.restaurant.phoneE164 ?? '')).trim();
   if (!restaurantPhone) {
     log.warn({ entryId }, 'restaurant phone missing, skipping promotion notification');
     return;

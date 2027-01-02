@@ -4,6 +4,7 @@ import { db } from '../../shared/db/client';
 import { logger } from '../../shared/logger/pino';
 import { telnyxFetch } from '../../shared/telnyx/http-agent';
 import { placeOutboundCall } from '../../shared/telnyx/client';
+import { hasUsablePhone } from './onboarding.service';
 import { recordUsageEvent, UsageEventConflictError } from '../usage/usage.service';
 import { resolveUsageTariff } from '../usage/usage-tariff.service';
 import { redactPii } from '../voice/stream/pii-redact';
@@ -67,6 +68,7 @@ export type ForwardingVerificationStatus =
   | 'already_verified'
   | 'public_phone_is_suppernote_line'
   | 'public_phone_belongs_to_another_site'
+  | 'no_assigned_line'
   | 'rate_limited'
   | 'missing_public_number'
   | 'not_configured'
@@ -442,6 +444,11 @@ export async function requestForwardingVerification(
     },
   });
   const view = baseView(restaurant);
+
+  // Sans numéro Suppernote attribué, le renvoi n'a nulle part où revenir : aucun appel réel.
+  if (!hasUsablePhone(restaurant.phoneNumber)) {
+    return { ...view, status: 'no_assigned_line' };
+  }
 
   const target = restaurant.phoneE164?.trim() ?? '';
   if (!E164.test(target)) {

@@ -1,4 +1,5 @@
 import telnyx, { placeOutboundCall } from '../../shared/telnyx/client';
+import { awaitsFirstPayment, SUBSCRIPTION_ACCESS_SELECT } from '../billing/subscription-access';
 import { db } from '../../shared/db/client';
 import { invalidateRestaurantContextCache } from '../restaurants/restaurant.service';
 import { requestGreetingWarm } from '../../shared/queue/greeting-warm';
@@ -275,7 +276,14 @@ export class ProvisioningService {
 
     const restaurant = await db.restaurant.findUniqueOrThrow({
       where: { id: restaurantId },
+      include: { account: SUBSCRIPTION_ACCESS_SELECT },
     });
+    // Un numéro déjà attribué reste modifiable ; le premier attend le premier paiement.
+    if (!hasUsablePhone(restaurant.phoneNumber) && awaitsFirstPayment(restaurant.account)) {
+      throw new Error(
+        'Ce compte n’a encore rien payé : un numéro ne s’attribue qu’après le premier paiement.',
+      );
+    }
 
     // Invalider l'ancien cache Redis
     if (restaurant.phoneNumber) {

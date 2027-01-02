@@ -76,18 +76,21 @@ export async function processBillingNotification(
           trialEndsAt,
           recap,
           dashboardUrl,
+          numberAfterPayment: status.numberAfterPayment,
         })
       : data.kind === 'trial-last-day'
         ? buildTrialLastDayEmail({
             restaurantName: restaurant.name,
             trialEndsAt,
             dashboardUrl,
+            numberAfterPayment: status.numberAfterPayment,
           })
         : buildServiceSuspendedEmail({
             restaurantName: restaurant.name,
             endedFromTrial: data.endedFromTrial === true,
             recap,
             dashboardUrl,
+            numberAfterPayment: status.numberAfterPayment,
           });
 
   // Avis contractuel : il réserve le jour mais part toujours, même si le créneau est déjà pris.

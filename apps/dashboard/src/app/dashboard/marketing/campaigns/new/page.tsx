@@ -993,7 +993,8 @@ function Composer() {
         </section>
         <div className="min-w-0 scroll-mt-24 outline-none" ref={previewRef} tabIndex={-1}>
           {step === 3 && !dirty && mail ? (
-            <MailPreview {...mail} composed />
+            // Des nouvelles partent sans habillage : la note « viennent de votre site » mentirait.
+            <MailPreview {...mail} composed house={!toSubscribers} />
           ) : (
             <MessagePreview {...messageProps} restaurant={activeSite?.name || 'Votre restaurant'} />
           )}

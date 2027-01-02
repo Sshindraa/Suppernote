@@ -235,3 +235,12 @@ it.each([
   expect(screen.queryByText('Réservations accessibles')).toBeNull();
   await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/onboarding'));
 });
+
+// Sans cette exception, « Mon abonnement » renvoie vers la mise en route : ni carte, ni résiliation,
+// ni réactivation tant qu'elle n'est pas terminée.
+it('laisse l’abonnement accessible quand la mise en route n’est pas terminée', () => {
+  mocks.pathname = '/dashboard/billing';
+  mount();
+  expect(screen.getByText('Réservations accessibles')).toBeInTheDocument();
+  expect(mocks.replace).not.toHaveBeenCalled();
+});

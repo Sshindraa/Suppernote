@@ -117,3 +117,17 @@ it('ne retient pas l’accès à l’espace pour « En salle » : seuls les deux
     'Activez vos deux canaux, dans l’ordre de votre choix, pour ouvrir votre espace.',
   );
 });
+
+it('dit que le numéro vient avec le premier paiement, sans parler d’attribution en cours', () => {
+  render(
+    <OnboardingChannels
+      steps={steps(SOCLE)}
+      phoneAssigned={false}
+      numberAfterPayment
+      onOpen={vi.fn()}
+    />,
+  );
+  expect(screen.getByText('Après le premier paiement')).toBeInTheDocument();
+  expect(document.body).toHaveTextContent('attribué après votre premier paiement');
+  expect(document.body.textContent).not.toMatch(/cours d’attribution/);
+});

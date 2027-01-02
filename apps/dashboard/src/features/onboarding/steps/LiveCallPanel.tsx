@@ -72,6 +72,7 @@ export function LiveCallPanel({
   const [elapsed, setElapsed] = useState(0);
   const [maxDuration, setMaxDuration] = useState(180);
   const [muted, setMuted] = useState(false);
+  const [remaining, setRemaining] = useState<number | null>(null);
   const [levels, setLevels] = useState<LiveCallLevels>({ mic: 0, agent: 0, agentSpeaking: false });
   const [message, setMessage] = useState<string | null>(null);
 
@@ -106,7 +107,11 @@ export function LiveCallPanel({
     [onCompleted],
   );
 
-  async function fetchTicket(): Promise<{ wsUrl: string; maxDurationSec: number }> {
+  async function fetchTicket(): Promise<{
+    wsUrl: string;
+    maxDurationSec: number;
+    remainingToday?: number;
+  }> {
     const res = await fetch('/api/proxy/restaurant/onboarding/live-demo', {
       method: 'POST',
       headers: {
@@ -152,6 +157,7 @@ export function LiveCallPanel({
       const { maxDurationSec } = await session.connect(ticket.wsUrl);
       if (!mountedRef.current) return session.dispose();
       setMaxDuration(maxDurationSec);
+      setRemaining(ticket.remainingToday ?? null);
       setPhase('live');
     } catch (err) {
       session.dispose();
@@ -319,7 +325,13 @@ export function LiveCallPanel({
       <p className="relative mt-2.5 text-xs text-background/70">
         {live
           ? 'Un casque limite l’écho si vous êtes sur haut-parleurs.'
-          : 'Votre micro n’est utilisé que pendant l’appel.'}
+          : `Votre micro n’est utilisé que pendant l’appel. ${
+              remaining === null
+                ? '3 appels d’essai de 3 minutes par jour.'
+                : remaining === 0
+                  ? 'C’était le dernier appel d’essai du jour.'
+                  : `Encore ${remaining} aujourd’hui.`
+            }`}
       </p>
     </div>
   );

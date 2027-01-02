@@ -208,7 +208,8 @@ function DestinationNumber({
 
 export function LineStep({ onContinue }: { onContinue: () => void }) {
   const { get, patch, post, orgId } = useApi();
-  const { setRestaurantDraft } = useOnboarding();
+  const { setRestaurantDraft, state } = useOnboarding();
+  const numberAfterPayment = Boolean(state?.restaurant.numberAfterPayment);
 
   const [line, setLine] = useState<LinePayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -467,10 +468,15 @@ export function LineStep({ onContinue }: { onContinue: () => void }) {
               aria-label="Numéro Suppernote en préparation"
               className="rounded-[1.75rem] border border-border bg-card p-5"
             >
-              <h3 className="text-lg font-semibold">Votre numéro Suppernote est en préparation</h3>
+              <h3 className="text-lg font-semibold">
+                {numberAfterPayment
+                  ? 'Votre numéro vient avec votre abonnement'
+                  : 'Votre numéro Suppernote est en préparation'}
+              </h3>
               <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
-                L’équipe Suppernote doit vous attribuer un numéro pour activer le renvoi. Vous
-                pouvez continuer et revenir sur cet écran plus tard.
+                {numberAfterPayment
+                  ? 'Il vous est attribué après votre premier paiement. Vous pouvez continuer et revenir régler le renvoi à ce moment-là.'
+                  : 'L’équipe Suppernote doit vous attribuer un numéro pour activer le renvoi. Vous pouvez continuer et revenir sur cet écran plus tard.'}
               </p>
             </section>
           ) : (

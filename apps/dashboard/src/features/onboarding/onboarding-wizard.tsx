@@ -519,6 +519,7 @@ export function OnboardingWizard({ footerControls }: { footerControls?: ReactNod
                 steps={visibleSteps}
                 readiness={state.readiness}
                 phoneAssigned={state.restaurant.phoneAssigned}
+                numberAfterPayment={state.restaurant.numberAfterPayment}
                 notice={
                   paymentConfirmed ? 'Merci, votre paiement a bien été pris en compte.' : undefined
                 }

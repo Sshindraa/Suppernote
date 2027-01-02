@@ -48,6 +48,8 @@ export type OnboardingRestaurant = {
   googlePlaceId?: string | null;
   phoneNumber: string;
   phoneAssigned: boolean;
+  /** Pas encore de numéro parce que rien n’est payé : il viendra avec le premier paiement. */
+  numberAfterPayment?: boolean;
   openingHours: Record<string, DayHours>;
   personality?: {
     id?: string;

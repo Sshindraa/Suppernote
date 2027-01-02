@@ -24,6 +24,8 @@ export interface BillingStatus {
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   entitledSiteCount: number;
+  /** Aucun numéro encore : il sera attribué après le premier paiement. */
+  numberAfterPayment?: boolean;
   accountScoped: boolean;
   /** True once a subscription ended: the phone assistant no longer answers. */
   suspended?: boolean;
